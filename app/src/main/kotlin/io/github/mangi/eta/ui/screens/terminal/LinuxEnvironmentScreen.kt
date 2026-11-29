@@ -733,8 +733,10 @@ private fun PackageProfileInstallProgress.summary(context: Context, profileTitle
         } else {
             context.getString(R.string.linux_profile_stage_downloading, profileTitle)
         }
+        // detailRes 指向的文案不带格式化参数（见 LinuxPackageProfile.installHintRes 的约定），
+        // 直接取；万一将来有人写了占位符，回落到通用文案而不是让安装页崩溃。
         PackageProfileInstallStage.INSTALLING ->
-            detailRes?.let { context.getString(it) }
+            detailRes?.let { res -> runCatching { context.getString(res) }.getOrNull() }
                 ?: context.getString(R.string.linux_profile_stage_installing, profileTitle)
         PackageProfileInstallStage.COMPLETE -> context.getString(R.string.linux_profile_stage_complete)
     }

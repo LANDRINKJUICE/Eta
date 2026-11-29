@@ -58,13 +58,14 @@ internal class DshRuntimeManager(
      * 不能检查 `/usr/local/bin/dsh` 这个软链：Android 的 SELinux 不允许 untrusted_app
      * 解析 app_data_file 类型的符号链接，`File.exists()` 跟随软链会返回 false
      * （实测：同一 UID、同一上下文下，直连真实文件返回 true，走软链返回 false）。
-     * 因此查两样都是普通文件的东西：安装标记，以及软链指向的真实入口文件。
+     * 因此查两样都是普通文件/目录的东西：安装标记，以及 npm 装出来的包目录。
+     * 包目录而不是入口文件——入口文件名将来若变动，判断不会跟着失效。
      */
     suspend fun installed(): Boolean = withContext(Dispatchers.IO) {
         val rootfs = File(rootfsPath())
         if (!LinuxEnvironmentPaths.rootfsReady(rootfs.absolutePath)) return@withContext false
         val marked = File(rootfs, LinuxPackageProfiles.DSH.markerName).isFile
-        marked && File(rootfs, "usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js").exists()
+        marked && File(rootfs, "usr/local/lib/node_modules/@deepseek-ai/dsh").isDirectory
     }
 
     /** 本类启动的守护任务中，优先取仍在运行的那条。 */
@@ -104,8 +105,9 @@ internal class DshRuntimeManager(
         val active = withContext(Dispatchers.IO) { runningTask() }
         active?.let { task ->
             withContext(Dispatchers.IO) { readUrl(task.id) }?.let { return it }
-            // 日志里拿不到地址，说明这条实例已经不可用；停掉后重新拉起。
-            if (!stop()) return null
+            // 日志里拿不到地址，说明这条实例已经不可用；先停再重拉。
+            // 同样区分"还有进程"和"扫尾校验本身失败"：环境异常不该挡住重新启动。
+            if (!stop() && running()) return null
         }
         val environment = environment()
         val identity = TerminalRuntime.defaultIdentity(environment, rootfsPath())
@@ -201,13 +203,15 @@ internal class DshRuntimeManager(
 
     /** 卸载：先停进程，再逐个删掉 dsh、pnpm、用户数据与完成标记，最后回读确认。 */
     suspend fun uninstall(): Boolean = withContext(Dispatchers.IO) {
-        // 停不干净就不动文件：留着半死不活的进程只会更难收拾。
-        if (!stop()) return@withContext false
+        // 停不干净就不动文件，但要把"还有进程在跑"和"扫尾校验本身失败"区分开：
+        // 后者（比如 rootfs 异常、chroot 起不来）并不代表有进程残留，若一律拒绝，
+        // 用户会卡在既卸不掉又装不了的状态。只有确实还有存活任务时才阻断。
+        if (!stop() && running()) return@withContext false
         // 这些路径都在 rootfs 内、属主是 root，App 进程的 File.delete() 删不动，
         // 与安装时写 marker 一样在 Linux 环境内以默认身份执行；逐个写全，不用通配符。
+        // 只删 dsh 自己的包目录，不删 @deepseek-ai 这个 scope 目录——它下面可能有别的包。
         val paths = listOf(
             "/usr/local/lib/node_modules/@deepseek-ai/dsh",
-            "/usr/local/lib/node_modules/@deepseek-ai",
             "/usr/local/lib/node_modules/pnpm",
             "/usr/local/bin/dsh",
             "/usr/local/bin/pnpm",
@@ -217,7 +221,7 @@ internal class DshRuntimeManager(
             // pnpm 的全局 store 与元数据缓存，随 pnpm 一起卸。
             "/root/.local/share/pnpm",
             "/root/.cache/pnpm",
-            // npm 装 dsh 时写下的包缓存；删掉不影响其它 npm 使用，它会自行重建。
+            // npm 装 dsh 时写下的包缓存，占安装体积的大头；删掉后 npm 会自行重建。
             "/root/.npm/_cacache",
             "/${LinuxPackageProfiles.DSH.markerName}",
         )
@@ -251,7 +255,11 @@ internal class DshRuntimeManager(
 
     companion object {
         private const val TASK_DESCRIPTION = "dsh-runtime"
-        private const val START_TIMEOUT_MS = 60_000L
+        /**
+         * 等面板地址的上限。首次启动要在容器里初始化 profile（复制模板、解析插件树），
+         * 低端机上比之后每次启动慢得多，给足两分钟，避免把"慢"误判成"起不来"。
+         */
+        private const val START_TIMEOUT_MS = 120_000L
         private const val POLL_INTERVAL_MS = 500L
         /** dsh 收到 SIGTERM 后有序退出上限约 5s，留余量给进程组回收。 */
         private const val STOP_GRACE_MS = 10_000L

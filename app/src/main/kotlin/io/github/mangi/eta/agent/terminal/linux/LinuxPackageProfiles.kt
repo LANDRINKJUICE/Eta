@@ -49,7 +49,7 @@ internal data class LinuxPackageProfile(
     val specs: Map<LinuxDistribution, LinuxPackageSpec>,
     /** 安装前必须就绪的前置 profile。 */
     val dependsOn: LinuxPackageProfile? = null,
-    /** 安装阶段的补充说明；用于交代长耗时步骤的预期时间，为空时显示通用文案。 */
+    /** 安装阶段的补充说明；必须是**不带格式化占位符**的完整句子，为空时显示通用文案。 */
     @param:StringRes val installHintRes: Int? = null,
 ) {
     fun spec(distribution: LinuxDistribution): LinuxPackageSpec = requireNotNull(specs[distribution])
