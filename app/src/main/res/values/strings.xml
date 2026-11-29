@@ -70,6 +70,7 @@
   <string name="magpie_uninstall_confirm_title">Uninstall Magpie?</string>
   <string name="magpie_uninstall_confirm_message">The gateway will stop and its binary will be deleted. Your Magpie provider settings are kept, so reinstalling restores them.</string>
   <string name="action_open_dsh">Open Dsh</string>
+  <string name="linux_dsh_install_hint">Installing DeepSeek Harness. The first install downloads about 1 GB and may take a few minutes; do not leave this page.</string>
   <string name="linux_dsh_tools">DeepSeek Harness</string>
   <string name="linux_dsh_tools_summary">Install DeepSeek Harness (dsh) into the Linux environment together with pnpm; open its web panel from the chat menu</string>
   <string name="linux_dsh_tools_ready">DeepSeek Harness is installed; open its web panel from the chat menu</string>

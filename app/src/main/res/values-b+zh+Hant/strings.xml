@@ -71,6 +71,7 @@
   <string name="magpie_uninstall_confirm_title">解除安裝 Magpie？</string>
   <string name="magpie_uninstall_confirm_message">閘道會停止並刪除其二進位檔。你在 Magpie 裡設定的 provider 會保留，重新安裝後依然可用。</string>
   <string name="action_open_dsh">開啟Dsh</string>
+  <string name="linux_dsh_install_hint">正在安裝 DeepSeek Harness，首次安裝要下載約 1 GB 依賴，可能需要幾分鐘，請勿離開此頁。</string>
   <string name="linux_dsh_tools">DeepSeek Harness</string>
   <string name="linux_dsh_tools_summary">在 Linux 環境中安裝 DeepSeek Harness（dsh）及 pnpm；安裝後可在聊天選單開啟網頁面板</string>
   <string name="linux_dsh_tools_ready">DeepSeek Harness 已安裝，可在聊天選單開啟網頁面板</string>

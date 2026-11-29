@@ -1,6 +1,8 @@
 package io.github.mangi.eta.agent.terminal.linux
 
 import android.content.Context
+import androidx.annotation.StringRes
+import io.github.mangi.eta.R
 import io.github.mangi.eta.core.AndroidAgentLogger
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +22,8 @@ internal data class PackageProfileInstallProgress(
     val stage: PackageProfileInstallStage,
     val downloadedBytes: Long = 0,
     val totalBytes: Long = 0,
+    /** 附加说明的资源 id；长耗时的安装用它交代预期时间，为空时回落到 stage 的通用文案。 */
+    @param:StringRes val detailRes: Int? = null,
 )
 
 internal sealed interface PackageProfileInstallResult {
@@ -45,6 +49,8 @@ internal data class LinuxPackageProfile(
     val specs: Map<LinuxDistribution, LinuxPackageSpec>,
     /** 安装前必须就绪的前置 profile。 */
     val dependsOn: LinuxPackageProfile? = null,
+    /** 安装阶段的补充说明；用于交代长耗时步骤的预期时间，为空时显示通用文案。 */
+    @param:StringRes val installHintRes: Int? = null,
 ) {
     fun spec(distribution: LinuxDistribution): LinuxPackageSpec = requireNotNull(specs[distribution])
 }
@@ -144,6 +150,7 @@ internal object LinuxPackageProfiles {
         markerName = AlpineEnvironmentPaths.DSH_TOOLS_MARKER,
         revision = AlpineEnvironmentPaths.DSH_TOOLS_REVISION,
         dependsOn = NODE,
+        installHintRes = R.string.linux_dsh_install_hint,
         specs = mapOf(
             LinuxDistribution.ALPINE to LinuxPackageSpec(setupScript = DSH_INSTALL_SCRIPT),
             LinuxDistribution.DEBIAN to LinuxPackageSpec(setupScript = DSH_INSTALL_SCRIPT),
@@ -224,7 +231,12 @@ internal class LinuxPackageProfileInstaller(
             LinuxDistribution.ALPINE -> "/usr/local/bin/eta-apk"
             LinuxDistribution.DEBIAN -> "/usr/local/bin/eta-apt"
         }
-        onProgress(PackageProfileInstallProgress(PackageProfileInstallStage.INSTALLING))
+        onProgress(
+            PackageProfileInstallProgress(
+                stage = PackageProfileInstallStage.INSTALLING,
+                detailRes = profile.installHintRes,
+            ),
+        )
         if (spec.packages.isNotEmpty()) {
             val installResult = InstallerShellRunner.run(
                 command = "$packageHelper install ${spec.packages.joinToString(" ")}",

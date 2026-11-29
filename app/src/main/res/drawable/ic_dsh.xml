@@ -2,8 +2,8 @@
 <!-- DeepSeek Harness 图标：DeepSeek 官方虎鲸标志（Simple Icons 官方路径，CC0 授权），
      单色剪影，菜单与列表按主题着色；墨迹缩到画布 83% 并居中，与 Miuix 内置图标光学尺寸一致。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
+    android:width="28dp"
+    android:height="28dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <group

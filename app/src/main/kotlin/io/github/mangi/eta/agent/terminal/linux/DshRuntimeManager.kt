@@ -52,11 +52,19 @@ internal class DshRuntimeManager(
     /** 本次启动使用的实例标记，供 stop 扫尾时按环境变量找回漏网进程。 */
     private var instanceTag: String? = null
 
-    /** 程序是否已安装：rootfs 就绪且全局 bin 下有 dsh（链接存在即可，不在这里判可执行）。 */
+    /**
+     * 程序是否已安装。
+     *
+     * 不能检查 `/usr/local/bin/dsh` 这个软链：Android 的 SELinux 不允许 untrusted_app
+     * 解析 app_data_file 类型的符号链接，`File.exists()` 跟随软链会返回 false
+     * （实测：同一 UID、同一上下文下，直连真实文件返回 true，走软链返回 false）。
+     * 因此查两样都是普通文件的东西：安装标记，以及软链指向的真实入口文件。
+     */
     suspend fun installed(): Boolean = withContext(Dispatchers.IO) {
         val rootfs = File(rootfsPath())
         if (!LinuxEnvironmentPaths.rootfsReady(rootfs.absolutePath)) return@withContext false
-        File(rootfs, "usr/local/bin/dsh").exists()
+        val marked = File(rootfs, LinuxPackageProfiles.DSH.markerName).isFile
+        marked && File(rootfs, "usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js").exists()
     }
 
     /** 本类启动的守护任务中，优先取仍在运行的那条。 */

@@ -734,7 +734,8 @@ private fun PackageProfileInstallProgress.summary(context: Context, profileTitle
             context.getString(R.string.linux_profile_stage_downloading, profileTitle)
         }
         PackageProfileInstallStage.INSTALLING ->
-            context.getString(R.string.linux_profile_stage_installing, profileTitle)
+            detailRes?.let { context.getString(it) }
+                ?: context.getString(R.string.linux_profile_stage_installing, profileTitle)
         PackageProfileInstallStage.COMPLETE -> context.getString(R.string.linux_profile_stage_complete)
     }
 
