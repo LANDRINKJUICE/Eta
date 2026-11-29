@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.screens.terminal
 
 import android.content.Context
 import android.text.format.Formatter
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,7 @@ import io.github.mangi.eta.agent.terminal.linux.DebianEnvironmentState
 import io.github.mangi.eta.agent.terminal.linux.DebianInstallProgress
 import io.github.mangi.eta.agent.terminal.linux.DebianInstallResult
 import io.github.mangi.eta.agent.terminal.linux.DebianInstallStage
+import io.github.mangi.eta.agent.terminal.linux.DshRuntimeManager
 import io.github.mangi.eta.agent.terminal.linux.LinuxApkAnalysisInstaller
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.LinuxExecutionBackend
@@ -67,6 +69,7 @@ private enum class InstallTarget {
     NODE,
     SSH,
     MAGPIE,
+    DSH,
 }
 
 private data class PackageProfileUi(
@@ -109,6 +112,13 @@ private val packageProfileUis = listOf(
         titleRes = R.string.linux_magpie_gateway,
         summaryRes = R.string.linux_magpie_gateway_summary,
         readyRes = R.string.linux_magpie_gateway_ready,
+    ),
+    PackageProfileUi(
+        target = InstallTarget.DSH,
+        profile = LinuxPackageProfiles.DSH,
+        titleRes = R.string.linux_dsh_tools,
+        summaryRes = R.string.linux_dsh_tools_summary,
+        readyRes = R.string.linux_dsh_tools_ready,
     ),
 )
 
@@ -157,6 +167,7 @@ internal fun LinuxEnvironmentScreen(
     // 切换发行版或 backend 都会换 rootfs，运行状态需要按新环境重新判断。
     var magpieRunning by remember(selectedDistribution, backend) { mutableStateOf(false) }
     var magpieBusy by remember { mutableStateOf(false) }
+    var magpieStopConfirm by remember { mutableStateOf(false) }
     var magpieUninstallConfirm by remember { mutableStateOf(false) }
 
     /** 探测网关是否在跑。首次进入、安装完成、启停与卸载后都走这里。 */
@@ -166,6 +177,24 @@ internal fun LinuxEnvironmentScreen(
 
     LaunchedEffect(magpieManager, backend) {
         refreshMagpieRunning()
+    }
+
+    // dsh 与 Magpie 一样只在本页启停与卸载，状态单独跟踪。
+    val dshManager = remember(appContext, selectedDistribution) {
+        DshRuntimeManager(appContext, selectedDistribution)
+    }
+    var dshRunning by remember(selectedDistribution, backend) { mutableStateOf(false) }
+    var dshBusy by remember { mutableStateOf(false) }
+    var dshStopConfirm by remember { mutableStateOf(false) }
+    var dshUninstallConfirm by remember { mutableStateOf(false) }
+
+    /** 探测 dsh 面板是否在跑；它没有固定端口，以守护任务是否存活为准。 */
+    suspend fun refreshDshRunning() {
+        dshRunning = dshManager.running()
+    }
+
+    LaunchedEffect(dshManager, backend) {
+        refreshDshRunning()
     }
     var busyTarget by remember { mutableStateOf<InstallTarget?>(null) }
     var progress by remember { mutableStateOf<AlpineInstallProgress?>(null) }
@@ -425,6 +454,13 @@ internal fun LinuxEnvironmentScreen(
                                         SettingsDataStore.setMagpieFirstRunConfirmed(false)
                                         refreshMagpieRunning()
                                     }
+                                    if (profileUi.target == InstallTarget.DSH &&
+                                        profileReady[InstallTarget.DSH] == true
+                                    ) {
+                                        // 重新安装后需要再做一次运行授权。
+                                        SettingsDataStore.setDshFirstRunConfirmed(false)
+                                        refreshDshRunning()
+                                    }
                                     profileProgressSummary = null
                                     busyTarget = null
                                     resultMessage = result.toMessage(context, profileTitle)
@@ -444,20 +480,7 @@ internal fun LinuxEnvironmentScreen(
                                             minWidth = 0.dp,
                                             minHeight = 32.dp,
                                             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            onClick = {
-                                                if (!magpieBusy) {
-                                                    magpieBusy = true
-                                                    coroutineScope.launch {
-                                                        try {
-                                                            magpieManager.stop()
-                                                            refreshMagpieRunning()
-                                                        } finally {
-                                                            // 异常也要解锁，否则两个按钮会一直灰着。
-                                                            magpieBusy = false
-                                                        }
-                                                    }
-                                                }
-                                            },
+                                            onClick = { if (!magpieBusy) magpieStopConfirm = true },
                                         )
                                     }
                                     TextButton(
@@ -467,6 +490,27 @@ internal fun LinuxEnvironmentScreen(
                                         minHeight = 32.dp,
                                         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                         onClick = { if (!magpieBusy) magpieUninstallConfirm = true },
+                                    )
+                                }
+                                // dsh 已安装时同样提供停止与卸载，走各自的二次确认。
+                                if (profileUi.target == InstallTarget.DSH && ready) {
+                                    if (dshRunning) {
+                                        TextButton(
+                                            text = stringResource(R.string.dsh_stop),
+                                            enabled = !dshBusy,
+                                            minWidth = 0.dp,
+                                            minHeight = 32.dp,
+                                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            onClick = { if (!dshBusy) dshStopConfirm = true },
+                                        )
+                                    }
+                                    TextButton(
+                                        text = stringResource(R.string.dsh_uninstall),
+                                        enabled = !dshBusy,
+                                        minWidth = 0.dp,
+                                        minHeight = 32.dp,
+                                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        onClick = { if (!dshBusy) dshUninstallConfirm = true },
                                     )
                                 }
                                 TextButton(
@@ -555,6 +599,103 @@ internal fun LinuxEnvironmentScreen(
                     } finally {
                         // 异常也要解锁，否则按钮会一直灰着。
                         magpieBusy = false
+                    }
+                }
+            },
+        )
+    }
+
+    // 停止网关会中断正在使用的面板，先让用户确认。
+    GlassDialog(
+        show = magpieStopConfirm,
+        backdrop = currentGlassOverlayBackdrop(),
+        title = stringResource(R.string.magpie_stop_confirm_title),
+        summary = stringResource(R.string.magpie_stop_confirm_message),
+        onDismissRequest = { magpieStopConfirm = false },
+    ) {
+        DialogActions(
+            confirmText = stringResource(R.string.magpie_stop),
+            onCancel = { magpieStopConfirm = false },
+            onConfirm = {
+                magpieStopConfirm = false
+                magpieBusy = true
+                coroutineScope.launch {
+                    try {
+                        magpieManager.stop()
+                        refreshMagpieRunning()
+                    } finally {
+                        // 异常也要解锁，否则按钮会一直灰着。
+                        magpieBusy = false
+                    }
+                }
+            },
+        )
+    }
+
+    // 停止 dsh 会关掉正在使用的网页面板，先让用户确认。
+    GlassDialog(
+        show = dshStopConfirm,
+        backdrop = currentGlassOverlayBackdrop(),
+        title = stringResource(R.string.dsh_stop_confirm_title),
+        summary = stringResource(R.string.dsh_stop_confirm_message),
+        onDismissRequest = { dshStopConfirm = false },
+    ) {
+        DialogActions(
+            confirmText = stringResource(R.string.dsh_stop),
+            onCancel = { dshStopConfirm = false },
+            onConfirm = {
+                dshStopConfirm = false
+                dshBusy = true
+                coroutineScope.launch {
+                    try {
+                        dshManager.stop()
+                        refreshDshRunning()
+                    } finally {
+                        // 异常也要解锁，否则按钮会一直灰着。
+                        dshBusy = false
+                    }
+                }
+            },
+        )
+    }
+
+    // 卸载会删掉程序、数据与 pnpm，属于不可撤销操作，先让用户确认。
+    GlassDialog(
+        show = dshUninstallConfirm,
+        backdrop = currentGlassOverlayBackdrop(),
+        title = stringResource(R.string.dsh_uninstall_confirm_title),
+        summary = stringResource(R.string.dsh_uninstall_confirm_message),
+        onDismissRequest = { dshUninstallConfirm = false },
+    ) {
+        DialogActions(
+            confirmText = stringResource(R.string.dsh_uninstall),
+            destructive = true,
+            onCancel = { dshUninstallConfirm = false },
+            onConfirm = {
+                dshUninstallConfirm = false
+                dshBusy = true
+                coroutineScope.launch {
+                    try {
+                        val removed = dshManager.uninstall()
+                        if (removed) SettingsDataStore.setDshFirstRunConfirmed(false)
+                        refreshDshRunning()
+                        profileReady = profileReady +
+                            (InstallTarget.DSH to profileInstallers.getValue(InstallTarget.DSH).isReady())
+                        Toast.makeText(
+                            context,
+                            if (removed) {
+                                context.getString(R.string.action_done)
+                            } else {
+                                context.getString(
+                                    R.string.linux_profile_stage_failed,
+                                    context.getString(R.string.linux_dsh_tools),
+                                )
+                            },
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } finally {
+                        // 异常也要解锁，否则按钮会一直灰着。
+                        dshBusy = false
                     }
                 }
             },

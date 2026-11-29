@@ -193,10 +193,11 @@ sourceType = MAGPIE, isBuiltIn = true, sortOrder = 12
 | 菜单项 | `res/drawable/ic_magpie.xml` | 单色矢量，`GlassPopupItem` 要求 `ImageVector`，跟随主题着色 |
 | Provider 列表 | `res/drawable-xxxhdpi/provider_logo_magpie.webp` | 128×128 彩色位图，与其他内置 logo 同规格 |
 
-矢量图标由上游 `icon-256.png` 经 potrace 描摹。
-路径坐标在 614–1557，实际包围盒换算到 256 viewport 后仅占 61–156，
-因此 viewport 设为 `108.46`、平移 `(-54.32, 160.63)`，使鸟形占 87%×91% 并居中。
-直接沿用 potrace 的 `scale(0.1)` 会导致图标过小。
+矢量图标由上游 `icon-256.png` 经 potrace 描摹，路径坐标为 potrace 的大整数坐标。
+内层 group 沿用描摹时的 `scale(0.1 / -0.1)` 与 `translate(-40.81, 213.84)` 把坐标搬进 viewport；
+外层再套一层 `scale(0.90145)` + `translate(8.1360, 9.3114)`，把墨迹收到画布宽度的 83% 并居中。
+83% 是 Miuix/Material 图标集的标准内容区比例（24dp 画布、20dp 内容），
+这样与「打开终端」「打开浏览器」等内置图标的光学尺寸一致，菜单里不会显得忽大忽小。
 
 ---
 
@@ -267,6 +268,48 @@ res/values*/strings.xml                         +14×3   三语文案
 ---
 
 ## 11. 变更记录
+
+### 2026-11-29：DeepSeek Harness 托管接入
+
+- 新增 dsh（DeepSeek Harness）作为纯容器托管的外部程序：Linux 工具环境页可安装、停止、卸载
+- pnpm 随 dsh 一起全局安装，卸载时一并删除；不集成 provider、不做能力桥、不改 dsh 源码
+- 首页溢出菜单在 dsh 已安装后出现「打开Dsh」，首次打开需确认，
+  之后启动并用系统浏览器打开它的网页面板（地址从 dsh 日志读取，随机端口 + token）
+- Magpie 的「停止」按钮增加二次确认，原有启停、面板与 provider 行为不变
+
+实现要点（真机前已在本机实测验证）：
+
+- **版本**：dsh 用 `0.2.3-alpha.3`（npm 上 `alpha` 标签的最新版）。它的 `engines.node` 要求
+  `^24.22.3 || >=26.13.1`，因此把受管 Node 从 26.8.1 升到 **26.13.1**；两者 ABI 都是 147，
+  已装的原生模块无需重编。`NODE_TOOLS_REVISION` 提到 3、`DSH_TOOLS_REVISION` 提到 2，
+  已装用户会重走一次安装。
+- 安装命令固定 `--prefix /usr/local`：npm 的全局前缀默认跟随 node 安装目录
+  （Debian 在 `/opt/eta/node/<ver>`、Alpine 在 `/usr`），不固定会让程序散落各处、卸载删不净。
+- 安装命令带 `--allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,protobufjs`：
+  npm 默认拒绝执行安装脚本，缺了这些原生模块 dsh 的终端与子进程能力会坏。
+- 启动为 `dsh web --no-open --port 0`，端口随机，面板地址从任务日志里正则提取；
+  实测日志形如 `dsh web: http://127.0.0.1:<port>/?token=...`（rc.5 与 alpha.3 一致）。
+- 停止：先按 supervisor 记录有序停止（宽限 10s），再按启动时注入的
+  `ETA_DSH_INSTANCE` 环境变量扫 `/proc` 清理脱离进程组的残留，最后再扫一次确认输出为空。
+  实测 SIGTERM 后无残留进程。
+- 卸载：停止不干净直接拒绝动文件；删除程序、pnpm、`/root/.dsh`、pnpm store 与 npm 缓存、
+  完成标记，逐个绝对路径，删完回读确认没有残留才算成功。实测 831M 清到 3.5K，路径全部消失。
+
+本次改动文件：
+
+```
+agent/terminal/linux/DshRuntimeManager.kt      259 行  新增：启停、面板地址、停止扫尾、卸载
+agent/terminal/linux/LinuxPackageProfiles.kt   +29 -1  DSH profile 与安装脚本
+agent/terminal/linux/AlpineEnvironmentPaths.kt  +4 -1  marker 与两个 revision
+agent/terminal/linux/PinnedLinuxToolInstaller.kt +5 -5  Node 升到 26.13.1
+data/datastore/SettingsDataStore.kt            +16    首次运行确认的读写
+ui/app/AgentAppRoot.kt                        +116    状态、打开动作、首次确认框
+ui/app/AgentAppShell.kt                        +33    菜单项与四层参数链
+ui/screens/terminal/LinuxEnvironmentScreen.kt +155 -14 安装行、停止/卸载、三个确认框
+res/drawable/ic_dsh.xml                        18 行  新增：DeepSeek 官方虎鲸矢量图标
+res/drawable/ic_magpie.xml                     +14 -8 外层缩放校准到 83%（pathData 未改）
+res/values*/strings.xml                       +17/+18/+18  三语文案
+```
 
 ### 2026-11-26 四版：可用性修复与惯例对齐
 

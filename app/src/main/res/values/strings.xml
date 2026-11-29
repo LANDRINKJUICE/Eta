@@ -69,6 +69,23 @@
   <string name="magpie_uninstall_failed">Failed to uninstall Magpie</string>
   <string name="magpie_uninstall_confirm_title">Uninstall Magpie?</string>
   <string name="magpie_uninstall_confirm_message">The gateway will stop and its binary will be deleted. Your Magpie provider settings are kept, so reinstalling restores them.</string>
+  <string name="action_open_dsh">Open Dsh</string>
+  <string name="linux_dsh_tools">DeepSeek Harness</string>
+  <string name="linux_dsh_tools_summary">Install DeepSeek Harness (dsh) into the Linux environment together with pnpm; open its web panel from the chat menu</string>
+  <string name="linux_dsh_tools_ready">DeepSeek Harness is installed; open its web panel from the chat menu</string>
+  <string name="dsh_stop">Stop</string>
+  <string name="dsh_uninstall">Uninstall</string>
+  <string name="dsh_stop_confirm_title">Stop DeepSeek Harness?</string>
+  <string name="dsh_stop_confirm_message">The running dsh web panel will be stopped. You can start it again from the chat menu.</string>
+  <string name="dsh_uninstall_confirm_title">Uninstall DeepSeek Harness?</string>
+  <string name="dsh_uninstall_confirm_message">The dsh process will be stopped and its program, data and pnpm will be deleted. This cannot be undone.</string>
+  <string name="dsh_run_confirm_title">Open DeepSeek Harness?</string>
+  <string name="dsh_run_confirm_message">dsh will start its web panel inside Linux and open it in your browser.</string>
+  <string name="dsh_run">Open</string>
+  <string name="dsh_not_running">DeepSeek Harness did not start. Check the Linux environment and try again.</string>
+  <string name="dsh_not_installed">DeepSeek Harness is not installed. Install it from Linux tools first.</string>
+  <string name="magpie_stop_confirm_title">Stop the Magpie gateway?</string>
+  <string name="magpie_stop_confirm_message">The running Magpie gateway will be stopped. You can start it again from the chat menu.</string>
   <string name="route_tools">Tools</string>
   <string name="route_skills" translatable="false">Skills</string>
   <string name="route_permissions">Permissions</string>

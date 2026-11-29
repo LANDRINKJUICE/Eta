@@ -13,13 +13,16 @@ internal object AlpineEnvironmentPaths {
     const val NODE_TOOLS_MARKER = ".eta-node-tools-ready"
     const val SSH_TOOLS_MARKER = ".eta-ssh-tools-ready"
     const val MAGPIE_GATEWAY_MARKER = ".eta-magpie-gateway-ready"
+    const val DSH_TOOLS_MARKER = ".eta-dsh-tools-ready"
     const val TOOLSET_REVISION = 1
     const val APK_ANALYSIS_REVISION = 1
     const val PYTHON_TOOLS_REVISION = 1
     // revision 2：Debian 规格补装 libatomic1，已就绪环境需重走安装补齐依赖。
-    const val NODE_TOOLS_REVISION = 2
+    // revision 3：Node 升到 26.13.1（dsh 0.2.3-alpha 的 engines 要求 >=26.13.1）。
+    const val NODE_TOOLS_REVISION = 3
     const val SSH_TOOLS_REVISION = 1
     const val MAGPIE_GATEWAY_REVISION = 1
+    const val DSH_TOOLS_REVISION = 2
 
     fun environmentDir(context: Context): File =
         LinuxEnvironmentPaths.environmentDir(context, LinuxDistribution.ALPINE)

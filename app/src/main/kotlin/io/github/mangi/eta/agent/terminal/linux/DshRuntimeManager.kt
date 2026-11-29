@@ -1,0 +1,259 @@
+package io.github.mangi.eta.agent.terminal.linux
+
+import android.content.Context
+import io.github.mangi.eta.agent.terminal.DaemonStartResult
+import io.github.mangi.eta.agent.terminal.DetachedTask
+import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
+import io.github.mangi.eta.agent.terminal.LinuxDistribution
+import io.github.mangi.eta.agent.terminal.TerminalEnvironment
+import io.github.mangi.eta.agent.terminal.TerminalRuntime
+import io.github.mangi.eta.agent.terminal.shellQuote
+import io.github.mangi.eta.core.AndroidAgentLogger
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * 管理 Linux 环境内的 DeepSeek Harness（dsh）网页面板进程。
+ *
+ * 程序与 pnpm 由 [LinuxPackageProfiles.DSH] 安装进容器，本类只负责启停与面板入口；
+ * 不集成 provider，也不做能力桥，dsh 完全作为外部程序在容器里运行。
+ *
+ * `dsh web --no-open --port 0` 把面板地址（含随机端口与 token）打到自己的日志，
+ * 面板入口从日志里读地址，交给系统浏览器打开。
+ */
+internal class DshRuntimeManager(
+    context: Context,
+    private val distribution: LinuxDistribution,
+) {
+
+    private val appContext = context.applicationContext
+
+    private fun rootfsPath(): String =
+        LinuxEnvironmentPaths.rootfsDir(appContext, distribution).absolutePath
+
+    // 与 AgentLocalTools 一致：必须给出 rootfs，否则 supervisor 取不到路径，
+    // 直接返回「Linux rootfs 未配置」，进程不会被拉起。
+    // 用 provider 而非固定值：发行版或 backend 变化后 rootfs 会换，supervisor 需跟着取新值。
+    private val supervisor = DetachedTaskSupervisor(
+        logger = AndroidAgentLogger,
+        recordsFile = DetachedTaskSupervisor.defaultRecordsFile(appContext),
+        linuxRootfsPathProvider = { rootfsPath() },
+        linuxSharedMountsProvider = { SharedFolderMounts.current() },
+    )
+
+    private fun environment(): TerminalEnvironment = when (distribution) {
+        LinuxDistribution.ALPINE -> TerminalEnvironment.ALPINE
+        LinuxDistribution.DEBIAN -> TerminalEnvironment.DEBIAN
+    }
+
+    /** 本次启动使用的实例标记，供 stop 扫尾时按环境变量找回漏网进程。 */
+    private var instanceTag: String? = null
+
+    /** 程序是否已安装：rootfs 就绪且全局 bin 下有 dsh（链接存在即可，不在这里判可执行）。 */
+    suspend fun installed(): Boolean = withContext(Dispatchers.IO) {
+        val rootfs = File(rootfsPath())
+        if (!LinuxEnvironmentPaths.rootfsReady(rootfs.absolutePath)) return@withContext false
+        File(rootfs, "usr/local/bin/dsh").exists()
+    }
+
+    /** 本类启动的守护任务中，优先取仍在运行的那条。 */
+    private fun runtimeTask(): DetachedTask? {
+        val tasks = supervisor.list().filter { it.task.description == TASK_DESCRIPTION }
+        return (tasks.firstOrNull { it.running } ?: tasks.lastOrNull())?.task
+    }
+
+    /** 仅取仍在运行的那条；已完成的历史记录不参与“是否在跑”的判断。 */
+    private fun runningTask(): DetachedTask? =
+        supervisor.list().firstOrNull { it.running && it.task.description == TASK_DESCRIPTION }?.task
+
+    /** 从守护任务的启动命令里取回实例标记；App 重启后仍能据此扫尾。 */
+    private fun taskTag(task: DetachedTask): String? =
+        INSTANCE_TAG_REGEX.find(task.command)?.groupValues?.get(1)
+
+    /** 读某个任务日志里的面板地址；日志按任务分文件，不会读到上一次的死链接。 */
+    private fun readUrl(taskId: String): String? {
+        val logs = supervisor.readLogs(taskId)
+        if (!logs.ok) return null
+        return WEB_URL_REGEX.findAll(logs.text).lastOrNull()?.groupValues?.get(1)
+    }
+
+    /** supervisor 记录里仍有存活的 dsh 任务。 */
+    suspend fun running(): Boolean = withContext(Dispatchers.IO) {
+        supervisor.list().any { it.running && it.task.description == TASK_DESCRIPTION }
+    }
+
+    /**
+     * 打开面板并返回浏览器地址。
+     *
+     * 已在运行时直接复用当前日志里的地址，不重启进程——重启会掐断用户正在用的会话。
+     * 只有确实没在跑（或日志里拿不到地址）才重新拉起；端口随机，地址只能从日志里取。
+     */
+    suspend fun start(): String? {
+        // supervisor.list() 要读记录文件，不能在主线程上做。
+        val active = withContext(Dispatchers.IO) { runningTask() }
+        active?.let { task ->
+            withContext(Dispatchers.IO) { readUrl(task.id) }?.let { return it }
+            // 日志里拿不到地址，说明这条实例已经不可用；停掉后重新拉起。
+            if (!stop()) return null
+        }
+        val environment = environment()
+        val identity = TerminalRuntime.defaultIdentity(environment, rootfsPath())
+        val tag = UUID.randomUUID().toString()
+        instanceTag = tag
+        // supervisor.start 内部用 ProcessBuilder + waitFor，最长阻塞 10 秒，必须离开主线程。
+        val started = withContext(Dispatchers.IO) {
+            supervisor.start(
+                command = "HOME=/root DSH_HOME=/root/.dsh ETA_DSH_INSTANCE=$tag " +
+                    "exec /usr/local/bin/dsh web --no-open --port 0",
+                cwd = "/root",
+                identity = identity,
+                environment = environment,
+                commandTask = false,
+                description = TASK_DESCRIPTION,
+            ) as? DaemonStartResult.Started
+        }
+        AndroidAgentLogger.info(
+            "Dsh action=start outcome=${if (started != null) "submitted" else "failed"} identity=$identity",
+        )
+        val task = started?.task ?: return null
+        val deadline = System.currentTimeMillis() + START_TIMEOUT_MS
+        while (System.currentTimeMillis() < deadline) {
+            val logs = withContext(Dispatchers.IO) { supervisor.readLogs(task.id) }
+            if (logs.ok) {
+                val url = WEB_URL_REGEX.findAll(logs.text).lastOrNull()?.groupValues?.get(1)
+                if (url != null) return url
+            }
+            delay(POLL_INTERVAL_MS)
+        }
+        // 拿不到地址说明这次启动废了，回收掉刚拉起的进程，别留一个看不见的实例在后台。
+        AndroidAgentLogger.info("Dsh action=start outcome=timeout id=${task.id}")
+        stop()
+        return null
+    }
+
+    /** 停止面板：先按 supervisor 记录有序停止，再按实例标记扫掉漏网进程。 */
+    suspend fun stop(): Boolean = withContext(Dispatchers.IO) {
+        val task = runtimeTask()
+        val stopped = if (task == null) {
+            true
+        } else {
+            supervisor.stop(task.id, gracefulWaitMs = STOP_GRACE_MS).also { result ->
+                AndroidAgentLogger.info(
+                    "Dsh action=stop outcome=${if (result) "succeeded" else "failed"} id=${task.id}",
+                )
+            }
+        }
+        // supervisor 按进程组回收；再按实例标记扫一遍 /proc，补掉脱离组漏网的进程。
+        // 标记优先用本实例内存里的，App 重启后从任务记录的命令行里取回来。
+        // 两者都拿不到时无从识别进程，只能依赖上面的进程组回收。
+        val tag = instanceTag ?: task?.let { taskTag(it) }
+        if (tag == null) return@withContext stopped
+        val sweep = """
+            tag=${shellQuote(tag)}
+            for p in /proc/[0-9]*; do
+              [ -r "${'$'}p/environ" ] || continue
+              if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "ETA_DSH_INSTANCE=${'$'}tag"; then
+                pid=${'$'}{p#/proc/}
+                kill -9 "${'$'}pid" 2>/dev/null
+              fi
+            done
+        """.trimIndent()
+        InstallerShellRunner.run(
+            command = sweep,
+            timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
+            environment = environment(),
+            linuxRootfsPath = rootfsPath(),
+        )
+        // 同样条件再跑一遍，只打印剩余 pid；输出为空才算停干净。
+        val check = """
+            tag=${shellQuote(tag)}
+            for p in /proc/[0-9]*; do
+              [ -r "${'$'}p/environ" ] || continue
+              if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "ETA_DSH_INSTANCE=${'$'}tag"; then
+                pid=${'$'}{p#/proc/}
+                echo "${'$'}pid"
+              fi
+            done
+        """.trimIndent()
+        val verify = InstallerShellRunner.run(
+            command = check,
+            timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
+            environment = environment(),
+            linuxRootfsPath = rootfsPath(),
+        )
+        // 输出里可能混入 shell 提示或警告，只认纯数字行，避免把已停干净误判成有残留。
+        val leftover = verify.output.lineSequence().any { it.trim().toIntOrNull() != null }
+        val clean = stopped && verify.exitCode == 0 && !leftover
+        if (clean) instanceTag = null
+        clean
+    }
+
+    /** 卸载：先停进程，再逐个删掉 dsh、pnpm、用户数据与完成标记，最后回读确认。 */
+    suspend fun uninstall(): Boolean = withContext(Dispatchers.IO) {
+        // 停不干净就不动文件：留着半死不活的进程只会更难收拾。
+        if (!stop()) return@withContext false
+        // 这些路径都在 rootfs 内、属主是 root，App 进程的 File.delete() 删不动，
+        // 与安装时写 marker 一样在 Linux 环境内以默认身份执行；逐个写全，不用通配符。
+        val paths = listOf(
+            "/usr/local/lib/node_modules/@deepseek-ai/dsh",
+            "/usr/local/lib/node_modules/@deepseek-ai",
+            "/usr/local/lib/node_modules/pnpm",
+            "/usr/local/bin/dsh",
+            "/usr/local/bin/pnpm",
+            "/usr/local/bin/pnpx",
+            // dsh 自己的数据：会话、附件、profiles、凭据、日志全在 DSH_HOME 下。
+            "/root/.dsh",
+            // pnpm 的全局 store 与元数据缓存，随 pnpm 一起卸。
+            "/root/.local/share/pnpm",
+            "/root/.cache/pnpm",
+            // npm 装 dsh 时写下的包缓存；删掉不影响其它 npm 使用，它会自行重建。
+            "/root/.npm/_cacache",
+            "/${LinuxPackageProfiles.DSH.markerName}",
+        )
+        // rm -rf 对不存在的路径也返回 0，光看退出码证明不了删干净，删完要回读。
+        val command = "rm -rf " + paths.joinToString(" ") { shellQuote(it) }
+        val result = InstallerShellRunner.run(
+            command = command,
+            timeoutSeconds = UNINSTALL_TIMEOUT_SECONDS,
+            environment = environment(),
+            linuxRootfsPath = rootfsPath(),
+        )
+        val leftovers = if (result.exitCode != 0) {
+            emptyList()
+        } else {
+            InstallerShellRunner.run(
+                command = "for f in " + paths.joinToString(" ") { shellQuote(it) } +
+                    "; do { [ -e \"${'$'}f\" ] || [ -L \"${'$'}f\" ]; } && echo \"${'$'}f\"; done",
+                timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
+                environment = environment(),
+                linuxRootfsPath = rootfsPath(),
+            ).output.lineSequence().map { it.trim() }.filter { it.startsWith("/") }.toList()
+        }
+        val removed = result.exitCode == 0 && leftovers.isEmpty()
+        AndroidAgentLogger.info(
+            "Dsh action=uninstall outcome=${if (removed) "succeeded" else "failed"} " +
+                "exitCode=${result.exitCode} remaining=${leftovers.size} outputChars=${result.output.length}",
+        )
+        if (removed) instanceTag = null
+        removed
+    }
+
+    companion object {
+        private const val TASK_DESCRIPTION = "dsh-runtime"
+        private const val START_TIMEOUT_MS = 60_000L
+        private const val POLL_INTERVAL_MS = 500L
+        /** dsh 收到 SIGTERM 后有序退出上限约 5s，留余量给进程组回收。 */
+        private const val STOP_GRACE_MS = 10_000L
+        private const val SWEEP_TIMEOUT_SECONDS = 15L
+        private const val UNINSTALL_TIMEOUT_SECONDS = 30L
+
+        /** dsh web 把面板地址打到日志，端口由 --port 0 随机分配。 */
+        private val WEB_URL_REGEX = Regex("""dsh web: (http://127\.0\.0\.1:\d+/\?token=\S+)""")
+
+        /** 启动命令里的实例标记，stop 扫尾与 App 重启后的恢复都靠它。 */
+        private val INSTANCE_TAG_REGEX = Regex("""ETA_DSH_INSTANCE=([0-9a-fA-F-]{36})""")
+    }
+}

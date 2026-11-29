@@ -165,6 +165,7 @@ internal object SettingsDataStore {
     private val LINUX_DISTRIBUTION = stringPreferencesKey("linux_distribution")
     private val MAGPIE_FIRST_RUN_CONFIRMED = booleanPreferencesKey("magpie_first_run_confirmed")
     private val MAGPIE_PANEL_KEY = stringPreferencesKey("magpie_panel_key")
+    private val DSH_FIRST_RUN_CONFIRMED = booleanPreferencesKey("dsh_first_run_confirmed")
     private val APPEARANCE_THEME_MODE = stringPreferencesKey("appearance_theme_mode")
     private val APPEARANCE_MONET_ENABLED = booleanPreferencesKey("appearance_monet_enabled")
     private val APPEARANCE_PALETTE_STYLE = stringPreferencesKey("appearance_palette_style")
@@ -305,6 +306,21 @@ internal object SettingsDataStore {
         ensureInitialized()
         dataStore.edit { preferences ->
             if (confirmed) preferences[MAGPIE_FIRST_RUN_CONFIRMED] = true else preferences.remove(MAGPIE_FIRST_RUN_CONFIRMED)
+        }
+    }
+
+    /** Dsh 网页面板是否已完成首次运行授权；安装与卸载时都会重置为未确认。 */
+    suspend fun dshFirstRunConfirmed(): Boolean {
+        ensureInitialized()
+        return dataStore.data.catch { cause ->
+            if (cause is IOException) emit(emptyPreferences()) else throw cause
+        }.map { it[DSH_FIRST_RUN_CONFIRMED] ?: false }.first()
+    }
+
+    suspend fun setDshFirstRunConfirmed(confirmed: Boolean) {
+        ensureInitialized()
+        dataStore.edit { preferences ->
+            if (confirmed) preferences[DSH_FIRST_RUN_CONFIRMED] = true else preferences.remove(DSH_FIRST_RUN_CONFIRMED)
         }
     }
 

@@ -52,6 +52,7 @@ import io.github.mangi.eta.ui.screens.scheduled.ScheduledTaskDetailScreen
 import io.github.mangi.eta.ui.screens.scheduled.ScheduledTaskEditorScreen
 import io.github.mangi.eta.ui.screens.scheduled.ScheduledTasksScreen
 import io.github.mangi.eta.core.AndroidAgentLogger
+import io.github.mangi.eta.agent.terminal.linux.DshRuntimeManager
 import io.github.mangi.eta.agent.terminal.linux.MagpieGatewayManager
 import io.github.mangi.eta.data.datastore.SettingsDataStore
 import io.github.mangi.eta.data.repository.LinuxEnvironmentSettingsRepository
@@ -210,6 +211,9 @@ fun AgentAppRoot(
     var magpieInstalled by remember { mutableStateOf(false) }
     var magpiePendingAction by remember { mutableStateOf<MagpiePendingAction?>(null) }
     var magpieBusy by remember { mutableStateOf(false) }
+    var dshInstalled by remember { mutableStateOf(false) }
+    var dshPendingAction by remember { mutableStateOf<DshPendingAction?>(null) }
+    var dshBusy by remember { mutableStateOf(false) }
     val conversationExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/markdown"),
     ) { uri ->
@@ -281,6 +285,42 @@ fun AgentAppRoot(
         }
         magpieLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { magpieLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // dsh 与 Magpie 一样跟随当前 Linux 发行版，切换发行版后自动重建。
+    val dshAppContext = context.applicationContext
+    val dshDistribution by remember(dshAppContext) {
+        LinuxEnvironmentSettingsRepository.selectedFlow(dshAppContext)
+    }.collectAsStateWithLifecycle(
+        initialValue = LinuxEnvironmentSettingsRepository.current(dshAppContext),
+    )
+    val dshManager = remember(dshAppContext, dshDistribution) {
+        DshRuntimeManager(dshAppContext, dshDistribution)
+    }
+    // 菜单项以 dshInstalled 为准：它由下面的探测填充，未就绪时天然不显示。
+    var dshFirstRunConfirmed by remember { mutableStateOf(false) }
+
+    /** 探测安装状态与首次运行授权。首帧、回到前台、切回首页、启动失败时都走这里。 */
+    suspend fun refreshDshState() {
+        dshInstalled = dshManager.installed()
+        // 安装与卸载都会重置授权标记，这里一并同步，避免内存与磁盘不一致。
+        dshFirstRunConfirmed = SettingsDataStore.dshFirstRunConfirmed()
+    }
+
+    LaunchedEffect(dshManager) {
+        refreshDshState()
+    }
+
+    // 装完 dsh 后回到会话页要立刻看到菜单项：随 Activity 回到前台重新探测。
+    val dshLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(dshLifecycleOwner, dshManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                uiScope.launch { refreshDshState() }
+            }
+        }
+        dshLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { dshLifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(requestedConversationId) {
@@ -399,6 +439,40 @@ fun AgentAppRoot(
         }
     }
 
+    /**
+     * 启动 dsh 网页面板并用系统浏览器打开。与 Magpie 一样直接从交互处 launch，
+     * busy 只用于挡重入；面板地址由 dshManager.start() 从 dsh 日志里读出来。
+     */
+    val openDsh: () -> Unit = {
+        if (!dshBusy) {
+            dshBusy = true
+            uiScope.launch {
+                try {
+                    val installed = dshManager.installed()
+                    dshInstalled = installed
+                    if (!installed) {
+                        Toast.makeText(context, R.string.dsh_not_installed, Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    val url = dshManager.start()
+                    if (url != null) {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(context, R.string.provider_i18n_no_browser, Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        // 启动失败：重新确认安装状态，避免菜单停留在过期判断上。
+                        refreshDshState()
+                        Toast.makeText(context, R.string.dsh_not_running, Toast.LENGTH_SHORT).show()
+                    }
+                } finally {
+                    dshBusy = false
+                }
+            }
+        }
+    }
+
     @Composable
     fun RoutedShell(
         route: AppRoute,
@@ -433,6 +507,19 @@ fun AgentAppRoot(
             onRefreshMagpieState = {
                 if (!magpieBusy) {
                     uiScope.launch { refreshMagpieState() }
+                }
+            },
+            dshInstalled = dshInstalled,
+            onOpenDsh = {
+                if (dshFirstRunConfirmed) {
+                    openDsh()
+                } else if (!dshBusy) {
+                    dshPendingAction = DshPendingAction.ConfirmFirstRun
+                }
+            },
+            onRefreshDshState = {
+                if (!dshBusy) {
+                    uiScope.launch { refreshDshState() }
                 }
             },
             onSelectConversation = { conversationId -> selectConversation(conversationId) },
@@ -496,6 +583,7 @@ fun AgentAppRoot(
                 // 从 Linux 工具页返回首页时刷新 Magpie 状态：安装或卸载都发生在那一页。
                 if (route == AppRoute.Home) {
                     refreshMagpieState()
+                    refreshDshState()
                 }
             }
         }
@@ -1109,6 +1197,29 @@ fun AgentAppRoot(
         )
     }
 
+    val dshConfirmFirstRun = dshPendingAction == DshPendingAction.ConfirmFirstRun
+    GlassDialog(
+        show = dshConfirmFirstRun,
+        backdrop = sceneBackdrop,
+        title = stringResource(R.string.dsh_run_confirm_title),
+        summary = stringResource(R.string.dsh_run_confirm_message),
+        onDismissRequest = { dshPendingAction = null },
+    ) {
+        DialogActions(
+            confirmText = stringResource(R.string.dsh_run),
+            onCancel = { dshPendingAction = null },
+            onConfirm = {
+                dshPendingAction = null
+                // 首次放行：记下授权，然后直接启动，不再走状态位触发。
+                uiScope.launch {
+                    SettingsDataStore.setDshFirstRunConfirmed(true)
+                    dshFirstRunConfirmed = true
+                }
+                openDsh()
+            },
+        )
+    }
+
     var retainedDeleteMessage by remember { mutableStateOf<MessageMutationTarget?>(null) }
     messageDeleteTarget?.let { retainedDeleteMessage = it }
     val deleteMessageSummary = retainedDeleteMessage?.let { target ->
@@ -1187,6 +1298,11 @@ private val CorePermissionAttentionIds = setOf(
 
 /** Magpie 首次运行的待确认状态。确认后直接调用 openMagpieGateway。 */
 private enum class MagpiePendingAction {
+    ConfirmFirstRun,
+}
+
+/** Dsh 首次运行的待确认状态。确认后直接调用 openDsh。 */
+private enum class DshPendingAction {
     ConfirmFirstRun,
 }
 

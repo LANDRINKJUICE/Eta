@@ -107,6 +107,9 @@ internal fun AgentAppShell(
     magpieInstalled: Boolean,
     onOpenMagpie: () -> Unit,
     onRefreshMagpieState: () -> Unit,
+    dshInstalled: Boolean,
+    onOpenDsh: () -> Unit,
+    onRefreshDshState: () -> Unit,
     onSelectConversation: (String) -> Unit,
     onConversationTogglePin: (ConversationSummaryUi) -> Unit,
     onConversationRename: (ConversationSummaryUi) -> Unit,
@@ -153,6 +156,9 @@ internal fun AgentAppShell(
                         magpieInstalled = magpieInstalled,
                         onOpenMagpie = onOpenMagpie,
                         onRefreshMagpieState = onRefreshMagpieState,
+                        dshInstalled = dshInstalled,
+                        onOpenDsh = onOpenDsh,
+                        onRefreshDshState = onRefreshDshState,
                         homeTitle = homeTitle,
                         homeCharacter = homeCharacter,
                         homeModelPickerState = homeModelPickerState,
@@ -236,6 +242,9 @@ private fun AgentTopBar(
     magpieInstalled: Boolean,
     onOpenMagpie: () -> Unit,
     onRefreshMagpieState: () -> Unit,
+    dshInstalled: Boolean,
+    onOpenDsh: () -> Unit,
+    onRefreshDshState: () -> Unit,
     homeTitle: String?,
     homeCharacter: RoleplayChatUi?,
     homeModelPickerState: AgentModelPickerUiState?,
@@ -255,6 +264,9 @@ private fun AgentTopBar(
             magpieInstalled = magpieInstalled,
             onOpenMagpie = onOpenMagpie,
             onRefreshMagpieState = onRefreshMagpieState,
+            dshInstalled = dshInstalled,
+            onOpenDsh = onOpenDsh,
+            onRefreshDshState = onRefreshDshState,
         ) {
             AgentTopBarChatHeader(
                 conversationTitle = homeTitle,
@@ -289,6 +301,9 @@ private fun HomeTopBar(
     magpieInstalled: Boolean,
     onOpenMagpie: () -> Unit,
     onRefreshMagpieState: () -> Unit,
+    dshInstalled: Boolean,
+    onOpenDsh: () -> Unit,
+    onRefreshDshState: () -> Unit,
     centerContent: @Composable () -> Unit,
 ) {
     val surfaceColor = MiuixTheme.colorScheme.surface
@@ -360,6 +375,9 @@ private fun HomeTopBar(
                 magpieInstalled = magpieInstalled,
                 onOpenMagpie = onOpenMagpie,
                 onRefreshMagpieState = onRefreshMagpieState,
+                dshInstalled = dshInstalled,
+                onOpenDsh = onOpenDsh,
+                onRefreshDshState = onRefreshDshState,
             )
         }
     }
@@ -375,6 +393,9 @@ private fun TopBarOverflowMenu(
     magpieInstalled: Boolean,
     onOpenMagpie: () -> Unit,
     onRefreshMagpieState: () -> Unit,
+    dshInstalled: Boolean,
+    onOpenDsh: () -> Unit,
+    onRefreshDshState: () -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
     LaunchedEffect(isCurrentRoute) {
@@ -389,6 +410,7 @@ private fun TopBarOverflowMenu(
     val openTerminalText = stringResource(R.string.action_open_terminal)
     val openBrowserText = stringResource(R.string.action_open_browser)
     val openMagpieText = stringResource(R.string.action_open_magpie)
+    val openDshText = stringResource(R.string.action_open_dsh)
     val autoReadText = stringResource(
         if (autoReadEnabled) R.string.speech_disable_auto_read else R.string.speech_enable_auto_read,
     )
@@ -398,6 +420,7 @@ private fun TopBarOverflowMenu(
         onClick = {
             // 展开前重新探测安装状态：在别处装好或卸载后，菜单项要立刻反映真实情况。
             onRefreshMagpieState()
+            onRefreshDshState()
             showMenu = true
         },
         backdrop = backdrop,
@@ -456,6 +479,16 @@ private fun TopBarOverflowMenu(
                         onClick = {
                             showMenu = false
                             onOpenMagpie()
+                        },
+                    )
+                }
+                if (dshInstalled) {
+                    GlassPopupItem(
+                        text = openDshText,
+                        icon = ImageVector.vectorResource(R.drawable.ic_dsh),
+                        onClick = {
+                            showMenu = false
+                            onOpenDsh()
                         },
                     )
                 }

@@ -226,7 +226,7 @@ internal class PinnedLinuxToolInstaller(
 
 internal object PinnedLinuxToolArtifacts {
     private const val UV_VERSION = "0.12.7"
-    private const val NODE_VERSION = "26.8.1"
+    private const val NODE_VERSION = "26.13.1"
     private const val MAGPIE_VERSION = "v0.1.4834"
     private const val MAGPIE_RELEASE_BASE_URL = "https://github.com/yetone/magpie-releases/releases/download"
     private const val GITHUB_PROXY_PREFIX = "https://gh-proxy.com/"
@@ -333,13 +333,13 @@ internal object PinnedLinuxToolArtifacts {
             when (abi) {
                 "arm64-v8a" -> nodeArtifact(
                     architecture = "arm64",
-                    sha256 = "23c1b4d19e2f12a7d06fe8aa3d6e0e4923cf77a47e13c5ccdf32fadaa33960f2",
-                    sizeBytes = 32_709_132L,
+                    sha256 = "89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd",
+                    sizeBytes = 33_053_848L,
                 )
                 "x86_64" -> nodeArtifact(
                     architecture = "x64",
-                    sha256 = "3e301118d7df53d563b7e96c1617545f26e2f76f9724be668d6cab65c15dda5d",
-                    sizeBytes = 33_703_524L,
+                    sha256 = "5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864",
+                    sizeBytes = 34_093_052L,
                 )
                 else -> null
             }

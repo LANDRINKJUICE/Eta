@@ -53,6 +53,20 @@ internal object LinuxPackageProfiles {
     /** chroot 与 PRoot 均以 HOME=/root 进入 rootfs，Magpie 的配置目录统一落在 /root 下。 */
     private const val MAGPIE_CONFIG_SCRIPT = "mkdir -p /root/.config/magpie"
 
+    /**
+     * dsh 与 pnpm 一并装进 /usr/local。
+     *
+     * 两个参数都是实测必需：
+     * - `--prefix /usr/local`：npm 默认全局前缀跟着 node 走（Debian 在 /opt/eta/node/<ver>，
+     *   Alpine 在 /usr），不固定就会散落各处，卸载按固定路径删不干净。
+     * - `--allow-scripts`：npm 默认拒绝执行安装脚本，node-pty、koffi、protobufjs 这些
+     *   原生模块会缺产物，dsh 的终端与子进程能力会坏。这里只放行 dsh 自己需要的四个包。
+     */
+    private const val DSH_INSTALL_SCRIPT =
+        "npm install --global --prefix /usr/local --no-fund --no-audit " +
+            "--allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,protobufjs " +
+            "@deepseek-ai/dsh@0.2.3-alpha.3 pnpm@11.28.5"
+
     val PYTHON = LinuxPackageProfile(
         id = "python",
         markerName = AlpineEnvironmentPaths.PYTHON_TOOLS_MARKER,
@@ -121,7 +135,21 @@ internal object LinuxPackageProfiles {
             ),
         ),
     )
-    val ALL = listOf(PYTHON, NODE, SSH, MAGPIE)
+    /**
+     * DeepSeek Harness：纯容器托管的外部程序。依赖 Node 提供 npm，
+     * dsh 与 pnpm 一起装进 /usr/local，不在 Eta 内集成 provider，也不做能力桥。
+     */
+    val DSH = LinuxPackageProfile(
+        id = "dsh",
+        markerName = AlpineEnvironmentPaths.DSH_TOOLS_MARKER,
+        revision = AlpineEnvironmentPaths.DSH_TOOLS_REVISION,
+        dependsOn = NODE,
+        specs = mapOf(
+            LinuxDistribution.ALPINE to LinuxPackageSpec(setupScript = DSH_INSTALL_SCRIPT),
+            LinuxDistribution.DEBIAN to LinuxPackageSpec(setupScript = DSH_INSTALL_SCRIPT),
+        ),
+    )
+    val ALL = listOf(PYTHON, NODE, SSH, MAGPIE, DSH)
 }
 
 internal fun linuxPackageProfileReady(rootfs: File, profile: LinuxPackageProfile): Boolean {
