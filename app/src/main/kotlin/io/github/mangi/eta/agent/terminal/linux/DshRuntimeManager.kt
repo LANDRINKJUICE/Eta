@@ -214,27 +214,38 @@ internal class DshRuntimeManager(
     }
 
     /**
-     * 确保面板入口插件已就位，并把插件挂进 profile 的 bundle 列表。
+     * 确保面板入口插件已就位，并把它登记进 profile 清单。
      *
-     * 幂等：每次都重写插件文件（升级时自动更新），只在首次真正新增时返回 true——
-     * 那种情况需要重启一次 dsh，插件才会被加载。
+     * 幂等：每次都重写插件文件（升级时自动更新），只在需要重启时返回 true——
+     * 即插件层这次才第一次挂进 `dsh.profile.bundles`，dsh 必须重启一次才会加载它。
+     * 只是补 `dependencies` 不需要重启：插件列表是每次现读清单算出来的。
      * profile 还不存在说明 dsh 从未启动过，先跳过，下次启动再装。
      */
     private suspend fun ensurePanelPlugin(): Boolean = withContext(Dispatchers.IO) {
         val hostRoot = File(rootfsPath())
-        if (!File(hostRoot, "root/.dsh/profiles/web/package.json").isFile) return@withContext false
-        val hostPluginDir = File(hostRoot, "root/.dsh/profiles/node_modules/$PANEL_PLUGIN_ID")
-        val firstInstall = !File(hostPluginDir, ".eta-installed").isFile
+        val hostManifest = File(hostRoot, "root/.dsh/profiles/web/package.json")
+        if (!hostManifest.isFile) return@withContext false
+        // 先看清单里有没有这个 bundle：没有才需要重启，有则只补文件与依赖声明。
+        val needsRestart = runCatching { hostManifest.readText() }.getOrNull()
+            ?.let { !it.contains("\"$PANEL_PLUGIN_ID\"") } ?: false
         val pluginDir = "/root/.dsh/profiles/node_modules/$PANEL_PLUGIN_ID"
         val command = buildString {
             append("set -e\n")
+            // 早前版本曾把插件写进 dsh 安装目录，而 bundle 解析是「安装目录优先」，
+            // 那份残留会盖掉 profile 里的新版本，必须先清掉再装。
+            append("rm -rf ").append(shellQuote("/usr/local/lib/node_modules/$PANEL_PLUGIN_ID")).append('\n')
             append("mkdir -p ").append(shellQuote("$pluginDir/lib")).append('\n')
+            append("mkdir -p ").append(shellQuote("$pluginDir/locale")).append('\n')
             append("printf '%s' ").append(shellQuote(PANEL_PLUGIN_PACKAGE_JSON))
                 .append(" > ").append(shellQuote("$pluginDir/package.json")).append('\n')
             append("printf '%s' ").append(shellQuote(PANEL_PLUGIN_INDEX_JS))
                 .append(" > ").append(shellQuote("$pluginDir/lib/index.js")).append('\n')
             append("printf '%s' ").append(shellQuote(PANEL_PLUGIN_PATCH))
                 .append(" > ").append(shellQuote("$pluginDir/cordis.patch.yml")).append('\n')
+            append("printf '%s' ").append(shellQuote(PANEL_PLUGIN_LOCALE_ZH))
+                .append(" > ").append(shellQuote("$pluginDir/locale/zh.json")).append('\n')
+            append("printf '%s' ").append(shellQuote(PANEL_PLUGIN_LOCALE_EN))
+                .append(" > ").append(shellQuote("$pluginDir/locale/en.json")).append('\n')
             append(": > ").append(shellQuote("$pluginDir/.eta-installed")).append('\n')
             append("node -e ").append(shellQuote(BUNDLE_PATCH_SCRIPT)).append('\n')
         }
@@ -246,9 +257,9 @@ internal class DshRuntimeManager(
         )
         AndroidAgentLogger.info(
             "Dsh action=install-panel-plugin outcome=${if (result.exitCode == 0) "succeeded" else "failed"} " +
-                "exitCode=${result.exitCode} firstInstall=$firstInstall",
+                "exitCode=${result.exitCode} needsRestart=$needsRestart",
         )
-        result.exitCode == 0 && firstInstall
+        result.exitCode == 0 && needsRestart
     }
 
     /** 卸载：先停进程，再逐个删掉 dsh、pnpm、用户数据与完成标记，最后回读确认。 */
@@ -333,17 +344,47 @@ internal class DshRuntimeManager(
          */
         private const val PANEL_PLUGIN_ID = "dsh-eta-panel"
 
+        /**
+         * 插件清单，按官方 bundle 的字段写全。
+         *
+         * `dsh.bundle.patch` 让它成为可加载的 bundle 层；`exports` 里的 `./locale/*.json`
+         * 让 dsh 能读到标题和描述（插件列表按 locale 的 meta 显示，缺了只能显示包名）。
+         */
         private val PANEL_PLUGIN_PACKAGE_JSON = """
 {
   "name": "dsh-eta-panel",
-  "version": "1.0.0",
-  "description": "Let loopback panel requests from an external host app pass dsh's cross-site fence.",
+  "version": "1.0.1",
+  "description": "Let loopback panel requests opened from an external host app pass dsh authentication and the cross-site fence.",
   "type": "module",
   "main": "lib/index.js",
-  "exports": { ".": "./lib/index.js", "./package.json": "./package.json" },
-  "files": ["lib", "cordis.patch.yml"],
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": ["lib", "locale", "cordis.patch.yml"],
   "license": "MIT",
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}
+        """.trimIndent()
+
+        /** 插件列表里显示的中文标题与描述；结构与官方 bundle 的 locale/zh.json 一致。 */
+        private val PANEL_PLUGIN_LOCALE_ZH = """
+{
+  "meta": {
+    "title": "Eta 面板入口",
+    "description": "让从 Eta 菜单跳转过来的本地面板请求直接通过 dsh 的认证与跨站检查，无需手动粘贴 token。"
+  }
+}
+        """.trimIndent()
+
+        /** 英文回退；dsh 找不到当前语言时用它，也作为其它语言的兜底。 */
+        private val PANEL_PLUGIN_LOCALE_EN = """
+{
+  "meta": {
+    "title": "Eta Panel Entry",
+    "description": "Let loopback panel requests opened from Eta pass dsh authentication and the cross-site fence without pasting a token."
+  }
 }
         """.trimIndent()
 
@@ -423,13 +464,24 @@ export function apply(ctx) {
       name: "dsh-eta-panel"
         """.trimIndent()
 
-        /** 把插件挂进 profile 的 bundle 列表；已存在则不动，保证幂等。 */
+        /**
+         * 把插件登记进 profile 清单。
+         *
+         * 两处都要写，缺一不可：
+         *   - `dependencies` 决定插件列表是否算「已安装」——dsh 的 listBundles() 用
+         *     `dependencies.includes(name)` 判定，只挂 bundles 会加载但不出现在列表里；
+         *   - `dsh.profile.bundles` 决定插件层是否被加载，顺序靠前以便最早接管请求。
+         * `link:` 指向同目录下的实体包，pnpm 不会再联网拉取。
+         */
         private val BUNDLE_PATCH_SCRIPT =
             """const fs=require("fs");""" +
                 """const p="/root/.dsh/profiles/web/package.json";""" +
                 """const d=JSON.parse(fs.readFileSync(p,"utf8"));""" +
+                """const id="${PANEL_PLUGIN_ID}";""" +
+                """d.dependencies=d.dependencies||{};""" +
+                """if(d.dependencies[id]!=="link:../node_modules/"+id)d.dependencies[id]="link:../node_modules/"+id;""" +
                 """const b=d.dsh.profile.bundles;""" +
-                """if(!b.includes("${PANEL_PLUGIN_ID}")){b.unshift("${PANEL_PLUGIN_ID}");""" +
-                """fs.writeFileSync(p,JSON.stringify(d,null,2)+"\n")}"""
+                """if(!b.includes(id))b.unshift(id);""" +
+                """fs.writeFileSync(p,JSON.stringify(d,null,2)+"\n")"""
     }
 }
