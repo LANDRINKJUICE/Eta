@@ -96,19 +96,63 @@ const installed = dependencies.includes(name)   // 只认 dependencies
 插件清单还要按官方 bundle 字段写全（`exports` 里要有 locale 通配，
 否则 dsh 读不到标题和描述，列表里只显示包名）。
 
-### 0.5 真机验证结果（2026-11-30，`4.0.0+f981386`）
+### 0.5 真机验证结果
+
+**`4.0.0+97093d3`（含 dsh 停止修复）**
 
 - **插件自动安装成立**：装 dsh 时 Eta 就写好了 `profiles/node_modules/dsh-eta-panel/`
   并把名字登记进 `dependencies` 与 `bundles[0]`，不需要手动打开一次面板。
 - **免 token 直达成立**：从菜单点「打开Dsh」，系统浏览器直接进面板，用户确认无需粘贴地址。
 - **停止干净**：停止 dsh 后复查——无进程、无带 `ETA_DSH_INSTANCE` 标记的进程、
-  无派生 worker 进程、9 个历史随机端口全部无响应、supervisor 记录里已无 dsh 条目。
-  唯一残留是一个空的 `dsh-spill-*` 目录（dsh 退出时自己不清），需外部兜底清理。
+  无派生 worker 进程、所有历史随机端口无响应、supervisor 里 0 条 dsh 记录。
+- **卸载干净**：16 条路径 + 插件自建缓存全部清除、`/usr/local/bin` 零断链、命令消失。
+  实测 808M + 24M + 365M 清空，重装后 5 条软链齐全、版本正常。
 
-### 0.6 停止与卸载
+**修复前对照**：同一台机器上出现过 2 条 dsh 记录（2 个 tag）共 4 个进程，
+旧逻辑只停掉 2 个，另 2 个成孤儿。这是「停止没停干净」的原始现场。
 
-**停止**：先按 supervisor 记录有序停止（宽限 10s），再按启动时注入的 `ETA_DSH_INSTANCE`
-环境变量扫 `/proc` 清理脱离进程组的残留，最后再扫一次确认输出为空才算停干净。
+小残留：`dsh-spill-*` 空目录（dsh 退出时自己不清），需外部兜底清理，不影响功能。
+
+### 0.6 Magpie 的 stop 与 dsh 同源缺陷（`a186fd2`）
+
+Magpie 原来只有 8 行 `stop()`：
+
+```kotlin
+val task = gatewayTask() ?: return true       // 只取一条记录
+val stopped = supervisor.stop(task.id, ...)   // 按进程组回收
+```
+
+两个缺陷：
+
+1. **只停一条记录** —— 与 dsh 相同。
+2. **插件宿主收不到信号** —— magpie 的 bun 插件宿主各自 `setsid`。
+   实测三个进程分属三个 pgid（1798 / 8761 / 24835），
+   `kill -9 -1798` 只覆盖第一组，另两个必然留下。而原代码**完全没有**扫 `/proc` 的兜底。
+
+改法与 dsh 一致，只是标记换成 `MAGPIE_WEB_KEY`（32 位 hex，持久化在 DataStore，
+App 重启也能取回）：
+
+- 删 `gatewayTask()`，加 `gatewayTasks()` 返回全部记录
+- 加 `taskKey()` + `KEY_REGEX` 从命令行提取密钥
+- `stop()` 逐条停 → 按密钥扫 `/proc` 补杀 → 回读确认
+- 收集密钥时过滤空值，否则 `MAGPIE_WEB_KEY=` 会误匹配所有该变量为空的进程
+- 日志只记密钥数量，不记内容
+- `uninstall()` 加保护：停不干净不删二进制
+
+**验证状态**：静态 + 空跑验证通过（用真实密钥空跑命中全部 3 个进程，与实际一致；
+假密钥零命中），**但未实际停 magpie**——它是当前运行环境的依赖。需出包后真机确认。
+
+### 0.7 停止与卸载
+
+**停止**分三步，缺一不可：
+
+1. **遍历全部记录逐条停**（宽限 10s）。不能只取最新一条——每次 `start()` 都会生成新记录
+   和新标记，重复点开、App 重启残留、插件自行重启宿主，都可能让场上同时存在多个实例。
+2. **按 `ETA_DSH_INSTANCE` 扫 `/proc` 补收**。`supervisor` 按进程组回收，插件宿主常自己
+   `setsid` 换组，收不到信号；扫 `/proc` 靠环境变量认进程，与进程组无关。
+3. **再扫一遍回读确认**，输出为空才算停干净。
+
+没有配置任何标记时（从未启动过）直接返回，不做无意义的全表扫描。
 
 **卸载**：停止不干净直接拒绝动文件。删除下列路径，逐个绝对路径、不用通配符，
 删完回读确认无残留：
@@ -119,7 +163,7 @@ const installed = dependencies.includes(name)   // 只认 dependencies
 /usr/local/bin/dsh
 /usr/local/bin/pnpm  /usr/local/bin/pnpx  /usr/local/bin/pn  /usr/local/bin/pnx
 /root/.dsh                                  dsh 的全部数据（会话、凭据、profiles）
-/root/.local/share/pnpm  /root/.cache/pnpm  pnpm store
+/root/.local/share/pnpm  /root/.local/state/pnpm  /root/.cache/pnpm  pnpm store
 /root/.npm/_cacache  /root/.npm/_logs  /root/.npm/_update-notifier-last-checked
 /.eta-dsh-tools-ready
 ```
@@ -127,6 +171,15 @@ const installed = dependencies.includes(name)   // 只认 dependencies
 npm 给 pnpm 建了**四个** bin（`pnpm`/`pnpx`/`pn`/`pnx`），少写一个就会留断链。
 实测卸载 808M+24M+365M 后清单内零残留、`/usr/local/bin` 零断链、命令均不存在；
 重装后 5 条软链齐全。
+
+**固定清单之外，还要清插件自建的目录。** 插件可以往 HOME 下任意位置写
+（实测 `dsh-free-search` 建了 `~/.cache/dsh-free-search`），枚举不完。
+所以在删 `.dsh` **之前**先从 `profiles/web/package.json` 读出装过哪些插件，
+删完按包名短名扫 `.cache`、`.config`、`.local/share`、`.local/state` 四个目录，命中即删。
+这样用户以后装任何插件都不用改代码。
+
+跳过几个通用名（`magpie`/`pip`/`uv`/`jadx`/`node`/`npm`/`pnpm`），
+避免插件恰好与无关工具同名时误删。
 
 ---
 
@@ -376,7 +429,7 @@ Eta 侧只新增文件与少量注册行。
 
 ```
 agent/terminal/linux/DshPanelPlugin.kt    191 行  面板入口插件的文件内容 + 安装脚本
-agent/terminal/linux/DshRuntimeManager.kt 317 行  启停、面板地址、停止扫尾、卸载
+agent/terminal/linux/DshRuntimeManager.kt 368 行  启停、面板地址、停止扫尾、卸载
 res/drawable/ic_dsh.xml                    18 行  DeepSeek 官方虎鲸矢量图标（28dp）
 ```
 
@@ -436,6 +489,48 @@ res/values*/strings.xml                         +14×3   三语文案
 ---
 
 ## 11. 变更记录
+
+### 2026-11-30（二）：停止逻辑收干净（`97093d3` / `a186fd2`）
+
+用户提问「停止 dsh 为什么没停干净，以后装插件是不是也停不干净」引出的修复。
+dsh 与 Magpie 是同一个设计缺陷，两处都已修。
+
+**两个缺陷**
+
+1. `runtimeTask()` / `gatewayTask()` 都只返回**一条** supervisor 记录，
+   而每次 `start()` 都会生成新记录和新标记。场上有多个实例时只停一个。
+2. `supervisor.stop` 按**进程组**回收（`kill -9 -<pid>`）。magpie 的 bun 插件宿主
+   各自 `setsid`，实测三个进程分属三个 pgid（1798/8761/24835），
+   只覆盖第一组。Magpie 原来**没有任何 `/proc` 兜底**。
+
+**改法**
+
+| 组件 | 变化 |
+|---|---|
+| dsh | `dshTasks()` 取全部记录；收集所有 `ETA_DSH_INSTANCE` 逐个扫 `/proc` |
+| magpie | `gatewayTasks()` 取全部；`taskKey()`+`KEY_REGEX` 提取 `MAGPIE_WEB_KEY` 扫 `/proc` |
+| magpie | `uninstall()` 停不干净不再删二进制 |
+
+两者都：先 kill 再回读确认，输出为空才算干净；旧方法（`runtimeTask`/`gatewayTask`）删除。
+
+**为什么以后装插件也能停干净**：判定靠环境变量，不靠插件名单。插件拉起的子进程默认继承
+父进程环境，即使自己 `setsid` 换了进程组，标记还在。
+
+**防止误伤**
+
+- 空标记必须滤掉（`MAGPIE_WEB_KEY=` 会命中所有该变量为空的进程）
+- 密钥只记数量不进日志
+- 与 dsh 的 `ETA_DSH_INSTANCE` 变量名不同，互不干扰（实测 magpie 进程里没有该变量）
+
+**验证**
+
+- dsh：真机实测，停下后 0 进程 / 0 标记 / 0 记录（`97093d3`）
+- magpie：静态 + 空跑验证（真实密钥命中全部 3 个进程，假密钥零命中），
+  **未实际停 magpie**，需出包后真机确认
+
+**顺带处理的插件遗留**：`dsh-free-search` 在 `~/.cache/` 下自建了目录，
+说明插件可以往 HOME 任意位置写。卸载改成先读 profile 的 `dependencies`，
+删完按包名短名扫四个 XDG 目录（`c55a7b1`）。
 
 ### 2026-11-30：dsh 面板入口插件（免 token 直达 + 进插件列表）
 
