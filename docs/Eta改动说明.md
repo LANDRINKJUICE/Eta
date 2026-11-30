@@ -444,6 +444,9 @@ ui/app/AgentAppRoot.kt                           +239 -1 dsh 状态、openDsh、
 ui/app/AgentAppShell.kt                           +72 -1 菜单项与四层参数链
 ui/screens/terminal/LinuxEnvironmentScreen.kt    +251 -1 安装行、停止/卸载按钮、三个确认框
 res/values*/strings.xml                          +32×3   三语文案
+agent/terminal/TerminalRuntime.kt                +14    containerTimeZone() + TIME_ZONE_PATTERN
+agent/terminal/ShellProcessSupervisor.kt          +7 -4 chroot 的 4 处 env -i 注入 TZ
+agent/terminal/linux/ProotCommandBuilder.kt       +2    PRoot 路径注入 TZ
 ```
 
 `strings.xml` 的 32 条新增里，16 条属于 dsh：
@@ -489,6 +492,48 @@ res/values*/strings.xml                         +14×3   三语文案
 ---
 
 ## 11. 变更记录
+
+### 2026-12-01：容器时间对齐手机时区（`cd33cde`）
+
+**现象**：magpie 日志里最后一行写 `2026/11/30 16:42:23`，而手机是 `00:42`，看起来像日志停了 8 小时。
+
+**根因**：rootfs 的 `/etc/localtime` 指向 `Etc/UTC`——容器建立时（2026-11-26）就是这样，
+Eta 历史上从未注入过 `TZ`。容器内所有程序的时间戳都是 UTC。
+
+**改法**：
+
+```kotlin
+// TerminalRuntime
+fun containerTimeZone(): String? =
+    TimeZone.getDefault().id.takeIf { it.isNotEmpty() && TIME_ZONE_PATTERN.matches(it) }
+
+private val TIME_ZONE_PATTERN = Regex("""[A-Za-z0-9/_+-]{1,64}""")
+```
+
+由 `ShellProcessSupervisor.buildLinuxPayload`（chroot，4 处 `env -i` 环境列表）
+与 `ProotCommandBuilder.payload`（PRoot）注入 `TZ=`。取不到合法值时留空，退回容器默认 UTC。
+
+**为什么用白名单**：`TZ` 值会拼进 shell 命令。若含 `;`、`$(...)`、反引号就能执行任意命令。
+已测这些形式全部被拦。
+
+**影响面**：这三个文件是终端公共层，不只服务 dsh/magpie——
+终端里跑的任何命令、安装脚本、命令任务都会带上 TZ。改它要格外小心。
+
+**已核对不受影响**：
+
+- `assertFalse(payload.contains("\""))`：TZ 值不含引号
+- `assertEquals(command, args.last())`：TZ 加在 env 列表中间，不在末尾
+- 容器内无代码依赖 UTC（Eta 不解析容器内时间戳，只原样展示）
+- 时区文件缺失时 glibc 退回 UTC，不报错
+
+**真机验证**（chroot 内按新 env 列表执行）：
+
+```
+注入 TZ:  2026-12-01 00:59:54 CST (+0800)   与手机一致
+不注入:   2026-11-30 16:59:54 UTC (+0000)   原来差 8 小时
+```
+
+**待验证**：需出包后重启 daemon 才生效（现有进程是旧环境启动的）。
 
 ### 2026-11-30（二）：停止逻辑收干净（`97093d3` / `a186fd2`）
 
