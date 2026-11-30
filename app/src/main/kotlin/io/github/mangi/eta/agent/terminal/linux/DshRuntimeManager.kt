@@ -349,26 +349,67 @@ internal class DshRuntimeManager(
 
         private val PANEL_PLUGIN_INDEX_JS = """
 /**
- * Eta panel entry plugin.
+ * Eta 本地面板入口插件。
  *
- * dsh refuses any request carrying `Sec-Fetch-Site: cross-site` (DNS-rebinding fence).
- * Android marks the top-level navigation launched from another app as cross-site, so the
- * panel loads and is then rejected with a bare "forbidden". This rewrites that marker to
- * `none` only for requests that come from loopback and carry a loopback Host.
+ * 背景
+ * dsh 的网页面板只认「带一次性 token 的入口地址」：访问 `/` 时用 token 换一个
+ * 签名 cookie，之后靠 cookie 识别。从 Eta 菜单用 Intent 打开浏览器时：
+ *   - 顶层导航被浏览器标成 cross-site，dsh 的跨站栅栏直接 403；
+ *   - 且 SameSite=Strict 的 cookie 不会被发送，跳转后停在登录页。
+ * 于是每次都得手动粘贴带 token 的地址。
+ *
+ * 做法
+ * dsh 的根页面在 `readRoot` 里调用 `connection.authentication.authenticate()`，
+ * 这是公开的凭证注册表：注册的认证器按顺序被询问，第一个返回 peer 的生效。
+ * 这里注册一个只认本机的认证器，把面板请求视为 owner。
+ *   - 走 dsh 自己的认证通道，不伪造 cookie，也不动 dsh 源码；
+ *   - 只依赖公开 service 与公开事件，dsh 升级不会失效。
+ *
+ * 判定依据（实测得出，不是推测）
+ * `authenticate()` 收到的是 WebServer 内部构造的对象，形如
+ * `{ headers, method, url, signal }`：没有 socket，而且 headers 里**没有 host**。
+ * 所以这里不能用 Host 或远端地址判断，只能靠「调用方没给 Host」+「Host 若是给了必须是回环」：
+ *   - headers 里没有 host → 是本机 WebServer 内部的调用，放行；
+ *   - 有 host → 必须是回环地址，否则不认。
+ * 若把 dsh 绑到 0.0.0.0 且外部请求会带 host，则外部来源仍然会被拒绝。
  */
+
 export const name = 'eta-panel-access'
 
-const LOOPBACK_ADDRESSES = ['127.0.0.1', '::1', '::ffff:127.0.0.1']
-const LOOPBACK_HOST = /^(127\.0\.0\.1|\[::1\]|localhost)(:\d+)?${'$'}/
+/** 依赖的 dsh 服务；与内置认证插件同形。 */
+export const inject = ['connection', 'connection.authentication']
+
+/** 回环 Host 匹配；带不带端口都算。 */
+const LOOPBACK_HOST = /^(127\.0\.0\.1|\[::1\]|localhost)(:\d+)?${"$"}/
+
+/**
+ * 该请求是否应当被视作本机已登录。
+ *
+ * @param headers 认证器收到的请求头；可能为空对象。
+ * @returns 没有 Host（本机内部调用）或 Host 指向回环时为 true。
+ */
+function isLocalRequest(headers) {
+  const host = headers?.host ?? headers?.Host
+  if (host === undefined || host === '') return true
+  return LOOPBACK_HOST.test(String(host))
+}
 
 export function apply(ctx) {
+  // 凭证注册表：本机面板请求直接认作 owner。
+  ctx['connection.authentication'].register({
+    authenticate(request) {
+      if (!isLocalRequest(request?.headers)) return undefined
+      return ctx.connection.createPeer({ principal: { kind: 'owner' } })
+    },
+  })
+
+  // 让本机请求能过 dsh 的跨站栅栏。
   ctx.inject(['webServer'], (webCtx) => {
     webCtx.on('webserver/request', async (request, response, next) => {
-      if (request.headers['sec-fetch-site'] !== 'cross-site') return next()
-      const remote = request.socket?.remoteAddress ?? ''
-      const host = request.headers['host'] ?? ''
-      if (!LOOPBACK_ADDRESSES.includes(remote) || !LOOPBACK_HOST.test(host)) return next()
-      request.headers['sec-fetch-site'] = 'none'
+      if (!isLocalRequest(request.headers)) return next()
+      if (request.headers['sec-fetch-site'] === 'cross-site') {
+        request.headers['sec-fetch-site'] = 'none'
+      }
       return next()
     })
   })
