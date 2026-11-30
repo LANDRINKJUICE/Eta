@@ -299,6 +299,9 @@ internal class ShellProcessSupervisor(
         val rootfs = shellQuote(rootfsPath)
         val mode = if (command == null) "session" else "command"
         val payload = shellQuote(command.orEmpty())
+        // 容器 /etc/localtime 是 UTC，不注入就会让日志时间戳比手机差几个小时。
+        // 取值非法时留空，退回容器默认，不影响启动。
+        val timeZoneEnv = TerminalRuntime.containerTimeZone()?.let { "TZ=$it " } ?: ""
         // name 经 SharedFolderMounts 校验只含 [A-Za-z0-9._-]，可安全拼进双引号路径。
         val mountsBlock = sharedMounts.joinToString("\n") { mount ->
             "eta_mount_optional ${shellQuote(mount.sourcePath)} " +
@@ -339,26 +342,26 @@ internal class ShellProcessSupervisor(
               if [ -x "${'$'}eta_rootfs/usr/bin/env" ]; then
                 exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /usr/bin/env -i \
                   HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType NO_COLOR=1 \
-                  LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+                  ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
                   PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
                   /bin/sh -lc "${'$'}eta_payload"
               fi
               exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /bin/busybox env -i \
                 HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType NO_COLOR=1 \
-                LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+                ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
                 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
                 /bin/sh -lc "${'$'}eta_payload"
             fi
             if [ -x "${'$'}eta_rootfs/usr/bin/env" ]; then
               exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /usr/bin/env -i \
                 HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType \
-                LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+                ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
                 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
                 /bin/sh
             fi
             exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /bin/busybox env -i \
               HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType \
-              LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+              ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
               PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
               /bin/sh
         """.trimIndent()

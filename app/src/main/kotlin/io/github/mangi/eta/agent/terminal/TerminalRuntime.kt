@@ -5,6 +5,7 @@ import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.agent.device.RootAccess
 import io.github.mangi.eta.agent.runtime.AgentExecutionService
 import java.io.File
+import java.util.TimeZone
 import io.github.mangi.eta.agent.terminal.linux.LinuxEnvironmentPaths
 
 internal enum class LinuxExecutionBackend(val wireName: String) {
@@ -63,6 +64,19 @@ internal object TerminalRuntime {
     fun workspace(identity: String): String =
         if (identity == "root") ROOT_WORKSPACE_PATH else userWorkspacePath
 
+    /** 合法时区名的字符集；用于挡住会把 shell 命令改坏的输入。 */
+    private val TIME_ZONE_PATTERN = Regex("""[A-Za-z0-9/_+-]{1,64}""")
+
     fun nativeExecutable(name: String): File? = nativeLibraryDir?.let { File(it, name) }
         ?.takeIf { it.isFile && it.canExecute() }
+
+    /**
+     * 要注入容器的 `TZ` 值；取不到合法时区时返回 null，由调用方退回容器默认（UTC）。
+     *
+     * rootfs 的 `/etc/localtime` 指向 `Etc/UTC`，容器里的日志时间戳会比手机时间差几个小时，
+     * 排查问题时极易把「刚写的日志」看成「几小时前就停了」，所以把手机当前时区带进去。
+     * 时区名会拼进 shell 命令，必须只放行 `[A-Za-z0-9/_+-]`，其余一律丢弃。
+     */
+    fun containerTimeZone(): String? =
+        TimeZone.getDefault().id.takeIf { it.isNotEmpty() && TIME_ZONE_PATTERN.matches(it) }
 }

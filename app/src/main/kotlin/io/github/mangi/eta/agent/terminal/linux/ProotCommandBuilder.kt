@@ -40,6 +40,8 @@ internal object ProotCommandBuilder {
         }
         args += listOf("/usr/bin/env", "-i", "HOME=/root", "USER=root", "LOGNAME=root", "SHELL=/bin/sh", "TERM=$termType",
             "LANG=C.UTF-8", "LC_ALL=C.UTF-8", "TMPDIR=/tmp", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+        // 容器 /etc/localtime 是 UTC，不注入就会让日志时间戳比手机差几个小时。
+        TerminalRuntime.containerTimeZone()?.let { args += "TZ=$it" }
         if (command != null) args += "NO_COLOR=1"
         args += "/bin/sh"
         if (command != null) args += listOf("-lc", command)
