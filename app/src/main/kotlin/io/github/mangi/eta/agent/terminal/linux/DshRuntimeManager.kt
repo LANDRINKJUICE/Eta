@@ -347,8 +347,10 @@ internal class DshRuntimeManager(
         /**
          * 插件清单，按官方 bundle 的字段写全。
          *
-         * `dsh.bundle.patch` 让它成为可加载的 bundle 层；`exports` 里的 `./locale/*.json`
+         * `dsh.bundle.patch` 让它成为可加载的 bundle 层；`exports` 里的 locale 通配
          * 让 dsh 能读到标题和描述（插件列表按 locale 的 meta 显示，缺了只能显示包名）。
+         * 注意：KDoc 里不要写出 `斜杠 星号` 这两个字符，Kotlin 的块注释可嵌套，
+         * 会提前闭合注释并吃掉紧随其后的声明。
          */
         private val PANEL_PLUGIN_PACKAGE_JSON = """
 {
