@@ -237,7 +237,15 @@ internal class DshRuntimeManager(
         result.exitCode == 0 && added
     }
 
-    /** 卸载：先停进程，再逐个删掉 dsh、pnpm、用户数据与完成标记，最后回读确认。 */
+    /**
+     * 卸载：先停进程，再删掉 dsh、pnpm、用户数据与完成标记，最后回读确认。
+     *
+     * 两段式：
+     * 1. **固定清单** —— dsh 与 pnpm 自己的东西，路径确定，逐条写绝对路径。
+     * 2. **按插件名动态清理** —— 插件可以自由往 HOME 下写缓存（实测 dsh-free-search
+     *    就建了 `~/.cache/dsh-free-search`），路径枚举不完。所以在删 `.dsh` 之前先从
+     *    profile 读出装过哪些插件，删完再按短名扫 XDG 目录。**用户以后装什么插件都不用改代码。**
+     */
     suspend fun uninstall(): Boolean = withContext(Dispatchers.IO) {
         // 停不干净就不动文件，但要把"还有进程在跑"和"扫尾校验本身失败"区分开：
         // 后者（比如 rootfs 异常、chroot 起不来）并不代表有进程残留，若一律拒绝，
@@ -256,10 +264,11 @@ internal class DshRuntimeManager(
             "/usr/local/bin/pnpx",
             "/usr/local/bin/pn",
             "/usr/local/bin/pnx",
-            // dsh 自己的数据：会话、附件、profiles、凭据、日志全在 DSH_HOME 下。
+            // dsh 自己的数据：会话、附件、profiles、凭据、装进去的插件全在 DSH_HOME 下。
             "/root/.dsh",
-            // pnpm 的全局 store 与元数据缓存，随 pnpm 一起卸。
+            // pnpm 的全局 store、缓存与状态文件，随 pnpm 一起卸。
             "/root/.local/share/pnpm",
+            "/root/.local/state/pnpm",
             "/root/.cache/pnpm",
             // npm 装 dsh 时写下的包缓存与日志，占安装体积的大头；删掉后 npm 会自行重建。
             "/root/.npm/_cacache",
@@ -267,20 +276,40 @@ internal class DshRuntimeManager(
             "/root/.npm/_update-notifier-last-checked",
             "/${LinuxPackageProfiles.DSH.markerName}",
         )
-        // rm -rf 对不存在的路径也返回 0，光看退出码证明不了删干净，删完要回读。
-        val command = "rm -rf " + paths.joinToString(" ") { shellQuote(it) }
+        // 读插件名要在删 .dsh 之前：删完就没人知道装过什么了。
+        val command = buildString {
+            append("set -e\n")
+            append("plugins=''\n")
+            append("if [ -f ").append(shellQuote(PROFILE_MANIFEST)).append(" ]; then\n")
+            // 注意：$(...) 不能整体加单引号，否则就成了字面量、根本不执行。
+            append("  plugins=${'$'}(node -e ")
+                .append(shellQuote(PLUGIN_NAMES_SCRIPT))
+                .append(" 2>/dev/null || true)\n")
+            append("fi\n")
+            append("rm -rf ").append(paths.joinToString(" ") { shellQuote(it) }).append('\n')
+            // 插件自建的缓存/配置：按短名扫四个 XDG 目录，命中就删。
+            // 跳过几个通用名，避免插件恰好与无关工具同名时误删。
+            append("for p in ${'$'}plugins; do\n")
+            append("  case \"${'$'}p\" in ''|magpie|pip|uv|jadx|node|npm|pnpm|dsh) continue;; esac\n")
+            append("  for base in /root/.cache /root/.config /root/.local/share /root/.local/state; do\n")
+            append("    rm -rf \"${'$'}base/${'$'}p\"\n")
+            append("  done\n")
+            append("done\n")
+        }
         val result = InstallerShellRunner.run(
             command = command,
             timeoutSeconds = UNINSTALL_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
+        // rm -rf 对不存在的路径也返回 0，光看退出码证明不了删干净，删完要回读固定清单。
+        // 插件缓存是尽力清理，不参与「卸干净」的判定——插件写到哪无法预设。
         val leftovers = if (result.exitCode != 0) {
             emptyList()
         } else {
             InstallerShellRunner.run(
                 command = "for f in " + paths.joinToString(" ") { shellQuote(it) } +
-                    "; do { [ -e \"${'$'}f\" ] || [ -L \"${'$'}f\" ]; } && echo \"${'$'}f\"; done",
+                    "; do { [ -e \"${'$'}f\" ] || [ -L \"${'$'}f\" ]; } && echo \"${'$'}f\"; done; exit 0",
                 timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
                 environment = environment(),
                 linuxRootfsPath = rootfsPath(),
@@ -313,5 +342,17 @@ internal class DshRuntimeManager(
 
         /** 启动命令里的实例标记，stop 扫尾与 App 重启后的恢复都靠它。 */
         private val INSTANCE_TAG_REGEX = Regex("""ETA_DSH_INSTANCE=([0-9a-fA-F-]{36})""")
+
+        /** dsh 的 profile 清单；装过哪些插件记录在这里，卸载前先读它。 */
+        private const val PROFILE_MANIFEST = "/root/.dsh/profiles/web/package.json"
+
+        /**
+         * 打印 profile 里装过的插件短名，空格分隔，供卸载时清理它们在 HOME 下自建的缓存。
+         * 用户以后装任何插件都不用改代码：名字是从清单里现读的。
+         */
+        private val PLUGIN_NAMES_SCRIPT =
+            """const fs=require("fs");""" +
+                """const d=JSON.parse(fs.readFileSync(""" + '"' + PROFILE_MANIFEST + '"' + ""","utf8"));""" +
+                """process.stdout.write(Object.keys(d.dependencies||{}).map(n=>String(n).split("/").pop()).join(" "))"""
     }
 }
