@@ -3,13 +3,125 @@
 本文件记录本 fork 相对上游 `Mangi-11/Eta` 的全部改动。上游同步时请保留本文件，
 新增改动继续追加在文末，不要覆盖历史记录。
 
-- 分支：`feat/magpie-gateway`
+- 分支：`feat/dsh-runtime`（dsh 接入）/ `feat/magpie-gateway`（Magpie 接入）
 - 仓库：`LANDRINKJUICE/Eta`
-- 基线提交：`26e9835`（上游 4.0.0）
+- 基线提交：`origin/main`（上游 4.0.0）
+
+本文件覆盖两条主线：
+
+- **Magpie 模型网关接入**（第 1–9 节 + 变更记录里的 2026-11-26 各版）
+- **DeepSeek Harness（dsh）托管接入**（第 10 节文件清单里的 dsh 部分 + 变更记录 2026-11-30）
 
 ---
 
-## 1. 目标
+## 0. dsh（DeepSeek Harness）的目标与设计
+
+把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 作为**纯容器托管的
+外部程序**接进 Eta：Eta 不集成它的 provider、不做能力桥、不改它一行源码，只负责「装、停、卸」
+和一个菜单入口。
+
+用户可见行为：
+
+1. 在「Linux 工具环境 → 可选工具」里手动安装 dsh（约 1 GB 依赖，用户点才下载）；
+   pnpm 一起装，卸载时一并删除
+2. 安装后，会话页快捷菜单在「打开终端」下方出现「打开Dsh」
+3. 首次点击弹出运行确认；确认后不再询问
+4. 点击打开：启动 `dsh web --no-open --port 0`，用**系统默认浏览器**打开面板。
+   **装完自带面板入口插件，点开免 token 直接进**，不需要手动粘贴地址
+5. 运行中时，Linux 工具页那一行出现「停止」；已安装时出现「卸载」，两者都要二次确认
+
+明确不做：不改 dsh 源码、不在 APK 内打包 dsh、不做 WebView 面板、
+不集成 dsh 的模型 provider、不做开机自启。
+
+### 0.1 版本与依赖
+
+- dsh `0.2.3-alpha.3`（npm `alpha` 标签最新）
+- 它的 `engines.node` 是 `^24.22.3 || >=26.13.1`，所以受管 Node 从 26.8.1 升到 **26.13.1**；
+  两者 ABI 都是 147，已装原生模块无需重编
+- 安装命令带 `--prefix /usr/local`（npm 全局前缀默认跟随 node 目录，不固定会散落各处、卸不净）
+  与 `--allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,protobufjs`
+  （npm 默认拒绝安装脚本，缺了这些原生模块 dsh 的终端与子进程能力会坏）
+
+### 0.2 面板入口插件
+
+dsh 的网页面板只认「带一次性 token 的入口地址」。从 Eta 用 Intent 打开浏览器时：
+
+- 顶层导航被标成 `Sec-Fetch-Site: cross-site`，dsh 的
+  `packages/client/connection/src/api-request-trust.ts:143` 直接返回 false（→ 403）
+- `SameSite=Strict` 的 cookie 不会被发送，跳转后停在登录页
+
+插件（`DshPanelPlugin.kt`）解决这个问题，做法只用 dsh 的公开接口：
+
+1. 向 `connection.authentication` 注册一个只认本机的认证器，把面板请求视为 owner
+2. 在 `webserver/request` 最前面把回环来源的 `sec-fetch-site: cross-site` 改写成 `none`
+
+**判定依据（实测）**：`readRoot()` 调 `authenticate()` 时传入的对象（`remote-connection/src/index.ts:175`）形如
+`{ headers, method, url, signal }`，**没有 socket，headers 里也没有 host**。
+所以只能靠「没给 Host」+「给了必须是回环」判断，不能用远端地址。
+
+### 0.3 插件的安装时机
+
+插件不是 npm 包，由 Eta 直接写进 dsh 的 profile（`/root/.dsh`），
+**不改 dsh 安装目录里的任何文件，dsh 升级不会冲掉它**。
+
+难点在时序：profile 由 dsh **首次启动**才生成。所以安装阶段先让 dsh 自己把它建出来：
+
+```sh
+dsh --profile web --dump-config    # 用 dsh 自己的模板初始化 profile，exit 0
+```
+
+然后再写插件文件、登记清单。这样首次打开面板**一次启动**就进入，不用等第二轮重启。
+
+`DshPanelPlugin.installScript()` 被两处共用：
+
+- `DSH_INSTALL_SCRIPT` 末尾 → 装完 dsh 就有插件
+- `DshRuntimeManager.ensurePanelPlugin()` → 每次打开前幂等补齐
+
+### 0.4 插件必须同时登记两处
+
+这是最容易踩的坑。dsh 的 `listBundles()` 里：
+
+```js
+// packages/boot/plugin-manager/src/index.ts:545
+const installed = dependencies.includes(name)   // 只认 dependencies
+```
+
+| 登记位置 | 决定 |
+|---|---|
+| `dsh.profile.bundles` | 插件层**会不会被加载** |
+| `package.json` 的 `dependencies` | 插件列表**算不算「已安装」** |
+
+只写前者：插件能工作，但插件列表里看不到它。两个都写，才既生效又出现在列表。
+
+插件清单还要按官方 bundle 字段写全（`exports` 里要有 locale 通配，
+否则 dsh 读不到标题和描述，列表里只显示包名）。
+
+### 0.5 停止与卸载
+
+**停止**：先按 supervisor 记录有序停止（宽限 10s），再按启动时注入的 `ETA_DSH_INSTANCE`
+环境变量扫 `/proc` 清理脱离进程组的残留，最后再扫一次确认输出为空才算停干净。
+
+**卸载**：停止不干净直接拒绝动文件。删除下列路径，逐个绝对路径、不用通配符，
+删完回读确认无残留：
+
+```
+/usr/local/lib/node_modules/@deepseek-ai/dsh
+/usr/local/lib/node_modules/pnpm
+/usr/local/bin/dsh
+/usr/local/bin/pnpm  /usr/local/bin/pnpx  /usr/local/bin/pn  /usr/local/bin/pnx
+/root/.dsh                                  dsh 的全部数据（会话、凭据、profiles）
+/root/.local/share/pnpm  /root/.cache/pnpm  pnpm store
+/root/.npm/_cacache  /root/.npm/_logs  /root/.npm/_update-notifier-last-checked
+/.eta-dsh-tools-ready
+```
+
+npm 给 pnpm 建了**四个** bin（`pnpm`/`pnpx`/`pn`/`pnx`），少写一个就会留断链。
+实测卸载 808M+24M+365M 后清单内零残留、`/usr/local/bin` 零断链、命令均不存在；
+重装后 5 条软链齐全。
+
+---
+
+## 1. 目标（Magpie）
 
 在 Eta 内提供 Magpie 模型网关，复用 Eta 既有的 Linux 环境与 Provider 体系，
 不改动 Magpie 源码，也不在本地编译任何东西。
@@ -199,6 +311,17 @@ sourceType = MAGPIE, isBuiltIn = true, sortOrder = 12
 83% 是 Miuix/Material 图标集的标准内容区比例（24dp 画布、20dp 内容），
 这样与「打开终端」「打开浏览器」等内置图标的光学尺寸一致，菜单里不会显得忽大忽小。
 
+### dsh 图标的尺寸依据（与 Magpie 不同）
+
+`res/drawable/ic_dsh.xml` 是 DeepSeek 官方虎鲸矢量（取自 Simple Icons，CC0），
+路径本身就是 24×24 视口，不需要 potrace 那套坐标搬运，只做了一次等比缩放。
+
+尺寸定在 **28dp**：反编译 `miuix-glass-icons` 的 `HyperOSIconBuilderKt` 确认
+内置菜单图标 `defaultWidth = 28.0f`，而 `GlassPopupItem` 用
+`maxOf(24.dp, icon.defaultWidth)` 决定最终尺寸。
+自定义图标若按 24dp 画，会比同排的内置图标小一圈，所以对齐到 28dp。
+墨迹宽度同样校准到画布的 83%（实现为 `scale 0.83209` + `translate(2.065, 2.015)`）并居中。
+
 ---
 
 ## 8. 构建
@@ -224,32 +347,68 @@ sourceType = MAGPIE, isBuiltIn = true, sortOrder = 12
 ```sh
 git remote add upstream https://github.com/Mangi-11/Eta.git
 git fetch upstream
-git rebase upstream/main feat/magpie-gateway
+git rebase upstream/main feat/dsh-runtime     # 或 feat/magpie-gateway
 ```
 
 预期冲突仅出现在实际修改的文件里；`magpie-build.yml`、`ic_magpie.xml`、
-`provider_logo_magpie.webp`、本文件为新增，不会冲突。
+`ic_dsh.xml`、`provider_logo_magpie.webp`、`DshPanelPlugin.kt`、
+`DshRuntimeManager.kt`、本文件为新增，不会冲突。
+
+**dsh 接入不依赖上游任何改动**：插件装在 dsh 自己的数据目录（`/root/.dsh`），
+Eta 侧只新增文件与少量注册行。
 
 ---
 
 ## 10. 改动文件清单
 
+### 10.1 dsh（`feat/dsh-runtime`）
+
+新增：
+
+```
+agent/terminal/linux/DshPanelPlugin.kt    191 行  面板入口插件的文件内容 + 安装脚本
+agent/terminal/linux/DshRuntimeManager.kt 317 行  启停、面板地址、停止扫尾、卸载
+res/drawable/ic_dsh.xml                    18 行  DeepSeek 官方虎鲸矢量图标（28dp）
+```
+
+修改（相对 `origin/main` 的实际净增行数）：
+
+```
+agent/terminal/linux/LinuxPackageProfiles.kt      +67 -2  DSH profile；DSH_INSTALL_SCRIPT 改 val 并接插件安装
+agent/terminal/linux/AlpineEnvironmentPaths.kt     +6 -1  DSH_TOOLS_MARKER / REVISION=2；NODE_REVISION=3
+agent/terminal/linux/PinnedLinuxToolInstaller.kt  +92 -5  Node 26.8.1 → 26.13.1（含新 sha256 与 sizeBytes）
+data/datastore/SettingsDataStore.kt               +46    dshFirstRunConfirmed 读写
+ui/app/AgentAppRoot.kt                           +239 -1 dsh 状态、openDsh、首次确认框
+ui/app/AgentAppShell.kt                           +72 -1 菜单项与四层参数链
+ui/screens/terminal/LinuxEnvironmentScreen.kt    +251 -1 安装行、停止/卸载按钮、三个确认框
+res/values*/strings.xml                          +32×3   三语文案
+```
+
+`strings.xml` 的 32 条新增里，16 条属于 dsh：
+`action_open_dsh`、`linux_dsh_install_hint`、`linux_dsh_tools`、
+`linux_dsh_tools_summary`、`linux_dsh_tools_ready`、`dsh_stop`、`dsh_uninstall`、
+`dsh_stop_confirm_title`、`dsh_stop_confirm_message`、`dsh_uninstall_confirm_title`、
+`dsh_uninstall_confirm_message`、`dsh_run_confirm_title`、`dsh_run_confirm_message`、
+`dsh_run`、`dsh_not_running`、`dsh_not_installed`
+
+### 10.2 Magpie（`feat/magpie-gateway`）
+
 新增：
 
 ```
 .github/workflows/magpie-build.yml
-app/src/main/kotlin/io/github/mangi/eta/agent/terminal/linux/MagpieGatewayManager.kt
-app/src/main/res/drawable/ic_magpie.xml
-app/src/main/res/drawable-xxxhdpi/provider_logo_magpie.webp
-docs/Eta改动说明.md
+agent/terminal/linux/MagpieGatewayManager.kt
+res/drawable/ic_magpie.xml
+res/drawable-xxxhdpi/provider_logo_magpie.webp
 ```
 
 修改：
 
 ```
 agent/model/provider/ProviderReasoning.kt          +1   when 分支
+agent/terminal/DetachedTaskSupervisor.kt        +32 -2 stop() 加 gracefulWaitMs 参数
 agent/terminal/linux/AlpineEnvironmentPaths.kt     +2   标记与修订号
-agent/terminal/linux/LinuxPackageProfiles.kt    +23 -1 MAGPIE profile（ALL 列表重写）
+agent/terminal/linux/LinuxPackageProfiles.kt    +23 -1 MAGPIE profile
 agent/terminal/linux/PinnedLinuxToolInstaller.kt  +87   枚举、制品、激活
 data/datastore/SettingsDataStore.kt               +30   面板密钥、首次确认
 data/model/Provider.kt                             +1   MAGPIE 源类型
@@ -262,17 +421,105 @@ ui/screens/terminal/LinuxEnvironmentScreen.kt    +106   工具项、启停卸载
 res/values*/strings.xml                         +14×3   三语文案
 ```
 
-新增文件行数：`MagpieGatewayManager.kt` 185、`magpie-build.yml` 98、
-`ic_magpie.xml` 17、`provider_logo_magpie.webp` 1638 字节。
+新增文件行数：`MagpieGatewayManager.kt` 200、`magpie-build.yml` 98、
+`ic_magpie.xml` 23、`provider_logo_magpie.webp` 1638 字节。
 
 ---
 
 ## 11. 变更记录
 
+### 2026-11-30：dsh 面板入口插件（免 token 直达 + 进插件列表）
+
+初版（11-29）解决了「装、启、停、卸」，但用户从 Eta 菜单打开面板时会被 dsh 的跨站栅栏挡住，
+只能手动粘贴带 token 的地址。本节是后续五轮修复的最终结果。
+
+**问题链（按发现顺序）**
+
+1. 浏览器打开面板返回 403 `forbidden`。
+   dsh 的 `api-request-trust.ts:143` 对 `Sec-Fetch-Site: cross-site` 一律拒绝，
+   Android 从外部应用跳浏览器时顶层导航就带这个标记。
+2. 绕过栅栏后仍停在登录页。dsh 根页面 `readRoot()` 调
+   `connection.authentication.authenticate()`，没有 peer 就要求登录。
+3. 改用插件解决，但插件不出现在 dsh 的插件列表里。
+4. 改 profile 不生效——安装目录下有旧残留副本，`resolveBundleDir()` 安装目录优先。
+5. **插件从来没被 Eta 自动装上过**：`/root` 权限 700，App 进程进不去，
+   `ensurePanelPlugin()` 里的 `File.isFile` 恒为 false，函数第一行就 return。
+
+**最终做法**
+
+新增 `DshPanelPlugin.kt`，把插件内容与安装脚本集中在这里，两处共用：
+
+- `DSH_INSTALL_SCRIPT` 末尾调它 → **装完 dsh 就有插件**
+- `DshRuntimeManager.ensurePanelPlugin()` 调它 → 每次打开前幂等补齐
+
+安装脚本做四件事：
+
+1. `rm -rf /usr/local/lib/node_modules/dsh-eta-panel`（清旧残留，否则盖掉 profile 里的版本）
+2. profile 不存在则先 `dsh --profile web --dump-config` 让 dsh 用自己的模板建出来
+3. 写 5 个文件到 `profiles/node_modules/dsh-eta-panel/`
+4. 登记进 `profiles/web/package.json`
+
+**插件同时登记两处，缺一不可**
+
+```js
+// dsh 的 listBundles()
+const installed = dependencies.includes(name)   // 只认 dependencies
+```
+
+- `dsh.profile.bundles` → 插件层**会不会被加载**
+- `package.json` 的 `dependencies` → 插件列表**算不算已安装**
+
+只写前者：插件能工作，但列表里看不到。两个都写，才既生效又显示。
+
+**插件清单按官方 bundle 字段写全**
+
+`exports` 里必须有 locale 通配，dsh 才能读到标题和描述；缺了只显示包名。
+版本 `1.0.1`，`dsh.bundle.patch` 指向 `cordis.patch.yml`。
+
+**插件逻辑（判定依据来自实测）**
+
+`authenticate()` 收到的是 WebServer 内部构造的对象，
+形如 `{ headers, method, url, signal }`，**没有 socket，headers 里也没有 host**。
+所以只能靠「没给 Host」+「给了必须是回环」判断来源：
+
+```js
+function isLocalRequest(headers) {
+  const host = headers?.host ?? headers?.Host
+  if (host === undefined || host === '') return true      // 本机内部调用
+  return LOOPBACK_HOST.test(String(host))                  // 有 Host 必须是回环
+}
+```
+
+注册进 `connection.authentication` 视为 owner；再在 `webserver/request`
+最前面把回环来源的 `sec-fetch-site: cross-site` 改写成 `none`。
+
+**卸载清单补齐（实测发现 3 处遗漏）**
+
+npm 给 pnpm 建了**四个** bin（`pnpm`、`pnpx`、`pn`、`pnx`），原清单只删前两个，
+留下的会变成指向已删目录的断链。另补 `/root/.npm/_logs` 与
+`_update-notifier-last-checked`。实测卸载后：清单内零残留、`/usr/local/bin` 零断链、
+命令均不存在；重装后 5 条软链齐全。
+
+**踩过的坑**
+
+| 现象 | 原因 | 修法 |
+|---|---|---|
+| 装完菜单不出现 | `installed()` 检查 `/usr/local/bin/dsh` 软链，但 Android 的 `untrusted_app` 不能解析 app_data_file 类型的符号链接 | 改查标记文件 + 包目录 |
+| 浏览器 403 | dsh 跨站栅栏 | 官方插件位改写标记 |
+| 插件列表看不到 | 只写了 `bundles`，没写 `dependencies` | 两处都写 |
+| 改了 profile 没反应 | 安装目录有旧残留副本，解析优先 | 安装脚本先 `rm -rf` |
+| **插件从没自动装过** | `/root` 700，App 进不去，`File.isFile` 恒 false | 判断与写入全放进 Linux 环境 |
+| 首次要启动两次 | profile 由 dsh 首启才生成 | 装 dsh 时先 `--dump-config` |
+| CI 编译失败 | KDoc 里写了 `./locale/*.json`，Kotlin 块注释可嵌套，`/*` 提前闭合注释吃掉常量声明 | 注释不写字面符号 |
+
+---
+
 ### 2026-11-29：DeepSeek Harness 托管接入
 
-- 新增 dsh（DeepSeek Harness）作为纯容器托管的外部程序：Linux 工具环境页可安装、停止、卸载
-- pnpm 随 dsh 一起全局安装，卸载时一并删除；不集成 provider、不做能力桥、不改 dsh 源码
+把 dsh（DeepSeek Harness）作为**纯容器托管的外部程序**接进 Eta：
+Linux 工具环境页可安装、停止、卸载。不集成 provider、不做能力桥、不改 dsh 源码。
+
+- pnpm 随 dsh 一起全局安装，卸载时一并删除
 - 首页溢出菜单在 dsh 已安装后出现「打开Dsh」，首次打开需确认，
   之后启动并用系统浏览器打开它的网页面板（地址从 dsh 日志读取，随机端口 + token）
 - Magpie 的「停止」按钮增加二次确认，原有启停、面板与 provider 行为不变
@@ -288,28 +535,13 @@ res/values*/strings.xml                         +14×3   三语文案
 - 安装命令带 `--allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,protobufjs`：
   npm 默认拒绝执行安装脚本，缺了这些原生模块 dsh 的终端与子进程能力会坏。
 - 启动为 `dsh web --no-open --port 0`，端口随机，面板地址从任务日志里正则提取；
-  实测日志形如 `dsh web: http://127.0.0.1:<port>/?token=...`（rc.5 与 alpha.3 一致）。
+  实测日志形如 `dsh web: http://127.0.0.1:<port>/?token=...`。
 - 停止：先按 supervisor 记录有序停止（宽限 10s），再按启动时注入的
   `ETA_DSH_INSTANCE` 环境变量扫 `/proc` 清理脱离进程组的残留，最后再扫一次确认输出为空。
-  实测 SIGTERM 后无残留进程。
 - 卸载：停止不干净直接拒绝动文件；删除程序、pnpm、`/root/.dsh`、pnpm store 与 npm 缓存、
-  完成标记，逐个绝对路径，删完回读确认没有残留才算成功。实测 831M 清到 3.5K，路径全部消失。
+  完成标记，逐个绝对路径，删完回读确认没有残留才算成功。
 
-本次改动文件：
-
-```
-agent/terminal/linux/DshRuntimeManager.kt      259 行  新增：启停、面板地址、停止扫尾、卸载
-agent/terminal/linux/LinuxPackageProfiles.kt   +29 -1  DSH profile 与安装脚本
-agent/terminal/linux/AlpineEnvironmentPaths.kt  +4 -1  marker 与两个 revision
-agent/terminal/linux/PinnedLinuxToolInstaller.kt +5 -5  Node 升到 26.13.1
-data/datastore/SettingsDataStore.kt            +16    首次运行确认的读写
-ui/app/AgentAppRoot.kt                        +116    状态、打开动作、首次确认框
-ui/app/AgentAppShell.kt                        +33    菜单项与四层参数链
-ui/screens/terminal/LinuxEnvironmentScreen.kt +155 -14 安装行、停止/卸载、三个确认框
-res/drawable/ic_dsh.xml                        18 行  新增：DeepSeek 官方虎鲸矢量图标
-res/drawable/ic_magpie.xml                     +14 -8 外层缩放校准到 83%（pathData 未改）
-res/values*/strings.xml                       +17/+18/+18  三语文案
-```
+---
 
 ### 2026-11-26 四版：可用性修复与惯例对齐
 
