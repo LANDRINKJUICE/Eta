@@ -246,19 +246,25 @@ internal class DshRuntimeManager(
         // 这些路径都在 rootfs 内、属主是 root，App 进程的 File.delete() 删不动，
         // 与安装时写 marker 一样在 Linux 环境内以默认身份执行；逐个写全，不用通配符。
         // 只删 dsh 自己的包目录，不删 @deepseek-ai 这个 scope 目录——它下面可能有别的包。
+        // 软链要逐个写全：npm 给 pnpm 的四个 bin（pnpm、pnpx、pn、pnx）都建了链，
+        // 漏掉哪个，卸载后都会留下一条指向已删目录的断链。
         val paths = listOf(
             "/usr/local/lib/node_modules/@deepseek-ai/dsh",
             "/usr/local/lib/node_modules/pnpm",
             "/usr/local/bin/dsh",
             "/usr/local/bin/pnpm",
             "/usr/local/bin/pnpx",
+            "/usr/local/bin/pn",
+            "/usr/local/bin/pnx",
             // dsh 自己的数据：会话、附件、profiles、凭据、日志全在 DSH_HOME 下。
             "/root/.dsh",
             // pnpm 的全局 store 与元数据缓存，随 pnpm 一起卸。
             "/root/.local/share/pnpm",
             "/root/.cache/pnpm",
-            // npm 装 dsh 时写下的包缓存，占安装体积的大头；删掉后 npm 会自行重建。
+            // npm 装 dsh 时写下的包缓存与日志，占安装体积的大头；删掉后 npm 会自行重建。
             "/root/.npm/_cacache",
+            "/root/.npm/_logs",
+            "/root/.npm/_update-notifier-last-checked",
             "/${LinuxPackageProfiles.DSH.markerName}",
         )
         // rm -rf 对不存在的路径也返回 0，光看退出码证明不了删干净，删完要回读。
