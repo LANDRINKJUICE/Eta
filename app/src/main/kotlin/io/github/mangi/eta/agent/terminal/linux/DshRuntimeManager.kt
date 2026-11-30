@@ -109,6 +109,18 @@ internal class DshRuntimeManager(
             // 同样区分"还有进程"和"扫尾校验本身失败"：环境异常不该挡住重新启动。
             if (!stop() && running()) return null
         }
+        // profile 已存在就先补齐面板插件；不存在说明 dsh 还没首启过，交给下面补装。
+        ensurePanelPlugin()
+        var url = launchOnce()
+        // 首启会生成 profile，插件只能在那之后装；而插件要重启一次才会被 dsh 加载。
+        if (url != null && ensurePanelPlugin()) {
+            if (stop()) url = launchOnce() ?: url
+        }
+        return url
+    }
+
+    /** 拉起一次 dsh 并等它把面板地址打到日志里；拿不到就回收进程并返回 null。 */
+    private suspend fun launchOnce(): String? {
         val environment = environment()
         val identity = TerminalRuntime.defaultIdentity(environment, rootfsPath())
         val tag = UUID.randomUUID().toString()
@@ -201,6 +213,44 @@ internal class DshRuntimeManager(
         clean
     }
 
+    /**
+     * 确保面板入口插件已就位，并把插件挂进 profile 的 bundle 列表。
+     *
+     * 幂等：每次都重写插件文件（升级时自动更新），只在首次真正新增时返回 true——
+     * 那种情况需要重启一次 dsh，插件才会被加载。
+     * profile 还不存在说明 dsh 从未启动过，先跳过，下次启动再装。
+     */
+    private suspend fun ensurePanelPlugin(): Boolean = withContext(Dispatchers.IO) {
+        val hostRoot = File(rootfsPath())
+        if (!File(hostRoot, "root/.dsh/profiles/web/package.json").isFile) return@withContext false
+        val hostPluginDir = File(hostRoot, "root/.dsh/profiles/node_modules/$PANEL_PLUGIN_ID")
+        val firstInstall = !File(hostPluginDir, ".eta-installed").isFile
+        val pluginDir = "/root/.dsh/profiles/node_modules/$PANEL_PLUGIN_ID"
+        val command = buildString {
+            append("set -e\n")
+            append("mkdir -p ").append(shellQuote("$pluginDir/lib")).append('\n')
+            append("printf '%s' ").append(shellQuote(PANEL_PLUGIN_PACKAGE_JSON))
+                .append(" > ").append(shellQuote("$pluginDir/package.json")).append('\n')
+            append("printf '%s' ").append(shellQuote(PANEL_PLUGIN_INDEX_JS))
+                .append(" > ").append(shellQuote("$pluginDir/lib/index.js")).append('\n')
+            append("printf '%s' ").append(shellQuote(PANEL_PLUGIN_PATCH))
+                .append(" > ").append(shellQuote("$pluginDir/cordis.patch.yml")).append('\n')
+            append(": > ").append(shellQuote("$pluginDir/.eta-installed")).append('\n')
+            append("node -e ").append(shellQuote(BUNDLE_PATCH_SCRIPT)).append('\n')
+        }
+        val result = InstallerShellRunner.run(
+            command = command,
+            timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
+            environment = environment(),
+            linuxRootfsPath = rootfsPath(),
+        )
+        AndroidAgentLogger.info(
+            "Dsh action=install-panel-plugin outcome=${if (result.exitCode == 0) "succeeded" else "failed"} " +
+                "exitCode=${result.exitCode} firstInstall=$firstInstall",
+        )
+        result.exitCode == 0 && firstInstall
+    }
+
     /** 卸载：先停进程，再逐个删掉 dsh、pnpm、用户数据与完成标记，最后回读确认。 */
     suspend fun uninstall(): Boolean = withContext(Dispatchers.IO) {
         // 停不干净就不动文件，但要把"还有进程在跑"和"扫尾校验本身失败"区分开：
@@ -271,5 +321,74 @@ internal class DshRuntimeManager(
 
         /** 启动命令里的实例标记，stop 扫尾与 App 重启后的恢复都靠它。 */
         private val INSTANCE_TAG_REGEX = Regex("""ETA_DSH_INSTANCE=([0-9a-fA-F-]{36})""")
+
+        /**
+         * 面板入口插件的包名。
+         *
+         * 为什么需要它：dsh 在 `api-request-trust.ts` 有一层防 DNS-rebinding 的跨站栅栏，
+         * 带 `Sec-Fetch-Site: cross-site` 的请求一律 403。Android 从外部应用打开浏览器时，
+         * 顶层导航就带这个标记，于是面板加载后被拒成一句 forbidden（实测 curl 与手动输入
+         * 地址栏都能进，只有应用跳转不行）。dsh 是插件化架构，这里用官方插件位在请求链最前面
+         * 把「来自回环、Host 也是回环」的该标记改写掉，不改 dsh 一行源码，升级也不会被覆盖。
+         */
+        private const val PANEL_PLUGIN_ID = "dsh-eta-panel"
+
+        private val PANEL_PLUGIN_PACKAGE_JSON = """
+{
+  "name": "dsh-eta-panel",
+  "version": "1.0.0",
+  "description": "Let loopback panel requests from an external host app pass dsh's cross-site fence.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": { ".": "./lib/index.js", "./package.json": "./package.json" },
+  "files": ["lib", "cordis.patch.yml"],
+  "license": "MIT",
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}
+        """.trimIndent()
+
+        private val PANEL_PLUGIN_INDEX_JS = """
+/**
+ * Eta panel entry plugin.
+ *
+ * dsh refuses any request carrying `Sec-Fetch-Site: cross-site` (DNS-rebinding fence).
+ * Android marks the top-level navigation launched from another app as cross-site, so the
+ * panel loads and is then rejected with a bare "forbidden". This rewrites that marker to
+ * `none` only for requests that come from loopback and carry a loopback Host.
+ */
+export const name = 'eta-panel-access'
+
+const LOOPBACK_ADDRESSES = ['127.0.0.1', '::1', '::ffff:127.0.0.1']
+const LOOPBACK_HOST = /^(127\.0\.0\.1|\[::1\]|localhost)(:\d+)?${'$'}/
+
+export function apply(ctx) {
+  ctx.inject(['webServer'], (webCtx) => {
+    webCtx.on('webserver/request', async (request, response, next) => {
+      if (request.headers['sec-fetch-site'] !== 'cross-site') return next()
+      const remote = request.socket?.remoteAddress ?? ''
+      const host = request.headers['host'] ?? ''
+      if (!LOOPBACK_ADDRESSES.includes(remote) || !LOOPBACK_HOST.test(host)) return next()
+      request.headers['sec-fetch-site'] = 'none'
+      return next()
+    })
+  })
+}
+        """.trimIndent()
+
+        private val PANEL_PLUGIN_PATCH = """
+# Eta panel entry layer, inserted before the user patch layer.
+- insert:
+    - id: eta-panel-access
+      name: "dsh-eta-panel"
+        """.trimIndent()
+
+        /** 把插件挂进 profile 的 bundle 列表；已存在则不动，保证幂等。 */
+        private val BUNDLE_PATCH_SCRIPT =
+            """const fs=require("fs");""" +
+                """const p="/root/.dsh/profiles/web/package.json";""" +
+                """const d=JSON.parse(fs.readFileSync(p,"utf8"));""" +
+                """const b=d.dsh.profile.bundles;""" +
+                """if(!b.includes("${PANEL_PLUGIN_ID}")){b.unshift("${PANEL_PLUGIN_ID}");""" +
+                """fs.writeFileSync(p,JSON.stringify(d,null,2)+"\n")}"""
     }
 }
