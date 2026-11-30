@@ -68,10 +68,13 @@ internal object LinuxPackageProfiles {
      * - `--allow-scripts`：npm 默认拒绝执行安装脚本，node-pty、koffi、protobufjs 这些
      *   原生模块会缺产物，dsh 的终端与子进程能力会坏。这里只放行 dsh 自己需要的四个包。
      */
-    private const val DSH_INSTALL_SCRIPT =
+    private val DSH_INSTALL_SCRIPT =
         "npm install --global --prefix /usr/local --no-fund --no-audit " +
             "--allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,protobufjs " +
-            "@deepseek-ai/dsh@0.2.3-alpha.3 pnpm@11.28.5"
+            "@deepseek-ai/dsh@0.2.3-alpha.3 pnpm@11.28.5\n" +
+            // 装完程序顺手把面板入口插件装好：dsh 自己生成 profile，插件写进去并登记，
+            // 这样首次从 Eta 打开面板时一次启动就能免 token 进入，不用等第二轮重启。
+            DshPanelPlugin.installScript()
 
     val PYTHON = LinuxPackageProfile(
         id = "python",
