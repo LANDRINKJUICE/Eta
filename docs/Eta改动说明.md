@@ -96,7 +96,16 @@ const installed = dependencies.includes(name)   // 只认 dependencies
 插件清单还要按官方 bundle 字段写全（`exports` 里要有 locale 通配，
 否则 dsh 读不到标题和描述，列表里只显示包名）。
 
-### 0.5 停止与卸载
+### 0.5 真机验证结果（2026-11-30，`4.0.0+f981386`）
+
+- **插件自动安装成立**：装 dsh 时 Eta 就写好了 `profiles/node_modules/dsh-eta-panel/`
+  并把名字登记进 `dependencies` 与 `bundles[0]`，不需要手动打开一次面板。
+- **免 token 直达成立**：从菜单点「打开Dsh」，系统浏览器直接进面板，用户确认无需粘贴地址。
+- **停止干净**：停止 dsh 后复查——无进程、无带 `ETA_DSH_INSTANCE` 标记的进程、
+  无派生 worker 进程、9 个历史随机端口全部无响应、supervisor 记录里已无 dsh 条目。
+  唯一残留是一个空的 `dsh-spill-*` 目录（dsh 退出时自己不清），需外部兜底清理。
+
+### 0.6 停止与卸载
 
 **停止**：先按 supervisor 记录有序停止（宽限 10s），再按启动时注入的 `ETA_DSH_INSTANCE`
 环境变量扫 `/proc` 清理脱离进程组的残留，最后再扫一次确认输出为空才算停干净。
