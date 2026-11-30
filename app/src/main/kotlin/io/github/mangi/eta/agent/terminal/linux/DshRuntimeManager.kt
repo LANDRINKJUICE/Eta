@@ -3,6 +3,7 @@ package io.github.mangi.eta.agent.terminal.linux
 import android.content.Context
 import io.github.mangi.eta.agent.terminal.DaemonStartResult
 import io.github.mangi.eta.agent.terminal.DetachedTask
+import io.github.mangi.eta.agent.terminal.DetachedTaskStatus
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
@@ -68,11 +69,9 @@ internal class DshRuntimeManager(
         marked && File(rootfs, "usr/local/lib/node_modules/@deepseek-ai/dsh").isDirectory
     }
 
-    /** 本类启动的守护任务中，优先取仍在运行的那条。 */
-    private fun runtimeTask(): DetachedTask? {
-        val tasks = supervisor.list().filter { it.task.description == TASK_DESCRIPTION }
-        return (tasks.firstOrNull { it.running } ?: tasks.lastOrNull())?.task
-    }
+    /** 全部 dsh 守护任务记录（带存活状态）；停止时要逐条收，不能只取一条。 */
+    private fun dshTasks(): List<DetachedTaskStatus> =
+        supervisor.list().filter { it.task.description == TASK_DESCRIPTION }
 
     /** 仅取仍在运行的那条；已完成的历史记录不参与“是否在跑”的判断。 */
     private fun runningTask(): DetachedTask? =
@@ -156,31 +155,42 @@ internal class DshRuntimeManager(
         return null
     }
 
-    /** 停止面板：先按 supervisor 记录有序停止，再按实例标记扫掉漏网进程。 */
+    /**
+     * 停止面板：先按 supervisor 记录有序停止，再按实例标记扫掉漏网进程。
+     *
+     * **要处理全部 dsh 记录，不能只取一条。** 每次 `start()` 都会生成一条新记录和一个新
+     * `ETA_DSH_INSTANCE`：重复点开、插件自行重启 dsh、App 重启后残留，都会让场上同时存在
+     * 多个实例。只按最新那条停，其余会留成孤儿进程（实测：两个实例只停掉一个）。
+     */
     suspend fun stop(): Boolean = withContext(Dispatchers.IO) {
-        val task = runtimeTask()
-        val stopped = if (task == null) {
-            true
-        } else {
-            supervisor.stop(task.id, gracefulWaitMs = STOP_GRACE_MS).also { result ->
-                AndroidAgentLogger.info(
-                    "Dsh action=stop outcome=${if (result) "succeeded" else "failed"} id=${task.id}",
-                )
-            }
+        // 先取记录再停：supervisor.stop 成功后会删掉记录，之后就拿不到它的 tag 了。
+        val tasks = dshTasks()
+        var allStopped = true
+        for (status in tasks) {
+            val ok = supervisor.stop(status.task.id, gracefulWaitMs = STOP_GRACE_MS)
+            // 已经退出的记录停失败不算错（记录可能已被清理）。
+            if (!ok && status.running) allStopped = false
+            AndroidAgentLogger.info(
+                "Dsh action=stop outcome=${if (ok) "succeeded" else "skipped"} id=${status.task.id}",
+            )
         }
-        // supervisor 按进程组回收；再按实例标记扫一遍 /proc，补掉脱离组漏网的进程。
-        // 标记优先用本实例内存里的，App 重启后从任务记录的命令行里取回来。
-        // 两者都拿不到时无从识别进程，只能依赖上面的进程组回收。
-        val tag = instanceTag ?: task?.let { taskTag(it) }
-        if (tag == null) return@withContext stopped
+        // 收集所有可能的实例标记：本进程内存里的 + 每条记录命令行里的。
+        val tags = buildList {
+            instanceTag?.let { add(it) }
+            for (status in tasks) taskTag(status.task)?.let { add(it) }
+        }.distinct()
+        if (tags.isEmpty()) return@withContext allStopped
+        val tagList = tags.joinToString(" ") { shellQuote(it) }
+        // supervisor 按进程组回收；再按标记扫一遍 /proc，补掉脱离组漏网的进程。
         val sweep = """
-            tag=${shellQuote(tag)}
-            for p in /proc/[0-9]*; do
-              [ -r "${'$'}p/environ" ] || continue
-              if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "ETA_DSH_INSTANCE=${'$'}tag"; then
-                pid=${'$'}{p#/proc/}
-                kill -9 "${'$'}pid" 2>/dev/null
-              fi
+            for tag in $tagList; do
+              for p in /proc/[0-9]*; do
+                [ -r "${'$'}p/environ" ] || continue
+                if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "ETA_DSH_INSTANCE=${'$'}tag"; then
+                  pid=${'$'}{p#/proc/}
+                  kill -9 "${'$'}pid" 2>/dev/null
+                fi
+              done
             done
         """.trimIndent()
         InstallerShellRunner.run(
@@ -191,13 +201,13 @@ internal class DshRuntimeManager(
         )
         // 同样条件再跑一遍，只打印剩余 pid；输出为空才算停干净。
         val check = """
-            tag=${shellQuote(tag)}
-            for p in /proc/[0-9]*; do
-              [ -r "${'$'}p/environ" ] || continue
-              if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "ETA_DSH_INSTANCE=${'$'}tag"; then
-                pid=${'$'}{p#/proc/}
-                echo "${'$'}pid"
-              fi
+            for tag in $tagList; do
+              for p in /proc/[0-9]*; do
+                [ -r "${'$'}p/environ" ] || continue
+                if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "ETA_DSH_INSTANCE=${'$'}tag"; then
+                  echo "${'$'}{p#/proc/}"
+                fi
+              done
             done
         """.trimIndent()
         val verify = InstallerShellRunner.run(
@@ -208,7 +218,7 @@ internal class DshRuntimeManager(
         )
         // 输出里可能混入 shell 提示或警告，只认纯数字行，避免把已停干净误判成有残留。
         val leftover = verify.output.lineSequence().any { it.trim().toIntOrNull() != null }
-        val clean = stopped && verify.exitCode == 0 && !leftover
+        val clean = allStopped && verify.exitCode == 0 && !leftover
         if (clean) instanceTag = null
         clean
     }
