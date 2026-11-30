@@ -3,6 +3,7 @@ package io.github.mangi.eta.agent.terminal.linux
 import android.content.Context
 import io.github.mangi.eta.agent.terminal.DaemonStartResult
 import io.github.mangi.eta.agent.terminal.DetachedTask
+import io.github.mangi.eta.agent.terminal.DetachedTaskStatus
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.LinuxExecutionBackend
@@ -68,11 +69,13 @@ internal class MagpieGatewayManager(
     /** 网关是否已安装。 */
     suspend fun installed(): Boolean = withContext(Dispatchers.IO) { magpiePath() != null }
 
-    /** 本类启动的守护任务中，优先取仍在运行的那条。 */
-    private fun gatewayTask(): DetachedTask? {
-        val tasks = supervisor.list().filter { it.task.description == TASK_DESCRIPTION }
-        return (tasks.firstOrNull { it.running } ?: tasks.lastOrNull())?.task
-    }
+    /** 全部 magpie 守护任务记录（带存活状态）；停止时要逐条收，不能只取一条。 */
+    private fun gatewayTasks(): List<DetachedTaskStatus> =
+        supervisor.list().filter { it.task.description == TASK_DESCRIPTION }
+
+    /** 从任务命令行里取回启动时注入的面板密钥；旧记录缺这个标记时为 null。 */
+    private fun taskKey(task: DetachedTask): String? =
+        KEY_REGEX.find(task.command)?.groupValues?.get(1)
 
     /** supervisor 记录里仍有存活的 magpie 任务。 */
     suspend fun running(): Boolean = withContext(Dispatchers.IO) {
@@ -139,14 +142,82 @@ internal class MagpieGatewayManager(
         return ready
     }
 
-    /** 停止网关；没有运行中的任务也视为成功。 */
+    /**
+     * 停止网关；没有运行中的任务也视为成功。
+     *
+     * **要处理全部记录，并在进程组之外再扫一遍 `/proc`。** 两个原因：
+     * 1. 每次 [start] 都会生成一条新记录：重复点开、App 重启后残留，都可能同时存在多个实例，
+     *    只停一条其余会留成孤儿；
+     * 2. magpie 的插件宿主（bun）各自 `setsid`，进程组与主进程不同——实测三个进程分属
+     *    三个 pgid，`kill -9 -<主进程>` 只覆盖第一组，另两个收不到。
+     *
+     * 补收用启动时注入的 `MAGPIE_WEB_KEY` 作标记：它写进每个子进程的环境变量，
+     * 且持久化在 DataStore，App 重启后仍能取回，所以不依赖内存状态。
+     */
     suspend fun stop(): Boolean = withContext(Dispatchers.IO) {
-        val task = gatewayTask() ?: return@withContext true
-        val stopped = supervisor.stop(task.id, gracefulWaitMs = STOP_GRACE_MS)
-        AndroidAgentLogger.info(
-            "Magpie action=stop outcome=${if (stopped) "succeeded" else "failed"} id=${task.id}",
+        // 先取记录再停：supervisor.stop 成功后会删掉记录，之后就拿不到它的命令行。
+        val tasks = gatewayTasks()
+        var allStopped = true
+        for (status in tasks) {
+            val ok = supervisor.stop(status.task.id, gracefulWaitMs = STOP_GRACE_MS)
+            // 已经退出的记录停失败不算错（记录可能已被清理）。
+            if (!ok && status.running) allStopped = false
+            AndroidAgentLogger.info(
+                "Magpie action=stop outcome=${if (ok) "succeeded" else "skipped"} id=${status.task.id}",
+            )
+        }
+        // 密钥可能来自持久化存储，也可能来自旧记录的命令行；两者都算。
+        // 空值必须滤掉：`MAGPIE_WEB_KEY=` 会匹配到所有「有该变量但值为空」的进程。
+        val keys = buildList {
+            SettingsDataStore.magpiePanelKey()?.let { add(it) }
+            for (status in tasks) taskKey(status.task)?.let { add(it) }
+        }.filter { it.isNotBlank() }.distinct()
+        // 没有密钥说明从未启动过，也就没有需要补收的进程。
+        if (keys.isEmpty()) return@withContext allStopped
+        val keyList = keys.joinToString(" ") { shellQuote(it) }
+        val sweep = """
+            for key in $keyList; do
+              for p in /proc/[0-9]*; do
+                [ -r "${'$'}p/environ" ] || continue
+                if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "MAGPIE_WEB_KEY=${'$'}key"; then
+                  pid=${'$'}{p#/proc/}
+                  kill -9 "${'$'}pid" 2>/dev/null
+                fi
+              done
+            done
+        """.trimIndent()
+        InstallerShellRunner.run(
+            command = sweep,
+            timeoutSeconds = STOP_SWEEP_TIMEOUT_SECONDS,
+            environment = environment(),
+            linuxRootfsPath = rootfsPath(),
         )
-        stopped
+        // 同样条件再跑一遍，只打印剩余 pid；输出为空才算停干净。
+        val check = """
+            for key in $keyList; do
+              for p in /proc/[0-9]*; do
+                [ -r "${'$'}p/environ" ] || continue
+                if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "MAGPIE_WEB_KEY=${'$'}key"; then
+                  echo "${'$'}{p#/proc/}"
+                fi
+              done
+            done
+        """.trimIndent()
+        val verify = InstallerShellRunner.run(
+            command = check,
+            timeoutSeconds = STOP_SWEEP_TIMEOUT_SECONDS,
+            environment = environment(),
+            linuxRootfsPath = rootfsPath(),
+        )
+        // 输出里可能混入 shell 提示或警告，只认纯数字行，避免把已停干净误判成有残留。
+        val leftover = verify.output.lineSequence().any { it.trim().toIntOrNull() != null }
+        val clean = allStopped && verify.exitCode == 0 && !leftover
+        // 只记数量，不把密钥写进日志。
+        AndroidAgentLogger.info(
+            "Magpie action=stop-sweep outcome=${if (clean) "succeeded" else "failed"} " +
+                "keys=${keys.size} leftover=$leftover",
+        )
+        clean
     }
 
     /**
@@ -154,7 +225,10 @@ internal class MagpieGatewayManager(
      * 配置目录保留，重装后 provider 设置不用重配。
      */
     suspend fun uninstall(): Boolean = withContext(Dispatchers.IO) {
-        stop()
+        // 还有存活进程时不删二进制，否则会留下一个「程序没了但进程还在跑」的僵尸。
+        // 扫尾校验本身失败（rootfs 异常等）不算残留，只有确实还有任务存活才阻断，
+        // 避免环境异常时卡在既卸不掉又装不了的状态。
+        if (!stop() && running()) return@withContext false
         // 二进制与 marker 都在 rootfs 内、属主是 root，App 进程的 File.delete() 删不动。
         // 与安装时写 marker 同一套路径：在 Linux 环境内以默认身份执行，rm -f 对不存在的文件也返回成功。
         val paths = listOf(
@@ -193,6 +267,12 @@ internal class MagpieGatewayManager(
          */
         private const val STOP_GRACE_MS = 40_000L
         private const val UNINSTALL_TIMEOUT_SECONDS = 30L
+
+        /** 补收脱离进程组的插件宿主与回读校验的上限；扫描 /proc 很快，留足余量即可。 */
+        private const val STOP_SWEEP_TIMEOUT_SECONDS = 15L
+
+        /** 从任务命令行里取回启动时注入的面板密钥（32 位 hex）。 */
+        private val KEY_REGEX = Regex("""MAGPIE_WEB_KEY=([A-Za-z0-9._~-]{16,})""")
 
         /** 面板根地址，不含访问密钥；对外入口是 [panelUrl]。 */
         private const val PANEL_URL = "http://$GATEWAY_HOST:$PANEL_PORT"
