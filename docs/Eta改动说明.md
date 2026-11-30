@@ -173,7 +173,7 @@ npm 给 pnpm 建了**四个** bin（`pnpm`/`pnpx`/`pn`/`pnx`），少写一个�
 重装后 5 条软链齐全。
 
 **固定清单之外，还要清插件自建的目录。** 插件可以往 HOME 下任意位置写
-（实测 `dsh-free-search` 建了 `~/.cache/dsh-free-search`），枚举不完。
+（实测某个第三方插件在 `~/.cache/` 下建了自己的目录），枚举不完。
 所以在删 `.dsh` **之前**先从 `profiles/web/package.json` 读出装过哪些插件，
 删完按包名短名扫 `.cache`、`.config`、`.local/share`、`.local/state` 四个目录，命中即删。
 这样用户以后装任何插件都不用改代码。
@@ -399,8 +399,8 @@ sourceType = MAGPIE, isBuiltIn = true, sortOrder = 12
   `ETA_RELEASE_KEY_ALIAS`、`ETA_RELEASE_KEY_PASSWORD`
 - 证书 SHA-256：`6cb3cbfc…192d6ea`
 
-签名材料备份位置：`/storage/emulated/0/Download/ETA共享文件夹/eta-signing-backup.zip`
-（含 keystore、口令、说明）。**丢失将无法覆盖升级已安装的 Eta。**
+签名材料已在本仓库之外单独备份（含 keystore、口令、说明）。
+**丢失将无法覆盖升级已安装的 Eta，务必备份到安全位置。**
 
 ---
 
@@ -573,7 +573,7 @@ dsh 与 Magpie 是同一个设计缺陷，两处都已修。
 - magpie：静态 + 空跑验证（真实密钥命中全部 3 个进程，假密钥零命中），
   **未实际停 magpie**，需出包后真机确认
 
-**顺带处理的插件遗留**：`dsh-free-search` 在 `~/.cache/` 下自建了目录，
+**顺带处理的插件遗留**：实测有插件在 `~/.cache/` 下自建目录，
 说明插件可以往 HOME 任意位置写。卸载改成先读 profile 的 `dependencies`，
 删完按包名短名扫四个 XDG 目录（`c55a7b1`）。
 
