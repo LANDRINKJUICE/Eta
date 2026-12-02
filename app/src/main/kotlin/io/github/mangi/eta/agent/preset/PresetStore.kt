@@ -39,7 +39,7 @@ internal object PresetStore {
 
     /** 绑定里的"显式关闭"哨兵：有默认预设时，用它给单个会话关掉。 */
     const val OFF_ID = "off"
-    private const val SEED_VERSION = 5
+    private const val SEED_VERSION = 6
 
     const val EXCHANGE_FORMAT = "eta-preset"
     const val EXCHANGE_VERSION = 1
@@ -64,6 +64,11 @@ internal object PresetStore {
     fun boostFile(context: Context, id: String): File = File(root(context), id + BOOST_SUFFIX)
 
     private fun armsFile(context: Context, id: String): File = File(root(context), id + ARMS_SUFFIX)
+
+    /** 列表与编辑器统一口径：正文 + 强化段的字节数。 */
+    fun sizeOf(context: Context, id: String): Int = runCatching {
+        textFile(context, id).length().toInt() + boostFile(context, id).length().toInt()
+    }.getOrDefault(0)
 
     fun policyFile(context: Context, id: String): File = File(root(context), id + POLICY_SUFFIX)
 
@@ -129,7 +134,7 @@ internal object PresetStore {
                     id = id,
                     name = item.optString("name").trim().ifBlank { id },
                     builtin = item.optBoolean("builtin", false),
-                    bytes = runCatching { textFile(context, id).length().toInt() }.getOrDefault(0),
+                    bytes = sizeOf(context, id),
                 ),
             )
         }
@@ -190,7 +195,7 @@ internal object PresetStore {
             val metas = index(context).toMutableList()
             val cleanName = name.trim().take(MAX_NAME_CHARS).ifBlank { id }
             val existing = metas.indexOfFirst { it.id == id }
-            val bytes = runCatching { textFile(context, id).length().toInt() }.getOrDefault(main.length)
+            val bytes = sizeOf(context, id)
             if (existing >= 0) {
                 metas[existing] = metas[existing].copy(name = cleanName, bytes = bytes)
             } else {
@@ -225,6 +230,7 @@ internal object PresetStore {
             textFile(context, id).delete()
             boostFile(context, id).delete()
             policyFile(context, id).delete()
+            armsFile(context, id).delete()
             writeIndex(context, metas.filterNot { it.id == id })
             dropBindings(context, id)
             if (defaultPreset(context) == id) setDefaultPreset(context, null)
@@ -270,6 +276,7 @@ internal object PresetStore {
             writeText(textFile(context, id), text)
             if (boost.isBlank()) boostFile(context, id).delete() else writeText(boostFile(context, id), boost)
             writeText(policyFile(context, id), toJson(policy).toString())
+            armsFile(context, id).delete()
             true
         }.getOrDefault(false)
     }

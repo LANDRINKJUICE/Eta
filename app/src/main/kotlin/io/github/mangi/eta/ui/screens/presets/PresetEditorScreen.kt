@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -108,7 +109,10 @@ internal fun PresetEditorScreen(
             }
         } else {
             item(key = "preset_editor_name") {
-                val charsText = stringResource(R.string.preset_chars, editor.main.length + editor.boost.length)
+                val charsText = stringResource(
+                    R.string.preset_chars,
+                    (editor.main + editor.boost).toByteArray().size,
+                )
                 Card(
                     modifier = Modifier
                         .padding(horizontal = 12.dp)
@@ -135,18 +139,20 @@ internal fun PresetEditorScreen(
                         .padding(horizontal = 12.dp)
                         .padding(bottom = 12.dp),
                 ) {
-                    SettingsTextField(
-                        label = mainLabel,
-                        value = editor.main,
-                        singleLine = false,
-                        onChange = onMainChange,
-                    )
-                    SettingsTextField(
-                        label = boostLabel,
-                        value = editor.boost,
-                        singleLine = false,
-                        onChange = onBoostChange,
-                    )
+                    PresetFieldColumn {
+                        SettingsTextField(
+                            label = mainLabel,
+                            value = editor.main,
+                            singleLine = false,
+                            onChange = onMainChange,
+                        )
+                        SettingsTextField(
+                            label = boostLabel,
+                            value = editor.boost,
+                            singleLine = false,
+                            onChange = onBoostChange,
+                        )
+                    }
                 }
             }
             item(key = "preset_editor_arms") {
@@ -157,18 +163,21 @@ internal fun PresetEditorScreen(
                         .padding(bottom = 12.dp),
                 ) {
                     BasicComponent(title = armsSummary)
-                    armLabels.forEachIndexed { index, label ->
-                        SettingsTextField(
-                            label = label,
-                            value = editor.arms.getOrElse(index) { "" },
-                            singleLine = false,
-                            onChange = { value -> onArmChange(index, value) },
+                    PresetFieldColumn {
+                        armLabels.forEachIndexed { index, label ->
+                            SettingsTextField(
+                                label = label,
+                                value = editor.arms.getOrElse(index) { "" },
+                                singleLine = false,
+                                onChange = { value -> onArmChange(index, value) },
+                            )
+                        }
+                        TextButton(
+                            text = armsReset,
+                            onClick = onResetArms,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    TextButton(
-                        text = armsReset,
-                        onClick = onResetArms,
-                    )
                 }
             }
             item(key = "preset_editor_policy") {

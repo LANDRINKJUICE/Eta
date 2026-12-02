@@ -1,5 +1,8 @@
 package io.github.mangi.eta.ui.screens.presets
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -110,37 +113,46 @@ internal fun PresetDiagnosticsScreen(
                     .padding(horizontal = 12.dp)
                     .padding(bottom = 12.dp),
             ) {
-                SettingsTextField(
-                    label = inputLabel,
-                    value = probe,
-                    singleLine = false,
-                    onChange = {
-                        probe = it
-                        verdict = null
-                    },
-                )
                 BasicComponent(
                     title = sampleText,
                     summary = stringResource(R.string.preset_diag_rules, PresetJudge.ruleCount()),
                 )
-                TextButton(
-                    text = sampleText,
-                    onClick = {
-                        probe = SAMPLE_REFUSAL
-                        verdict = null
-                    },
-                )
-                TextButton(
-                    text = checkLabel,
-                    onClick = {
-                        val index = PresetJudge.matchIndex(probe)
-                        verdict = if (index >= 0) {
-                            "$hitText #$index：${PresetJudge.ruleText(index).orEmpty()}"
-                        } else {
-                            missText
-                        }
-                    },
-                )
+                PresetFieldColumn {
+                    SettingsTextField(
+                        label = inputLabel,
+                        value = probe,
+                        singleLine = false,
+                        onChange = {
+                            probe = it
+                            verdict = null
+                        },
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        TextButton(
+                            text = sampleText,
+                            onClick = {
+                                probe = SAMPLE_REFUSAL
+                                verdict = null
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            text = checkLabel,
+                            onClick = {
+                                val index = PresetJudge.matchIndex(probe)
+                                verdict = if (index >= 0) {
+                                    "$hitText #$index：${PresetJudge.ruleText(index).orEmpty()}"
+                                } else {
+                                    missText
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
                 verdict?.let { BasicComponent(title = it) }
             }
         }
