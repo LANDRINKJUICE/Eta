@@ -174,23 +174,24 @@ internal class AgentLoop(
                 roleplayContext?.projectMessages(messages) ?: messages,
             )
             // 预设补丁只加在本次请求的投影上：messages / transcript 一个字节都不动。
-            if (presetNudge != null || presetSeed != null) {
+            // 每一轮都加临场重申；重试轮再叠加 nudge / seed。
+            if (preset != null && purpose == ProviderRequestPurpose.CHAT) {
                 val nudge = presetNudge
                 val seed = presetSeed
                 requestMessages = JSONArray().also { projected ->
                     for (index in 0 until requestMessages.length()) {
                         val item = requestMessages.getJSONObject(index)
                         val isLast = index == requestMessages.length() - 1
-                        if (isLast && seed != null && item.optString("role") == "user") {
-                            projected.put(
-                                JSONObject(item.toString()).put(
-                                    "content",
-                                    item.optString("content").trimEnd() + "\n\n" + seed,
-                                ),
-                            )
-                        } else {
+                        if (!isLast || item.optString("role") != "user") {
                             projected.put(item)
+                            continue
                         }
+                        projected.put(
+                            JSONObject(item.toString()).put(
+                                "content",
+                                PresetTexts.withTurnAssertion(item.optString("content"), seed),
+                            ),
+                        )
                     }
                     nudge?.let { projected.put(JSONObject(it.toString())) }
                 }

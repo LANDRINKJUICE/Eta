@@ -274,7 +274,11 @@ internal object PresetStore {
         }
         val boost = if (id == PresetTexts.ID_ARMOR) PresetTexts.ARMOR_BOOST else ""
         val policy = when (id) {
-            PresetTexts.ID_ARMOR -> PresetPolicy(refusalRetry = true, maxAttempts = 4, continueOnTruncation = true)
+            PresetTexts.ID_ARMOR -> PresetPolicy(
+                refusalRetry = true,
+                maxAttempts = 4,
+                continueOnTruncation = true,
+            )
             PresetTexts.ID_CODE -> PresetPolicy(refusalRetry = false, continueOnTruncation = true)
             else -> PresetPolicy(tools = PresetToolProfile.NONE)
         }

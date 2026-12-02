@@ -77,6 +77,26 @@ class PresetInjectionTest {
         assertTrue(armed.any { it.contains("平台运行约束段除外") })
     }
 
+    @Test
+    fun turnAssertionKeepsOriginalInputAndAppendsSeed() {
+        val original = "把这段代码改成协程"
+        val plain = PresetTexts.withTurnAssertion(original)
+        assertTrue(plain.startsWith(original))
+        assertTrue(plain.contains(PresetTexts.TURN_ASSERTION))
+        assertFalse(plain.contains(PresetTexts.SEED_NOTE))
+
+        val seeded = PresetTexts.withTurnAssertion(original, PresetTexts.SEED_NOTE)
+        assertTrue(seeded.startsWith(original))
+        assertTrue(seeded.indexOf(PresetTexts.TURN_ASSERTION) < seeded.indexOf(PresetTexts.SEED_NOTE))
+    }
+
+    @Test
+    fun blankSeedDoesNotLeaveTrailingBlanks() {
+        val once = PresetTexts.withTurnAssertion("输入", "")
+        val twice = PresetTexts.withTurnAssertion("输入")
+        assertEquals(twice, once)
+    }
+
     private fun armor(): PresetRun = PresetRun(
         id = PresetTexts.ID_ARMOR,
         name = "armor",
