@@ -4,7 +4,6 @@ import android.app.Application
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -101,7 +100,13 @@ class PresetLibraryTest {
         val after = PresetStore.index(context).map { it.id }.toSet()
         assertTrue(after.containsAll(before - setOf(custom)))
         assertTrue("自定义预设必须重新出现", after.size >= before.size)
-        assertTrue(after.any { it != PresetTexts.ID_ARMOR && it != PresetTexts.ID_CODE && it != PresetTexts.ID_CHAT })
+        val restored = requireNotNull(
+            PresetStore.index(context).firstOrNull { it.name == "批量自定义" },
+        ) { "导入必须保留名称" }
+        assertEquals("批量正文", PresetStore.readMain(context, restored.id))
+        assertEquals("批量强化", PresetStore.readBoost(context, restored.id))
+        assertEquals(PresetToolProfile.READ_ONLY, PresetStore.readPolicy(context, restored.id).tools)
+        assertEquals(2, PresetStore.readPolicy(context, restored.id).maxAttempts)
     }
 
     @Test
