@@ -8,6 +8,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Refresh
@@ -95,7 +96,7 @@ private fun formatTime(epochMillis: Long): String =
     }
 
 /** 审计事件图标：与文案语义对齐，扫一眼就能分出"注入/重试/续写"。 */
-private fun auditEventIcon(event: String): androidx.compose.ui.graphics.vector.ImageVector = when (event) {
+private fun auditEventIcon(event: String): ImageVector = when (event) {
     "preset_applied" -> Icons.Rounded.Security
     "preset_missing" -> Icons.Rounded.History
     "continue_truncated" -> Icons.Rounded.Bolt
