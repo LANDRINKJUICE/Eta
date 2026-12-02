@@ -56,6 +56,8 @@ internal data class PresetUiState(
     /** 编辑历史页的数据；为空表示还没加载或该预设没有历史。 */
     val history: List<PresetVersion> = emptyList(),
     val historyPresetId: String? = null,
+    /** 是否允许模型用工具读写预设；默认关闭，减少请求里的元信息。 */
+    val allowModelEdit: Boolean = false,
     val isSaving: Boolean = false,
     /** 详情类页面（编辑器 / 诊断 / 历史）正在读盘；用来区分"还没加载"和"真的不存在"。 */
     val isLoadingDetail: Boolean = false,

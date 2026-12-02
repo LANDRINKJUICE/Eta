@@ -1,6 +1,7 @@
 package io.github.mangi.eta.agent.preset
 
 import android.app.Application
+import io.github.mangi.eta.agent.model.catalog.AgentToolCatalog
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -211,4 +212,14 @@ class PresetContractTest {
                 .put("description", name)
                 .put("parameters", JSONObject().put("type", "object")),
         )
+
+    @Test
+    fun toolCatalogOmitsPresetToolsByDefault() {
+        val tools = AgentToolCatalog.build(terminalTools = true, browserTools = true)
+        val names = (0 until tools.length()).map {
+            tools.getJSONObject(it).getJSONObject("function").getString("name")
+        }
+        // 默认不带：这些工具的描述会暴露"预设"这层元信息，抬高拒绝率
+        assertTrue(names.none { it.startsWith("preset_") })
+    }
 }

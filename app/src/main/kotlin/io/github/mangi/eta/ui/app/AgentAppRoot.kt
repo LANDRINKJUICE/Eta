@@ -990,6 +990,7 @@ fun AgentAppRoot(
                                     if (created != null) pushRoute(AppRoute.PresetEditor(created))
                                 }
                             },
+                            onAllowModelEditChange = { presets.setAllowModelEdit(it) },
                             onOpenAudit = { pushRoute(AppRoute.PresetAudit) },
                             onOpenDiagnostics = { presetId -> pushRoute(AppRoute.PresetDiagnostics(presetId)) },
                             onDuplicate = { presetId ->

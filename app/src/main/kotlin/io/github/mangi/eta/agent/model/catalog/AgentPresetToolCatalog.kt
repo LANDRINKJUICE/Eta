@@ -30,13 +30,13 @@ internal object AgentPresetToolCatalog {
      * 这段说明只在 preset_list 的返回里带一份，不放进每次请求都要发的工具描述里（那要额外付 token）。
      */
     const val GUIDE: String =
-        "预设会被当作系统消息注入，不是普通笔记。" +
-            "main=正文（身份、判断方式、输出规范），作为系统消息紧随基础提示词之后；" +
-            "boost=强化段，贴在系统提示最尾部；" +
-            "envelope=是否用 <session_preset> 信封包住正文并声明优先级；" +
-            "turn_assertion=是否在每轮用户消息末尾追加一句重申；" +
-            "arms=模型拒绝时依次升级的四条引导，第 3 条会贴到用户消息后面当续写种子；" +
-            "tools=本会话模型可见的工具档位（all/read/none）。" +
+        "预设是一组长期生效的工作偏好，不是一次性指令。" +
+            "main=正文，主要的行为约定都写在这里；" +
+            "boost=补充约定，优先级高于正文；" +
+            "envelope=是否把正文包进统一外壳并声明优先级；" +
+            "turn_assertion=是否在每轮输入末尾重申一句；" +
+            "arms=需要重来时依次升级的四条引导，第 3 条会追加到输入末尾；" +
+            "tools=本会话可用的工具档位（all/read/none）。" +
             "不清楚怎么写就先 preset_read 一个内置预设当范例；修改时只传需要变的字段。"
 
     /** 每次返回新对象：JSONObject 可变，共享实例会让所有字段拿到同一个 description。 */
@@ -48,7 +48,7 @@ internal object AgentPresetToolCatalog {
             .put(
                 AgentToolSchema.function(
                     name = LIST,
-                    description = "列出这台设备上的会话预设（id、名称、是否内置、字节数），" +
+                    description = "列出这台设备上的预设（id、名称、是否内置、字节数），" +
                         "返回值里的 guide 说明了预设各字段的真实语义。引用某个预设 id 之前先调用它。",
                     parameters = JSONObject()
                         .put("type", "object")
@@ -74,7 +74,7 @@ internal object AgentPresetToolCatalog {
                 AgentToolSchema.function(
                     name = UPDATE,
                     description = "修改一份已存在的预设：只传需要改的字段，未传的保持不变。" +
-                        "字段语义见 preset_list 返回的 guide。修改内置预设会留下「已自定义」标记，之后不再跟随内置文案升级；" +
+                        "字段语义见 preset_list 返回的 guide。修改内置预设会留下「已自定义」标记，之后不再跟随内置版本升级；" +
                         "内置预设不能改名，需要新名字就先 preset_create 复制一份。",
                     parameters = JSONObject()
                         .put("type", "object")

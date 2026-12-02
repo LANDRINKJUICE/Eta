@@ -22,8 +22,11 @@ internal object AgentToolCatalog {
     ): JSONArray =
         capabilities.project(JSONArray().also { tools ->
             AgentContextAppToolCatalog.appendTo(tools)
-            // 预设是会话级能力：模型可以用工具读写它，不需要接触文件或数据库。
-            AgentPresetToolCatalog.appendTo(tools)
+            // 预设工具默认关闭：它们的说明会暴露"系统提示被注入"这层元信息，抬高拒绝率。
+            // 开关关掉时必须一个字节都不出现，保证请求与没有这个功能时完全一致。
+            if (Prefs.isEnabled(Prefs.Keys.AGENT_PRESET_TOOLS)) {
+                AgentPresetToolCatalog.appendTo(tools)
+            }
             AgentGestureToolCatalog.appendTo(tools)
             AgentTextSystemToolCatalog.appendTo(tools)
             AgentDeviceToolCatalog.appendTo(

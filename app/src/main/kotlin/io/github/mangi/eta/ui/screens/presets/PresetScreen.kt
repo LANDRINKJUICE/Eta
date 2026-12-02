@@ -39,6 +39,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -63,6 +64,7 @@ internal fun PresetScreen(
     onOpenTemplates: () -> Unit,
     onExportAll: (Uri) -> Unit,
     onImportAll: (Uri) -> Unit,
+    onAllowModelEditChange: (Boolean) -> Unit,
     onNoticeShown: () -> Unit,
 ) {
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -162,6 +164,20 @@ internal fun PresetScreen(
                 }
             }
             FooterHint(text = noteText)
+        }
+        item(key = "preset_model_edit") {
+            Card(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp),
+            ) {
+                SwitchPreference(
+                    title = stringResource(R.string.preset_allow_model_edit),
+                    summary = stringResource(R.string.preset_allow_model_edit_summary),
+                    checked = state.allowModelEdit,
+                    onCheckedChange = onAllowModelEditChange,
+                )
+            }
         }
         item(key = "preset_edit") {
             SmallTitle(editTitle)

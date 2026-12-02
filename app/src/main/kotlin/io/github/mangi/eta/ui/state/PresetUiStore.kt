@@ -14,6 +14,7 @@ import io.github.mangi.eta.agent.preset.PresetVersion
 import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.preset.PresetTexts
+import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.core.AppStrings
 import io.github.mangi.eta.ui.model.PresetDiagnosticsUi
 import io.github.mangi.eta.ui.model.PresetEditorUi
@@ -39,12 +40,21 @@ internal class PresetUiStore(
         private set
 
     fun refresh() {
+        // 开关是本地偏好，同步读一次，进入页面时不会先显示错的值。
+        val allowModelEdit = runCatching {
+            Prefs.isEnabled(Prefs.Keys.AGENT_PRESET_TOOLS)
+        }.getOrDefault(false)
         scope.launch(Dispatchers.IO) {
             val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
             val bindings = runCatching { PresetStore.bindings(appContext) }.getOrDefault(emptyMap())
             val defaultId = runCatching { PresetStore.defaultPreset(appContext) }.getOrNull()
             withContext(Dispatchers.Main) {
-                state = state.copy(presets = presets, bindings = bindings, defaultId = defaultId)
+                state = state.copy(
+                    presets = presets,
+                    bindings = bindings,
+                    defaultId = defaultId,
+                    allowModelEdit = allowModelEdit,
+                )
             }
         }
     }
@@ -394,6 +404,18 @@ internal class PresetUiStore(
                 onDone(count)
             }
         }
+    }
+
+    /** 允许模型用工具读写预设；关掉时请求里不会出现任何预设工具。 */
+    fun setAllowModelEdit(enabled: Boolean) {
+        val prefs = Prefs.localAgentPreferences()
+        val written = runCatching {
+            prefs?.edit()?.putBoolean(Prefs.Keys.AGENT_PRESET_TOOLS, enabled)?.commit() == true
+        }.getOrDefault(false)
+        state = state.copy(
+            allowModelEdit = if (written) enabled else state.allowModelEdit,
+            notice = if (written) state.notice else PresetNotice.SaveFailed,
+        )
     }
 
     fun refreshAudit() {

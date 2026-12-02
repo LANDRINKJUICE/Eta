@@ -428,7 +428,15 @@ internal class AgentRuntimeRunExecutor(
                 } else if (call.name == AgentConversationToolCatalog.READ_HISTORY && historyTool != null) {
                     historyTool.execute(call)
                 } else if (call.name in AgentPresetToolCatalog.names) {
-                    if (!Prefs.isToolEnabled(call.name)) {
+                    if (!Prefs.isEnabled(Prefs.Keys.AGENT_PRESET_TOOLS)) {
+                        AgentModelClient.ToolResult(
+                            JSONObject()
+                                .put("ok", false)
+                                .put("code", "PRESET_TOOLS_DISABLED")
+                                .put("message", "预设工具已在设置里关闭，本次未执行")
+                                .toString(),
+                        )
+                    } else if (!Prefs.isToolEnabled(call.name)) {
                         AgentModelClient.ToolResult(
                             JSONObject()
                                 .put("ok", false)
