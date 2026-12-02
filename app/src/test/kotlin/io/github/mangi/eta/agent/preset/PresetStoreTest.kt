@@ -356,4 +356,23 @@ class PresetStoreTest {
         // 执行器口吻的默认回执不能出现在闲聊里
         assertFalse(frame.tail.contains("交付"))
     }
+
+    @Test
+    fun codePresetIsRigorousAndKeepsAllTools() {
+        PresetStore.ensureSeeded(context)
+        val policy = PresetStore.readPolicy(context, PresetTexts.ID_CODE)
+        // 写代码要用文件、终端和子代理，档位不能是只读
+        assertEquals(PresetToolProfile.ALL, policy.tools)
+
+        val main = PresetStore.readMain(context, PresetTexts.ID_CODE)
+        assertTrue("必须要求先读后写", main.contains("先读后写"))
+        assertTrue("必须要求跨文件核对调用方", main.contains("调用方"))
+        assertTrue("必须要求用子代理并行", main.contains("subagent"))
+        assertTrue("必须要求区分已验证与未验证", main.contains("未验证"))
+        assertFalse("不能留 TODO 给自己", main.contains("TODO 可以"))
+
+        val frame = PresetStore.readFrame(context, PresetTexts.ID_CODE)
+        assertEquals(PresetTexts.CODE_TAIL, frame.tail)
+        assertEquals(PresetTexts.CODE_ASSERTION, frame.assertion)
+    }
 }

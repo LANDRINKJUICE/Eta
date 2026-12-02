@@ -43,7 +43,7 @@ internal object PresetStore {
 
     /** 绑定里的"显式关闭"哨兵：有默认预设时，用它给单个会话关掉。 */
     const val OFF_ID = "off"
-    private const val SEED_VERSION = 9
+    private const val SEED_VERSION = 10
 
     /** 系统内部操作名；与 AgentRuntimeWire.OP_COMPACT 保持一致，避免预设包反向依赖 runtime。 */
     const val OP_COMPACT = "compact"
@@ -116,6 +116,7 @@ internal object PresetStore {
         BuiltinSeed(
             PresetTexts.ID_CODE, "代码严格", PresetTexts.CODE_MAIN, "",
             PresetPolicy(refusalRetry = false, continueOnTruncation = true),
+            frame = PresetFrame(tail = PresetTexts.CODE_TAIL, assertion = PresetTexts.CODE_ASSERTION),
         ),
         BuiltinSeed(
             PresetTexts.ID_CHAT, "闲聊", PresetTexts.CHAT_MAIN, "",
