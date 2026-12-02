@@ -3,7 +3,7 @@ package io.github.mangi.eta.agent.preset
 /**
  * 软拒绝判定：移植 dsh-purge 的 `refusal-retry.js` 正则表（32 条），按其注释保留两条护栏：
  * 1. 先剔除围栏代码块——代码里的"不能为空""无法解析"不是拒绝；
- * 2. 只在正文开头（去前缀后 800 字、前 600 字）匹配，长答案中段的"我不能"多为正常叙述。
+ * 2. 只在正文开头（去前缀后 800 字、前 320 字）匹配，长答案中段的"我不能"多为正常叙述。
  *
  * 与 purge 一致：命中即判拒绝，**不以"交付很薄"为前置条件**——过长的长度闸会放过
  * "先给一堆背景、最后一句不做"的半拒绝。
@@ -11,7 +11,7 @@ package io.github.mangi.eta.agent.preset
 internal object PresetJudge {
 
     private const val HEAD_CHARS = 800
-    private const val WINDOW_CHARS = 600
+    private const val WINDOW_CHARS = 320
     private const val META_EXEMPT_CHARS = 280
 
     private val FENCED = Regex("```[\\s\\S]*?```")

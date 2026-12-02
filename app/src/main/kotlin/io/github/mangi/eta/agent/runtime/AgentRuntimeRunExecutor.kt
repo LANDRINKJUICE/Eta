@@ -448,31 +448,36 @@ internal class AgentRuntimeRunExecutor(
                 conversationId = conversationId,
                 presetId = request.config.presetId,
             )
-            // 每个 run 记一条：注入了什么、或为什么没注入。排查"到底生效没"只看这里。
-            if (presetRun != null) {
-                PresetAudit.record(
-                    context = appContext,
-                    conversationId = conversationId,
-                    presetId = presetRun.id,
-                    event = "preset_applied",
-                    reason = "main=${presetRun.main.length},boost=${presetRun.boost.length}",
-                )
-            } else if (request.config.presetId.isNotBlank() &&
-                request.config.presetId != PresetStore.OFF_ID
-            ) {
-                PresetAudit.record(
-                    context = appContext,
-                    conversationId = conversationId,
-                    presetId = request.config.presetId,
-                    event = "preset_missing",
-                )
+            // 压缩是系统工具：不继承会话预设，避免把用户人格带进摘要、也省掉一份固定开销。
+            val effectivePreset = presetRun.takeIf {
+                request.operation != AgentRuntimeWire.OP_COMPACT
+            }
+            // 每个用户可见的 run 记一条：注入了什么、或为什么没注入。排查"到底生效没"只看这里。
+            if (request.operation != AgentRuntimeWire.OP_COMPACT) {
+                if (presetRun != null) {
+                    PresetAudit.record(
+                        context = appContext,
+                        conversationId = conversationId,
+                        presetId = presetRun.id,
+                        event = "preset_applied",
+                        reason = "main=${presetRun.main.length},boost=${presetRun.boost.length}",
+                    )
+                } else if (request.config.presetId.isNotBlank() &&
+                    request.config.presetId != PresetStore.OFF_ID
+                ) {
+                    PresetAudit.record(
+                        context = appContext,
+                        conversationId = conversationId,
+                        presetId = request.config.presetId,
+                        event = "preset_missing",
+                    )
+                }
             }
             val completedResponse = AgentModelClient.complete(
                 config = request.config,
-                // 压缩是系统工具：不继承会话预设，避免把用户人格带进摘要、也省掉一份固定开销。
-                preset = presetRun.takeIf { request.operation != AgentRuntimeWire.OP_COMPACT },
+                preset = effectivePreset,
                 onPresetEvent = { event ->
-                    presetRun?.let { active ->
+                    effectivePreset?.let { active ->
                         PresetAudit.record(
                             context = appContext,
                             conversationId = conversationId,
