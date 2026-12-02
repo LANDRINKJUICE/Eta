@@ -1706,4 +1706,5 @@
     <string name="preset_section_default">Default preset</string>
     <string name="preset_name_copy">%1$s copy</string>
     <string name="preset_name_imported">Imported preset</string>
+    <string name="preset_diag_saved_only">Preview reflects the saved preset; unsaved edits in the editor are not included.</string>
 </resources>

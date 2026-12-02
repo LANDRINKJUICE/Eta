@@ -1687,4 +1687,5 @@
     <string name="preset_section_default">默认预设</string>
     <string name="preset_name_copy">%1$s 副本</string>
     <string name="preset_name_imported">导入预设</string>
+    <string name="preset_diag_saved_only">预览基于已保存的内容；编辑器里未保存的改动不会出现在这里。</string>
 </resources>

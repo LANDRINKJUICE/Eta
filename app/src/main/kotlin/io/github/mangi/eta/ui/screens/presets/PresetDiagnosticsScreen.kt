@@ -29,6 +29,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetJudge
 import io.github.mangi.eta.agent.preset.PresetTexts
+import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.components.SettingsTextField
 import io.github.mangi.eta.ui.model.PresetUiState
@@ -194,6 +195,9 @@ internal fun PresetDiagnosticsScreen(
                     )
                 }
             }
+        }
+        item(key = "preset_diag_saved_hint") {
+            FooterHint(text = stringResource(R.string.preset_diag_saved_only))
         }
     }
 }
