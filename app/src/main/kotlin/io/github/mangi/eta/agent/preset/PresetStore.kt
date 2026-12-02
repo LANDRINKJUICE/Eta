@@ -150,6 +150,7 @@ internal object PresetStore {
     private fun readBounded(file: File): String {
         if (!file.isFile) return ""
         val text = runCatching { file.readText() }.getOrNull() ?: return ""
+        // 文件可能被外部改坏；读取时兜底截断，写入路径已经做过校验。
         return if (text.length <= MAX_TEXT_CHARS) text else text.take(MAX_TEXT_CHARS)
     }
 
@@ -182,13 +183,16 @@ internal object PresetStore {
         arms: List<String> = emptyList(),
     ): Boolean = synchronized(lock) {
         if (!isValidId(id)) return false
+        // 超限直接拒绝，不静默截断：静默截断会让用户以为存了全文。
+        if (main.length > MAX_TEXT_CHARS || boost.length > MAX_TEXT_CHARS) return false
+        if (arms.any { it.length > MAX_TEXT_CHARS }) return false
         ensureSeeded(context)
         return runCatching {
-            writeText(textFile(context, id), main.take(MAX_TEXT_CHARS))
+            writeText(textFile(context, id), main)
             if (boost.isBlank()) {
                 boostFile(context, id).delete()
             } else {
-                writeText(boostFile(context, id), boost.take(MAX_TEXT_CHARS))
+                writeText(boostFile(context, id), boost)
             }
             writeText(policyFile(context, id), toJson(policy.normalized()).toString())
             writeArms(context, id, arms)
@@ -211,13 +215,15 @@ internal object PresetStore {
         }
     }
 
+    /** 新建预设；给 fromId 时整份克隆（正文、强化段、策略、四臂），用于"复制内置再改"。 */
     fun create(context: Context, name: String, fromId: String? = null): String? {
         val source = fromId?.takeIf { isValidId(it) }
         val id = newId()
         val main = source?.let { readMain(context, it) } ?: ""
         val boost = source?.let { readBoost(context, it) } ?: ""
         val policy = source?.let { readPolicy(context, it) } ?: PresetPolicy.DEFAULT
-        val ok = save(context, id, name, main, boost, policy)
+        val arms = source?.let { readArms(context, it) }.orEmpty()
+        val ok = save(context, id, name, main, boost, policy, arms)
         return if (ok) id else null
     }
 
@@ -384,13 +390,14 @@ internal object PresetStore {
         }.getOrNull()
     }
 
-    /** 导入一个导出文件；格式或版本不符一律拒绝，正文与名称按上限截断。 */
+    /** 导入一个导出文件；格式、版本或长度不符一律拒绝，不做静默截断。 */
     fun importJson(context: Context, text: String): String? {
         val json = runCatching { JSONObject(text) }.getOrNull() ?: return null
         if (json.optString("format") != EXCHANGE_FORMAT) return null
         if (json.optInt("version", 0) !in 1..EXCHANGE_VERSION) return null
-        val main = json.optString("main").take(MAX_TEXT_CHARS)
-        val boost = json.optString("boost").take(MAX_TEXT_CHARS)
+        val main = json.optString("main")
+        val boost = json.optString("boost")
+        if (main.length > MAX_TEXT_CHARS || boost.length > MAX_TEXT_CHARS) return null
         if (main.isBlank() && boost.isBlank()) return null
         val name = json.optString("name").trim().take(MAX_NAME_CHARS).ifBlank { "导入预设" }
         val policy = PresetPolicy(
@@ -400,9 +407,9 @@ internal object PresetStore {
             continueOnTruncation = json.optBoolean("continueOnTruncation", false),
         ).normalized()
         val arms = runCatching { json.optJSONArray("arms") }.getOrNull()?.let { array ->
-            (0 until minOf(array.length(), ARM_COUNT)).map { index ->
-                array.optString(index).take(MAX_TEXT_CHARS)
-            }
+            (0 until minOf(array.length(), ARM_COUNT)).map { index -> array.optString(index) }
+                .takeIf { list -> list.all { it.length <= MAX_TEXT_CHARS } }
+                .orEmpty()
         } ?: emptyList()
         val id = newId()
         return if (save(context, id, name, main, boost, policy, arms)) id else null
@@ -441,7 +448,7 @@ internal object PresetStore {
     }
 
     private fun writeArms(context: Context, id: String, arms: List<String>) {
-        val trimmed = arms.take(ARM_COUNT).map { it.take(MAX_TEXT_CHARS) }
+        val trimmed = arms.take(ARM_COUNT)
         if (trimmed.all { it.isBlank() }) {
             armsFile(context, id).delete()
             return

@@ -9,6 +9,8 @@ import io.github.mangi.eta.agent.subagent.AgentSubagentToolCatalog
 import io.github.mangi.eta.agent.preset.PresetEvent
 import io.github.mangi.eta.agent.preset.PresetJudge
 import io.github.mangi.eta.agent.preset.PresetRun
+import io.github.mangi.eta.agent.preset.PresetToolFilter
+import io.github.mangi.eta.agent.preset.PresetToolProfile
 import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.core.AppStrings
 import kotlinx.coroutines.Dispatchers
@@ -572,6 +574,24 @@ internal class AgentLoop(
         toolCalls: List<AgentModelClient.ToolCall>,
         stopReason: AssistantStopReason,
     ): List<ToolOutcome> {
+        // 预设裁剪了工具目录，但模型可能凭历史里的工具名硬发调用；执行前按同一口径复核。
+        val blocked = preset?.policy?.tools?.takeIf { it != PresetToolProfile.ALL }?.let { profile ->
+            toolCalls.filterNot { PresetToolFilter.allows(it.name, profile) }
+        }.orEmpty()
+        if (blocked.isNotEmpty()) {
+            val allowed = toolCalls.filter { call -> blocked.none { it.id == call.id } }
+            val rejected = blocked.map { call ->
+                rejectedToolOutcome(
+                    round, call, "PRESET_TOOL_BLOCKED",
+                    "本会话的预设没有向模型提供这个工具；本次调用未执行。",
+                )
+            }
+            return if (allowed.isEmpty()) {
+                rejected
+            } else {
+                rejected + executeToolBatch(round, allowed, stopReason)
+            }
+        }
         if (stopReason != AssistantStopReason.TOOL_USE) {
             return toolCalls.map { call ->
                 when (stopReason) {

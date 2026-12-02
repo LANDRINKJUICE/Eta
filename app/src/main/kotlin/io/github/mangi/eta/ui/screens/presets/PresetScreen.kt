@@ -3,6 +3,7 @@ package io.github.mangi.eta.ui.screens.presets
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -33,6 +34,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 
@@ -52,6 +54,7 @@ internal fun PresetScreen(
     onImport: (Uri) -> Unit,
     onOpenAudit: () -> Unit,
     onOpenDiagnostics: (String) -> Unit,
+    onDuplicate: (String) -> Unit,
     onNoticeShown: () -> Unit,
 ) {
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -71,6 +74,7 @@ internal fun PresetScreen(
     val importTitle = stringResource(R.string.preset_import)
     val importSummary = stringResource(R.string.preset_import_summary)
     val auditTitle = stringResource(R.string.preset_audit_open)
+    val duplicateTitle = stringResource(R.string.preset_duplicate)
     val diagnosticsTitle = stringResource(R.string.preset_diag_open)
     val diagnosticsSummary = stringResource(R.string.preset_diag_open_summary)
     val diagnosticsTarget = boundId ?: state.presets.firstOrNull()?.id
@@ -149,6 +153,18 @@ internal fun PresetScreen(
                             if (preset.bytes > 0) append(" · ").append(sizeText)
                         },
                         startAction = { PresetIcon(iconOf(preset.id)) },
+                        endActions = {
+                            // 内置预设改不动原版，给一个"复制一份再改"的入口。
+                            if (preset.builtin) {
+                                TextButton(
+                                    text = duplicateTitle,
+                                    minWidth = 0.dp,
+                                    minHeight = 32.dp,
+                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    onClick = { onDuplicate(preset.id) },
+                                )
+                            }
+                        },
                         onClick = { onEdit(preset.id) },
                     )
                 }

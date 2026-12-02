@@ -183,8 +183,14 @@ internal class PresetUiStore(
         }
     }
 
+    /**
+     * 新建或复制预设。复制时名字带上"副本"，避免列表里出现两个同名条目分不清。
+     */
     fun create(fromId: String?, onCreated: (String?) -> Unit = {}) {
-        val presetId = "新建预设"
+        val sourceName = fromId?.let { id ->
+            state.presets.firstOrNull { it.id == id }?.name
+        }
+        val presetId = if (sourceName != null) "$sourceName 副本" else "新建预设"
         scope.launch(Dispatchers.IO) {
             val created = runCatching { PresetStore.create(appContext, presetId, fromId) }.getOrNull()
             val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())

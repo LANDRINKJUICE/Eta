@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetPolicy
+import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.preset.PresetToolProfile
 import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.ScaffoldPage
@@ -102,7 +103,12 @@ internal fun PresetEditorScreen(
     val builtinBadge = stringResource(R.string.preset_builtin_badge)
     val missingTitle = stringResource(R.string.preset_editor_missing)
     val noticeText = state.notice?.let { presetNoticeRes(it) }?.let { stringResource(it) }
-    val editorFooterText = if (editor?.hasUnsavedChanges == true) unsavedTitle else savedTitle
+    val overLimitText = stringResource(R.string.preset_over_limit, PresetStore.MAX_TEXT_CHARS)
+    val editorFooterText = when {
+        editor?.overLimit == true -> overLimitText
+        editor?.hasUnsavedChanges == true -> unsavedTitle
+        else -> savedTitle
+    }
 
     ScaffoldPage(
         title = pageTitle,
@@ -297,10 +303,12 @@ internal fun PresetEditorScreen(
                         title = saveTitle,
                         startAction = { PresetIcon(Icons.Rounded.Check) },
                         summary = when {
+                            editor.overLimit -> overLimitText
                             editor.hasUnsavedChanges -> unsavedTitle
                             state.isSaving -> null
                             else -> savedTitle
                         },
+                        enabled = editor.canSave,
                         onClick = onSave,
                     )
                     ArrowPreference(

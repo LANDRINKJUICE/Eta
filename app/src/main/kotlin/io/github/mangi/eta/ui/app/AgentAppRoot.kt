@@ -990,6 +990,11 @@ fun AgentAppRoot(
                             },
                             onOpenAudit = { pushRoute(AppRoute.PresetAudit) },
                             onOpenDiagnostics = { presetId -> pushRoute(AppRoute.PresetDiagnostics(presetId)) },
+                            onDuplicate = { presetId ->
+                                presets.create(presetId) { created ->
+                                    created?.let { pushRoute(AppRoute.PresetEditor(it)) }
+                                }
+                            },
                             onNoticeShown = presets::clearNotice,
                         )
                     }

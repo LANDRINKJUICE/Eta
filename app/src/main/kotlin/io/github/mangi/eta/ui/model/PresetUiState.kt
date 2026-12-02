@@ -26,7 +26,13 @@ internal data class PresetEditorUi(
         get() = name != savedName || main != savedMain || boost != savedBoost ||
             policy != savedPolicy || arms != savedArms
 
-    val canSave: Boolean get() = hasUnsavedChanges && name.isNotBlank()
+    /** 超限时不允许保存：后端会拒绝，界面要提前说清楚。 */
+    val overLimit: Boolean
+        get() = main.length > PresetStore.MAX_TEXT_CHARS ||
+            boost.length > PresetStore.MAX_TEXT_CHARS ||
+            arms.any { it.length > PresetStore.MAX_TEXT_CHARS }
+
+    val canSave: Boolean get() = hasUnsavedChanges && name.isNotBlank() && !overLimit
 }
 
 /** 会话预设页的状态；绑定关系是唯一开关。 */

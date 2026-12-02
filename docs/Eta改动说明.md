@@ -609,6 +609,21 @@ seed 版本升到 5，老装机自动替换。
 - 清掉两条不再使用的文案（`preset_summary_selected` / `preset_summary_idle`）。
 - `PresetStore.isValidId` 排除 `off`，保证哨兵不会被当成真实预设 id。
 
+**P0 缺陷修复**：
+
+- **工具档位在 loop 层兜底**：`PresetToolFilter.allows(name, profile)` 与请求裁剪同一口径；
+  `AgentLoop.executeToolBatch` 在执行前复核，越权的调用返回 `PRESET_TOOL_BLOCKED` 而不执行。
+  此前只裁请求里的 `tools`，模型凭历史里的工具名仍可发出调用。
+- **超长不再静默截断**：`PresetStore.save` 与 `importJson` 遇到超过 `MAX_TEXT_CHARS` 的正文、
+  强化段或四臂直接拒绝；编辑器 `overLimit` 提前禁用保存并提示。读取路径保留兜底截断（防外部改坏）。
+
+**功能补全**：
+
+- `PresetStore.create(…, fromId)` 现在整份克隆（含四臂），配合预设页内置行的「复制」按钮，
+  可以"复制破甲再改"而不动原版；副本名自动带「副本」后缀并直接打开编辑器。
+- CI 增加 `:app:testDebugUnitTest` 步骤：此前 `magpie-build.yml` 只构建不测试，
+  写的单元测试不会被执行。新增 `PresetToolFilterTest`、两条超限拒绝用例。
+
 ---
 
 ### 2026-12-01：容器时间对齐手机时区（`cd33cde`）

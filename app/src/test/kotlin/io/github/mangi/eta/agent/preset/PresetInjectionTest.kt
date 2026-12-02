@@ -57,7 +57,7 @@ class PresetInjectionTest {
         name = "armor",
         main = ARMOR_MAIN,
         boost = ARMOR_BOOST,
-        policy = PresetPolicy(refusalRetry = true, maxAttempts = 3),
+        policy = PresetPolicy(refusalRetry = true, maxAttempts = 4),
     )
 
     private fun build(

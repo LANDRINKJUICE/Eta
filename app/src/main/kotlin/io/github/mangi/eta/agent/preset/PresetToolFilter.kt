@@ -26,6 +26,16 @@ internal object PresetToolFilter {
         }
     }
 
+    /**
+     * 运行时的兜底：`apply` 只裁请求里的工具目录，模型仍可能凭历史里的工具名发出调用。
+     * 这里给出同一个口径的判定，供 loop 在执行前复核。
+     */
+    fun allows(name: String, profile: PresetToolProfile): Boolean = when (profile) {
+        PresetToolProfile.ALL -> true
+        PresetToolProfile.NONE -> false
+        PresetToolProfile.READ_ONLY -> isReadOnly(name)
+    }
+
     private fun isReadOnly(name: String): Boolean =
         name.isNotBlank() &&
             (name in SubagentProfile.READ_ONLY_TOOLS ||

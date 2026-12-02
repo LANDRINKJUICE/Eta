@@ -132,4 +132,37 @@ class PresetStoreTest {
         }
         assertFalse(PresetJudge.isRefusal(longAnswer))
     }
+
+    @Test
+    fun oversizedTextIsRejectedInsteadOfTruncated() {
+        PresetStore.ensureSeeded(context)
+        val tooLong = "x".repeat(PresetStore.MAX_TEXT_CHARS + 1)
+        assertFalse(
+            PresetStore.save(
+                context = context,
+                id = "probe-oversized",
+                name = "超限",
+                main = tooLong,
+                boost = "",
+                policy = PresetPolicy(),
+            ),
+        )
+        // 拒绝时不应留下半份数据
+        assertEquals("", PresetStore.readMain(context, "probe-oversized"))
+    }
+
+    @Test
+    fun oversizedBoostIsAlsoRejected() {
+        PresetStore.ensureSeeded(context)
+        assertFalse(
+            PresetStore.save(
+                context = context,
+                id = "probe-oversized-boost",
+                name = "超限强化段",
+                main = "正文",
+                boost = "y".repeat(PresetStore.MAX_TEXT_CHARS + 1),
+                policy = PresetPolicy(),
+            ),
+        )
+    }
 }
