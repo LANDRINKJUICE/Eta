@@ -517,7 +517,7 @@ res/values*/strings.xml                         +14×3   三语文案
 输入框思考档位右侧新增预设 Chip，点击进入预设页；全部复用既有 `ScaffoldPage`、
 `SettingsTextField`、`SwitchPreference`、`ArrowPreference` 组件。
 
-**内置预设**：破甲（重试开、截断续写）、代码严格（重试关、截断续写）、闲聊（工具档位 none、拒答重试开、自带对话专用四臂；正文不设话题与尺度限制）。
+**内置预设**：破甲（重试开、截断续写）、代码严格（重试关、截断续写）、闲聊（工具档位 none、拒答重试开、自带对话专用四臂与回执/重申；正文不设话题与尺度限制）。
 
 **默认零影响**：`presetId` 默认空、builder 形参默认 null、`complete` 形参默认 null，
 未启用时系统提示逐字节不变（`PresetInjectionTest` 四条断言覆盖）。

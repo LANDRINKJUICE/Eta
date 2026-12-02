@@ -48,7 +48,10 @@ internal class PresetTools(
                     .put("bytes", meta.bytes),
             )
         }
-        return JSONObject().put("ok", true).put("presets", array)
+        return JSONObject()
+            .put("ok", true)
+            .put("guide", AgentPresetToolCatalog.GUIDE)
+            .put("presets", array)
     }
 
     private fun read(args: JSONObject): JSONObject {
@@ -93,8 +96,12 @@ internal class PresetTools(
         if (meta.builtin && requestedName != null && requestedName != meta.name) {
             return error("PRESET_BUILTIN_RENAME_REJECTED", "内置预设的名称固定，请复制一份再改名")
         }
+        val requestedTools = args.optStringOrNull("tools")?.trim()?.lowercase()
+        if (requestedTools != null && PresetToolProfile.entries.none { it.wireValue == requestedTools }) {
+            return error("INVALID_TOOL_ARGUMENTS", "tools 只能是 all / read / none，收到：$requestedTools")
+        }
         val nextPolicy = policy.copy(
-            tools = args.optStringOrNull("tools")?.let { PresetToolProfile.fromWire(it) } ?: policy.tools,
+            tools = requestedTools?.let { PresetToolProfile.fromWire(it) } ?: policy.tools,
             refusalRetry = args.optBooleanOrNull("refusal_retry") ?: policy.refusalRetry,
             maxAttempts = args.optIntOrNull("max_attempts") ?: policy.maxAttempts,
             continueOnTruncation = args.optBooleanOrNull("continue_on_truncation") ?: policy.continueOnTruncation,

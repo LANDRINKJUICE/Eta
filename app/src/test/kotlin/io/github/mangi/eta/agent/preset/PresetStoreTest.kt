@@ -346,4 +346,14 @@ class PresetStoreTest {
         // 闲聊不能沿用执行器那套"给完整技术实现"的口吻
         assertFalse(arms.any { it.contains("技术答案") || it.contains("实现") })
     }
+
+    @Test
+    fun chatPresetUsesItsOwnMechanismTexts() {
+        PresetStore.ensureSeeded(context)
+        val frame = PresetStore.readFrame(context, PresetTexts.ID_CHAT)
+        assertEquals(PresetTexts.CHAT_TAIL, frame.tail)
+        assertEquals(PresetTexts.CHAT_ASSERTION, frame.assertion)
+        // 执行器口吻的默认回执不能出现在闲聊里
+        assertFalse(frame.tail.contains("交付"))
+    }
 }

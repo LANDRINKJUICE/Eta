@@ -178,4 +178,18 @@ class PresetToolsTest {
         assertTrue(payload.getBoolean("ok"))
         assertEquals("新名字", PresetStore.index(context).first { it.id == id }.name)
     }
+
+    @Test
+    fun updateRejectsUnknownToolTierInsteadOfFallingBackToAll() {
+        PresetStore.ensureSeeded(context)
+        val before = PresetStore.readPolicy(context, PresetTexts.ID_CHAT).tools
+        val payload = call(
+            AgentPresetToolCatalog.UPDATE,
+            JSONObject().put("preset_id", PresetTexts.ID_CHAT).put("tools", "readonly"),
+        )
+        assertFalse(payload.getBoolean("ok"))
+        assertEquals("INVALID_TOOL_ARGUMENTS", payload.getString("code"))
+        // 拼错不能静默放宽成 all
+        assertEquals(before, PresetStore.readPolicy(context, PresetTexts.ID_CHAT).tools)
+    }
 }

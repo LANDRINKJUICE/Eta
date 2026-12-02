@@ -24,6 +24,21 @@ internal object AgentPresetToolCatalog {
     /** 只读工具：给 `PresetToolProfile.READ_ONLY` 做判定用。 */
     val reads: Set<String> = setOf(LIST, READ)
 
+    /**
+     * 模型不知道"预设"是什么结构，光看参数名会乱填。
+     *
+     * 这段说明只在 preset_list 的返回里带一份，不放进每次请求都要发的工具描述里（那要额外付 token）。
+     */
+    const val GUIDE: String =
+        "预设会被当作系统消息注入，不是普通笔记。" +
+            "main=正文（身份、判断方式、输出规范），作为系统消息紧随基础提示词之后；" +
+            "boost=强化段，贴在系统提示最尾部；" +
+            "envelope=是否用 <session_preset> 信封包住正文并声明优先级；" +
+            "turn_assertion=是否在每轮用户消息末尾追加一句重申；" +
+            "arms=模型拒绝时依次升级的四条引导，第 3 条会贴到用户消息后面当续写种子；" +
+            "tools=本会话模型可见的工具档位（all/read/none）。" +
+            "不清楚怎么写就先 preset_read 一个内置预设当范例；修改时只传需要变的字段。"
+
     /** 每次返回新对象：JSONObject 可变，共享实例会让所有字段拿到同一个 description。 */
     private fun text(description: String): JSONObject =
         JSONObject().put("type", "string").put("maxLength", 40_000).put("description", description)
@@ -33,8 +48,8 @@ internal object AgentPresetToolCatalog {
             .put(
                 AgentToolSchema.function(
                     name = LIST,
-                    description = "列出这台设备上的会话预设（id、名称、是否内置、字数）。" +
-                        "需要知道当前有哪些预设、或想引用某个预设 id 时先调用它。",
+                    description = "列出这台设备上的会话预设（id、名称、是否内置、字节数），" +
+                        "返回值里的 guide 说明了预设各字段的真实语义。引用某个预设 id 之前先调用它。",
                     parameters = JSONObject()
                         .put("type", "object")
                         .put("properties", JSONObject()),
@@ -58,8 +73,9 @@ internal object AgentPresetToolCatalog {
             .put(
                 AgentToolSchema.function(
                     name = UPDATE,
-                    description = "修改一份已存在的预设。只传需要改的字段，未传的保持不变。" +
-                        "修改内置预设会在本地留下「已自定义」标记，之后不再跟随内置文案升级。",
+                    description = "修改一份已存在的预设：只传需要改的字段，未传的保持不变。" +
+                        "字段语义见 preset_list 返回的 guide。修改内置预设会留下「已自定义」标记，之后不再跟随内置文案升级；" +
+                        "内置预设不能改名，需要新名字就先 preset_create 复制一份。",
                     parameters = JSONObject()
                         .put("type", "object")
                         .put(
@@ -90,7 +106,8 @@ internal object AgentPresetToolCatalog {
             .put(
                 AgentToolSchema.function(
                     name = CREATE,
-                    description = "新建一份自定义预设。可以从空开始，也可以从内置模板或现有预设克隆。",
+                    description = "新建一份自定义预设：从空开始、从内置模板克隆、或复制现有预设。" +
+                        "字段语义见 preset_list 返回的 guide。",
                     parameters = JSONObject()
                         .put("type", "object")
                         .put(
@@ -107,8 +124,8 @@ internal object AgentPresetToolCatalog {
             .put(
                 AgentToolSchema.function(
                     name = BIND,
-                    description = "把预设绑定到当前会话，或设为全局默认。" +
-                        "当前没有会话时只能设默认；传 off 表示关闭该会话的预设。",
+                    description = "把预设绑定到当前会话（scope=conversation），或设为全局默认（scope=default）。" +
+                        "当前没有会话时只能设默认；preset_id 传 off 表示关闭该会话的预设。",
                     parameters = JSONObject()
                         .put("type", "object")
                         .put(
