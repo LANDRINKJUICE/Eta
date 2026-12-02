@@ -1593,7 +1593,7 @@
     <string name="preset_edit_summary">Edit prompt and policy</string>
     <string name="preset_new">New preset</string>
     <string name="preset_new_summary">Start from a blank prompt</string>
-    <string name="preset_page_note">Presets only affect the selected conversation. Conversations without a preset behave exactly as before.</string>
+    <string name="preset_page_note">A preset applies to the selected conversation only. Conversations without their own choice use the default; with no default Eta behaves natively.</string>
     <string name="preset_size">%1$d bytes</string>
     <string name="preset_chars">%1$d chars · %2$d bytes</string>
     <string name="preset_builtin_badge">Builtin</string>
@@ -1635,7 +1635,7 @@
     <string name="preset_notice_import_failed">Could not import this file</string>
     <string name="preset_notice_exported">Preset exported</string>
     <string name="preset_notice_export_failed">Could not export</string>
-    <string name="preset_no_conversation">No open conversation — this sets the default for new ones</string>
+    <string name="preset_no_conversation">No open conversation — this is the default preset, used by every conversation without its own choice</string>
     <string name="preset_audit_event_applied">Preset injected</string>
     <string name="preset_audit_event_missing">Preset not resolved</string>
     <string name="preset_audit_event_filter">Provider filter retry</string>

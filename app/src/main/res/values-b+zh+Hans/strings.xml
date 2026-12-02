@@ -1574,7 +1574,7 @@
     <string name="preset_edit_summary">编辑提示词与运行策略</string>
     <string name="preset_new">新建预设</string>
     <string name="preset_new_summary">从空白提示词开始</string>
-    <string name="preset_page_note">预设只作用于选中的会话；没有选预设的会话与默认行为完全一致。</string>
+    <string name="preset_page_note">预设只作用于选中的会话；没单独设置过的会话沿用默认预设，默认也没设就是原生行为。</string>
     <string name="preset_size">%1$d 字节</string>
     <string name="preset_chars">%1$d 字 · %2$d 字节</string>
     <string name="preset_builtin_badge">内置</string>
@@ -1616,7 +1616,7 @@
     <string name="preset_notice_import_failed">这个文件无法导入</string>
     <string name="preset_notice_exported">已导出预设</string>
     <string name="preset_notice_export_failed">导出失败</string>
-    <string name="preset_no_conversation">当前没有打开的会话——这里选的是新会话的默认预设</string>
+    <string name="preset_no_conversation">当前没有打开的会话——这里选的是默认预设，所有没单独设置过的会话都用它</string>
     <string name="preset_audit_event_applied">预设已注入</string>
     <string name="preset_audit_event_missing">预设未解析</string>
     <string name="preset_audit_event_filter">服务商拦截重试</string>
