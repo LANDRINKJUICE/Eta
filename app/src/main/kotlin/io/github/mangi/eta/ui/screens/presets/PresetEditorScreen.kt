@@ -35,6 +35,8 @@ internal fun PresetEditorScreen(
     onMainChange: (String) -> Unit,
     onBoostChange: (String) -> Unit,
     onPolicyChange: (PresetPolicy) -> Unit,
+    onArmChange: (Int, String) -> Unit,
+    onResetArms: () -> Unit,
     onSave: () -> Unit,
     onDelete: () -> Unit,
     onRestore: () -> Unit,
@@ -135,6 +137,28 @@ internal fun PresetEditorScreen(
                         value = editor.boost,
                         singleLine = false,
                         onChange = onBoostChange,
+                    )
+                }
+            }
+            item(key = "preset_editor_arms") {
+                SmallTitle(armsTitle)
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                ) {
+                    BasicComponent(title = armsSummary)
+                    armLabels.forEachIndexed { index, label ->
+                        SettingsTextField(
+                            label = label,
+                            value = editor.arms.getOrElse(index) { "" },
+                            singleLine = false,
+                            onChange = { value -> onArmChange(index, value) },
+                        )
+                    }
+                    TextButton(
+                        text = armsReset,
+                        onClick = onResetArms,
                     )
                 }
             }

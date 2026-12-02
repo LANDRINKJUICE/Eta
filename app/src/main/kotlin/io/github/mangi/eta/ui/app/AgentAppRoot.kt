@@ -1021,6 +1021,8 @@ fun AgentAppRoot(
                             onMainChange = presets::updateMain,
                             onBoostChange = presets::updateBoost,
                             onPolicyChange = presets::updatePolicy,
+                            onArmChange = presets::updateArm,
+                            onResetArms = presets::resetArms,
                             onSave = presets::saveEditor,
                             onDelete = {
                                 presets.delete(route.presetId)

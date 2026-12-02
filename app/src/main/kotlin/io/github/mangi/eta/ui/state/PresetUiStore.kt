@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import io.github.mangi.eta.agent.preset.PresetAudit
 import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetStore
+import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.ui.model.PresetDiagnosticsUi
 import io.github.mangi.eta.ui.model.PresetEditorUi
 import io.github.mangi.eta.ui.model.PresetNotice
@@ -88,6 +89,8 @@ internal class PresetUiStore(
             val main = runCatching { PresetStore.readMain(appContext, presetId) }.getOrDefault("")
             val boost = runCatching { PresetStore.readBoost(appContext, presetId) }.getOrDefault("")
             val policy = runCatching { PresetStore.readPolicy(appContext, presetId) }.getOrDefault(PresetPolicy.DEFAULT)
+            val arms = runCatching { PresetStore.readArms(appContext, presetId) }.getOrDefault(emptyList())
+                .let { stored -> List(PresetStore.ARM_COUNT) { stored.getOrElse(it) { "" } } }
             withContext(Dispatchers.Main) {
                 state = state.copy(
                     editor = PresetEditorUi(
@@ -97,10 +100,12 @@ internal class PresetUiStore(
                         main = main,
                         boost = boost,
                         policy = policy,
+                        arms = arms,
                         savedName = meta.name,
                         savedMain = main,
                         savedBoost = boost,
                         savedPolicy = policy,
+                        savedArms = arms,
                     ),
                 )
             }
@@ -124,6 +129,20 @@ internal class PresetUiStore(
         state = state.copy(editor = transform(editor))
     }
 
+    fun updateArm(index: Int, text: String) {
+        val editor = state.editor ?: return
+        if (index !in 0 until PresetStore.ARM_COUNT) return
+        val next = editor.arms.toMutableList()
+        next[index] = text
+        state = state.copy(editor = editor.copy(arms = next))
+    }
+
+    /** 把四臂恢复成内置默认文案（不落盘，保存后才生效）。 */
+    fun resetArms() {
+        val editor = state.editor ?: return
+        state = state.copy(editor = editor.copy(arms = PresetTexts.defaultArms()))
+    }
+
     fun saveEditor() {
         val editor = state.editor ?: return
         if (!editor.canSave) return
@@ -137,6 +156,7 @@ internal class PresetUiStore(
                     main = editor.main,
                     boost = editor.boost,
                     policy = editor.policy,
+                    arms = editor.arms,
                 )
             }.getOrDefault(false)
             val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
@@ -151,6 +171,7 @@ internal class PresetUiStore(
                             savedMain = editor.main,
                             savedBoost = editor.boost,
                             savedPolicy = editor.policy,
+                            savedArms = editor.arms,
                         )
                     } else {
                         state.editor

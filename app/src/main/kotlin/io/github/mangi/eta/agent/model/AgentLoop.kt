@@ -299,11 +299,11 @@ internal class AgentLoop(
                     ),
                 )
                 if (PresetTexts.isSeed(presetAttempt)) {
-                    presetSeed = PresetTexts.SEED_NOTE
+                    presetSeed = preset.armText(presetAttempt)
                 } else {
                     presetNudge = JSONObject()
                         .put("role", "system")
-                        .put("content", PresetTexts.retryNote(presetAttempt))
+                        .put("content", preset.armText(presetAttempt))
                 }
                 round += 1
                 continue
@@ -378,11 +378,11 @@ internal class AgentLoop(
                     ),
                 )
                 if (PresetTexts.isSeed(presetAttempt)) {
-                    presetSeed = PresetTexts.SEED_NOTE
+                    presetSeed = preset.armText(presetAttempt)
                 } else {
                     presetNudge = JSONObject()
                         .put("role", "system")
-                        .put("content", PresetTexts.retryNote(presetAttempt))
+                        .put("content", preset.armText(presetAttempt))
                 }
                 round += 1
                 continue

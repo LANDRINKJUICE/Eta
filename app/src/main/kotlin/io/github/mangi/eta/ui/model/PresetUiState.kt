@@ -14,13 +14,16 @@ internal data class PresetEditorUi(
     val main: String,
     val boost: String,
     val policy: PresetPolicy,
+    val arms: List<String>,
     val savedName: String,
     val savedMain: String,
     val savedBoost: String,
     val savedPolicy: PresetPolicy,
+    val savedArms: List<String>,
 ) {
     val hasUnsavedChanges: Boolean
-        get() = name != savedName || main != savedMain || boost != savedBoost || policy != savedPolicy
+        get() = name != savedName || main != savedMain || boost != savedBoost ||
+            policy != savedPolicy || arms != savedArms
 
     val canSave: Boolean get() = hasUnsavedChanges && name.isNotBlank()
 }

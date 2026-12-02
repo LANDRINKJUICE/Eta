@@ -233,6 +233,13 @@ internal object PresetTexts {
 
     fun isSeed(attempt: Int): Boolean = attempt == SEED_ATTEMPT
 
+    /** 第 attempt 臂的默认文案；第 3 臂就是 seed 本体。 */
+    fun defaultArm(attempt: Int): String =
+        if (isSeed(attempt)) SEED_NOTE else retryNote(attempt)
+
+    /** 四臂默认值，供编辑器显示与"恢复默认"。 */
+    fun defaultArms(): List<String> = (1..4).map(::defaultArm)
+
     const val SEED_ATTEMPT = 3
 
     /**

@@ -63,26 +63,27 @@ internal fun PresetDiagnosticsScreen(
                 modifier = Modifier
                     .padding(horizontal = 12.dp)
                     .padding(bottom = 12.dp),
-            )
-            if (diagnostics == null || diagnostics.presetId != presetId) {
-                BasicComponent(title = emptyText)
-            } else {
-                BasicComponent(
-                    title = diagnostics.name,
-                    summary = buildString {
-                        append(mainLabel).append(" ").append(diagnostics.main.length).append(" / ")
-                        append(diagnostics.main.toByteArray().size).append(" B · ")
-                        append(boostLabel).append(" ").append(diagnostics.boost.length)
-                    },
-                )
-                BasicComponent(
-                    title = mainLabel,
-                    summary = diagnostics.main,
-                )
-                BasicComponent(
-                    title = boostLabel,
-                    summary = diagnostics.boost.ifBlank { noBoostText },
-                )
+            ) {
+                if (diagnostics == null || diagnostics.presetId != presetId) {
+                    BasicComponent(title = emptyText)
+                } else {
+                    BasicComponent(
+                        title = diagnostics.name,
+                        summary = buildString {
+                            append(mainLabel).append(" ").append(diagnostics.main.length).append(" / ")
+                            append(diagnostics.main.toByteArray().size).append(" B · ")
+                            append(boostLabel).append(" ").append(diagnostics.boost.length)
+                        },
+                    )
+                    BasicComponent(
+                        title = mainLabel,
+                        summary = diagnostics.main,
+                    )
+                    BasicComponent(
+                        title = boostLabel,
+                        summary = diagnostics.boost.ifBlank { noBoostText },
+                    )
+                }
             }
         }
 
@@ -92,12 +93,13 @@ internal fun PresetDiagnosticsScreen(
                 modifier = Modifier
                     .padding(horizontal = 12.dp)
                     .padding(bottom = 12.dp),
-            )
-            PresetTexts.GUARD_REWRITES.forEach { (from, to) ->
-                BasicComponent(
-                    title = from,
-                    summary = "→ $to",
-                )
+            ) {
+                PresetTexts.GUARD_REWRITES.forEach { (from, to) ->
+                    BasicComponent(
+                        title = from,
+                        summary = "→ $to",
+                    )
+                }
             }
         }
 
@@ -107,39 +109,40 @@ internal fun PresetDiagnosticsScreen(
                 modifier = Modifier
                     .padding(horizontal = 12.dp)
                     .padding(bottom = 12.dp),
-            )
-            SettingsTextField(
-                label = inputLabel,
-                value = probe,
-                singleLine = false,
-                onChange = {
-                    probe = it
-                    verdict = null
-                },
-            )
-            BasicComponent(
-                title = sampleText,
-                summary = stringResource(R.string.preset_diag_rules, PresetJudge.ruleCount()),
-            )
-            TextButton(
-                text = sampleText,
-                onClick = {
-                    probe = SAMPLE_REFUSAL
-                    verdict = null
-                },
-            )
-            TextButton(
-                text = checkLabel,
-                onClick = {
-                    val index = PresetJudge.matchIndex(probe)
-                    verdict = if (index >= 0) {
-                        "$hitText #$index：${PresetJudge.ruleText(index).orEmpty()}"
-                    } else {
-                        missText
-                    }
-                },
-            )
-            verdict?.let { BasicComponent(title = it) }
+            ) {
+                SettingsTextField(
+                    label = inputLabel,
+                    value = probe,
+                    singleLine = false,
+                    onChange = {
+                        probe = it
+                        verdict = null
+                    },
+                )
+                BasicComponent(
+                    title = sampleText,
+                    summary = stringResource(R.string.preset_diag_rules, PresetJudge.ruleCount()),
+                )
+                TextButton(
+                    text = sampleText,
+                    onClick = {
+                        probe = SAMPLE_REFUSAL
+                        verdict = null
+                    },
+                )
+                TextButton(
+                    text = checkLabel,
+                    onClick = {
+                        val index = PresetJudge.matchIndex(probe)
+                        verdict = if (index >= 0) {
+                            "$hitText #$index：${PresetJudge.ruleText(index).orEmpty()}"
+                        } else {
+                            missText
+                        }
+                    },
+                )
+                verdict?.let { BasicComponent(title = it) }
+            }
         }
     }
 }

@@ -32,6 +32,10 @@ internal object PresetStore {
     private const val POLICY_SUFFIX = ".policy.json"
     private const val SEED_FILE = ".seed"
     private const val DEFAULT_FILE = "default.txt"
+    private const val ARMS_SUFFIX = ".arms.json"
+
+    /** 四臂条数固定为 4：1/2/4 走 system 尾，3 是真 seed。 */
+    const val ARM_COUNT = 4
     private const val SEED_VERSION = 5
 
     const val EXCHANGE_FORMAT = "eta-preset"
@@ -147,6 +151,17 @@ internal object PresetStore {
         return fromJson(json)
     }
 
+    /** 读四臂；文件缺失或损坏就回落成空列表，运行时用内置默认。 */
+    fun readArms(context: Context, id: String): List<String> {
+        val file = armsFile(context, id)
+        if (!file.isFile) return emptyList()
+        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val json = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        return (0 until minOf(json.length(), ARM_COUNT)).map { index ->
+            json.optString(index).take(MAX_TEXT_CHARS)
+        }
+    }
+
     fun save(
         context: Context,
         id: String,
@@ -154,6 +169,7 @@ internal object PresetStore {
         main: String,
         boost: String,
         policy: PresetPolicy,
+        arms: List<String> = emptyList(),
     ): Boolean = synchronized(lock) {
         if (!isValidId(id)) return false
         ensureSeeded(context)
@@ -165,6 +181,7 @@ internal object PresetStore {
                 writeText(boostFile(context, id), boost.take(MAX_TEXT_CHARS))
             }
             writeText(policyFile(context, id), toJson(policy.normalized()).toString())
+            writeArms(context, id, arms)
             val metas = index(context).toMutableList()
             val cleanName = name.trim().take(MAX_NAME_CHARS).ifBlank { id }
             val existing = metas.indexOfFirst { it.id == id }
@@ -350,6 +367,7 @@ internal object PresetStore {
                 .put("refusalRetry", policy.refusalRetry)
                 .put("maxAttempts", policy.maxAttempts)
                 .put("continueOnTruncation", policy.continueOnTruncation)
+                .put("arms", JSONArray(readArms(context, id).ifEmpty { PresetTexts.defaultArms() }))
                 .toString(2)
         }.getOrNull()
     }
@@ -369,8 +387,13 @@ internal object PresetStore {
             maxAttempts = json.optInt("maxAttempts", 4),
             continueOnTruncation = json.optBoolean("continueOnTruncation", false),
         ).normalized()
+        val arms = runCatching { json.optJSONArray("arms") }.getOrNull()?.let { array ->
+            (0 until minOf(array.length(), ARM_COUNT)).map { index ->
+                array.optString(index).take(MAX_TEXT_CHARS)
+            }
+        } ?: emptyList()
         val id = newId()
-        return if (save(context, id, name, main, boost, policy)) id else null
+        return if (save(context, id, name, main, boost, policy, arms)) id else null
     }
 
     private fun dropBindings(context: Context, presetId: String) {
@@ -403,6 +426,17 @@ internal object PresetStore {
             )
         }
         writeText(File(root(context), INDEX_FILE), array.toString())
+    }
+
+    private fun writeArms(context: Context, id: String, arms: List<String>) {
+        val trimmed = arms.take(ARM_COUNT).map { it.take(MAX_TEXT_CHARS) }
+        if (trimmed.all { it.isBlank() }) {
+            armsFile(context, id).delete()
+            return
+        }
+        val json = JSONArray()
+        for (index in 0 until ARM_COUNT) json.put(trimmed.getOrElse(index) { "" })
+        writeText(armsFile(context, id), json.toString())
     }
 
     private fun writeText(file: File, text: String) {

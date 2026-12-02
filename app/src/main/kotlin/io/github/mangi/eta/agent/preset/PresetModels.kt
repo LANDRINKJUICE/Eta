@@ -45,7 +45,12 @@ internal data class PresetRun(
     val main: String,
     val boost: String,
     val policy: PresetPolicy,
-)
+    /** 四条重试引导；空项回落到内置默认，保证老数据也能用。 */
+    val arms: List<String> = emptyList(),
+) {
+    fun armText(attempt: Int): String =
+        arms.getOrNull(attempt - 1)?.takeIf { it.isNotBlank() } ?: PresetTexts.defaultArm(attempt)
+}
 
 /** 循环层面的预设事件，用于审计；不进入会话历史。 */
 internal data class PresetEvent(
