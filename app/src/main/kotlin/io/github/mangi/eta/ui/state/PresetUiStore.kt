@@ -394,12 +394,12 @@ internal class PresetUiStore(
             val size = runCatching {
                 appContext.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
             }.getOrNull() ?: -1L
-            val text = if (size <= MAX_IMPORT_BYTES) {
+            val text = if (size <= MAX_BULK_IMPORT_BYTES) {
                 runCatching {
                     appContext.contentResolver.openInputStream(uri)?.use { stream ->
                         // 大小未知（-1）的来源也走有界读取，避免一次读进超大文件。
                         if (size < 0L) {
-                            stream.readNBytes(MAX_IMPORT_BYTES.toInt()).toString(Charsets.UTF_8)
+                            stream.readNBytes(MAX_BULK_IMPORT_BYTES.toInt()).toString(Charsets.UTF_8)
                         } else {
                             stream.readBytes().toString(Charsets.UTF_8)
                         }
@@ -441,8 +441,11 @@ internal class PresetUiStore(
         state.nameOf(state.effectiveId(conversationId))
 
     private companion object {
-        /** 导入文件上限：预设正文本身有 40k 上限，1 MiB 足够覆盖正常文件。 */
+        /** 单份导入上限：正文本身有 40k 字符上限，1 MiB 足够。 */
         const val MAX_IMPORT_BYTES = 1L * 1024 * 1024
+
+        /** 整包导入上限：一份文件可能含几十份 40k 正文，必须比单份宽。 */
+        const val MAX_BULK_IMPORT_BYTES = 32L * 1024 * 1024
     }
 
     fun clearNotice() {

@@ -9,6 +9,8 @@ import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -16,7 +18,9 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetTemplates
 import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.ScaffoldPage
+import io.github.mangi.eta.ui.model.PresetUiState
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 
@@ -28,17 +32,38 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
  */
 @Composable
 internal fun PresetTemplatesScreen(
+    state: PresetUiState,
     onPick: (String) -> Unit,
     onBack: () -> Unit,
+    onNoticeShown: () -> Unit,
 ) {
     val pageTitle = stringResource(R.string.route_preset_templates)
     val sectionTitle = stringResource(R.string.preset_templates_section)
     val noteText = stringResource(R.string.preset_templates_note)
+    val noticeText = state.notice?.let { presetNoticeRes(it) }?.let { stringResource(it) }
+
+    LaunchedEffect(state.notice) {
+        if (state.notice != null) {
+            delay(2_200L)
+            onNoticeShown()
+        }
+    }
 
     ScaffoldPage(
         title = pageTitle,
         onBack = onBack,
     ) {
+        if (noticeText != null) {
+            item(key = "preset_templates_notice") {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                ) {
+                    BasicComponent(title = noticeText)
+                }
+            }
+        }
         item(key = "preset_templates") {
             SmallTitle(sectionTitle)
             Card(

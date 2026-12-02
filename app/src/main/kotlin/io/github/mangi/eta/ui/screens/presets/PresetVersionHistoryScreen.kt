@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -41,6 +42,7 @@ internal fun PresetVersionHistoryScreen(
     onLoad: (String) -> Unit,
     onRestore: (PresetVersion) -> Unit,
     onBack: () -> Unit,
+    onNoticeShown: () -> Unit,
 ) {
     LaunchedEffect(presetId) { onLoad(presetId) }
 
@@ -51,6 +53,14 @@ internal fun PresetVersionHistoryScreen(
     val confirmBody = stringResource(R.string.preset_history_restore_confirm)
     val versions = if (state.historyPresetId == presetId) state.history else emptyList()
     var pending by remember { mutableStateOf<PresetVersion?>(null) }
+    val noticeText = state.notice?.let { presetNoticeRes(it) }?.let { stringResource(it) }
+
+    LaunchedEffect(state.notice) {
+        if (state.notice != null) {
+            delay(2_200L)
+            onNoticeShown()
+        }
+    }
 
     ScaffoldPage(
         title = pageTitle,
@@ -74,6 +84,17 @@ internal fun PresetVersionHistoryScreen(
             }
         },
     ) {
+        if (noticeText != null) {
+            item(key = "preset_history_notice") {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                ) {
+                    BasicComponent(title = noticeText)
+                }
+            }
+        }
         item(key = "preset_history_title") { SmallTitle(sectionTitle) }
         if (versions.isEmpty()) {
             item(key = "preset_history_empty") {

@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,6 +62,7 @@ internal fun PresetEditorScreen(
     onFrameChange: ((PresetFrame) -> PresetFrame) -> Unit,
     onResetFrame: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
     onSave: () -> Unit,
     onDelete: () -> Unit,
     onRestore: () -> Unit,
@@ -70,6 +72,7 @@ internal fun PresetEditorScreen(
     LaunchedEffect(presetId) { onLoad() }
     var showDelete by rememberSaveable { mutableStateOf(false) }
     var showRestore by rememberSaveable { mutableStateOf(false) }
+    var showDiscard by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {
@@ -121,9 +124,15 @@ internal fun PresetEditorScreen(
     val saveTitle = stringResource(R.string.preset_save)
     val historyTitle = stringResource(R.string.preset_history_open)
     val historySummary = stringResource(R.string.preset_history_open_summary)
+    val diagnosticsTitle = stringResource(R.string.preset_diag_open)
+    val diagnosticsSummary = stringResource(R.string.preset_diag_open_summary)
     val deleteTitle = stringResource(R.string.preset_delete)
     val deleteConfirmText = stringResource(R.string.preset_delete_confirm)
     val restoreConfirmText = stringResource(R.string.preset_restore_confirm)
+    val discardTitle = stringResource(R.string.preset_discard_title)
+    val discardMessage = stringResource(R.string.preset_discard_message)
+    val discardConfirm = stringResource(R.string.preset_discard_confirm)
+    val discardCancel = stringResource(R.string.preset_discard_cancel)
     val restoreTitle = stringResource(R.string.preset_restore)
     val exportTitle = stringResource(R.string.preset_export)
     val exportSummary = stringResource(R.string.preset_export_summary)
@@ -160,9 +169,14 @@ internal fun PresetEditorScreen(
         costText?.let { append("\n").append(it) }
     }
 
+    // 有未保存改动时，返回必须先确认：正文动辄几千字，误触返回等于白改。
+    val requestBack: () -> Unit = {
+        if (editor?.hasUnsavedChanges == true) showDiscard = true else onBack()
+    }
+
     ScaffoldPage(
         title = pageTitle,
-        onBack = onBack,
+        onBack = requestBack,
         overlay = {
             // 删除与恢复都不可撤销，必须二次确认。
             GlassDialog(
@@ -179,6 +193,24 @@ internal fun PresetEditorScreen(
                     onConfirm = {
                         showDelete = false
                         onDelete()
+                    },
+                )
+            }
+            GlassDialog(
+                show = showDiscard,
+                backdrop = currentGlassOverlayBackdrop(),
+                title = discardTitle,
+                summary = discardMessage,
+                onDismissRequest = { showDiscard = false },
+            ) {
+                DialogActions(
+                    confirmText = discardConfirm,
+                    destructive = true,
+                    cancelText = discardCancel,
+                    onCancel = { showDiscard = false },
+                    onConfirm = {
+                        showDiscard = false
+                        onBack()
                     },
                 )
             }
@@ -456,6 +488,12 @@ internal fun PresetEditorScreen(
                         summary = historySummary,
                         startAction = { PresetIcon(Icons.Rounded.History) },
                         onClick = onOpenHistory,
+                    )
+                    ArrowPreference(
+                        title = diagnosticsTitle,
+                        summary = diagnosticsSummary,
+                        startAction = { PresetIcon(Icons.Rounded.Insights) },
+                        onClick = onOpenDiagnostics,
                     )
                     ArrowPreference(
                         title = exportTitle,

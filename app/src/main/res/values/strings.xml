@@ -1697,4 +1697,9 @@
     <string name="preset_diag_cost">≈ %1$d tokens for the first turn (cheaper once the prefix cache hits)</string>
     <string name="preset_diag_cost_label">Cost estimate</string>
     <string name="preset_name_required">Give this preset a name before saving.</string>
+    <string name="preset_discard_title">Discard changes?</string>
+    <string name="preset_discard_message">This preset has unsaved edits. Going back will discard them.</string>
+    <string name="preset_discard_confirm">Discard</string>
+    <string name="preset_discard_cancel">Keep editing</string>
+    <string name="preset_diag_rules_title">Refusal rules</string>
 </resources>

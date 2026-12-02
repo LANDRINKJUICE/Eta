@@ -1678,4 +1678,9 @@
     <string name="preset_diag_cost">首轮约 %1$d tokens（命中前缀缓存后更低）</string>
     <string name="preset_diag_cost_label">成本估算</string>
     <string name="preset_name_required">先给这个预设起个名字才能保存。</string>
+    <string name="preset_discard_title">放弃修改？</string>
+    <string name="preset_discard_message">这个预设还有未保存的改动，返回会全部丢弃。</string>
+    <string name="preset_discard_confirm">放弃</string>
+    <string name="preset_discard_cancel">继续编辑</string>
+    <string name="preset_diag_rules_title">判定规则</string>
 </resources>

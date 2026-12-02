@@ -137,7 +137,7 @@ internal fun PresetDiagnosticsScreen(
                     .padding(bottom = 12.dp),
             ) {
                 BasicComponent(
-                    title = sampleText,
+                    title = stringResource(R.string.preset_diag_rules_title),
                     summary = stringResource(R.string.preset_diag_rules, PresetJudge.ruleCount()),
                 )
                 PresetFieldColumn {

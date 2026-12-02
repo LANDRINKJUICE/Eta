@@ -1005,12 +1005,14 @@ fun AgentAppRoot(
                     }
                     entry<AppRoute.PresetTemplates>(swipeDismiss = activeSwipeDismiss) {
                         PresetTemplatesScreen(
+                            state = presets.state,
                             onPick = { templateId ->
                                 presets.createFromTemplate(templateId) { created ->
                                     created?.let { pushRoute(AppRoute.PresetEditor(it)) }
                                 }
                             },
                             onBack = ::popRoute,
+                            onNoticeShown = presets::clearNotice,
                         )
                     }
                     entry<AppRoute.PresetVersionHistory>(swipeDismiss = activeSwipeDismiss) { route ->
@@ -1020,6 +1022,7 @@ fun AgentAppRoot(
                             onLoad = presets::openHistory,
                             onRestore = { version -> presets.restoreVersion(route.presetId, version) },
                             onBack = ::popRoute,
+                            onNoticeShown = presets::clearNotice,
                         )
                     }
                     entry<AppRoute.PresetAudit>(swipeDismiss = activeSwipeDismiss) {
@@ -1037,7 +1040,8 @@ fun AgentAppRoot(
                             onBack = ::popRoute,
                         )
                     }
-                    entry<AppRoute.PresetEditor>(swipeDismiss = activeSwipeDismiss) { route ->
+                    // 编辑器禁用侧滑返回：侧滑会绕过"未保存改动"确认，直接丢掉几千字正文。
+                    entry<AppRoute.PresetEditor>(swipeDismiss = null) { route ->
                         PresetEditorScreen(
                             state = presets.state,
                             presetId = route.presetId,
@@ -1055,6 +1059,7 @@ fun AgentAppRoot(
                             onFrameChange = presets::updateFrame,
                             onResetFrame = presets::resetFrame,
                             onOpenHistory = { pushRoute(AppRoute.PresetVersionHistory(route.presetId)) },
+                            onOpenDiagnostics = { pushRoute(AppRoute.PresetDiagnostics(route.presetId)) },
                             onSave = presets::saveEditor,
                             onDelete = {
                                 presets.delete(route.presetId) { ok -> if (ok) popRoute() }
