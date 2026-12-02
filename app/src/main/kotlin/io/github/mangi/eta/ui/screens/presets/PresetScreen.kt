@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.ScaffoldPage
@@ -77,7 +78,8 @@ internal fun PresetScreen(
     val duplicateTitle = stringResource(R.string.preset_duplicate)
     val diagnosticsTitle = stringResource(R.string.preset_diag_open)
     val diagnosticsSummary = stringResource(R.string.preset_diag_open_summary)
-    val diagnosticsTarget = boundId ?: state.presets.firstOrNull()?.id
+    val diagnosticsTarget = boundId?.takeIf { it != PresetStore.OFF_ID }
+        ?: state.presets.firstOrNull()?.id
     val noConversationText = stringResource(R.string.preset_no_conversation)
     val builtinBadge = stringResource(R.string.preset_builtin_badge)
     val noticeText = state.notice?.let { presetNoticeRes(it) }?.let { stringResource(it) }

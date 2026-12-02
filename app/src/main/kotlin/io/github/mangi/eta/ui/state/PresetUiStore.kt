@@ -131,9 +131,10 @@ internal class PresetUiStore(
 
     fun updateName(value: String) = updateEditor { it.copy(name = value.take(PresetStore.MAX_NAME_CHARS)) }
 
-    fun updateMain(value: String) = updateEditor { it.copy(main = value.take(PresetStore.MAX_TEXT_CHARS)) }
+    // 不在输入时截断：超限由 PresetEditorUi.overLimit 显示并挡住保存，避免"打了却存不进去"。
+    fun updateMain(value: String) = updateEditor { it.copy(main = value) }
 
-    fun updateBoost(value: String) = updateEditor { it.copy(boost = value.take(PresetStore.MAX_TEXT_CHARS)) }
+    fun updateBoost(value: String) = updateEditor { it.copy(boost = value) }
 
     fun updatePolicy(value: PresetPolicy) = updateEditor { it.copy(policy = value) }
 
@@ -224,7 +225,8 @@ internal class PresetUiStore(
         }
     }
 
-    fun delete(presetId: String) {
+    /** 删除成功后回调；失败时留在页面并提示，避免"界面退了但没删掉"。 */
+    fun delete(presetId: String, onDeleted: (Boolean) -> Unit = {}) {
         scope.launch(Dispatchers.IO) {
             val ok = runCatching { PresetStore.delete(appContext, presetId) }.getOrDefault(false)
             val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
@@ -236,6 +238,7 @@ internal class PresetUiStore(
                     editor = if (state.editor?.id == presetId) null else state.editor,
                     notice = if (ok) PresetNotice.Deleted else PresetNotice.DeleteFailed,
                 )
+                onDeleted(ok)
             }
         }
     }

@@ -447,7 +447,6 @@ internal class AgentRuntimeRunExecutor(
                 context = appContext,
                 conversationId = conversationId,
                 presetId = request.config.presetId,
-                roleplay = roleplayContext != null,
             )
             // 每个 run 记一条：注入了什么、或为什么没注入。排查"到底生效没"只看这里。
             if (presetRun != null) {

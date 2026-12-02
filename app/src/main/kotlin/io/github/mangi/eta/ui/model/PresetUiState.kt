@@ -82,14 +82,10 @@ internal data class PresetDiagnosticsUi(
     val policy: PresetPolicy = PresetPolicy.DEFAULT,
     val frame: PresetFrame = PresetFrame.DEFAULT,
 ) {
-    /** 与真实请求一致的解析结果，供预览直接展示。 */
-    fun injectedMain(): String =
-        if (policy.envelope) PresetTexts.frameMain(main, frame.envelope) else main.trim()
+    /** 与真实请求一致的解析结果，供预览直接展示（与 PresetRun 共用同一个入口）。 */
+    fun injectedMain(): String = PresetTexts.injectedMain(main, policy.envelope, frame.envelope)
 
-    fun injectedTail(): String = when {
-        !policy.envelope -> boost.trim()
-        else -> PresetTexts.frameBoost(boost, frame.tail)
-    }
+    fun injectedTail(): String = PresetTexts.injectedTail(boost, policy.envelope, frame.tail)
 }
 
 /** 页内一次性提示，展示后由界面清除。 */

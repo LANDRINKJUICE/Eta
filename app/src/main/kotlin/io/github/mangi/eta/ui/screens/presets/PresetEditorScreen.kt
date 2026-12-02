@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -22,7 +26,9 @@ import io.github.mangi.eta.agent.preset.PresetFrame
 import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.preset.PresetToolProfile
+import io.github.mangi.eta.ui.components.DialogActions
 import io.github.mangi.eta.ui.components.FooterHint
+import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
 import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.components.SettingsTextField
 import io.github.mangi.eta.ui.model.PresetUiState
@@ -34,6 +40,7 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 预设编辑：名称、提示词、收尾段、运行策略。保存后下一次 run 生效。 */
@@ -58,6 +65,8 @@ internal fun PresetEditorScreen(
     onNoticeShown: () -> Unit,
 ) {
     LaunchedEffect(presetId) { onLoad() }
+    var showDelete by rememberSaveable { mutableStateOf(false) }
+    var showRestore by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {
@@ -108,6 +117,8 @@ internal fun PresetEditorScreen(
     val attemptsTitle = stringResource(R.string.preset_policy_attempts)
     val saveTitle = stringResource(R.string.preset_save)
     val deleteTitle = stringResource(R.string.preset_delete)
+    val deleteConfirmText = stringResource(R.string.preset_delete_confirm)
+    val restoreConfirmText = stringResource(R.string.preset_restore_confirm)
     val restoreTitle = stringResource(R.string.preset_restore)
     val exportTitle = stringResource(R.string.preset_export)
     val exportSummary = stringResource(R.string.preset_export_summary)
@@ -126,6 +137,43 @@ internal fun PresetEditorScreen(
     ScaffoldPage(
         title = pageTitle,
         onBack = onBack,
+        overlay = {
+            // 删除与恢复都不可撤销，必须二次确认。
+            GlassDialog(
+                show = showDelete,
+                backdrop = currentGlassOverlayBackdrop(),
+                title = deleteTitle,
+                summary = deleteConfirmText,
+                onDismissRequest = { showDelete = false },
+            ) {
+                DialogActions(
+                    confirmText = stringResource(R.string.preset_delete),
+                    destructive = true,
+                    onCancel = { showDelete = false },
+                    onConfirm = {
+                        showDelete = false
+                        onDelete()
+                    },
+                )
+            }
+            GlassDialog(
+                show = showRestore,
+                backdrop = currentGlassOverlayBackdrop(),
+                title = restoreTitle,
+                summary = restoreConfirmText,
+                onDismissRequest = { showRestore = false },
+            ) {
+                DialogActions(
+                    confirmText = stringResource(R.string.preset_restore),
+                    destructive = true,
+                    onCancel = { showRestore = false },
+                    onConfirm = {
+                        showRestore = false
+                        onRestore()
+                    },
+                )
+            }
+        },
     ) {
         if (editor == null) {
             item(key = "preset_editor_empty") {
@@ -385,13 +433,13 @@ internal fun PresetEditorScreen(
                         ArrowPreference(
                             title = restoreTitle,
                             startAction = { PresetIcon(Icons.Rounded.RestartAlt) },
-                            onClick = onRestore,
+                            onClick = { showRestore = true },
                         )
                     } else {
                         ArrowPreference(
                             title = deleteTitle,
                             startAction = { PresetIcon(Icons.Rounded.Delete) },
-                            onClick = onDelete,
+                            onClick = { showDelete = true },
                         )
                     }
                 }

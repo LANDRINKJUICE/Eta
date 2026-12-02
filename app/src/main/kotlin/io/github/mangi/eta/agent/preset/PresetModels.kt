@@ -76,13 +76,11 @@ internal data class PresetRun(
 
     /** 实际注入的系统提示正文；关掉信封时原样使用。 */
     fun injectedMain(): String =
-        if (policy.envelope) PresetTexts.frameMain(main, frame.envelope) else main.trim()
+        PresetTexts.injectedMain(main, policy.envelope, frame.envelope)
 
     /** 实际注入的尾部回执；关掉信封时只发用户自己的强化段。 */
-    fun injectedTail(): String = when {
-        !policy.envelope -> boost.trim()
-        else -> PresetTexts.frameBoost(boost, frame.tail)
-    }
+    fun injectedTail(): String =
+        PresetTexts.injectedTail(boost, policy.envelope, frame.tail)
 }
 
 /** 循环层面的预设事件，用于审计；不进入会话历史。 */

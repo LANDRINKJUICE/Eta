@@ -34,6 +34,7 @@ internal object PresetStore {
     private const val DEFAULT_FILE = "default.txt"
     private const val ARMS_SUFFIX = ".arms.json"
     private const val FRAME_SUFFIX = ".frame.json"
+    private const val CUSTOM_SUFFIX = ".custom"
 
     /** 四臂条数固定为 4：1/2/4 走 system 尾，3 是真 seed。 */
     const val ARM_COUNT = 4
@@ -67,6 +68,9 @@ internal object PresetStore {
     private fun armsFile(context: Context, id: String): File = File(root(context), id + ARMS_SUFFIX)
 
     private fun frameFile(context: Context, id: String): File = File(root(context), id + FRAME_SUFFIX)
+
+    /** 用户改过内置预设的标记：有它就不再被种子迁移覆盖。 */
+    private fun customFile(context: Context, id: String): File = File(root(context), id + CUSTOM_SUFFIX)
 
     /** 列表与编辑器统一口径：正文 + 强化段的字节数。 */
     fun sizeOf(context: Context, id: String): Int = runCatching {
@@ -233,6 +237,7 @@ internal object PresetStore {
             writeText(policyFile(context, id), toJson(policy.normalized()).toString())
             writeArms(context, id, arms)
             writeFrame(context, id, frame)
+            if (PresetTexts.isBuiltinId(id)) writeText(customFile(context, id), "1")
             val metas = index(context).toMutableList()
             val cleanName = name.trim().take(MAX_NAME_CHARS).ifBlank { id }
             val existing = metas.indexOfFirst { it.id == id }
@@ -276,6 +281,7 @@ internal object PresetStore {
             policyFile(context, id).delete()
             armsFile(context, id).delete()
             frameFile(context, id).delete()
+            customFile(context, id).delete()
             writeIndex(context, metas.filterNot { it.id == id })
             dropBindings(context, id)
             if (defaultPreset(context) == id) setDefaultPreset(context, null)
@@ -292,12 +298,15 @@ internal object PresetStore {
         val current = runCatching { versionFile.readText().trim().toInt() }.getOrNull() ?: 1
         if (current >= SEED_VERSION) return
         runCatching {
-            writeText(textFile(context, PresetTexts.ID_ARMOR), PresetTexts.ARMOR_MAIN)
-            writeText(boostFile(context, PresetTexts.ID_ARMOR), PresetTexts.ARMOR_BOOST)
-            writeText(
-                policyFile(context, PresetTexts.ID_ARMOR),
-                toJson(PresetPolicy(refusalRetry = true, maxAttempts = 4, continueOnTruncation = true)).toString(),
-            )
+            // 用户改过的内置预设不再被升级覆盖——否则一次更新就把自定义正文冲掉。
+            if (!customFile(context, PresetTexts.ID_ARMOR).isFile) {
+                writeText(textFile(context, PresetTexts.ID_ARMOR), PresetTexts.ARMOR_MAIN)
+                writeText(boostFile(context, PresetTexts.ID_ARMOR), PresetTexts.ARMOR_BOOST)
+                writeText(
+                    policyFile(context, PresetTexts.ID_ARMOR),
+                    toJson(PresetPolicy(refusalRetry = true, maxAttempts = 4, continueOnTruncation = true)).toString(),
+                )
+            }
             if (!File(root(context), INDEX_FILE).isFile) return
             writeText(versionFile, SEED_VERSION.toString())
         }
@@ -327,6 +336,7 @@ internal object PresetStore {
             writeText(policyFile(context, id), toJson(policy).toString())
             armsFile(context, id).delete()
             frameFile(context, id).delete()
+            customFile(context, id).delete()
             true
         }.getOrDefault(false)
     }
@@ -457,9 +467,9 @@ internal object PresetStore {
         ).normalized()
         val arms = runCatching { json.optJSONArray("arms") }.getOrNull()?.let { array ->
             (0 until minOf(array.length(), ARM_COUNT)).map { index -> array.optString(index) }
-                .takeIf { list -> list.all { it.length <= MAX_TEXT_CHARS } }
-                .orEmpty()
         } ?: emptyList()
+        // 导入也要守住上限：超长就整体拒绝，不能悄悄丢掉重试文案。
+        if (arms.any { it.length > MAX_TEXT_CHARS }) return null
         val frame = json.optJSONObject("frame")?.let { raw ->
             PresetFrame(
                 envelope = raw.optString("envelope").take(MAX_TEXT_CHARS),

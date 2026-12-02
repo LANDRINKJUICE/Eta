@@ -1656,4 +1656,6 @@
     <string name="preset_policy_envelope_summary">关掉后正文原样注入：没有声明、没有尾部回执</string>
     <string name="preset_policy_assertion">每轮重申</string>
     <string name="preset_policy_assertion_summary">每轮多约 77 tokens；长对话可关</string>
+    <string name="preset_delete_confirm">删除这个预设？正文与策略文件会一并移除，无法恢复。</string>
+    <string name="preset_restore_confirm">恢复成内置文本？你对这个预设的修改会丢失。</string>
 </resources>

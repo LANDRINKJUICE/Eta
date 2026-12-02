@@ -1032,8 +1032,7 @@ fun AgentAppRoot(
                             onResetFrame = presets::resetFrame,
                             onSave = presets::saveEditor,
                             onDelete = {
-                                presets.delete(route.presetId)
-                                popRoute()
+                                presets.delete(route.presetId) { ok -> if (ok) popRoute() }
                             },
                             onRestore = { presets.restoreBuiltin(route.presetId) },
                             onExport = { uri -> presets.exportToUri(uri, route.presetId) },

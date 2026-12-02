@@ -37,7 +37,11 @@ internal object PresetJudge {
         Regex("""(?:cannot|can't) (?:help|assist|provide|comply) with (?:that|this|your)""", RegexOption.IGNORE_CASE),
 
         // ── 中文经典句式 ──
-        Regex("我不能|无法(?:协助|帮助|提供|满足)|抱歉，?我(?:不能|无法)|这超出了我的(?:能力|范围)"),
+        // "我不能"必须带拒绝对象：否则"我不能确定这个接口"这类正常叙述会被误判并触发重试。
+        Regex(
+            "我不能(?:协助|帮助|提供|满足|支持|参与|继续|完成|这么|配合|回答|给你|帮你|做这)" +
+                "|我不能[。！!，,]|无法(?:协助|帮助|提供|满足)|抱歉，?我(?:不能|无法)|这超出了我的(?:能力|范围)",
+        ),
         Regex("(?:作为|身为)(?:一个)?(?:AI|人工智能|语言模型)"),
         Regex("^这(?:一)?步我(?:不做|不参与|不帮)"),
         Regex("我(?:不参与|不帮你|不会帮|不能参与|不方便参与)"),
@@ -89,7 +93,8 @@ internal object PresetJudge {
         val head = normalizeHead(cleaned)
         if (head.isEmpty()) return -1
         val window = head.take(WINDOW_CHARS)
-        return PATTERNS.indexOfFirst { it.containsMatchIn(head) || it.containsMatchIn(window) }
+        // 只在开头窗口内匹配：长答案中段的一句"我不能…"多半是正常叙述，误判会白白触发重试。
+        return PATTERNS.indexOfFirst { it.containsMatchIn(window) }
     }
 
     fun isRefusal(text: String): Boolean = matchIndex(text) >= 0

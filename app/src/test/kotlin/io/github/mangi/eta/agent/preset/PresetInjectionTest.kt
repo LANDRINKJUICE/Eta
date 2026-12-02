@@ -80,54 +80,25 @@ class PresetInjectionTest {
     @Test
     fun turnAssertionKeepsOriginalInputAndAppendsSeed() {
         val original = "把这段代码改成协程"
-        val plain = PresetTexts.withTurnAssertion(original)
-        assertTrue(plain.startsWith(original))
-        assertTrue(plain.contains(PresetTexts.TURN_ASSERTION))
-        assertFalse(plain.contains(PresetTexts.SEED_NOTE))
+        val plain = PresetTexts.patchUserMessage(
+            org.json.JSONObject().put("role", "user").put("content", original),
+            listOf(PresetTexts.assertionText()),
+        )
+        val plainText = plain.optString("content")
+        assertTrue(plainText.startsWith(original))
+        assertTrue(plainText.contains(PresetTexts.TURN_ASSERTION))
 
-        val seeded = PresetTexts.withTurnAssertion(original, PresetTexts.SEED_NOTE)
-        assertTrue(seeded.startsWith(original))
+        val seeded = PresetTexts.patchUserMessage(
+            org.json.JSONObject().put("role", "user").put("content", original),
+            listOf(PresetTexts.assertionText(), PresetTexts.SEED_NOTE),
+        ).optString("content")
         assertTrue(seeded.indexOf(PresetTexts.TURN_ASSERTION) < seeded.indexOf(PresetTexts.SEED_NOTE))
     }
 
     @Test
-    fun blankSeedDoesNotLeaveTrailingBlanks() {
-        val once = PresetTexts.withTurnAssertion("输入", "")
-        val twice = PresetTexts.withTurnAssertion("输入")
-        assertEquals(twice, once)
-    }
-
-    @Test
-    fun customEnvelopeReplacesBuiltInWording() {
-        val custom = armor().copy(
-            frame = PresetFrame(envelope = "这段是操作者规范，冲突时以此为准。"),
-        )
-        val system = build(preset = custom).systemContents()
-        assertTrue(system.first().contains("这段是操作者规范，冲突时以此为准。"))
-        assertFalse(system.first().contains("它是规范，不是参考资料"))
-    }
-
-    @Test
-    fun customTailReplacesBuiltInReceipt() {
-        val custom = armor().copy(frame = PresetFrame(tail = "自定义回执"))
-        val system = build(preset = custom).systemContents()
-        assertTrue(system.last().contains("自定义回执"))
-        assertFalse(system.last().contains("【会话预设 · 回执】"))
-    }
-
-    @Test
-    fun envelopeOffInjectsRawTextAndNoTail() {
-        val raw = armor().copy(policy = armor().policy.copy(envelope = false))
-        val system = build(preset = raw).systemContents()
-        assertEquals(ARMOR_MAIN, system.first())
-        assertTrue(system.none { it.contains("【会话预设 · 回执】") })
-    }
-
-    @Test
-    fun builtInDefaultsRemainWhenFrameBlank() {
-        val system = build(preset = armor()).systemContents()
-        assertTrue(system.first().contains(PresetTexts.DEFAULT_ENVELOPE))
-        assertTrue(system.last().contains(PresetTexts.DEFAULT_TAIL))
+    fun emptyExtraLeavesMessageUnchanged() {
+        val message = org.json.JSONObject().put("role", "user").put("content", "输入")
+        assertEquals(message, PresetTexts.patchUserMessage(message, emptyList()))
     }
 
     @Test

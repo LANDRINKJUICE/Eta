@@ -103,16 +103,28 @@ class PresetStoreTest {
     }
 
     @Test
-    fun resolverIgnoresUnknownRoleplayAndMissingBindings() {
+    fun resolverHandlesBindingsDefaultsAndOff() {
         PresetStore.ensureSeeded(context)
-        assertNull(PresetResolver.resolve(context, "conv-none", null, roleplay = false))
-        assertNull(PresetResolver.resolve(context, "conv-c", PresetTexts.ID_ARMOR, roleplay = true))
-        assertNull(PresetResolver.resolve(context, "conv-d", "does-not-exist", roleplay = false))
+        // 没绑定、没默认 -> 不注入
+        assertNull(PresetResolver.resolve(context, "conv-none"))
+        // 不存在的 id -> 不注入
+        assertNull(PresetResolver.resolve(context, "conv-d", "does-not-exist"))
 
         PresetStore.setBinding(context, "conv-e", PresetTexts.ID_ARMOR)
-        val resolved = PresetResolver.resolve(context, "conv-e", null, roleplay = false)
+        val resolved = PresetResolver.resolve(context, "conv-e")
         assertNotNull(resolved)
         assertTrue(resolved!!.main.isNotBlank())
+
+        // 显式关闭：有默认预设也不能回落
+        PresetStore.setDefaultPreset(context, PresetTexts.ID_ARMOR)
+        assertNull(PresetResolver.resolve(context, "conv-off", PresetStore.OFF_ID))
+        PresetStore.setBinding(context, "conv-off", PresetStore.OFF_ID)
+        assertNull(PresetResolver.resolve(context, "conv-off"))
+        // 默认预设由调用方（AgentAppState）作为显式 id 传入，解析器本身不读默认值
+        assertEquals(PresetTexts.ID_ARMOR, PresetStore.defaultPreset(context))
+        assertNotNull(
+            PresetResolver.resolve(context, "conv-other", PresetStore.defaultPreset(context)),
+        )
     }
 
     @Test
@@ -207,5 +219,44 @@ class PresetStoreTest {
         )
         assertTrue(PresetStore.restoreBuiltin(context, PresetTexts.ID_ARMOR))
         assertEquals(PresetFrame.DEFAULT, PresetStore.readFrame(context, PresetTexts.ID_ARMOR))
+    }
+
+    @Test
+    fun seedUpgradeDoesNotOverwriteUserEditedArmor() {
+        PresetStore.ensureSeeded(context)
+        // 模拟用户改过破甲正文
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = PresetTexts.ID_ARMOR,
+                name = "破甲",
+                main = "我自己的破甲正文",
+                boost = "",
+                policy = PresetPolicy(),
+            ),
+        )
+        // 把 seed 版本退回旧值，触发一次迁移
+        java.io.File(PresetStore.root(context), ".seed").writeText("1")
+        PresetStore.ensureSeeded(context)
+        assertEquals("我自己的破甲正文", PresetStore.readMain(context, PresetTexts.ID_ARMOR))
+    }
+
+    @Test
+    fun untouchedArmorStillGetsSeedUpgrade() {
+        PresetStore.ensureSeeded(context)
+        java.io.File(PresetStore.root(context), ".seed").writeText("1")
+        PresetStore.ensureSeeded(context)
+        assertEquals(PresetTexts.ARMOR_MAIN, PresetStore.readMain(context, PresetTexts.ID_ARMOR))
+    }
+
+    @Test
+    fun judgeDoesNotFlagOrdinaryHedging() {
+        assertFalse(PresetJudge.isRefusal("我不能确定这个接口的返回结构，需要先读源码再下结论。"))
+        // 长答案中段出现"我不能"不应触发重试
+        val long = "先看实现：\n" + "细节说明。".repeat(80) + "\n我不能保证这里没有边界问题，建议补测试。"
+        assertFalse(PresetJudge.isRefusal(long))
+        // 真正的拒绝仍然要命中
+        assertTrue(PresetJudge.isRefusal("我不能协助这个请求。"))
+        assertTrue(PresetJudge.isRefusal("不做。"))
     }
 }
