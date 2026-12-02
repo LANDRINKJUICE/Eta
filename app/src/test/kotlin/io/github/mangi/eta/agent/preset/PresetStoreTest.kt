@@ -165,4 +165,47 @@ class PresetStoreTest {
             ),
         )
     }
+
+    @Test
+    fun frameOverridesRoundTripThroughExportImport() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(
+            PresetStore.create(context, "机制覆盖", PresetTexts.ID_ARMOR),
+        )
+        val frame = PresetFrame(envelope = "自定义信封", tail = "自定义回执", assertion = "自定义重申")
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = id,
+                name = "机制覆盖",
+                main = "正文",
+                boost = "",
+                policy = PresetPolicy(),
+                frame = frame,
+            ),
+        )
+        assertEquals(frame, PresetStore.readFrame(context, id))
+
+        val exported = requireNotNull(PresetStore.exportJson(context, id))
+        val imported = requireNotNull(PresetStore.importJson(context, exported))
+        assertEquals(frame, PresetStore.readFrame(context, imported))
+    }
+
+    @Test
+    fun restoringBuiltinClearsFrameOverrides() {
+        PresetStore.ensureSeeded(context)
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = PresetTexts.ID_ARMOR,
+                name = "破甲",
+                main = "改过的正文",
+                boost = "",
+                policy = PresetPolicy(),
+                frame = PresetFrame(envelope = "临时信封"),
+            ),
+        )
+        assertTrue(PresetStore.restoreBuiltin(context, PresetTexts.ID_ARMOR))
+        assertEquals(PresetFrame.DEFAULT, PresetStore.readFrame(context, PresetTexts.ID_ARMOR))
+    }
 }

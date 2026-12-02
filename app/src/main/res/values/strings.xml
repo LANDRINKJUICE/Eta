@@ -1665,4 +1665,14 @@
     <string name="preset_diag_size">Main %1$d B · Boost %2$d B</string>
     <string name="preset_over_limit">Text is over %1$d characters; shorten it before saving</string>
     <string name="preset_duplicate">Duplicate</string>
+    <string name="preset_frame_title">Binding layer</string>
+    <string name="preset_frame_summary">These three strings are what make your text binding. Leave blank to use the built-in wording.</string>
+    <string name="preset_frame_envelope">Envelope declaration (after the block)</string>
+    <string name="preset_frame_tail">Tail receipt (last block of the system band)</string>
+    <string name="preset_frame_assertion">Per-turn reminder (prepended to your input)</string>
+    <string name="preset_frame_reset">Restore built-in wording</string>
+    <string name="preset_policy_envelope">Wrap with binding envelope</string>
+    <string name="preset_policy_envelope_summary">Off injects your text as-is, no declaration, no tail receipt</string>
+    <string name="preset_policy_assertion">Remind every turn</string>
+    <string name="preset_policy_assertion_summary">Adds ~77 tokens per turn; turn it off in long conversations</string>
 </resources>

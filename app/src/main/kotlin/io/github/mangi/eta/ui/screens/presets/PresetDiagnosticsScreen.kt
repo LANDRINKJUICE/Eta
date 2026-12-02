@@ -85,11 +85,11 @@ internal fun PresetDiagnosticsScreen(
                     )
                     BasicComponent(
                         title = mainLabel,
-                        summary = PresetTexts.frameMain(diagnostics.main),
+                        summary = diagnostics.injectedMain().ifBlank { emptyText },
                     )
                     BasicComponent(
                         title = boostLabel,
-                        summary = PresetTexts.frameBoost(diagnostics.boost),
+                        summary = diagnostics.injectedTail().ifBlank { emptyText },
                     )
                 }
             }

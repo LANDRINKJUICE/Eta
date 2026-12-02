@@ -669,6 +669,21 @@ seed 版本升到 5，老装机自动替换。
 - 若把重申改成"每轮追加一条 system 消息"，会让 Anthropic 的 system 前缀每轮变化，
   前缀缓存整段失效——代价远大于收益，因此明确不做。
 
+**机制层全部可自定义（本次新增）**
+
+此前信封、尾部回执、临场重申三段是写死在代码里的，用户只能改正文。现在三段都可改写：
+
+- 新增 `PresetFrame(envelope, tail, assertion)`，存 `{id}.frame.json`；**留空一律回落内置默认**
+  （`PresetTexts.DEFAULT_ENVELOPE` / `DEFAULT_TAIL` / `TURN_ASSERTION`），所以老预设行为不变。
+- 策略新增两个开关：`envelope`（关掉后正文原样注入，无声明无回执）、
+  `turnAssertion`（关掉后不再追加每轮重申）。
+- 编辑器新增「约束机制」卡：三个多行输入框 + 「恢复内置措辞」；
+  「运行策略」卡新增两个开关。诊断页预览改为**按当前策略解析后的真实文本**，
+  关掉信封后预览也会立刻变短，所见即所发。
+- `PresetRun.injectedMain()` / `injectedTail()` 是唯一的解析入口，Builder 与诊断页共用，避免两套口径。
+- 导入导出携带 `frame`；克隆预设一并复制；恢复内置、删除预设都会清掉覆盖文件。
+- 重申与重试 nudge 已解耦：关掉 `turnAssertion` 后，重试的 nudge/seed 仍然照常生效。
+
 ---
 
 ### 2026-12-01：容器时间对齐手机时区（`cd33cde`）

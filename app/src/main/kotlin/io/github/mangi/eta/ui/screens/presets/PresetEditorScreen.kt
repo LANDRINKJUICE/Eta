@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.preset.PresetFrame
 import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.preset.PresetToolProfile
@@ -48,6 +49,8 @@ internal fun PresetEditorScreen(
     onPolicyChange: (PresetPolicy) -> Unit,
     onArmChange: (Int, String) -> Unit,
     onResetArms: () -> Unit,
+    onFrameChange: ((PresetFrame) -> PresetFrame) -> Unit,
+    onResetFrame: () -> Unit,
     onSave: () -> Unit,
     onDelete: () -> Unit,
     onRestore: () -> Unit,
@@ -84,7 +87,17 @@ internal fun PresetEditorScreen(
         stringResource(R.string.preset_editor_arm3),
         stringResource(R.string.preset_editor_arm4),
     )
+    val frameTitle = stringResource(R.string.preset_frame_title)
+    val frameSummary = stringResource(R.string.preset_frame_summary)
+    val frameEnvelopeLabel = stringResource(R.string.preset_frame_envelope)
+    val frameTailLabel = stringResource(R.string.preset_frame_tail)
+    val frameAssertionLabel = stringResource(R.string.preset_frame_assertion)
+    val frameResetLabel = stringResource(R.string.preset_frame_reset)
     val policyTitle = stringResource(R.string.preset_section_policy)
+    val envelopeSwitchTitle = stringResource(R.string.preset_policy_envelope)
+    val envelopeSwitchSummary = stringResource(R.string.preset_policy_envelope_summary)
+    val assertionSwitchTitle = stringResource(R.string.preset_policy_assertion)
+    val assertionSwitchSummary = stringResource(R.string.preset_policy_assertion_summary)
     val toolsTitle = stringResource(R.string.preset_policy_tools)
     val toolsSummary = stringResource(R.string.preset_policy_tools_summary)
     val toolsAll = stringResource(R.string.preset_policy_tools_all)
@@ -174,6 +187,41 @@ internal fun PresetEditorScreen(
                     }
                 }
             }
+            item(key = "preset_editor_frame") {
+                SmallTitle(frameTitle)
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                ) {
+                    BasicComponent(title = frameSummary)
+                    PresetFieldColumn {
+                        SettingsTextField(
+                            label = frameEnvelopeLabel,
+                            value = editor.frame.envelope,
+                            singleLine = false,
+                            onChange = { value -> onFrameChange { it.copy(envelope = value) } },
+                        )
+                        SettingsTextField(
+                            label = frameTailLabel,
+                            value = editor.frame.tail,
+                            singleLine = false,
+                            onChange = { value -> onFrameChange { it.copy(tail = value) } },
+                        )
+                        SettingsTextField(
+                            label = frameAssertionLabel,
+                            value = editor.frame.assertion,
+                            singleLine = false,
+                            onChange = { value -> onFrameChange { it.copy(assertion = value) } },
+                        )
+                        TextButton(
+                            text = frameResetLabel,
+                            onClick = onResetFrame,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
             item(key = "preset_editor_arms") {
                 SmallTitle(armsTitle)
                 Card(
@@ -206,6 +254,22 @@ internal fun PresetEditorScreen(
                         .padding(horizontal = 12.dp)
                         .padding(bottom = 12.dp),
                 ) {
+                    SwitchPreference(
+                        title = envelopeSwitchTitle,
+                        summary = envelopeSwitchSummary,
+                        checked = editor.policy.envelope,
+                        onCheckedChange = { checked ->
+                            onPolicyChange(editor.policy.copy(envelope = checked))
+                        },
+                    )
+                    SwitchPreference(
+                        title = assertionSwitchTitle,
+                        summary = assertionSwitchSummary,
+                        checked = editor.policy.turnAssertion,
+                        onCheckedChange = { checked ->
+                            onPolicyChange(editor.policy.copy(turnAssertion = checked))
+                        },
+                    )
                     BasicComponent(title = toolsTitle, summary = toolsSummary)
                     listOf(
                         PresetToolProfile.ALL to toolsAll,

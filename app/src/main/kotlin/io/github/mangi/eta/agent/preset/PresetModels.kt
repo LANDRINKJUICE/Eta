@@ -19,6 +19,10 @@ internal data class PresetPolicy(
     val refusalRetry: Boolean = false,
     val maxAttempts: Int = 4,
     val continueOnTruncation: Boolean = false,
+    /** 是否包裹绑定信封与尾部回执；关掉后正文按原样注入。 */
+    val envelope: Boolean = true,
+    /** 是否在每轮用户输入末尾追加临场重申。 */
+    val turnAssertion: Boolean = true,
 ) {
     fun normalized(): PresetPolicy = copy(
         maxAttempts = maxAttempts.coerceIn(1, MAX_ATTEMPTS_LIMIT),
@@ -27,6 +31,23 @@ internal data class PresetPolicy(
     companion object {
         const val MAX_ATTEMPTS_LIMIT = 5
         val DEFAULT = PresetPolicy()
+    }
+}
+
+/**
+ * 机制文本的自定义覆盖：留空表示用内置默认。
+ *
+ * 这三段决定"约束力从哪来"，也是唯一需要用户能改的机制层；改坏了可以一键恢复默认。
+ */
+internal data class PresetFrame(
+    val envelope: String = "",
+    val tail: String = "",
+    val assertion: String = "",
+) {
+    val isEmpty: Boolean get() = envelope.isBlank() && tail.isBlank() && assertion.isBlank()
+
+    companion object {
+        val DEFAULT = PresetFrame()
     }
 }
 
@@ -47,9 +68,21 @@ internal data class PresetRun(
     val policy: PresetPolicy,
     /** 四条重试引导；空项回落到内置默认，保证老数据也能用。 */
     val arms: List<String> = emptyList(),
+    /** 机制文本覆盖；全空时用内置默认。 */
+    val frame: PresetFrame = PresetFrame.DEFAULT,
 ) {
     fun armText(attempt: Int): String =
         arms.getOrNull(attempt - 1)?.takeIf { it.isNotBlank() } ?: PresetTexts.defaultArm(attempt)
+
+    /** 实际注入的系统提示正文；关掉信封时原样使用。 */
+    fun injectedMain(): String =
+        if (policy.envelope) PresetTexts.frameMain(main, frame.envelope) else main.trim()
+
+    /** 实际注入的尾部回执；关掉信封时只发用户自己的强化段。 */
+    fun injectedTail(): String = when {
+        !policy.envelope -> boost.trim()
+        else -> PresetTexts.frameBoost(boost, frame.tail)
+    }
 }
 
 /** 循环层面的预设事件，用于审计；不进入会话历史。 */

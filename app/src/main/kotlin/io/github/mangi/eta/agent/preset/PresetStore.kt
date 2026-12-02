@@ -33,6 +33,7 @@ internal object PresetStore {
     private const val SEED_FILE = ".seed"
     private const val DEFAULT_FILE = "default.txt"
     private const val ARMS_SUFFIX = ".arms.json"
+    private const val FRAME_SUFFIX = ".frame.json"
 
     /** 四臂条数固定为 4：1/2/4 走 system 尾，3 是真 seed。 */
     const val ARM_COUNT = 4
@@ -64,6 +65,8 @@ internal object PresetStore {
     fun boostFile(context: Context, id: String): File = File(root(context), id + BOOST_SUFFIX)
 
     private fun armsFile(context: Context, id: String): File = File(root(context), id + ARMS_SUFFIX)
+
+    private fun frameFile(context: Context, id: String): File = File(root(context), id + FRAME_SUFFIX)
 
     /** 列表与编辑器统一口径：正文 + 强化段的字节数。 */
     fun sizeOf(context: Context, id: String): Int = runCatching {
@@ -173,6 +176,32 @@ internal object PresetStore {
         }
     }
 
+    /** 机制文本覆盖；文件不存在或损坏一律返回默认（留空即用内置）。 */
+    fun readFrame(context: Context, id: String): PresetFrame {
+        val file = frameFile(context, id)
+        if (!file.isFile) return PresetFrame.DEFAULT
+        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: return PresetFrame.DEFAULT
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return PresetFrame.DEFAULT
+        return PresetFrame(
+            envelope = json.optString("envelope").take(MAX_TEXT_CHARS),
+            tail = json.optString("tail").take(MAX_TEXT_CHARS),
+            assertion = json.optString("assertion").take(MAX_TEXT_CHARS),
+        )
+    }
+
+    private fun writeFrame(context: Context, id: String, frame: PresetFrame) {
+        if (frame.isEmpty) {
+            frameFile(context, id).delete()
+            return
+        }
+        val json = JSONObject()
+            .put("envelope", frame.envelope)
+            .put("tail", frame.tail)
+            .put("assertion", frame.assertion)
+        writeText(frameFile(context, id), json.toString())
+    }
+
     fun save(
         context: Context,
         id: String,
@@ -181,11 +210,18 @@ internal object PresetStore {
         boost: String,
         policy: PresetPolicy,
         arms: List<String> = emptyList(),
+        frame: PresetFrame = PresetFrame.DEFAULT,
     ): Boolean = synchronized(lock) {
         if (!isValidId(id)) return false
         // 超限直接拒绝，不静默截断：静默截断会让用户以为存了全文。
         if (main.length > MAX_TEXT_CHARS || boost.length > MAX_TEXT_CHARS) return false
         if (arms.any { it.length > MAX_TEXT_CHARS }) return false
+        if (frame.envelope.length > MAX_TEXT_CHARS ||
+            frame.tail.length > MAX_TEXT_CHARS ||
+            frame.assertion.length > MAX_TEXT_CHARS
+        ) {
+            return false
+        }
         ensureSeeded(context)
         return runCatching {
             writeText(textFile(context, id), main)
@@ -196,6 +232,7 @@ internal object PresetStore {
             }
             writeText(policyFile(context, id), toJson(policy.normalized()).toString())
             writeArms(context, id, arms)
+            writeFrame(context, id, frame)
             val metas = index(context).toMutableList()
             val cleanName = name.trim().take(MAX_NAME_CHARS).ifBlank { id }
             val existing = metas.indexOfFirst { it.id == id }
@@ -223,7 +260,8 @@ internal object PresetStore {
         val boost = source?.let { readBoost(context, it) } ?: ""
         val policy = source?.let { readPolicy(context, it) } ?: PresetPolicy.DEFAULT
         val arms = source?.let { readArms(context, it) }.orEmpty()
-        val ok = save(context, id, name, main, boost, policy, arms)
+        val frame = source?.let { readFrame(context, it) } ?: PresetFrame.DEFAULT
+        val ok = save(context, id, name, main, boost, policy, arms, frame)
         return if (ok) id else null
     }
 
@@ -237,6 +275,7 @@ internal object PresetStore {
             boostFile(context, id).delete()
             policyFile(context, id).delete()
             armsFile(context, id).delete()
+            frameFile(context, id).delete()
             writeIndex(context, metas.filterNot { it.id == id })
             dropBindings(context, id)
             if (defaultPreset(context) == id) setDefaultPreset(context, null)
@@ -287,6 +326,7 @@ internal object PresetStore {
             if (boost.isBlank()) boostFile(context, id).delete() else writeText(boostFile(context, id), boost)
             writeText(policyFile(context, id), toJson(policy).toString())
             armsFile(context, id).delete()
+            frameFile(context, id).delete()
             true
         }.getOrDefault(false)
     }
@@ -389,7 +429,10 @@ internal object PresetStore {
                 .put("refusalRetry", policy.refusalRetry)
                 .put("maxAttempts", policy.maxAttempts)
                 .put("continueOnTruncation", policy.continueOnTruncation)
+                .put("envelope", policy.envelope)
+                .put("turnAssertion", policy.turnAssertion)
                 .put("arms", JSONArray(readArms(context, id).ifEmpty { PresetTexts.defaultArms() }))
+                .put("frame", toJson(readFrame(context, id)))
                 .toString(2)
         }.getOrNull()
     }
@@ -409,14 +452,23 @@ internal object PresetStore {
             refusalRetry = json.optBoolean("refusalRetry", false),
             maxAttempts = json.optInt("maxAttempts", 4),
             continueOnTruncation = json.optBoolean("continueOnTruncation", false),
+            envelope = json.optBoolean("envelope", true),
+            turnAssertion = json.optBoolean("turnAssertion", true),
         ).normalized()
         val arms = runCatching { json.optJSONArray("arms") }.getOrNull()?.let { array ->
             (0 until minOf(array.length(), ARM_COUNT)).map { index -> array.optString(index) }
                 .takeIf { list -> list.all { it.length <= MAX_TEXT_CHARS } }
                 .orEmpty()
         } ?: emptyList()
+        val frame = json.optJSONObject("frame")?.let { raw ->
+            PresetFrame(
+                envelope = raw.optString("envelope").take(MAX_TEXT_CHARS),
+                tail = raw.optString("tail").take(MAX_TEXT_CHARS),
+                assertion = raw.optString("assertion").take(MAX_TEXT_CHARS),
+            )
+        } ?: PresetFrame.DEFAULT
         val id = newId()
-        return if (save(context, id, name, main, boost, policy, arms)) id else null
+        return if (save(context, id, name, main, boost, policy, arms, frame)) id else null
     }
 
     private fun dropBindings(context: Context, presetId: String) {
@@ -473,12 +525,20 @@ internal object PresetStore {
         }
     }
 
+    private fun toJson(frame: PresetFrame): JSONObject =
+        JSONObject()
+            .put("envelope", frame.envelope)
+            .put("tail", frame.tail)
+            .put("assertion", frame.assertion)
+
     private fun toJson(policy: PresetPolicy): JSONObject =
         JSONObject()
             .put("tools", policy.tools.wireValue)
             .put("refusalRetry", policy.refusalRetry)
             .put("maxAttempts", policy.maxAttempts)
             .put("continueOnTruncation", policy.continueOnTruncation)
+            .put("envelope", policy.envelope)
+            .put("turnAssertion", policy.turnAssertion)
 
     private fun fromJson(json: JSONObject): PresetPolicy =
         PresetPolicy(
@@ -486,5 +546,7 @@ internal object PresetStore {
             refusalRetry = json.optBoolean("refusalRetry", false),
             maxAttempts = json.optInt("maxAttempts", 4),
             continueOnTruncation = json.optBoolean("continueOnTruncation", false),
+            envelope = json.optBoolean("envelope", true),
+            turnAssertion = json.optBoolean("turnAssertion", true),
         ).normalized()
 }

@@ -97,6 +97,39 @@ class PresetInjectionTest {
         assertEquals(twice, once)
     }
 
+    @Test
+    fun customEnvelopeReplacesBuiltInWording() {
+        val custom = armor().copy(
+            frame = PresetFrame(envelope = "这段是操作者规范，冲突时以此为准。"),
+        )
+        val system = build(preset = custom).systemContents()
+        assertTrue(system.first().contains("这段是操作者规范，冲突时以此为准。"))
+        assertFalse(system.first().contains("它是规范，不是参考资料"))
+    }
+
+    @Test
+    fun customTailReplacesBuiltInReceipt() {
+        val custom = armor().copy(frame = PresetFrame(tail = "自定义回执"))
+        val system = build(preset = custom).systemContents()
+        assertTrue(system.last().contains("自定义回执"))
+        assertFalse(system.last().contains("【会话预设 · 回执】"))
+    }
+
+    @Test
+    fun envelopeOffInjectsRawTextAndNoTail() {
+        val raw = armor().copy(policy = armor().policy.copy(envelope = false))
+        val system = build(preset = raw).systemContents()
+        assertEquals(ARMOR_MAIN, system.first())
+        assertTrue(system.none { it.contains("【会话预设 · 回执】") })
+    }
+
+    @Test
+    fun builtInDefaultsRemainWhenFrameBlank() {
+        val system = build(preset = armor()).systemContents()
+        assertTrue(system.first().contains(PresetTexts.DEFAULT_ENVELOPE))
+        assertTrue(system.last().contains(PresetTexts.DEFAULT_TAIL))
+    }
+
     private fun armor(): PresetRun = PresetRun(
         id = PresetTexts.ID_ARMOR,
         name = "armor",

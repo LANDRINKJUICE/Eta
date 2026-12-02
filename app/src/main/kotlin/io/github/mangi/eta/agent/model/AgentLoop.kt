@@ -174,28 +174,35 @@ internal class AgentLoop(
                 roleplayContext?.projectMessages(messages) ?: messages,
             )
             // 预设补丁只加在本次请求的投影上：messages / transcript 一个字节都不动。
-            // 只有"用户新输入"轮才贴临场重申：工具循环轮的最后一条是 tool 结果，
-            // 改写它会破坏工具协议；追加 system 消息又会让 Anthropic 的 system 前缀缓存
-            // 每轮失效（代价远大于这一段的收益）。工具循环本身仍在信封与正文的约束下。
+            // 临场重申与重试 nudge 是两件独立的事：前者可关，后者只在重试轮出现，绝不能一起丢。
             if (preset != null && purpose == ProviderRequestPurpose.CHAT) {
                 val nudge = presetNudge
                 val seed = presetSeed
-                requestMessages = JSONArray().also { projected ->
-                    for (index in 0 until requestMessages.length()) {
-                        val item = requestMessages.getJSONObject(index)
-                        val isLast = index == requestMessages.length() - 1
-                        if (!isLast || item.optString("role") != "user") {
-                            projected.put(item)
-                            continue
+                val patchedUser = preset.policy.turnAssertion
+                if (patchedUser || nudge != null || seed != null) {
+                    requestMessages = JSONArray().also { projected ->
+                        for (index in 0 until requestMessages.length()) {
+                            val item = requestMessages.getJSONObject(index)
+                            val isLast = index == requestMessages.length() - 1
+                            if (!isLast || item.optString("role") != "user") {
+                                projected.put(item)
+                                continue
+                            }
+                            val content = if (patchedUser) {
+                                PresetTexts.withTurnAssertion(
+                                    item.optString("content"),
+                                    seed,
+                                    preset.frame.assertion,
+                                )
+                            } else {
+                                seed?.takeIf { it.isNotBlank() }?.let { text ->
+                                    item.optString("content").trimEnd() + "\n\n" + text
+                                } ?: item.optString("content")
+                            }
+                            projected.put(JSONObject(item.toString()).put("content", content))
                         }
-                        projected.put(
-                            JSONObject(item.toString()).put(
-                                "content",
-                                PresetTexts.withTurnAssertion(item.optString("content"), seed),
-                            ),
-                        )
+                        nudge?.let { projected.put(JSONObject(it.toString())) }
                     }
-                    nudge?.let { projected.put(JSONObject(it.toString())) }
                 }
                 presetNudge = null
                 presetSeed = null

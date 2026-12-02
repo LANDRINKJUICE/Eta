@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.mangi.eta.agent.preset.PresetAudit
+import io.github.mangi.eta.agent.preset.PresetFrame
 import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.preset.PresetTexts
@@ -66,6 +67,10 @@ internal class PresetUiStore(
             val meta = runCatching { PresetStore.index(appContext).firstOrNull { it.id == presetId } }.getOrNull()
             val main = runCatching { PresetStore.readMain(appContext, presetId) }.getOrDefault("")
             val boost = runCatching { PresetStore.readBoost(appContext, presetId) }.getOrDefault("")
+            val policy = runCatching { PresetStore.readPolicy(appContext, presetId) }
+                .getOrDefault(PresetPolicy.DEFAULT)
+            val frame = runCatching { PresetStore.readFrame(appContext, presetId) }
+                .getOrDefault(PresetFrame.DEFAULT)
             withContext(Dispatchers.Main) {
                 state = state.copy(
                     diagnostics = meta?.let {
@@ -74,6 +79,8 @@ internal class PresetUiStore(
                             name = it.name,
                             main = main,
                             boost = boost,
+                            policy = policy,
+                            frame = frame,
                         )
                     },
                 )
@@ -93,6 +100,8 @@ internal class PresetUiStore(
             val policy = runCatching { PresetStore.readPolicy(appContext, presetId) }.getOrDefault(PresetPolicy.DEFAULT)
             val arms = runCatching { PresetStore.readArms(appContext, presetId) }.getOrDefault(emptyList())
                 .let { stored -> List(PresetStore.ARM_COUNT) { stored.getOrElse(it) { "" } } }
+            val frame = runCatching { PresetStore.readFrame(appContext, presetId) }
+                .getOrDefault(PresetFrame.DEFAULT)
             withContext(Dispatchers.Main) {
                 state = state.copy(
                     editor = PresetEditorUi(
@@ -108,6 +117,8 @@ internal class PresetUiStore(
                         savedBoost = boost,
                         savedPolicy = policy,
                         savedArms = arms,
+                        frame = frame,
+                        savedFrame = frame,
                     ),
                 )
             }
@@ -130,6 +141,13 @@ internal class PresetUiStore(
         val editor = state.editor ?: return
         state = state.copy(editor = transform(editor))
     }
+
+    fun updateFrame(transform: (PresetFrame) -> PresetFrame) {
+        val editor = state.editor ?: return
+        state = state.copy(editor = editor.copy(frame = transform(editor.frame)))
+    }
+
+    fun resetFrame() = updateFrame { PresetFrame.DEFAULT }
 
     fun updateArm(index: Int, text: String) {
         val editor = state.editor ?: return
@@ -159,6 +177,7 @@ internal class PresetUiStore(
                     boost = editor.boost,
                     policy = editor.policy,
                     arms = editor.arms,
+                    frame = editor.frame,
                 )
             }.getOrDefault(false)
             val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
@@ -174,6 +193,7 @@ internal class PresetUiStore(
                             savedBoost = editor.boost,
                             savedPolicy = editor.policy,
                             savedArms = editor.arms,
+                            savedFrame = editor.frame,
                         )
                     } else {
                         state.editor

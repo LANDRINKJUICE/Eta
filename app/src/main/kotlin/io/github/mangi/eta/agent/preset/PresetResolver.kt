@@ -35,6 +35,7 @@ internal object PresetResolver {
             boost = boost,
             policy = PresetStore.readPolicy(context, id),
             arms = PresetStore.readArms(context, id),
+            frame = PresetStore.readFrame(context, id),
         )
     }
 }

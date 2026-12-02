@@ -64,8 +64,8 @@ internal object AgentPromptBuilder {
         }
         // 预设主钉紧跟用户自有提示：位置最前、字节稳定，且不随角色会话丢弃。
         // 内容由用户写，约束力由信封给——换成任何文本都同样具备绑定声明。
-        preset?.main?.takeIf { it.isNotBlank() }?.let {
-            messages.put(systemMessage(PresetTexts.frameMain(it)))
+        preset?.injectedMain()?.takeIf { it.isNotBlank() }?.let {
+            messages.put(systemMessage(it))
         }
         messages.put(
             systemMessage(
@@ -200,7 +200,9 @@ internal object AgentPromptBuilder {
             messages.put(systemMessage(extraSystemContext))
         }
         // 尾部回执：即使强化段为空也要发，这一段是模型读到的最后一块上下文。
-        preset?.let { messages.put(systemMessage(PresetTexts.frameBoost(it.boost))) }
+        preset?.injectedTail()?.takeIf { it.isNotBlank() }?.let {
+            messages.put(systemMessage(it))
+        }
         return if (preset == null) messages else softened(messages)
     }
 

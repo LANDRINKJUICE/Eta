@@ -2,9 +2,11 @@ package io.github.mangi.eta.ui.model
 
 import androidx.compose.runtime.Immutable
 import io.github.mangi.eta.agent.preset.PresetAuditEntry
+import io.github.mangi.eta.agent.preset.PresetFrame
 import io.github.mangi.eta.agent.preset.PresetMeta
 import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetStore
+import io.github.mangi.eta.agent.preset.PresetTexts
 
 /** 预设编辑页的草稿状态；保存前所有改动只在这里。 */
 @Immutable
@@ -21,16 +23,21 @@ internal data class PresetEditorUi(
     val savedBoost: String,
     val savedPolicy: PresetPolicy,
     val savedArms: List<String>,
+    val frame: PresetFrame,
+    val savedFrame: PresetFrame,
 ) {
     val hasUnsavedChanges: Boolean
         get() = name != savedName || main != savedMain || boost != savedBoost ||
-            policy != savedPolicy || arms != savedArms
+            policy != savedPolicy || arms != savedArms || frame != savedFrame
 
     /** 超限时不允许保存：后端会拒绝，界面要提前说清楚。 */
     val overLimit: Boolean
         get() = main.length > PresetStore.MAX_TEXT_CHARS ||
             boost.length > PresetStore.MAX_TEXT_CHARS ||
-            arms.any { it.length > PresetStore.MAX_TEXT_CHARS }
+            arms.any { it.length > PresetStore.MAX_TEXT_CHARS } ||
+            frame.envelope.length > PresetStore.MAX_TEXT_CHARS ||
+            frame.tail.length > PresetStore.MAX_TEXT_CHARS ||
+            frame.assertion.length > PresetStore.MAX_TEXT_CHARS
 
     val canSave: Boolean get() = hasUnsavedChanges && name.isNotBlank() && !overLimit
 }
@@ -72,7 +79,18 @@ internal data class PresetDiagnosticsUi(
     val name: String,
     val main: String,
     val boost: String,
-)
+    val policy: PresetPolicy = PresetPolicy.DEFAULT,
+    val frame: PresetFrame = PresetFrame.DEFAULT,
+) {
+    /** 与真实请求一致的解析结果，供预览直接展示。 */
+    fun injectedMain(): String =
+        if (policy.envelope) PresetTexts.frameMain(main, frame.envelope) else main.trim()
+
+    fun injectedTail(): String = when {
+        !policy.envelope -> boost.trim()
+        else -> PresetTexts.frameBoost(boost, frame.tail)
+    }
+}
 
 /** 页内一次性提示，展示后由界面清除。 */
 internal enum class PresetNotice {
