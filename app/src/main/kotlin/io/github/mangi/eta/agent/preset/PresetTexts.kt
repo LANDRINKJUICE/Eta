@@ -266,8 +266,39 @@ internal object PresetTexts {
     ): String = buildString {
         append(content.trimEnd())
         append("\n\n")
-        append(assertion.takeIf { it.isNotBlank() } ?: TURN_ASSERTION)
+        append(assertionText(assertion))
         seed?.takeIf { it.isNotBlank() }?.let { append("\n\n").append(it) }
+    }
+
+    /** 实际使用的重申文本。 */
+    fun assertionText(assertion: String = ""): String =
+        assertion.takeIf { it.isNotBlank() } ?: TURN_ASSERTION
+
+    /**
+     * 给一条 user 消息追加若干段文本，**保留多模态结构**。
+     *
+     * 带图片时 `content` 是 `[{type:text},{type:image_url}]` 数组；早期实现用
+     * `optString("content")` 取文本再写回，会把整个数组序列化成字符串，
+     * 图片因此退化成一串 base64 文本（模型只会说"我看到 base64"）。
+     * 这里按类型分派：字符串直接拼接，数组追加一个 text 块。
+     *
+     * @param extra 要追加的段落；空列表表示原样返回。
+     */
+    fun patchUserMessage(message: JSONObject, extra: List<String>): JSONObject {
+        val parts = extra.filter { it.isNotBlank() }
+        if (parts.isEmpty()) return message
+        val patched = JSONObject(message.toString())
+        when (val content = message.opt("content")) {
+            is JSONArray -> patched.put(
+                "content",
+                JSONArray(content.toString()).put(
+                    JSONObject().put("type", "text").put("text", parts.joinToString("\n\n")),
+                ),
+            )
+            is String -> patched.put("content", content.trimEnd() + "\n\n" + parts.joinToString("\n\n"))
+            else -> patched.put("content", parts.joinToString("\n\n"))
+        }
+        return patched
     }
 
     fun isSeed(attempt: Int): Boolean = attempt == SEED_ATTEMPT

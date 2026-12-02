@@ -188,18 +188,12 @@ internal class AgentLoop(
                                 projected.put(item)
                                 continue
                             }
-                            val content = if (patchedUser) {
-                                PresetTexts.withTurnAssertion(
-                                    item.optString("content"),
-                                    seed,
-                                    preset.frame.assertion,
-                                )
-                            } else {
-                                seed?.takeIf { it.isNotBlank() }?.let { text ->
-                                    item.optString("content").trimEnd() + "\n\n" + text
-                                } ?: item.optString("content")
+                            // patchUserMessage 按 content 类型分派：字符串拼接，多模态数组追加 text 块。
+                            val extra = buildList {
+                                if (patchedUser) add(PresetTexts.assertionText(preset.frame.assertion))
+                                seed?.takeIf { it.isNotBlank() }?.let(::add)
                             }
-                            projected.put(JSONObject(item.toString()).put("content", content))
+                            projected.put(PresetTexts.patchUserMessage(item, extra))
                         }
                         nudge?.let { projected.put(JSONObject(it.toString())) }
                     }

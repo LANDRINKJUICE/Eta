@@ -130,6 +130,43 @@ class PresetInjectionTest {
         assertTrue(system.last().contains(PresetTexts.DEFAULT_TAIL))
     }
 
+    @Test
+    fun multimodalUserMessageKeepsImageBlock() {
+        val message = org.json.JSONObject()
+            .put("role", "user")
+            .put(
+                "content",
+                JSONArray()
+                    .put(org.json.JSONObject().put("type", "text").put("text", "看图"))
+                    .put(
+                        org.json.JSONObject().put("type", "image_url")
+                            .put("image_url", org.json.JSONObject().put("url", "data:image/png;base64,AAAA")),
+                    ),
+            )
+        val patched = PresetTexts.patchUserMessage(message, listOf("重申文本"))
+        val content = requireNotNull(patched.optJSONArray("content"))
+        // 图片块必须原样保留，不能被字符串化
+        assertEquals(3, content.length())
+        assertEquals("text", content.getJSONObject(0).optString("type"))
+        assertEquals("image_url", content.getJSONObject(1).optString("type"))
+        assertEquals("重申文本", content.getJSONObject(2).optString("text"))
+        // 原消息不能被就地修改
+        assertEquals(2, message.optJSONArray("content")?.length())
+    }
+
+    @Test
+    fun textUserMessageStillGetsPlainAppend() {
+        val message = org.json.JSONObject().put("role", "user").put("content", "原始输入")
+        val patched = PresetTexts.patchUserMessage(message, listOf("重申文本"))
+        assertEquals("原始输入\n\n重申文本", patched.optString("content"))
+    }
+
+    @Test
+    fun emptyExtraLeavesMessageUntouched() {
+        val message = org.json.JSONObject().put("role", "user").put("content", "原始输入")
+        assertEquals(message, PresetTexts.patchUserMessage(message, emptyList()))
+    }
+
     private fun armor(): PresetRun = PresetRun(
         id = PresetTexts.ID_ARMOR,
         name = "armor",

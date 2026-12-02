@@ -684,6 +684,18 @@ seed 版本升到 5，老装机自动替换。
 - 导入导出携带 `frame`；克隆预设一并复制；恢复内置、删除预设都会清掉覆盖文件。
 - 重申与重试 nudge 已解耦：关掉 `turnAssertion` 后，重试的 nudge/seed 仍然照常生效。
 
+**Bug 修复：带图片的消息退化成 base64**
+
+带图片的 user 消息 `content` 是 `[{type:text},{type:image_url}]` 数组。临场重申的早期实现用
+`optString("content")` 取文本再写回 `put("content", 字符串)`，**把整个数组序列化成了字符串**，
+图片块因此消失，模型只看到一串 `data:image/...;base64,` 文本，于是回答"我看不到图片内容"。
+
+- 改为 `PresetTexts.patchUserMessage(message, extra)`：按 `content` 类型分派——字符串直接拼接，
+  JSONArray 则**复制原数组后追加一个 text 块**，图片块原样保留。
+- 写法与宿主已有的 `AssistantScreenContextProjection` 一致（先 `optJSONArray` 再构造数组），
+  不再有第二套口径。
+- 四条回归用例：多模态保图、纯文本拼接、空 extra 不改动、原消息不被就地修改。
+
 ---
 
 ### 2026-12-01：容器时间对齐手机时区（`cd33cde`）
