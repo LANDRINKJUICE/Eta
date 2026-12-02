@@ -696,6 +696,12 @@ seed 版本升到 5，老装机自动替换。
   不再有第二套口径。
 - 四条回归用例：多模态保图、纯文本拼接、空 extra 不改动、原消息不被就地修改。
 
+> 补记：这次编译失败的直接原因是 `PresetTexts.kt` 缺 `org.json` 的 import，
+> 而当时的本地 import 检查脚本把 `JSONObject`/`JSONArray` 放进了"语言内建"白名单，
+> 因此漏报。脚本已重写（`01-脚本scripts/kt-import-check.py`）：白名单只保留 Kotlin 语言
+> 与 `java.lang` 隐式导入，`org.json`/`android.*` 一律要求显式 import；并用
+> "故意漏 import 的探针文件"自检验证过能报出 `JSONObject` 与 `JSONArray`。
+
 ---
 
 ### 2026-12-01：容器时间对齐手机时区（`cd33cde`）

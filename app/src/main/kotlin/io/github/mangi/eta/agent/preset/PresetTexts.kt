@@ -1,5 +1,8 @@
 package io.github.mangi.eta.agent.preset
 
+import org.json.JSONArray
+import org.json.JSONObject
+
 /**
  * 预设正文与循环补丁文案的唯一来源。
  *
