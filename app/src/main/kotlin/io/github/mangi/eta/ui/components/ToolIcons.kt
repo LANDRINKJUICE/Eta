@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AdsClick
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChatBubble
@@ -127,6 +128,8 @@ internal fun iconForTool(toolId: String): ImageVector = when (toolId) {
     "search_clipboard_history" -> Icons.Rounded.ContentPaste
     "search_notes", "search_coloros_notes" -> Icons.AutoMirrored.Rounded.StickyNote2
     "search_system_memories", "search_coloros_memories" -> Icons.Rounded.Psychology
+    "preset_list", "preset_read" -> Icons.Rounded.Tune
+    "preset_update", "preset_create", "preset_bind" -> Icons.Rounded.BookmarkAdd
     "search_personal_orders" -> Icons.Rounded.ShoppingBag
     "terminal", "terminal_job", "terminal_daemon", "run_command" -> Icons.Rounded.Terminal
     "subagent", "subagent_profile" -> Icons.Rounded.JoinLeft

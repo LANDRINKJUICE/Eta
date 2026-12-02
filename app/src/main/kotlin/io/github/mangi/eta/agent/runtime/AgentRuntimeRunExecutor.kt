@@ -6,9 +6,11 @@ import io.github.mangi.eta.agent.accessibility.AgentAccessibilityKeeper
 import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
 import io.github.mangi.eta.agent.model.AgentConversationCodec
 import io.github.mangi.eta.agent.preset.PresetAudit
+import io.github.mangi.eta.agent.preset.PresetTools
 import io.github.mangi.eta.agent.preset.PresetResolver
 import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.model.catalog.AgentConversationToolCatalog
+import io.github.mangi.eta.agent.model.catalog.AgentPresetToolCatalog
 import io.github.mangi.eta.agent.tool.chat.ConversationHistoryTool
 import io.github.mangi.eta.data.db.EtaDatabase
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
@@ -159,6 +161,8 @@ internal class AgentRuntimeRunExecutor(
                     )
                 }
             }
+            // 预设工具：模型用正规工具读写会话预设，与界面共用 PresetStore 的校验路径。
+            val presetTools = PresetTools(appContext, conversationId)
             val characterMemoryTools = roleplayContext?.let { roleplay ->
                 CharacterMemoryTools(appContext, roleplay.characterId) {
                     runBlocking { AgentMemoryRepository.isEnabled() }
@@ -423,6 +427,18 @@ internal class AgentRuntimeRunExecutor(
                     }
                 } else if (call.name == AgentConversationToolCatalog.READ_HISTORY && historyTool != null) {
                     historyTool.execute(call)
+                } else if (call.name in AgentPresetToolCatalog.names) {
+                    if (!Prefs.isToolEnabled(call.name)) {
+                        AgentModelClient.ToolResult(
+                            JSONObject()
+                                .put("ok", false)
+                                .put("code", "TOOL_DISABLED")
+                                .put("message", "工具 ${call.name} 已在工具列表中关闭，本次未执行")
+                                .toString(),
+                        )
+                    } else {
+                        presetTools.execute(call)
+                    }
                 } else if (call.name in CharacterMemoryTools.NAMES && characterMemoryTools != null) {
                     if (!Prefs.isToolEnabled(call.name)) {
                         AgentModelClient.ToolResult(

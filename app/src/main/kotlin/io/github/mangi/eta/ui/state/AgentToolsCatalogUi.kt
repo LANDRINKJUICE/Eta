@@ -55,6 +55,17 @@ internal fun buildToolsState(context: Context): AgentToolsUiState =
                 ),
             ),
             ToolGroupUi(
+                id = "preset",
+                title = context.getString(R.string.tool_group_presets),
+                tools = listOf(
+                    ToolItemUi("preset_list", context.getString(R.string.tool_preset_list), context.getString(R.string.tool_preset_list_desc)),
+                    ToolItemUi("preset_read", context.getString(R.string.tool_preset_read), context.getString(R.string.tool_preset_read_desc)),
+                    ToolItemUi("preset_update", context.getString(R.string.tool_preset_update), context.getString(R.string.tool_preset_update_desc)),
+                    ToolItemUi("preset_create", context.getString(R.string.tool_preset_create), context.getString(R.string.tool_preset_create_desc)),
+                    ToolItemUi("preset_bind", context.getString(R.string.tool_preset_bind), context.getString(R.string.tool_preset_bind_desc)),
+                ),
+            ),
+            ToolGroupUi(
                 id = "device_direct",
                 title = context.getString(R.string.state_direct_access_to_equipment_eda92c),
                 tools = io.github.mangi.eta.agent.model.catalog.AgentPhoneToolCatalog.entries.filterNot { it.personal }.map {

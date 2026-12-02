@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.preset
 
 import io.github.mangi.eta.agent.context.PersonalSearchTools
 import io.github.mangi.eta.agent.model.catalog.AgentPhoneToolCatalog
+import io.github.mangi.eta.agent.model.catalog.AgentPresetToolCatalog
 import io.github.mangi.eta.agent.subagent.SubagentProfile
 import org.json.JSONArray
 import org.json.JSONObject
@@ -53,5 +54,6 @@ internal object PresetToolFilter {
         name.isNotBlank() &&
             (name in SubagentProfile.READ_ONLY_TOOLS ||
                 name in PersonalSearchTools.names ||
-                name in AgentPhoneToolCatalog.reads)
+                name in AgentPhoneToolCatalog.reads ||
+                name in AgentPresetToolCatalog.reads)
 }
