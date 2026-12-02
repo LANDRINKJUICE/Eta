@@ -459,6 +459,49 @@ internal object PresetStore {
     private fun toBindingsJson(bindings: Map<String, String>): JSONObject =
         JSONObject().also { json -> bindings.forEach { (id, preset) -> json.put(id, preset) } }
 
+    private fun writeArms(context: Context, id: String, arms: List<String>) {
+        val trimmed = arms.take(ARM_COUNT)
+        if (trimmed.all { it.isBlank() }) {
+            armsFile(context, id).delete()
+            return
+        }
+        val json = JSONArray()
+        for (index in 0 until ARM_COUNT) json.put(trimmed.getOrElse(index) { "" })
+        writeText(armsFile(context, id), json.toString())
+    }
+
+    private fun writeIndex(context: Context, metas: List<PresetMeta>) {
+        val array = JSONArray()
+        metas.forEach { meta ->
+            array.put(
+                JSONObject()
+                    .put("id", meta.id)
+                    .put("name", meta.name)
+                    .put("builtin", meta.builtin),
+            )
+        }
+        writeText(File(root(context), INDEX_FILE), array.toString())
+    }
+
+    private fun dropBindings(context: Context, presetId: String) {
+        val key = root(context).absolutePath
+        val current = bindings(context)
+        val stale = current.filterValues { it == presetId }.keys
+        if (stale.isEmpty()) return
+        val next = LinkedHashMap(current).apply { stale.forEach(::remove) }
+        bindingCache[key] = next
+        runCatching {
+            writeText(File(root(context), BINDINGS_FILE), toBindingsJson(next).toString())
+        }
+    }
+
+    private fun readBindings(context: Context): JSONObject? {
+        val file = File(root(context), BINDINGS_FILE)
+        if (!file.isFile) return null
+        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching { JSONObject(raw) }.getOrNull()
+    }
+
     /** 单份导出对象；批量导出复用同一份结构，避免两套格式。 */
     private fun buildExchange(context: Context, id: String): JSONObject? {
         val meta = index(context).firstOrNull { it.id == id } ?: return null
