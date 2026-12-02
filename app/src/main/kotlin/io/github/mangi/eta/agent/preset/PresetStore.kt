@@ -1,0 +1,433 @@
+package io.github.mangi.eta.agent.preset
+
+import android.content.Context
+import io.github.mangi.eta.core.AndroidAgentLogger
+import io.github.mangi.eta.core.safeLogType
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.UUID
+
+/**
+ * 预设的磁盘存储。
+ *
+ * 布局（`filesDir/preset/`）：
+ * - `index.json`：`[{ "id", "name", "builtin" }]`
+ * - `<id>.md`：主钉正文
+ * - `<id>.boost.md`：强化段正文（可缺）
+ * - `<id>.policy.json`：运行策略（可缺）
+ * - `bindings.json`：`{ "<conversationId>": "<presetId>" }`
+ *
+ * 所有写入先落临时文件再改名，避免半截文件把会话卡住；读取失败一律回落默认，
+ * 让"预设坏了"永远退化成"没有预设"，而不是"聊天不可用"。
+ */
+internal object PresetStore {
+
+    private const val DIR_NAME = "preset"
+    private const val INDEX_FILE = "index.json"
+    private const val BINDINGS_FILE = "bindings.json"
+    private const val TEXT_SUFFIX = ".md"
+    private const val BOOST_SUFFIX = ".boost.md"
+    private const val POLICY_SUFFIX = ".policy.json"
+    private const val SEED_FILE = ".seed"
+    private const val DEFAULT_FILE = "default.txt"
+    private const val SEED_VERSION = 5
+
+    const val EXCHANGE_FORMAT = "eta-preset"
+    const val EXCHANGE_VERSION = 1
+
+    const val MAX_TEXT_CHARS = 40_000
+    const val MAX_NAME_CHARS = 40
+
+    private val ID_PATTERN = Regex("^[a-z0-9][a-z0-9-]{0,39}$")
+    private val lock = Any()
+
+    /** 按 filesDir 缓存的绑定关系；进程内读优先，避免刚选完就发送时读到旧文件。 */
+    private val bindingCache = ConcurrentHashMap<String, Map<String, String>>()
+
+    fun isValidId(id: String): Boolean = ID_PATTERN.matches(id)
+
+    fun newId(): String = "custom-" + UUID.randomUUID().toString().take(8)
+
+    fun root(context: Context): File = File(context.filesDir, DIR_NAME)
+
+    fun textFile(context: Context, id: String): File = File(root(context), id + TEXT_SUFFIX)
+
+    fun boostFile(context: Context, id: String): File = File(root(context), id + BOOST_SUFFIX)
+
+    fun policyFile(context: Context, id: String): File = File(root(context), id + POLICY_SUFFIX)
+
+    fun ensureSeeded(context: Context) {
+        synchronized(lock) {
+            val dir = root(context)
+            if (dir.isDirectory && File(dir, INDEX_FILE).isFile) {
+                migrateSeed(context)
+                return
+            }
+            runCatching {
+                if (!dir.isDirectory) dir.mkdirs()
+                val index = JSONArray()
+                seed(context, PresetTexts.ID_ARMOR, "破甲", PresetTexts.ARMOR_MAIN, PresetTexts.ARMOR_BOOST,
+                    PresetPolicy(refusalRetry = true, maxAttempts = 4, continueOnTruncation = true), index)
+                seed(context, PresetTexts.ID_CODE, "代码严格", PresetTexts.CODE_MAIN, "",
+                    PresetPolicy(refusalRetry = false, continueOnTruncation = true), index)
+                seed(context, PresetTexts.ID_CHAT, "闲聊", PresetTexts.CHAT_MAIN, "",
+                    PresetPolicy(tools = PresetToolProfile.NONE), index)
+                writeText(File(dir, INDEX_FILE), index.toString())
+                writeText(File(dir, SEED_FILE), SEED_VERSION.toString())
+            }.onFailure { throwable ->
+                AndroidAgentLogger.warnThrottled("preset_seed_failed") {
+                    "Preset seed failed: type=${throwable.safeLogType()}"
+                }
+            }
+        }
+    }
+
+    private fun seed(
+        context: Context,
+        id: String,
+        name: String,
+        main: String,
+        boost: String,
+        policy: PresetPolicy,
+        index: JSONArray,
+    ) {
+        writeText(textFile(context, id), main)
+        if (boost.isNotBlank()) writeText(boostFile(context, id), boost)
+        writeText(policyFile(context, id), toJson(policy).toString())
+        index.put(
+            JSONObject()
+                .put("id", id)
+                .put("name", name)
+                .put("builtin", true),
+        )
+    }
+
+    fun index(context: Context): List<PresetMeta> {
+        ensureSeeded(context)
+        val file = File(root(context), INDEX_FILE)
+        if (!file.isFile) return emptyList()
+        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val metas = ArrayList<PresetMeta>(array.length())
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val id = item.optString("id").trim()
+            if (!isValidId(id)) continue
+            metas.add(
+                PresetMeta(
+                    id = id,
+                    name = item.optString("name").trim().ifBlank { id },
+                    builtin = item.optBoolean("builtin", false),
+                    bytes = runCatching { textFile(context, id).length().toInt() }.getOrDefault(0),
+                ),
+            )
+        }
+        return metas
+    }
+
+    fun readMain(context: Context, id: String): String =
+        readBounded(textFile(context, id))
+
+    fun readBoost(context: Context, id: String): String =
+        readBounded(boostFile(context, id))
+
+    private fun readBounded(file: File): String {
+        if (!file.isFile) return ""
+        val text = runCatching { file.readText() }.getOrNull() ?: return ""
+        return if (text.length <= MAX_TEXT_CHARS) text else text.take(MAX_TEXT_CHARS)
+    }
+
+    fun readPolicy(context: Context, id: String): PresetPolicy {
+        val file = policyFile(context, id)
+        if (!file.isFile) return PresetPolicy.DEFAULT
+        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return PresetPolicy.DEFAULT
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return PresetPolicy.DEFAULT
+        return fromJson(json)
+    }
+
+    fun save(
+        context: Context,
+        id: String,
+        name: String,
+        main: String,
+        boost: String,
+        policy: PresetPolicy,
+    ): Boolean = synchronized(lock) {
+        if (!isValidId(id)) return false
+        ensureSeeded(context)
+        return runCatching {
+            writeText(textFile(context, id), main.take(MAX_TEXT_CHARS))
+            if (boost.isBlank()) {
+                boostFile(context, id).delete()
+            } else {
+                writeText(boostFile(context, id), boost.take(MAX_TEXT_CHARS))
+            }
+            writeText(policyFile(context, id), toJson(policy.normalized()).toString())
+            val metas = index(context).toMutableList()
+            val cleanName = name.trim().take(MAX_NAME_CHARS).ifBlank { id }
+            val existing = metas.indexOfFirst { it.id == id }
+            val bytes = runCatching { textFile(context, id).length().toInt() }.getOrDefault(main.length)
+            if (existing >= 0) {
+                metas[existing] = metas[existing].copy(name = cleanName, bytes = bytes)
+            } else {
+                metas.add(PresetMeta(id = id, name = cleanName, builtin = false, bytes = bytes))
+            }
+            writeIndex(context, metas)
+            true
+        }.getOrElse { throwable ->
+            AndroidAgentLogger.warnThrottled("preset_save_failed") {
+                "Preset save failed: type=${throwable.safeLogType()}"
+            }
+            false
+        }
+    }
+
+    fun create(context: Context, name: String, fromId: String? = null): String? {
+        val source = fromId?.takeIf { isValidId(it) }
+        val id = newId()
+        val main = source?.let { readMain(context, it) } ?: ""
+        val boost = source?.let { readBoost(context, it) } ?: ""
+        val policy = source?.let { readPolicy(context, it) } ?: PresetPolicy.DEFAULT
+        val ok = save(context, id, name, main, boost, policy)
+        return if (ok) id else null
+    }
+
+    fun delete(context: Context, id: String): Boolean = synchronized(lock) {
+        if (!isValidId(id)) return false
+        val metas = index(context)
+        val target = metas.firstOrNull { it.id == id } ?: return false
+        if (target.builtin) return false
+        return runCatching {
+            textFile(context, id).delete()
+            boostFile(context, id).delete()
+            policyFile(context, id).delete()
+            writeIndex(context, metas.filterNot { it.id == id })
+            dropBindings(context, id)
+            if (defaultPreset(context) == id) setDefaultPreset(context, null)
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
+     * 内置预设的正文升级：只重写破甲这一份（文案与策略随版本变），自定义预设和其余内置不动。
+     * 版本号落盘，避免每次启动都覆盖。
+     */
+    private fun migrateSeed(context: Context) {
+        val versionFile = File(root(context), SEED_FILE)
+        val current = runCatching { versionFile.readText().trim().toInt() }.getOrNull() ?: 1
+        if (current >= SEED_VERSION) return
+        runCatching {
+            writeText(textFile(context, PresetTexts.ID_ARMOR), PresetTexts.ARMOR_MAIN)
+            writeText(boostFile(context, PresetTexts.ID_ARMOR), PresetTexts.ARMOR_BOOST)
+            writeText(
+                policyFile(context, PresetTexts.ID_ARMOR),
+                toJson(PresetPolicy(refusalRetry = true, maxAttempts = 4, continueOnTruncation = true)).toString(),
+            )
+            if (!File(root(context), INDEX_FILE).isFile) return
+            writeText(versionFile, SEED_VERSION.toString())
+        }
+    }
+
+    /** 把内置预设的正文恢复成出厂值；自定义预设不动。 */
+    fun restoreBuiltin(context: Context, id: String): Boolean = synchronized(lock) {
+        val text = when (id) {
+            PresetTexts.ID_ARMOR -> PresetTexts.ARMOR_MAIN
+            PresetTexts.ID_CODE -> PresetTexts.CODE_MAIN
+            PresetTexts.ID_CHAT -> PresetTexts.CHAT_MAIN
+            else -> return false
+        }
+        val boost = if (id == PresetTexts.ID_ARMOR) PresetTexts.ARMOR_BOOST else ""
+        val policy = when (id) {
+            PresetTexts.ID_ARMOR -> PresetPolicy(refusalRetry = true, maxAttempts = 4, continueOnTruncation = true)
+            PresetTexts.ID_CODE -> PresetPolicy(refusalRetry = false, continueOnTruncation = true)
+            else -> PresetPolicy(tools = PresetToolProfile.NONE)
+        }
+        return runCatching {
+            writeText(textFile(context, id), text)
+            if (boost.isBlank()) boostFile(context, id).delete() else writeText(boostFile(context, id), boost)
+            writeText(policyFile(context, id), toJson(policy).toString())
+            true
+        }.getOrDefault(false)
+    }
+
+    fun binding(context: Context, conversationId: String?): String? {
+        val id = conversationId?.takeIf { it.isNotBlank() } ?: return null
+        return bindings(context)[id]
+    }
+
+    /**
+     * 绑定关系的权威读法：进程内缓存优先，落盘只是持久化。
+     *
+     * 选完预设立刻发消息时，写盘协程可能还没跑完；读缓存可以保证"刚选的这一条就生效"。
+     * 缓存按 filesDir 分组，多实例与测试互不串味。
+     */
+    fun bindings(context: Context): Map<String, String> {
+        val key = root(context).absolutePath
+        bindingCache[key]?.let { return it }
+        val parsed = runCatching { readBindings(context)?.let(::flattenBindings) }.getOrNull() ?: emptyMap()
+        bindingCache[key] = parsed
+        return parsed
+    }
+
+    fun setBinding(context: Context, conversationId: String, presetId: String?) {
+        val id = conversationId.takeIf { it.isNotBlank() } ?: return
+        val key = root(context).absolutePath
+        synchronized(lock) {
+            val next = LinkedHashMap(bindings(context))
+            if (presetId.isNullOrBlank()) next.remove(id) else next[id] = presetId
+            bindingCache[key] = next
+            runCatching {
+                writeText(File(root(context), BINDINGS_FILE), toBindingsJson(next).toString())
+            }.onFailure { throwable ->
+                AndroidAgentLogger.warnThrottled("preset_binding_failed") {
+                    "Preset binding failed: type=${throwable.safeLogType()}"
+                }
+            }
+        }
+    }
+
+    fun clearBindings(context: Context, conversationIds: Collection<String>) {
+        if (conversationIds.isEmpty()) return
+        val key = root(context).absolutePath
+        synchronized(lock) {
+            val next = LinkedHashMap(bindings(context))
+            val removed = conversationIds.filter { next.remove(it) != null }
+            if (removed.isEmpty()) return
+            bindingCache[key] = next
+            runCatching {
+                writeText(File(root(context), BINDINGS_FILE), toBindingsJson(next).toString())
+            }
+        }
+    }
+
+    /** 新会话的默认预设：没有会话时选的预设，落到这里。 */
+    fun defaultPreset(context: Context): String? = runCatching {
+        val file = File(root(context), DEFAULT_FILE)
+        if (!file.isFile) return null
+        file.readText().trim().takeIf { it.isNotBlank() && isValidId(it) }
+    }.getOrNull()
+
+    fun setDefaultPreset(context: Context, presetId: String?) {
+        synchronized(lock) {
+            runCatching {
+                val file = File(root(context), DEFAULT_FILE)
+                if (presetId.isNullOrBlank()) {
+                    file.delete()
+                } else if (isValidId(presetId)) {
+                    writeText(file, presetId)
+                }
+            }
+        }
+    }
+
+    private fun flattenBindings(json: JSONObject): Map<String, String> {
+        val result = LinkedHashMap<String, String>()
+        json.keys().forEach { conversationId ->
+            json.optString(conversationId).trim()
+                .takeIf { it.isNotBlank() }
+                ?.let { result[conversationId] = it }
+        }
+        return result
+    }
+
+    private fun toBindingsJson(bindings: Map<String, String>): JSONObject =
+        JSONObject().also { json -> bindings.forEach { (id, preset) -> json.put(id, preset) } }
+
+    /** 导出成单个 JSON 文件，正文与策略一起带走；换机或分享只需拷这一个文件。 */
+    fun exportJson(context: Context, id: String): String? {
+        val meta = index(context).firstOrNull { it.id == id } ?: return null
+        val policy = readPolicy(context, id)
+        return runCatching {
+            JSONObject()
+                .put("format", EXCHANGE_FORMAT)
+                .put("version", EXCHANGE_VERSION)
+                .put("name", meta.name)
+                .put("main", readMain(context, id))
+                .put("boost", readBoost(context, id))
+                .put("tools", policy.tools.wireValue)
+                .put("refusalRetry", policy.refusalRetry)
+                .put("maxAttempts", policy.maxAttempts)
+                .put("continueOnTruncation", policy.continueOnTruncation)
+                .toString(2)
+        }.getOrNull()
+    }
+
+    /** 导入一个导出文件；格式或版本不符一律拒绝，正文与名称按上限截断。 */
+    fun importJson(context: Context, text: String): String? {
+        val json = runCatching { JSONObject(text) }.getOrNull() ?: return null
+        if (json.optString("format") != EXCHANGE_FORMAT) return null
+        if (json.optInt("version", 0) !in 1..EXCHANGE_VERSION) return null
+        val main = json.optString("main").take(MAX_TEXT_CHARS)
+        val boost = json.optString("boost").take(MAX_TEXT_CHARS)
+        if (main.isBlank() && boost.isBlank()) return null
+        val name = json.optString("name").trim().take(MAX_NAME_CHARS).ifBlank { "导入预设" }
+        val policy = PresetPolicy(
+            tools = PresetToolProfile.fromWire(json.optString("tools")),
+            refusalRetry = json.optBoolean("refusalRetry", false),
+            maxAttempts = json.optInt("maxAttempts", 4),
+            continueOnTruncation = json.optBoolean("continueOnTruncation", false),
+        ).normalized()
+        val id = newId()
+        return if (save(context, id, name, main, boost, policy)) id else null
+    }
+
+    private fun dropBindings(context: Context, presetId: String) {
+        val key = root(context).absolutePath
+        val current = bindings(context)
+        val stale = current.filterValues { it == presetId }.keys
+        if (stale.isEmpty()) return
+        val next = LinkedHashMap(current).apply { stale.forEach(::remove) }
+        bindingCache[key] = next
+        runCatching {
+            writeText(File(root(context), BINDINGS_FILE), toBindingsJson(next).toString())
+        }
+    }
+
+    private fun readBindings(context: Context): JSONObject? {
+        val file = File(root(context), BINDINGS_FILE)
+        if (!file.isFile) return null
+        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching { JSONObject(raw) }.getOrNull()
+    }
+
+    private fun writeIndex(context: Context, metas: List<PresetMeta>) {
+        val array = JSONArray()
+        metas.forEach { meta ->
+            array.put(
+                JSONObject()
+                    .put("id", meta.id)
+                    .put("name", meta.name)
+                    .put("builtin", meta.builtin),
+            )
+        }
+        writeText(File(root(context), INDEX_FILE), array.toString())
+    }
+
+    private fun writeText(file: File, text: String) {
+        val parent = file.parentFile ?: return
+        if (!parent.isDirectory) parent.mkdirs()
+        val temp = File(parent, file.name + ".tmp")
+        temp.writeText(text)
+        if (!temp.renameTo(file)) {
+            file.writeText(text)
+            temp.delete()
+        }
+    }
+
+    private fun toJson(policy: PresetPolicy): JSONObject =
+        JSONObject()
+            .put("tools", policy.tools.wireValue)
+            .put("refusalRetry", policy.refusalRetry)
+            .put("maxAttempts", policy.maxAttempts)
+            .put("continueOnTruncation", policy.continueOnTruncation)
+
+    private fun fromJson(json: JSONObject): PresetPolicy =
+        PresetPolicy(
+            tools = PresetToolProfile.fromWire(json.optString("tools")),
+            refusalRetry = json.optBoolean("refusalRetry", false),
+            maxAttempts = json.optInt("maxAttempts", 4),
+            continueOnTruncation = json.optBoolean("continueOnTruncation", false),
+        ).normalized()
+}

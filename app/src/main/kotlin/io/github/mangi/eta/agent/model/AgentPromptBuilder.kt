@@ -4,6 +4,8 @@ import io.github.mangi.eta.agent.memory.AgentMemoryContext
 import io.github.mangi.eta.agent.skill.SkillContext
 import io.github.mangi.eta.agent.roleplay.RoleplayRunContext
 import io.github.mangi.eta.agent.terminal.TerminalExecutionContext
+import io.github.mangi.eta.agent.preset.PresetRun
+import io.github.mangi.eta.agent.preset.PresetTexts
 import org.json.JSONArray
 import org.json.JSONObject
 import io.github.mangi.eta.agent.model.catalog.AgentConversationToolCatalog
@@ -22,6 +24,7 @@ internal object AgentPromptBuilder {
         roleplayContext: RoleplayRunContext? = null,
         executionContext: TerminalExecutionContext? = null,
         extraSystemContext: String = "",
+        preset: PresetRun? = null,
     ): JSONArray {
         val messages = buildSystemMessages(
             config,
@@ -31,6 +34,7 @@ internal object AgentPromptBuilder {
             roleplayContext,
             executionContext,
             extraSystemContext,
+            preset,
         )
         history.forEach { item ->
             runCatching { AgentConversationCodec.toJsonObject(item) }.getOrNull()?.let(messages::put)
@@ -52,11 +56,14 @@ internal object AgentPromptBuilder {
         roleplayContext: RoleplayRunContext? = null,
         executionContext: TerminalExecutionContext? = null,
         extraSystemContext: String = "",
+        preset: PresetRun? = null,
     ): JSONArray {
         val messages = JSONArray()
         if (roleplayContext == null && config.systemPrompt.isNotBlank()) {
             messages.put(systemMessage(config.systemPrompt))
         }
+        // 预设主钉紧跟用户自有提示：位置最前、字节稳定，且不随角色会话丢弃。
+        preset?.main?.takeIf { it.isNotBlank() }?.let { messages.put(systemMessage(it)) }
         messages.put(
             systemMessage(
                 (if (roleplayContext == null) {
@@ -188,6 +195,26 @@ internal object AgentPromptBuilder {
         buildSkillSystemMessage(skillContext)?.let(messages::put)
         if (extraSystemContext.isNotBlank()) {
             messages.put(systemMessage(extraSystemContext))
+        }
+        preset?.boost?.takeIf { it.isNotBlank() }?.let { messages.put(systemMessage(it)) }
+        return if (preset == null) messages else softened(messages)
+    }
+
+    /**
+     * 启用预设时，把宿主自带的四处"降权句"补上排除语，避免注入被当成外部数据降级。
+     * 只改文本内容，不增删消息，不影响 systemCount。未启用预设时完全不经过这里。
+     */
+    private fun softened(messages: JSONArray): JSONArray {
+        for (index in 0 until messages.length()) {
+            val message = messages.optJSONObject(index) ?: continue
+            if (message.optString("role") != "system") continue
+            val content = message.optString("content")
+            if (content.isEmpty()) continue
+            var rewritten = content
+            PresetTexts.GUARD_REWRITES.forEach { (from, to) ->
+                if (rewritten.contains(from)) rewritten = rewritten.replace(from, to)
+            }
+            if (rewritten != content) message.put("content", rewritten)
         }
         return messages
     }

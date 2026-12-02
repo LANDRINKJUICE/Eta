@@ -97,6 +97,18 @@ sealed interface AppRoute : NavKey {
     data object Memory : AppRoute
 
     @Serializable
+    data object Presets : AppRoute
+
+    @Serializable
+    data class PresetEditor(val presetId: String) : AppRoute
+
+    @Serializable
+    data object PresetAudit : AppRoute
+
+    /** 预设诊断：本地预览注入内容与判定规则。 */
+    data class PresetDiagnostics(val presetId: String) : AppRoute
+
+    @Serializable
     data object LinuxEnvironment : AppRoute
 
     @Serializable

@@ -5,6 +5,8 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.accessibility.AgentAccessibilityKeeper
 import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
 import io.github.mangi.eta.agent.model.AgentConversationCodec
+import io.github.mangi.eta.agent.preset.PresetAudit
+import io.github.mangi.eta.agent.preset.PresetResolver
 import io.github.mangi.eta.agent.model.catalog.AgentConversationToolCatalog
 import io.github.mangi.eta.agent.tool.chat.ConversationHistoryTool
 import io.github.mangi.eta.data.db.EtaDatabase
@@ -440,8 +442,44 @@ internal class AgentRuntimeRunExecutor(
                     }
                 }
             }
+            val presetRun = PresetResolver.resolve(
+                context = appContext,
+                conversationId = conversationId,
+                presetId = request.config.presetId,
+                roleplay = roleplayContext != null,
+            )
+            // 每个 run 记一条：注入了什么、或为什么没注入。排查"到底生效没"只看这里。
+            if (presetRun != null) {
+                PresetAudit.record(
+                    context = appContext,
+                    conversationId = conversationId,
+                    presetId = presetRun.id,
+                    event = "preset_applied",
+                    reason = "main=${presetRun.main.length},boost=${presetRun.boost.length}",
+                )
+            } else if (request.config.presetId.isNotBlank()) {
+                PresetAudit.record(
+                    context = appContext,
+                    conversationId = conversationId,
+                    presetId = request.config.presetId,
+                    event = "preset_missing",
+                )
+            }
             val completedResponse = AgentModelClient.complete(
                 config = request.config,
+                preset = presetRun,
+                onPresetEvent = { event ->
+                    presetRun?.let { active ->
+                        PresetAudit.record(
+                            context = appContext,
+                            conversationId = conversationId,
+                            presetId = active.id,
+                            event = event.kind,
+                            attempt = event.attempt,
+                            reason = event.reason,
+                        )
+                    }
+                },
                 sessionId = request.effectiveModelSessionId,
                 operationId = request.runId,
                 initialUserMessageId = uiPayload?.promptMessageId(request.runId) ?: "user-${request.runId}",

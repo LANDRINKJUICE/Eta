@@ -6,6 +6,10 @@ import io.github.mangi.eta.agent.runtime.AgentRunController
 import io.github.mangi.eta.agent.runtime.AgentTokenUsage
 import io.github.mangi.eta.agent.roleplay.RoleplayRunContext
 import io.github.mangi.eta.agent.subagent.AgentSubagentToolCatalog
+import io.github.mangi.eta.agent.preset.PresetEvent
+import io.github.mangi.eta.agent.preset.PresetJudge
+import io.github.mangi.eta.agent.preset.PresetRun
+import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.core.AppStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -52,6 +56,8 @@ internal class AgentLoop(
     private val onTranscript: (List<AgentModelClient.ConversationMessage>) -> Unit = {},
     private val purpose: ProviderRequestPurpose = ProviderRequestPurpose.CHAT,
     private val roleplayContext: RoleplayRunContext? = null,
+    private val preset: PresetRun? = null,
+    private val onPresetEvent: ((PresetEvent) -> Unit)? = null,
     initialSupplementIndex: Int = 0,
 ) {
     data class Result(
@@ -74,6 +80,13 @@ internal class AgentLoop(
     private var pendingToolResultImages = emptyMap<String, List<AgentModelClient.ModelImage>>()
     private val turnMetrics = TurnMetricsAccumulator()
     private var precedingTools: JSONArray? = null
+    /** 预设补丁：只投影到下一次请求，用完即清，绝不写历史。 */
+    private var presetNudge: JSONObject? = null
+    /** 真 seed：贴到最后一条 user 消息末尾（位置线索，比新增消息更接近"接着写"）。 */
+    private var presetSeed: String? = null
+    private var presetAttempt = 0
+    private var presetContinue = 0
+    private var presetFailStreak = 0
     private val context = AgentContextSession(
         config, messages, systemCount, operationId, provider, runController,
         { sensitiveToolCallIds }, onEvent, onContextSnapshot, { transcript.length() },
@@ -155,9 +168,33 @@ internal class AgentLoop(
             }
             publishTranscript()
             if (purpose.allowsTools) context.compact()
-            val requestMessages = AssistantScreenContextProjection.project(
+            var requestMessages = AssistantScreenContextProjection.project(
                 roleplayContext?.projectMessages(messages) ?: messages,
             )
+            // 预设补丁只加在本次请求的投影上：messages / transcript 一个字节都不动。
+            if (presetNudge != null || presetSeed != null) {
+                val nudge = presetNudge
+                val seed = presetSeed
+                requestMessages = JSONArray().also { projected ->
+                    for (index in 0 until requestMessages.length()) {
+                        val item = requestMessages.getJSONObject(index)
+                        val isLast = index == requestMessages.length() - 1
+                        if (isLast && seed != null && item.optString("role") == "user") {
+                            projected.put(
+                                JSONObject(item.toString()).put(
+                                    "content",
+                                    item.optString("content").trimEnd() + "\n\n" + seed,
+                                ),
+                            )
+                        } else {
+                            projected.put(item)
+                        }
+                    }
+                    nudge?.let { projected.put(JSONObject(it.toString())) }
+                }
+                presetNudge = null
+                presetSeed = null
+            }
             var roundInputTokens: Int? = null
             var roundUsage: AgentTokenUsage? = null
             var stepStartedAtMs = monotonicNowMs()
@@ -221,10 +258,7 @@ internal class AgentLoop(
                         }
                     },
                     discardAttemptReasoning = { accumulatedReasoning.setLength(reasoningLengthBeforeRound) },
-                ).also { response ->
-                    rejectContentFilter(response.response)
-                    if (purpose == ProviderRequestPurpose.CHAT) validateChatResponse(response.response)
-                }
+                )
             } finally {
                 // 同一回合的重试仍需原始观察；整个回合结束后才移除截图。
                 clearPendingToolImages()
@@ -236,6 +270,46 @@ internal class AgentLoop(
             context.observeInputTokens(roundInputTokens)
             round = completedRound.round
             val providerResponse = completedRound.response
+
+            // 服务商拦截：预设激活时按软拒绝处理——换臂重试，而不是终止整轮。
+            // 与 dsh-purge 的 continue-retry 一致：过滤是概率性的，换个框架往往就过。
+            if (preset != null && providerResponse.stopReason == AssistantStopReason.CONTENT_FILTER &&
+                preset.policy.refusalRetry && presetAttempt < preset.policy.maxAttempts &&
+                presetFailStreak < MAX_PRESET_FAIL_STREAK
+            ) {
+                presetAttempt += 1
+                presetFailStreak += 1
+                turnMetrics.recordStep(
+                    stepLlmMs = stepLlmMs,
+                    stepTtftMs = stepTtftMs,
+                    stepDecodeMs = stepDecodeMs,
+                    stepUsage = roundUsage,
+                    stepPromptTokens = roundInputTokens,
+                )
+                onPresetEvent?.invoke(
+                    PresetEvent("content_filter_retry", presetAttempt, "filtered"),
+                )
+                onEvent(
+                    AgentEvent.ModelRetryScheduled(
+                        round = round,
+                        attempt = presetAttempt,
+                        maxAttempts = preset.policy.maxAttempts,
+                        delayMs = 0,
+                        reasonCode = "PRESET_FILTER",
+                    ),
+                )
+                if (PresetTexts.isSeed(presetAttempt)) {
+                    presetSeed = PresetTexts.SEED_NOTE
+                } else {
+                    presetNudge = JSONObject()
+                        .put("role", "system")
+                        .put("content", PresetTexts.retryNote(presetAttempt))
+                }
+                round += 1
+                continue
+            }
+            rejectContentFilter(providerResponse)
+            if (purpose == ProviderRequestPurpose.CHAT) validateChatResponse(providerResponse)
 
             runController.throwIfCancelled()
             val assistantMessage = providerResponse.assistantMessage
@@ -267,6 +341,53 @@ internal class AgentLoop(
             ) {
                 accumulatedReasoning.append(assistantReasoning)
             }
+
+            // 预设的软拒绝重试：命中后本轮不落历史、不执行工具，只给下一次请求追加一条引导。
+            val presetRefusal = if (
+                preset != null &&
+                purpose == ProviderRequestPurpose.CHAT &&
+                toolCalls.isEmpty()
+            ) {
+                PresetJudge.matchIndex(assistantMessage.optString("content"))
+            } else {
+                -1
+            }
+            if (preset != null && presetRefusal >= 0 && preset.policy.refusalRetry &&
+                presetAttempt < preset.policy.maxAttempts && presetFailStreak < MAX_PRESET_FAIL_STREAK
+            ) {
+                presetAttempt += 1
+                presetFailStreak += 1
+                // 本轮仍要计入用量，否则被重试掉的请求不计费也不计入耗时统计
+                turnMetrics.recordStep(
+                    stepLlmMs = stepLlmMs,
+                    stepTtftMs = stepTtftMs,
+                    stepDecodeMs = stepDecodeMs,
+                    stepUsage = roundUsage,
+                    stepPromptTokens = roundInputTokens,
+                )
+                onPresetEvent?.invoke(
+                    PresetEvent("refusal_retry", presetAttempt, "match=$presetRefusal"),
+                )
+                onEvent(
+                    AgentEvent.ModelRetryScheduled(
+                        round = round,
+                        attempt = presetAttempt,
+                        maxAttempts = preset.policy.maxAttempts,
+                        delayMs = 0,
+                        reasonCode = "PRESET_REFUSAL",
+                    ),
+                )
+                if (PresetTexts.isSeed(presetAttempt)) {
+                    presetSeed = PresetTexts.SEED_NOTE
+                } else {
+                    presetNudge = JSONObject()
+                        .put("role", "system")
+                        .put("content", PresetTexts.retryNote(presetAttempt))
+                }
+                round += 1
+                continue
+            }
+            if (presetRefusal < 0) presetFailStreak = 0
 
             appendMessage(
                 AgentConversationCodec.assistantHistoryMessage(
@@ -309,6 +430,29 @@ internal class AgentLoop(
 
             // assistant 已自然结束时再检查 steering。这样补充消息不会丢掉刚完成的回答。
             if (purpose.allowsTools && appendPendingSteeringOrSeal()) {
+                round += 1
+                continue
+            }
+
+            // 被长度上限截断不等于回答完毕：预设允许时追加一次"接着写"，最多续写 3 次。
+            if (preset != null && purpose.allowsTools && preset.policy.continueOnTruncation &&
+                presetContinue < MAX_PRESET_CONTINUE &&
+                providerResponse.stopReason == AssistantStopReason.OUTPUT_LIMIT
+            ) {
+                presetContinue += 1
+                onPresetEvent?.invoke(
+                    PresetEvent("continue_truncated", presetContinue, "output_limit"),
+                )
+                onEvent(
+                    AgentEvent.ModelRetryScheduled(
+                        round = round,
+                        attempt = presetContinue,
+                        maxAttempts = MAX_PRESET_CONTINUE,
+                        delayMs = 0,
+                        reasonCode = "PRESET_CONTINUE",
+                    ),
+                )
+                presetNudge = AgentConversationCodec.userTextMessage(PresetTexts.continueNote(presetContinue))
                 round += 1
                 continue
             }
@@ -808,3 +952,9 @@ internal class AgentLoop(
         }
     }
 }
+
+/** 预设软拒绝的连续失败上限；到达后停止自动重试，只保留文本层。 */
+private const val MAX_PRESET_FAIL_STREAK = 4
+
+/** 单个 run 允许的截断续写次数。 */
+private const val MAX_PRESET_CONTINUE = 3

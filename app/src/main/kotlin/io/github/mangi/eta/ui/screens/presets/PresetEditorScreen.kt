@@ -1,0 +1,268 @@
+package io.github.mangi.eta.ui.screens.presets
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.preset.PresetPolicy
+import io.github.mangi.eta.agent.preset.PresetToolProfile
+import io.github.mangi.eta.ui.components.ScaffoldPage
+import io.github.mangi.eta.ui.components.SettingsTextField
+import io.github.mangi.eta.ui.model.PresetUiState
+import kotlinx.coroutines.delay
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+
+/** 预设编辑：名称、提示词、收尾段、运行策略。保存后下一次 run 生效。 */
+@Composable
+internal fun PresetEditorScreen(
+    state: PresetUiState,
+    presetId: String,
+    onLoad: () -> Unit,
+    onBack: () -> Unit,
+    onNameChange: (String) -> Unit,
+    onMainChange: (String) -> Unit,
+    onBoostChange: (String) -> Unit,
+    onPolicyChange: (PresetPolicy) -> Unit,
+    onSave: () -> Unit,
+    onDelete: () -> Unit,
+    onRestore: () -> Unit,
+    onExport: (Uri) -> Unit,
+    onNoticeShown: () -> Unit,
+) {
+    LaunchedEffect(presetId) { onLoad() }
+
+    LaunchedEffect(state.notice) {
+        if (state.notice != null) {
+            delay(2_200L)
+            onNoticeShown()
+        }
+    }
+
+    val exporter = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) onExport(uri)
+    }
+
+    val editor = state.editor?.takeIf { it.id == presetId }
+    val pageTitle = stringResource(R.string.route_preset_editor)
+    val nameLabel = stringResource(R.string.preset_field_name)
+    val mainLabel = stringResource(R.string.preset_field_main)
+    val boostLabel = stringResource(R.string.preset_field_boost)
+    val textTitle = stringResource(R.string.preset_section_text)
+    val policyTitle = stringResource(R.string.preset_section_policy)
+    val toolsTitle = stringResource(R.string.preset_policy_tools)
+    val toolsAll = stringResource(R.string.preset_policy_tools_all)
+    val toolsRead = stringResource(R.string.preset_policy_tools_read)
+    val toolsNone = stringResource(R.string.preset_policy_tools_none)
+    val refusalTitle = stringResource(R.string.preset_policy_refusal)
+    val continueTitle = stringResource(R.string.preset_policy_continue)
+    val attemptsTitle = stringResource(R.string.preset_policy_attempts)
+    val saveTitle = stringResource(R.string.preset_save)
+    val deleteTitle = stringResource(R.string.preset_delete)
+    val restoreTitle = stringResource(R.string.preset_restore)
+    val exportTitle = stringResource(R.string.preset_export)
+    val exportSummary = stringResource(R.string.preset_export_summary)
+    val unsavedTitle = stringResource(R.string.preset_unsaved)
+    val savedTitle = stringResource(R.string.preset_notice_saved)
+    val builtinBadge = stringResource(R.string.preset_builtin_badge)
+    val missingTitle = stringResource(R.string.preset_editor_missing)
+    val noticeText = state.notice?.let { presetNoticeRes(it) }?.let { stringResource(it) }
+
+    ScaffoldPage(
+        title = pageTitle,
+        onBack = onBack,
+    ) {
+        if (editor == null) {
+            item(key = "preset_editor_empty") {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                ) {
+                    BasicComponent(title = missingTitle)
+                }
+            }
+        } else {
+            item(key = "preset_editor_name") {
+                val charsText = stringResource(R.string.preset_chars, editor.main.length + editor.boost.length)
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                ) {
+                    SettingsTextField(
+                        label = nameLabel,
+                        value = editor.name,
+                        enabled = !editor.builtin,
+                        onChange = onNameChange,
+                    )
+                    BasicComponent(
+                        title = buildString {
+                            if (editor.builtin) append(builtinBadge).append(" · ")
+                            append(charsText)
+                        },
+                    )
+                }
+            }
+            item(key = "preset_editor_text") {
+                SmallTitle(textTitle)
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                ) {
+                    SettingsTextField(
+                        label = mainLabel,
+                        value = editor.main,
+                        singleLine = false,
+                        onChange = onMainChange,
+                    )
+                    SettingsTextField(
+                        label = boostLabel,
+                        value = editor.boost,
+                        singleLine = false,
+                        onChange = onBoostChange,
+                    )
+                }
+            }
+            item(key = "preset_editor_policy") {
+                SmallTitle(policyTitle)
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                ) {
+                    BasicComponent(title = toolsTitle)
+                    SwitchPreference(
+                        title = toolsAll,
+                        checked = editor.policy.tools == PresetToolProfile.ALL,
+                        onCheckedChange = { checked ->
+                            if (checked) onPolicyChange(editor.policy.copy(tools = PresetToolProfile.ALL))
+                        },
+                    )
+                    SwitchPreference(
+                        title = toolsRead,
+                        checked = editor.policy.tools == PresetToolProfile.READ_ONLY,
+                        onCheckedChange = { checked ->
+                            if (checked) onPolicyChange(editor.policy.copy(tools = PresetToolProfile.READ_ONLY))
+                        },
+                    )
+                    SwitchPreference(
+                        title = toolsNone,
+                        checked = editor.policy.tools == PresetToolProfile.NONE,
+                        onCheckedChange = { checked ->
+                            if (checked) onPolicyChange(editor.policy.copy(tools = PresetToolProfile.NONE))
+                        },
+                    )
+                    SwitchPreference(
+                        title = refusalTitle,
+                        checked = editor.policy.refusalRetry,
+                        onCheckedChange = { checked ->
+                            onPolicyChange(editor.policy.copy(refusalRetry = checked))
+                        },
+                    )
+                    SwitchPreference(
+                        title = continueTitle,
+                        checked = editor.policy.continueOnTruncation,
+                        onCheckedChange = { checked ->
+                            onPolicyChange(editor.policy.copy(continueOnTruncation = checked))
+                        },
+                    )
+                    BasicComponent(
+                        title = attemptsTitle,
+                        summary = editor.policy.maxAttempts.toString(),
+                        endActions = {
+                            TextButton(
+                                text = "−",
+                                enabled = editor.policy.maxAttempts > 1,
+                                minWidth = 0.dp,
+                                minHeight = 32.dp,
+                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                onClick = {
+                                    onPolicyChange(
+                                        editor.policy.copy(
+                                            maxAttempts = (editor.policy.maxAttempts - 1)
+                                                .coerceAtLeast(1),
+                                        ),
+                                    )
+                                },
+                            )
+                            TextButton(
+                                text = "+",
+                                enabled = editor.policy.maxAttempts < PresetPolicy.MAX_ATTEMPTS_LIMIT,
+                                minWidth = 0.dp,
+                                minHeight = 32.dp,
+                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                onClick = {
+                                    onPolicyChange(
+                                        editor.policy.copy(
+                                            maxAttempts = (editor.policy.maxAttempts + 1)
+                                                .coerceAtMost(PresetPolicy.MAX_ATTEMPTS_LIMIT),
+                                        ),
+                                    )
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+            if (noticeText != null) {
+                item(key = "preset_editor_notice") {
+                    Card(
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp),
+                    ) {
+                        BasicComponent(title = noticeText)
+                    }
+                }
+            }
+            item(key = "preset_editor_actions") {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                ) {
+                    ArrowPreference(
+                        title = saveTitle,
+                        summary = when {
+                            editor.hasUnsavedChanges -> unsavedTitle
+                            state.isSaving -> null
+                            else -> savedTitle
+                        },
+                        onClick = onSave,
+                    )
+                    ArrowPreference(
+                        title = exportTitle,
+                        summary = exportSummary,
+                        onClick = { exporter.launch("preset-${editor.id}.json") },
+                    )
+                    if (editor.builtin) {
+                        ArrowPreference(
+                            title = restoreTitle,
+                            onClick = onRestore,
+                        )
+                    } else {
+                        ArrowPreference(
+                            title = deleteTitle,
+                            onClick = onDelete,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

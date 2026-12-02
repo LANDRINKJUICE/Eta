@@ -535,6 +535,11 @@ private fun SettingsPageContent(
                     startAction = { SettingsIcon(Icons.AutoMirrored.Rounded.MenuBook) },
                     onClick = { onNavigate(AppRoute.Memory) },
                 )
+                ArrowPreference(
+                    title = stringResource(R.string.route_presets),
+                    startAction = { SettingsIcon(Icons.Rounded.Tune) },
+                    onClick = { onNavigate(AppRoute.Presets) },
+                )
             }
         }
 

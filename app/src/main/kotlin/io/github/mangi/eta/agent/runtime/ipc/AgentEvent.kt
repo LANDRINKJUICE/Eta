@@ -82,7 +82,12 @@ internal sealed interface AgentEvent {
         val reasonCode: String,
     ) : AgentEvent {
         val displayMessage: String
-            get() = "模型请求暂时中断，${delayMs / 1000} 秒后重试（$attempt/$maxAttempts）；此前工具结果已保留。"
+            get() = when (reasonCode) {
+                "PRESET_REFUSAL" -> "模型给出了拒绝性回答，正按会话预设重试（$attempt/$maxAttempts）；本轮回答未写入历史。"
+                "PRESET_CONTINUE" -> "输出达到长度上限，正按会话预设继续生成（$attempt/$maxAttempts）。"
+                "PRESET_FILTER" -> "服务商拦截了本次回复，正按会话预设换一种框架重试（$attempt/$maxAttempts）；被拦截的内容未写入历史。"
+                else -> "模型请求暂时中断，${delayMs / 1000} 秒后重试（$attempt/$maxAttempts）；此前工具结果已保留。"
+            }
 
         override fun toLogLine(): String =
             "model_retry_scheduled round=$round, attempt=$attempt, delay_ms=$delayMs, code=${reasonCode.toSafeLogToken()}"

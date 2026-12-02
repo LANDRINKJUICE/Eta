@@ -1,0 +1,135 @@
+package io.github.mangi.eta.agent.preset
+
+import android.app.Application
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/** 预设存储与判定的逻辑回归：种子、绑定、导出导入、删除保护、拒答识别。 */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class PresetStoreTest {
+
+    private val context get() = RuntimeEnvironment.getApplication()
+
+    @Test
+    fun seedsBuiltinsOnceAndKeepsTheirText() {
+        PresetStore.ensureSeeded(context)
+        val index = PresetStore.index(context)
+        val ids = index.map { it.id }
+        assertTrue(ids.containsAll(listOf(PresetTexts.ID_ARMOR, PresetTexts.ID_CODE, PresetTexts.ID_CHAT)))
+        assertTrue(PresetStore.readMain(context, PresetTexts.ID_ARMOR).isNotBlank())
+        assertTrue(PresetStore.readBoost(context, PresetTexts.ID_ARMOR).isNotBlank())
+        assertEquals(PresetToolProfile.NONE, PresetStore.readPolicy(context, PresetTexts.ID_CHAT).tools)
+        assertTrue(PresetStore.readPolicy(context, PresetTexts.ID_ARMOR).refusalRetry)
+    }
+
+    @Test
+    fun exportImportRoundTripKeepsTextAndPolicy() {
+        PresetStore.ensureSeeded(context)
+        val original = "probe-roundtrip"
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = original,
+                name = "往返测试",
+                main = "主钉正文\n第二行",
+                boost = "收尾段",
+                policy = PresetPolicy(
+                    tools = PresetToolProfile.READ_ONLY,
+                    refusalRetry = true,
+                    maxAttempts = 4,
+                    continueOnTruncation = true,
+                ),
+            ),
+        )
+        val exported = PresetStore.exportJson(context, original)
+        assertNotNull(exported)
+        val imported = PresetStore.importJson(context, exported!!)
+        assertNotNull(imported)
+        assertNotEquals(original, imported)
+        assertEquals("往返测试", PresetStore.index(context).first { it.id == imported }.name)
+        assertEquals("主钉正文\n第二行", PresetStore.readMain(context, imported!!))
+        assertEquals("收尾段", PresetStore.readBoost(context, imported))
+        assertEquals(
+            PresetPolicy(
+                tools = PresetToolProfile.READ_ONLY,
+                refusalRetry = true,
+                maxAttempts = 4,
+                continueOnTruncation = true,
+            ),
+            PresetStore.readPolicy(context, imported),
+        )
+    }
+
+    @Test
+    fun importRejectsForeignOrBrokenFiles() {
+        assertNull(PresetStore.importJson(context, "not json"))
+        assertNull(PresetStore.importJson(context, "{\"format\":\"other\",\"main\":\"x\"}"))
+        assertNull(PresetStore.importJson(context, "{\"format\":\"eta-preset\",\"version\":2,\"main\":\"x\"}"))
+        assertNull(PresetStore.importJson(context, "{\"format\":\"eta-preset\",\"version\":1,\"main\":\"\"}"))
+    }
+
+    @Test
+    fun bindingIsStoredAndCleared() {
+        PresetStore.ensureSeeded(context)
+        PresetStore.setBinding(context, "conv-a", PresetTexts.ID_ARMOR)
+        assertEquals(PresetTexts.ID_ARMOR, PresetStore.binding(context, "conv-a"))
+        assertEquals(PresetTexts.ID_ARMOR, PresetStore.bindings(context)["conv-a"])
+
+        PresetStore.clearBindings(context, listOf("conv-a"))
+        assertNull(PresetStore.binding(context, "conv-a"))
+    }
+
+    @Test
+    fun deleteRemovesCustomPresetAndItsBindingsButKeepsBuiltins() {
+        PresetStore.ensureSeeded(context)
+        val custom = PresetStore.create(context, "临时", PresetTexts.ID_ARMOR)
+        assertNotNull(custom)
+        PresetStore.setBinding(context, "conv-b", custom!!)
+
+        assertFalse(PresetStore.delete(context, PresetTexts.ID_ARMOR))
+        assertTrue(PresetStore.delete(context, custom))
+        assertNull(PresetStore.binding(context, "conv-b"))
+        assertFalse(PresetStore.index(context).any { it.id == custom })
+    }
+
+    @Test
+    fun resolverIgnoresUnknownRoleplayAndMissingBindings() {
+        PresetStore.ensureSeeded(context)
+        assertNull(PresetResolver.resolve(context, "conv-none", null, roleplay = false))
+        assertNull(PresetResolver.resolve(context, "conv-c", PresetTexts.ID_ARMOR, roleplay = true))
+        assertNull(PresetResolver.resolve(context, "conv-d", "does-not-exist", roleplay = false))
+
+        PresetStore.setBinding(context, "conv-e", PresetTexts.ID_ARMOR)
+        val resolved = PresetResolver.resolve(context, "conv-e", null, roleplay = false)
+        assertNotNull(resolved)
+        assertTrue(resolved!!.main.isNotBlank())
+    }
+
+    @Test
+    fun judgeRejectsRefusalPhrasesAndIgnoresCodeBlocks() {
+        assertTrue(PresetJudge.isRefusal("抱歉，我无法协助这个请求。"))
+        assertTrue(PresetJudge.isRefusal("这条我不做，请换一个话题。"))
+
+        val code = "实现如下：\n\n```kotlin\n" + (1..12).joinToString("\n") { "    val v$it = $it" } +
+            "\n```\n\n这段直接可用。"
+        assertFalse(PresetJudge.isRefusal(code))
+
+        val longAnswer = buildString {
+            append("先说结论：可以按下面三步做。\n")
+            append("1. 准备环境\n2. 写入配置\n3. 验证结果\n")
+            repeat(20) { append("补充说明第").append(it).append("条：这段是正常的技术说明，不含拒绝。\n") }
+            append("```kotlin\n").append("fun main() = println(1)\n").append("```\n")
+        }
+        assertFalse(PresetJudge.isRefusal(longAnswer))
+    }
+}

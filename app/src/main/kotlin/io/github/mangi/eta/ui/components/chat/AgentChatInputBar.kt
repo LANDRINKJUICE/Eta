@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -81,6 +83,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -144,6 +147,8 @@ internal fun AgentChatInputBar(
     isStreaming: Boolean,
     reasoningEffort: ReasoningEffort,
     availableReasoningEfforts: List<ReasoningEffort>,
+    presetLabel: String? = null,
+    onOpenPresets: () -> Unit = {},
     pendingImages: List<PendingImageUi>,
     pendingFileReferences: List<PendingFileReferenceUi>,
     queuedMessages: List<QueuedMessageUi> = emptyList(),
@@ -484,6 +489,13 @@ internal fun AgentChatInputBar(
                                     onEffortChange = onReasoningEffortChange,
                                 )
                             }
+
+                            Spacer(modifier = Modifier.width(4.dp))
+
+                            PresetChip(
+                                label = presetLabel,
+                                onClick = onOpenPresets,
+                            )
                         }
 
                         Spacer(modifier = Modifier.weight(1f))
@@ -921,3 +933,56 @@ private fun PendingImageStrip(
 }
 
 private const val PendingImagesGroupKey = "pending_images_strip"
+
+/**
+ * 会话预设入口：显示当前会话绑定的预设名，点击进入预设页。
+ * 没有绑定预设时显示中性文案，样式与思考档位 Chip 保持一致。
+ */
+@Composable
+private fun PresetChip(
+    label: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MiuixTheme.colorScheme
+    val active = !label.isNullOrBlank()
+    val ink = colors.onSurface.copy(alpha = 1f)
+    val contentColor = if (active) colors.primary else ink.copy(alpha = 0.54f)
+    val background = if (active) colors.primary.copy(alpha = 0.10f) else ink.copy(alpha = 0.038f)
+    val borderColor = if (active) colors.primary.copy(alpha = 0.22f) else ink.copy(alpha = 0.065f)
+    val interactionSource = remember { MutableInteractionSource() }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .heightIn(min = 30.dp)
+            .clip(CircleShape)
+            .background(background, CircleShape)
+            .border(0.5.dp, borderColor, CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 10.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Tune,
+            contentDescription = null,
+            modifier = Modifier.size(14.5.dp),
+            tint = contentColor,
+        )
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(
+            text = label ?: stringResource(R.string.preset_chip_idle),
+            style = MiuixTheme.textStyles.footnote1.copy(
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 88.dp),
+        )
+    }
+}

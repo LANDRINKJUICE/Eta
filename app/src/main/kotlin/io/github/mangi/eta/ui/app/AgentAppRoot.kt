@@ -93,6 +93,10 @@ import io.github.mangi.eta.ui.screens.home.AgentHomeScreen
 import io.github.mangi.eta.ui.screens.mcp.McpServerDetailScreen
 import io.github.mangi.eta.ui.screens.mcp.McpServersScreen
 import io.github.mangi.eta.ui.screens.memory.AgentMemoryScreen
+import io.github.mangi.eta.ui.screens.presets.PresetAuditScreen
+import io.github.mangi.eta.ui.screens.presets.PresetDiagnosticsScreen
+import io.github.mangi.eta.ui.screens.presets.PresetEditorScreen
+import io.github.mangi.eta.ui.screens.presets.PresetScreen
 import io.github.mangi.eta.ui.screens.permissions.PermissionHealthScreen
 import io.github.mangi.eta.ui.screens.settings.AssistantOverlaySettingsScreen
 import io.github.mangi.eta.ui.screens.settings.ConversationTitleSettingsScreen
@@ -177,6 +181,7 @@ fun AgentAppRoot(
     val agentState = appViewModel.state
     val skills = appViewModel.skills
     val memory = appViewModel.memory
+    val presets = appViewModel.presets
     val permissionHealth = appViewModel.permissionHealth
     val configuration = LocalConfiguration.current
     val toolsState = remember(configuration) { buildToolsState(context) }
@@ -249,6 +254,11 @@ fun AgentAppRoot(
 
     LaunchedEffect(Unit) {
         RuntimeConfigRepository.ensureDefaults(EtaApp.serviceInstance)
+    }
+
+    // 预设绑定用于输入框标签与预设页；启动时读一次，之后由预设页写入时同步。
+    LaunchedEffect(Unit) {
+        presets.refresh()
     }
 
     // Magpie 网关：跟随当前选择的 Linux 发行版，切换发行版后自动重建。
@@ -604,6 +614,7 @@ fun AgentAppRoot(
                                 modelPickerState = agentState.modelPickerState,
                                 isBranching = agentState.isBranchingCurrentConversation,
                                 conversationKey = agentState.conversationPaneState.selectedConversationId,
+                                presetLabel = presets.labelFor(agentState.conversationPaneState.selectedConversationId),
                                 topInset = shellPadding.calculateTopPadding(),
                                 onAction = { action ->
                                     when (action) {
@@ -650,6 +661,7 @@ fun AgentAppRoot(
                                         AgentHomeAction.OpenPermissions -> pushRoute(AppRoute.Permissions)
                                         AgentHomeAction.OpenSystemEnhance -> pushRoute(AppRoute.SystemEnhance)
                                         AgentHomeAction.OpenSettings -> pushRoute(AppRoute.Settings)
+                                        AgentHomeAction.OpenPresets -> pushRoute(AppRoute.Presets)
                                         AgentHomeAction.OpenBrowser -> openConversationBrowser()
                                         AgentHomeAction.ExpandRunTrace -> Unit
                                     }
@@ -952,6 +964,71 @@ fun AgentAppRoot(
                                     AgentMemoryAction.DismissNotice -> memory.dismissMemoryNotice()
                                 }
                             },
+                        )
+                    }
+                    entry<AppRoute.Presets>(swipeDismiss = activeSwipeDismiss) {
+                        LaunchedEffect(Unit) {
+                            presets.refresh()
+                        }
+                        PresetScreen(
+                            state = presets.state,
+                            conversationId = agentState.conversationPaneState.selectedConversationId,
+                            onBack = ::popRoute,
+                            onSelect = { presetId ->
+                                presets.bind(agentState.conversationPaneState.selectedConversationId, presetId)
+                            },
+                            onEdit = { presetId -> pushRoute(AppRoute.PresetEditor(presetId)) },
+                            onCreate = {
+                                presets.create(null) { created ->
+                                    if (created != null) pushRoute(AppRoute.PresetEditor(created))
+                                }
+                            },
+                            onImport = { uri ->
+                                presets.importFromUri(uri) { created ->
+                                    if (created != null) pushRoute(AppRoute.PresetEditor(created))
+                                }
+                            },
+                            onOpenAudit = { pushRoute(AppRoute.PresetAudit) },
+                            onOpenDiagnostics = { presetId -> pushRoute(AppRoute.PresetDiagnostics(presetId)) },
+                            onNoticeShown = presets::clearNotice,
+                        )
+                    }
+                    entry<AppRoute.PresetAudit>(swipeDismiss = activeSwipeDismiss) {
+                        PresetAuditScreen(
+                            state = presets.state,
+                            onLoad = presets::refreshAudit,
+                            onBack = ::popRoute,
+                        )
+                    }
+                    entry<AppRoute.PresetDiagnostics>(swipeDismiss = activeSwipeDismiss) { route ->
+                        PresetDiagnosticsScreen(
+                            state = presets.state,
+                            presetId = route.presetId,
+                            onLoad = presets::openDiagnostics,
+                            onBack = ::popRoute,
+                        )
+                    }
+                    entry<AppRoute.PresetEditor>(swipeDismiss = activeSwipeDismiss) { route ->
+                        PresetEditorScreen(
+                            state = presets.state,
+                            presetId = route.presetId,
+                            onLoad = { presets.openEditor(route.presetId) },
+                            onBack = {
+                                presets.closeEditor()
+                                popRoute()
+                            },
+                            onNameChange = presets::updateName,
+                            onMainChange = presets::updateMain,
+                            onBoostChange = presets::updateBoost,
+                            onPolicyChange = presets::updatePolicy,
+                            onSave = presets::saveEditor,
+                            onDelete = {
+                                presets.delete(route.presetId)
+                                popRoute()
+                            },
+                            onRestore = { presets.restoreBuiltin(route.presetId) },
+                            onExport = { uri -> presets.exportToUri(uri, route.presetId) },
+                            onNoticeShown = presets::clearNotice,
                         )
                     }
                     entry<AppRoute.LinuxEnvironment>(swipeDismiss = activeSwipeDismiss) {

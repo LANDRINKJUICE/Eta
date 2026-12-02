@@ -1,0 +1,277 @@
+package io.github.mangi.eta.ui.state
+
+import android.content.Context
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.mangi.eta.agent.preset.PresetAudit
+import io.github.mangi.eta.agent.preset.PresetPolicy
+import io.github.mangi.eta.agent.preset.PresetStore
+import io.github.mangi.eta.ui.model.PresetDiagnosticsUi
+import io.github.mangi.eta.ui.model.PresetEditorUi
+import io.github.mangi.eta.ui.model.PresetNotice
+import io.github.mangi.eta.ui.model.PresetUiState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 会话预设页的状态与文件读写；与会话持久化无共享状态。
+ *
+ * 绑定关系（哪个会话用哪个预设）只存在预设目录里，这里只是缓存，用于渲染开关状态。
+ */
+internal class PresetUiStore(
+    context: Context,
+    private val scope: CoroutineScope,
+) {
+    private val appContext = context.applicationContext
+
+    var state by mutableStateOf(PresetUiState())
+        private set
+
+    fun refresh() {
+        scope.launch(Dispatchers.IO) {
+            val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
+            val bindings = runCatching { PresetStore.bindings(appContext) }.getOrDefault(emptyMap())
+            val defaultId = runCatching { PresetStore.defaultPreset(appContext) }.getOrNull()
+            withContext(Dispatchers.Main) {
+                state = state.copy(presets = presets, bindings = bindings, defaultId = defaultId)
+            }
+        }
+    }
+
+    fun bind(conversationId: String?, presetId: String?) {
+        // 没有打开的会话时，选的是"新会话默认"，不再静默失败。
+        val target = conversationId?.takeIf { it.isNotBlank() }
+        if (target == null) {
+            state = state.copy(defaultId = presetId?.takeIf { it.isNotBlank() })
+            PresetStore.setDefaultPreset(appContext, presetId)
+            return
+        }
+        val next = LinkedHashMap(state.bindings)
+        if (presetId.isNullOrBlank()) next.remove(target) else next[target] = presetId
+        state = state.copy(bindings = next)
+        // 绑定是一行 JSON：同步写入，保证"选完立刻发送"这一条也生效。
+        PresetStore.setBinding(appContext, target, presetId)
+    }
+
+    /** 诊断页：读一次正文与强化段，用来本地预览，不发网络请求。 */
+    fun openDiagnostics(presetId: String) {
+        scope.launch(Dispatchers.IO) {
+            val meta = runCatching { PresetStore.index(appContext).firstOrNull { it.id == presetId } }.getOrNull()
+            val main = runCatching { PresetStore.readMain(appContext, presetId) }.getOrDefault("")
+            val boost = runCatching { PresetStore.readBoost(appContext, presetId) }.getOrDefault("")
+            withContext(Dispatchers.Main) {
+                state = state.copy(
+                    diagnostics = meta?.let {
+                        PresetDiagnosticsUi(
+                            presetId = it.id,
+                            name = it.name,
+                            main = main,
+                            boost = boost,
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    fun openEditor(presetId: String) {
+        scope.launch(Dispatchers.IO) {
+            val meta = runCatching { PresetStore.index(appContext).firstOrNull { it.id == presetId } }.getOrNull()
+            if (meta == null) {
+                withContext(Dispatchers.Main) { state = state.copy(editor = null) }
+                return@launch
+            }
+            val main = runCatching { PresetStore.readMain(appContext, presetId) }.getOrDefault("")
+            val boost = runCatching { PresetStore.readBoost(appContext, presetId) }.getOrDefault("")
+            val policy = runCatching { PresetStore.readPolicy(appContext, presetId) }.getOrDefault(PresetPolicy.DEFAULT)
+            withContext(Dispatchers.Main) {
+                state = state.copy(
+                    editor = PresetEditorUi(
+                        id = meta.id,
+                        name = meta.name,
+                        builtin = meta.builtin,
+                        main = main,
+                        boost = boost,
+                        policy = policy,
+                        savedName = meta.name,
+                        savedMain = main,
+                        savedBoost = boost,
+                        savedPolicy = policy,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun closeEditor() {
+        state = state.copy(editor = null)
+    }
+
+    fun updateName(value: String) = updateEditor { it.copy(name = value.take(PresetStore.MAX_NAME_CHARS)) }
+
+    fun updateMain(value: String) = updateEditor { it.copy(main = value.take(PresetStore.MAX_TEXT_CHARS)) }
+
+    fun updateBoost(value: String) = updateEditor { it.copy(boost = value.take(PresetStore.MAX_TEXT_CHARS)) }
+
+    fun updatePolicy(value: PresetPolicy) = updateEditor { it.copy(policy = value) }
+
+    private fun updateEditor(transform: (PresetEditorUi) -> PresetEditorUi) {
+        val editor = state.editor ?: return
+        state = state.copy(editor = transform(editor))
+    }
+
+    fun saveEditor() {
+        val editor = state.editor ?: return
+        if (!editor.canSave) return
+        state = state.copy(isSaving = true)
+        scope.launch(Dispatchers.IO) {
+            val ok = runCatching {
+                PresetStore.save(
+                    context = appContext,
+                    id = editor.id,
+                    name = editor.name,
+                    main = editor.main,
+                    boost = editor.boost,
+                    policy = editor.policy,
+                )
+            }.getOrDefault(false)
+            val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                state = state.copy(
+                    presets = presets,
+                    isSaving = false,
+                    notice = if (ok) PresetNotice.Saved else PresetNotice.SaveFailed,
+                    editor = if (ok) {
+                        state.editor?.copy(
+                            savedName = editor.name,
+                            savedMain = editor.main,
+                            savedBoost = editor.boost,
+                            savedPolicy = editor.policy,
+                        )
+                    } else {
+                        state.editor
+                    },
+                )
+            }
+        }
+    }
+
+    fun create(fromId: String?, onCreated: (String?) -> Unit = {}) {
+        val presetId = "新建预设"
+        scope.launch(Dispatchers.IO) {
+            val created = runCatching { PresetStore.create(appContext, presetId, fromId) }.getOrNull()
+            val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                state = state.copy(
+                    presets = presets,
+                    notice = if (created != null) PresetNotice.Created else PresetNotice.CreateFailed,
+                )
+                onCreated(created)
+            }
+        }
+    }
+
+    fun delete(presetId: String) {
+        scope.launch(Dispatchers.IO) {
+            val ok = runCatching { PresetStore.delete(appContext, presetId) }.getOrDefault(false)
+            val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
+            val bindings = runCatching { PresetStore.bindings(appContext) }.getOrDefault(emptyMap())
+            withContext(Dispatchers.Main) {
+                state = state.copy(
+                    presets = presets,
+                    bindings = bindings,
+                    editor = if (state.editor?.id == presetId) null else state.editor,
+                    notice = if (ok) PresetNotice.Deleted else PresetNotice.DeleteFailed,
+                )
+            }
+        }
+    }
+
+    fun restoreBuiltin(presetId: String) {
+        scope.launch(Dispatchers.IO) {
+            val ok = runCatching { PresetStore.restoreBuiltin(appContext, presetId) }.getOrDefault(false)
+            val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                state = state.copy(
+                    presets = presets,
+                    notice = if (ok) PresetNotice.Restored else PresetNotice.RestoreFailed,
+                )
+            }
+            if (ok) openEditor(presetId)
+        }
+    }
+
+    fun refreshAudit() {
+        scope.launch(Dispatchers.IO) {
+            val entries = runCatching { PresetAudit.recent(appContext, 50) }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                state = state.copy(audit = entries)
+            }
+        }
+    }
+
+    /** 从 SAF 选中的文件导入；成功后刷新列表并回调新 id。 */
+    fun importFromUri(uri: Uri, onDone: (String?) -> Unit = {}) {
+        scope.launch(Dispatchers.IO) {
+            val size = runCatching {
+                appContext.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
+            }.getOrNull() ?: -1L
+            val text = if (size <= MAX_IMPORT_BYTES) {
+                runCatching {
+                    appContext.contentResolver.openInputStream(uri)?.use { stream ->
+                        // 大小未知（-1）的来源也走有界读取，避免一次读进超大文件。
+                        if (size < 0L) {
+                            stream.readNBytes(MAX_IMPORT_BYTES.toInt()).toString(Charsets.UTF_8)
+                        } else {
+                            stream.readBytes().toString(Charsets.UTF_8)
+                        }
+                    }
+                }.getOrNull()
+            } else {
+                null
+            }
+            val created = text?.let { runCatching { PresetStore.importJson(appContext, it) }.getOrNull() }
+            val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                state = state.copy(
+                    presets = presets,
+                    notice = if (created != null) PresetNotice.Imported else PresetNotice.ImportFailed,
+                )
+                onDone(created)
+            }
+        }
+    }
+
+    /** 把预设写成单个 JSON 文件；写入失败只提示，不动已有内容。 */
+    fun exportToUri(uri: Uri, presetId: String, onDone: (Boolean) -> Unit = {}) {
+        scope.launch(Dispatchers.IO) {
+            val text = runCatching { PresetStore.exportJson(appContext, presetId) }.getOrNull()
+            val written = text != null && runCatching {
+                appContext.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(text.toByteArray(Charsets.UTF_8))
+                } ?: error("no stream")
+            }.isSuccess
+            withContext(Dispatchers.Main) {
+                state = state.copy(notice = if (written) PresetNotice.Exported else PresetNotice.ExportFailed)
+                onDone(written)
+            }
+        }
+    }
+
+    /** 输入框 Chip 用：当前会话绑定的预设名；没绑定返回 null。 */
+    fun labelFor(conversationId: String?): String? =
+        state.nameOf(state.effectiveId(conversationId))
+
+    private companion object {
+        /** 导入文件上限：预设正文本身有 40k 上限，1 MiB 足够覆盖正常文件。 */
+        const val MAX_IMPORT_BYTES = 1L * 1024 * 1024
+    }
+
+    fun clearNotice() {
+        state = state.copy(notice = null)
+    }
+}

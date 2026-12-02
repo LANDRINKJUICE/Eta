@@ -160,6 +160,8 @@ internal class SubagentExecutor(
             systemPrompt = profile.buildSystemPrompt(),
             subagentTools = false,
             supportsSearchSuggestions = false,
+            // 预设只作用于主会话：子智能体即使继承到 id 也一律清空，避免越权扩散。
+            presetId = "",
         )
 
         return try {

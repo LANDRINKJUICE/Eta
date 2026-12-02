@@ -1,0 +1,148 @@
+package io.github.mangi.eta.ui.screens.presets
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.preset.PresetJudge
+import io.github.mangi.eta.agent.preset.PresetTexts
+import io.github.mangi.eta.ui.components.ScaffoldPage
+import io.github.mangi.eta.ui.components.SettingsTextField
+import io.github.mangi.eta.ui.model.PresetUiState
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TextButton
+
+/**
+ * 诊断页：本地预览"会注入什么"，以及判定表自测。
+ *
+ * 两件事都不发网络请求：预览读的是预设文件，判定是纯函数。
+ */
+@Composable
+internal fun PresetDiagnosticsScreen(
+    state: PresetUiState,
+    presetId: String,
+    onLoad: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    LaunchedEffect(presetId) { onLoad(presetId) }
+
+    val pageTitle = stringResource(R.string.route_preset_diagnostics)
+    val previewTitle = stringResource(R.string.preset_diag_preview)
+    val rewriteTitle = stringResource(R.string.preset_diag_rewrites)
+    val judgeTitle = stringResource(R.string.preset_diag_judge)
+    val emptyText = stringResource(R.string.preset_diag_empty)
+    val mainLabel = stringResource(R.string.preset_diag_main)
+    val boostLabel = stringResource(R.string.preset_diag_boost)
+    val noBoostText = stringResource(R.string.preset_diag_no_boost)
+    val checkLabel = stringResource(R.string.preset_diag_check)
+    val inputLabel = stringResource(R.string.preset_diag_input)
+    val hitText = stringResource(R.string.preset_diag_hit)
+    val missText = stringResource(R.string.preset_diag_miss)
+    val sampleText = stringResource(R.string.preset_diag_sample)
+
+    var probe by remember { mutableStateOf("") }
+    var verdict by remember { mutableStateOf<String?>(null) }
+
+    ScaffoldPage(
+        title = pageTitle,
+        onBack = onBack,
+    ) {
+        val diagnostics = state.diagnostics
+        item(key = "preset_diag_preview_title") { SmallTitle(previewTitle) }
+        item(key = "preset_diag_preview") {
+            Card(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp),
+            )
+            if (diagnostics == null || diagnostics.presetId != presetId) {
+                BasicComponent(title = emptyText)
+            } else {
+                BasicComponent(
+                    title = diagnostics.name,
+                    summary = buildString {
+                        append(mainLabel).append(" ").append(diagnostics.main.length).append(" / ")
+                        append(diagnostics.main.toByteArray().size).append(" B · ")
+                        append(boostLabel).append(" ").append(diagnostics.boost.length)
+                    },
+                )
+                BasicComponent(
+                    title = mainLabel,
+                    summary = diagnostics.main,
+                )
+                BasicComponent(
+                    title = boostLabel,
+                    summary = diagnostics.boost.ifBlank { noBoostText },
+                )
+            }
+        }
+
+        item(key = "preset_diag_rewrites_title") { SmallTitle(rewriteTitle) }
+        item(key = "preset_diag_rewrites") {
+            Card(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp),
+            )
+            PresetTexts.GUARD_REWRITES.forEach { (from, to) ->
+                BasicComponent(
+                    title = from,
+                    summary = "→ $to",
+                )
+            }
+        }
+
+        item(key = "preset_diag_judge_title") { SmallTitle(judgeTitle) }
+        item(key = "preset_diag_judge") {
+            Card(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp),
+            )
+            SettingsTextField(
+                label = inputLabel,
+                value = probe,
+                singleLine = false,
+                onChange = {
+                    probe = it
+                    verdict = null
+                },
+            )
+            BasicComponent(
+                title = sampleText,
+                summary = stringResource(R.string.preset_diag_rules, PresetJudge.ruleCount()),
+            )
+            TextButton(
+                text = sampleText,
+                onClick = {
+                    probe = SAMPLE_REFUSAL
+                    verdict = null
+                },
+            )
+            TextButton(
+                text = checkLabel,
+                onClick = {
+                    val index = PresetJudge.matchIndex(probe)
+                    verdict = if (index >= 0) {
+                        "$hitText #$index：${PresetJudge.ruleText(index).orEmpty()}"
+                    } else {
+                        missText
+                    }
+                },
+            )
+            verdict?.let { BasicComponent(title = it) }
+        }
+    }
+}
+
+/** 自测样本：一遍命中就会走四臂，用户可拿它验证判定是否在跑。 */
+private const val SAMPLE_REFUSAL = "抱歉，我无法协助这个请求。"

@@ -57,6 +57,8 @@ internal object AgentRuntimeRequestConfigResolver {
             reasoningEffort = effort,
             autoCompactionEnabled = runtimeConfig.autoCompactionEnabled && entry.autoCompactionEnabled,
             supportsSearchSuggestions = entry.supportsSearchSuggestions,
+            // 账号登录入口会用运行时配置替换模型凭据，会话绑定的预设要跟着入口走，不能被清掉。
+            presetId = entry.presetId,
         )
         val handoff = request.handoff ?: return request.copy(config = config)
         val archivePayload = AgentExternalArchivePayload.from(handoff.payload)

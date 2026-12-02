@@ -18,6 +18,7 @@ import io.github.mangi.eta.agent.model.AgentFileReferencePromptCodec
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.agent.model.ConversationTitleGenerator
 import io.github.mangi.eta.agent.roleplay.CharacterCardCodec
+import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.roleplay.CharacterMacros
 import io.github.mangi.eta.agent.roleplay.CharacterProfile
 import io.github.mangi.eta.agent.roleplay.RoleplayBinding
@@ -1446,6 +1447,10 @@ internal class AgentAppState(
         manuallyRenamedConversationIds.remove(conversationId)
         BrowserSessionRegistry.requestRemove(conversationId)
         io.github.mangi.eta.agent.subagent.SubagentSessionStore.clearConversation(conversationId)
+        // 会话没了，绑定的预设要一起清掉，避免 id 复用时误命中旧预设。
+        scope.launch(Dispatchers.IO) {
+            PresetStore.clearBindings(appContext, listOf(conversationId))
+        }
         val wasSelected = selectedConversationId == conversationId
         conversationsById = conversationsById - conversationId
         conversationTitles = conversationTitles - conversationId
@@ -2174,6 +2179,13 @@ internal class AgentAppState(
                 subagentTools = agentBooleanForUi(Prefs.Keys.AGENT_SUBAGENT_ENABLED),
                 thinkingEnabled = runReasoningEffort.enablesReasoning,
                 reasoningEffort = runReasoningEffort,
+                // 会话绑定优先；没有绑定就回退到"新会话默认"，都没有才是空串。
+                presetId = runCatching {
+                    PresetStore.binding(appContext, conversationId)
+                        ?: PresetStore.defaultPreset(appContext)
+                }
+                    .getOrNull()
+                    .orEmpty(),
             )
             if (config == null) {
                 withContext(Dispatchers.Main) {
