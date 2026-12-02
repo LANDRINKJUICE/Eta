@@ -7,6 +7,7 @@ import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
 import io.github.mangi.eta.agent.model.AgentConversationCodec
 import io.github.mangi.eta.agent.preset.PresetAudit
 import io.github.mangi.eta.agent.preset.PresetResolver
+import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.model.catalog.AgentConversationToolCatalog
 import io.github.mangi.eta.agent.tool.chat.ConversationHistoryTool
 import io.github.mangi.eta.data.db.EtaDatabase
@@ -457,7 +458,9 @@ internal class AgentRuntimeRunExecutor(
                     event = "preset_applied",
                     reason = "main=${presetRun.main.length},boost=${presetRun.boost.length}",
                 )
-            } else if (request.config.presetId.isNotBlank()) {
+            } else if (request.config.presetId.isNotBlank() &&
+                request.config.presetId != PresetStore.OFF_ID
+            ) {
                 PresetAudit.record(
                     context = appContext,
                     conversationId = conversationId,

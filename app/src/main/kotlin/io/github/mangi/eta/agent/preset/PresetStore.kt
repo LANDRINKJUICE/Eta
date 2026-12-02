@@ -36,6 +36,9 @@ internal object PresetStore {
 
     /** 四臂条数固定为 4：1/2/4 走 system 尾，3 是真 seed。 */
     const val ARM_COUNT = 4
+
+    /** 绑定里的"显式关闭"哨兵：有默认预设时，用它给单个会话关掉。 */
+    const val OFF_ID = "off"
     private const val SEED_VERSION = 5
 
     const val EXCHANGE_FORMAT = "eta-preset"

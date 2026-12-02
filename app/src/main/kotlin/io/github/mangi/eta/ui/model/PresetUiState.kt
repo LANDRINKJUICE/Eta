@@ -46,7 +46,13 @@ internal data class PresetUiState(
 
     /** 当前显示的选中项：有会话看绑定，没有会话看默认。 */
     fun effectiveId(conversationId: String?): String? =
-        if (conversationId == null) defaultId else bindings[conversationId]
+        conversationId?.let { bindings[it] } ?: defaultId
+
+    /** 当前是否处于"不使用预设"：没有绑定也没默认，或绑定的是关闭哨兵。 */
+    fun isOff(conversationId: String?): Boolean {
+        val id = effectiveId(conversationId) ?: return true
+        return id == "off"
+    }
 
     fun nameOf(presetId: String?): String? =
         presetId?.let { id -> presets.firstOrNull { it.id == id }?.name }

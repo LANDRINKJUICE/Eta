@@ -52,10 +52,12 @@ internal class PresetUiStore(
             return
         }
         val next = LinkedHashMap(state.bindings)
-        if (presetId.isNullOrBlank()) next.remove(target) else next[target] = presetId
+        // 关掉时写哨兵而不是删键：有默认预设的情况下，"删键"会回落成默认，等于关不掉。
+        val value = presetId?.takeIf { it.isNotBlank() } ?: PresetStore.OFF_ID
+        next[target] = value
         state = state.copy(bindings = next)
         // 绑定是一行 JSON：同步写入，保证"选完立刻发送"这一条也生效。
-        PresetStore.setBinding(appContext, target, presetId)
+        PresetStore.setBinding(appContext, target, value)
     }
 
     /** 诊断页：读一次正文与强化段，用来本地预览，不发网络请求。 */

@@ -38,6 +38,7 @@ internal fun PresetScreen(
         if (uri != null) onImport(uri)
     }
     val boundId = state.effectiveId(conversationId)
+    val presetOff = state.isOff(conversationId)
     val pageTitle = stringResource(R.string.route_presets)
     val currentTitle = stringResource(R.string.preset_section_current)
     val editTitle = stringResource(R.string.preset_section_edit)
@@ -92,7 +93,7 @@ internal fun PresetScreen(
                 SwitchPreference(
                     title = noneTitle,
                     summary = noneSummary,
-                    checked = boundId == null,
+                    checked = presetOff,
                     onCheckedChange = { checked -> if (checked) onSelect(null) },
                 )
                 state.presets.forEach { preset ->

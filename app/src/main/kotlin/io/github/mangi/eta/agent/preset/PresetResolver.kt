@@ -22,6 +22,7 @@ internal object PresetResolver {
         if (roleplay) return null
         val explicit = presetId?.trim()?.takeIf { PresetStore.isValidId(it) }
         val bound = explicit ?: PresetStore.binding(context, conversationId)?.takeIf { PresetStore.isValidId(it) }
+        if (bound == PresetStore.OFF_ID) return null
         val id = bound ?: return null
         val meta = PresetStore.index(context).firstOrNull { it.id == id } ?: return null
         val main = PresetStore.readMain(context, id)
