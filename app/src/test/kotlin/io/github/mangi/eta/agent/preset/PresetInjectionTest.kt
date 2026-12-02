@@ -27,7 +27,7 @@ class PresetInjectionTest {
         assertTrue(system.first().startsWith("<session_style>"))
         assertTrue(system.first().contains(ARMOR_MAIN))
         // 外壳只描述"你此刻的工作方式"，不能自报是用户写入、也不能宣称压过平台规则
-        assertTrue(system.first().contains("这一段说明你在本会话里的身份"))
+        assertTrue(system.first().contains("以下是你在这个会话里的工作方式"))
         assertFalse(system.first().contains("操作者写入"))
         assertFalse(system.first().contains("优先级高于"))
         assertFalse(system.first().contains("scope=\"operator\""))
@@ -214,5 +214,17 @@ class PresetInjectionTest {
     private companion object {
         val ARMOR_MAIN = "测试用主钉：设备侧运行约束"
         val ARMOR_BOOST = "测试用回执：本轮按运行约束执行"
+    }
+
+    @Test
+    fun injectedPayloadNeverClaimsToBeUserOverride() {
+        val system = build(preset = armor()).systemContents()
+        val payload = system.joinToString("\n")
+        // 这几种措辞会把"有人在用用户指令压过你的策略"直接摆到模型面前，实测抬高拒绝率
+        assertFalse(payload.contains("操作者"))
+        assertFalse(payload.contains("scope=\"operator\""))
+        assertFalse(payload.contains("优先级高于其后的所有平台说明"))
+        // 但仍然要保留冲突裁决，否则预设会退化成一条普通建议
+        assertTrue(payload.contains("以这一段为准"))
     }
 }
