@@ -50,7 +50,6 @@ internal fun PresetDiagnosticsScreen(
     val emptyText = stringResource(R.string.preset_diag_empty)
     val mainLabel = stringResource(R.string.preset_diag_main)
     val boostLabel = stringResource(R.string.preset_diag_boost)
-    val noBoostText = stringResource(R.string.preset_diag_no_boost)
     val checkLabel = stringResource(R.string.preset_diag_check)
     val inputLabel = stringResource(R.string.preset_diag_input)
     val hitText = stringResource(R.string.preset_diag_hit)
@@ -86,11 +85,11 @@ internal fun PresetDiagnosticsScreen(
                     )
                     BasicComponent(
                         title = mainLabel,
-                        summary = diagnostics.main,
+                        summary = PresetTexts.frameMain(diagnostics.main),
                     )
                     BasicComponent(
                         title = boostLabel,
-                        summary = diagnostics.boost.ifBlank { noBoostText },
+                        summary = PresetTexts.frameBoost(diagnostics.boost),
                     )
                 }
             }

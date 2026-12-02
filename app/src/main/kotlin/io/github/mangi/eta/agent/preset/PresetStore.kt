@@ -39,7 +39,7 @@ internal object PresetStore {
 
     /** 绑定里的"显式关闭"哨兵：有默认预设时，用它给单个会话关掉。 */
     const val OFF_ID = "off"
-    private const val SEED_VERSION = 6
+    private const val SEED_VERSION = 7
 
     const val EXCHANGE_FORMAT = "eta-preset"
     const val EXCHANGE_VERSION = 1

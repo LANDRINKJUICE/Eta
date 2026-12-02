@@ -1648,7 +1648,6 @@
     <string name="preset_diag_empty">Choose a preset first</string>
     <string name="preset_diag_main">Main text</string>
     <string name="preset_diag_boost">Boost text</string>
-    <string name="preset_diag_no_boost">No boost text</string>
     <string name="preset_diag_check">Check</string>
     <string name="preset_diag_input">Paste a model reply</string>
     <string name="preset_diag_hit">Matched rule</string>

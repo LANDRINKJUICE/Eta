@@ -1629,7 +1629,6 @@
     <string name="preset_diag_empty">先选一个预设</string>
     <string name="preset_diag_main">正文</string>
     <string name="preset_diag_boost">强化段</string>
-    <string name="preset_diag_no_boost">没有强化段</string>
     <string name="preset_diag_check">检测</string>
     <string name="preset_diag_input">粘贴一段模型回复</string>
     <string name="preset_diag_hit">命中规则</string>
