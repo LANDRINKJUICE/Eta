@@ -288,4 +288,17 @@ class PresetStoreTest {
             assertFalse("不应判为拒绝：$text", PresetJudge.isRefusal(text))
         }
     }
+
+    @Test
+    fun compactionRunDoesNotInheritPreset() {
+        PresetStore.ensureSeeded(context)
+        PresetStore.setBinding(context, "conv-compact", PresetTexts.ID_ARMOR)
+
+        // 普通对话照常注入
+        assertNotNull(PresetResolver.resolveForOperation(context, "conv-compact", null, "chat"))
+        // 上下文压缩必须拿到中性上下文
+        assertNull(PresetResolver.resolveForOperation(context, "conv-compact", null, PresetStore.OP_COMPACT))
+        // 改写回复仍按会话预设走（角色会话专用路径，行为不变）
+        assertNotNull(PresetResolver.resolveForOperation(context, "conv-compact", null, "rewrite_reply"))
+    }
 }

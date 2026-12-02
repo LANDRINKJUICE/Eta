@@ -43,6 +43,9 @@ internal object PresetStore {
     const val OFF_ID = "off"
     private const val SEED_VERSION = 7
 
+    /** 系统内部操作名；与 AgentRuntimeWire.OP_COMPACT 保持一致，避免预设包反向依赖 runtime。 */
+    const val OP_COMPACT = "compact"
+
     const val EXCHANGE_FORMAT = "eta-preset"
     const val EXCHANGE_ALL_FORMAT = "eta-presets"
     const val EXCHANGE_VERSION = 1

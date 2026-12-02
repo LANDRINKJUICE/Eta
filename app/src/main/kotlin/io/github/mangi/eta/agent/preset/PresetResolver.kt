@@ -15,6 +15,18 @@ import android.content.Context
  */
 internal object PresetResolver {
 
+    /**
+     * 上下文压缩不继承会话预设：压缩要的是中性摘要，
+     * 带上用户人格既会污染摘要，也白付一份固定开销。
+     */
+    fun resolveForOperation(
+        context: Context,
+        conversationId: String?,
+        presetId: String?,
+        operation: String,
+    ): PresetRun? =
+        if (operation == PresetStore.OP_COMPACT) null else resolve(context, conversationId, presetId)
+
     fun resolve(
         context: Context,
         conversationId: String?,

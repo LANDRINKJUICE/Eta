@@ -443,24 +443,22 @@ internal class AgentRuntimeRunExecutor(
                     }
                 }
             }
-            val presetRun = PresetResolver.resolve(
+            // 压缩是系统工具：不继承会话预设，避免把用户人格带进摘要、也省掉一份固定开销。
+            val effectivePreset = PresetResolver.resolveForOperation(
                 context = appContext,
                 conversationId = conversationId,
                 presetId = request.config.presetId,
+                operation = request.operation,
             )
-            // 压缩是系统工具：不继承会话预设，避免把用户人格带进摘要、也省掉一份固定开销。
-            val effectivePreset = presetRun.takeIf {
-                request.operation != AgentRuntimeWire.OP_COMPACT
-            }
             // 每个用户可见的 run 记一条：注入了什么、或为什么没注入。排查"到底生效没"只看这里。
             if (request.operation != AgentRuntimeWire.OP_COMPACT) {
-                if (presetRun != null) {
+                if (effectivePreset != null) {
                     PresetAudit.record(
                         context = appContext,
                         conversationId = conversationId,
-                        presetId = presetRun.id,
+                        presetId = effectivePreset.id,
                         event = "preset_applied",
-                        reason = "main=${presetRun.main.length},boost=${presetRun.boost.length}",
+                        reason = "main=${effectivePreset.main.length},boost=${effectivePreset.boost.length}",
                     )
                 } else if (request.config.presetId.isNotBlank() &&
                     request.config.presetId != PresetStore.OFF_ID

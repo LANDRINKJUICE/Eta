@@ -592,12 +592,18 @@ internal class AgentLoop(
                 executeToolBatch(round, allowed, stopReason)
             }
             val executedById = executed.associateBy { it.call.id }
-            return toolCalls.map { call ->
-                executedById[call.id] ?: rejectedToolOutcome(
-                    round, call, "PRESET_TOOL_BLOCKED",
-                    "本会话的预设没有向模型提供这个工具；本次调用未执行。",
-                )
-            }
+            val byId = toolCalls.associateBy { it.id }
+            return PresetToolFilter.mergeInCallOrder(
+                callIds = toolCalls.map { it.id },
+                executed = executedById,
+                rejected = { id ->
+                    val call = requireNotNull(byId[id])
+                    rejectedToolOutcome(
+                        round, call, "PRESET_TOOL_BLOCKED",
+                        "本会话的预设没有向模型提供这个工具；本次调用未执行。",
+                    )
+                },
+            )
         }
         if (stopReason != AssistantStopReason.TOOL_USE) {
             return toolCalls.map { call ->

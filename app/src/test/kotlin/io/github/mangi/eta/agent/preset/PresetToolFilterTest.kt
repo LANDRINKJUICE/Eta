@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.preset
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,5 +33,29 @@ class PresetToolFilterTest {
     @Test
     fun blankToolNameIsNeverAllowed() {
         assertFalse(PresetToolFilter.allows("", PresetToolProfile.READ_ONLY))
+    }
+
+    /** Anthropic 要求 tool_result 与 tool_use 同序；被拦下的调用不能用"追加到末尾"的方式补位。 */
+    @Test
+    fun mergeKeepsCallOrderWhenSomeCallsAreBlocked() {
+        val callIds = listOf("a", "b", "c", "d")
+        // 只有 b、d 真的执行了；a、c 被预设拦下
+        val executed = mapOf("b" to "done-b", "d" to "done-d")
+        val merged = PresetToolFilter.mergeInCallOrder(callIds, executed) { id -> "blocked-$id" }
+        assertEquals(listOf("blocked-a", "done-b", "blocked-c", "done-d"), merged)
+    }
+
+    @Test
+    fun mergeWithNothingExecutedStillReturnsEveryCall() {
+        val callIds = listOf("x", "y")
+        val merged = PresetToolFilter.mergeInCallOrder(callIds, emptyMap<String, String>()) { "blocked-$it" }
+        assertEquals(listOf("blocked-x", "blocked-y"), merged)
+    }
+
+    @Test
+    fun mergeWithNothingBlockedPreservesOrder() {
+        val callIds = listOf("p", "q", "r")
+        val executed = mapOf("p" to 1, "q" to 2, "r" to 3)
+        assertEquals(listOf(1, 2, 3), PresetToolFilter.mergeInCallOrder(callIds, executed) { 0 })
     }
 }

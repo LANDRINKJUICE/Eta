@@ -36,6 +36,19 @@ internal object PresetToolFilter {
         PresetToolProfile.READ_ONLY -> isReadOnly(name)
     }
 
+    /**
+     * 按模型发出的顺序合并执行结果。
+     *
+     * Anthropic 要求 `tool_result` 与 `tool_use` 严格同序，错序直接 400；
+     * 而被预设拦下的调用是"没执行"的，很容易被追加到末尾。这里把顺序固定下来：
+     * 输入什么顺序，输出就是什么顺序，缺的那条用 [rejected] 补位。
+     */
+    fun <T> mergeInCallOrder(
+        callIds: List<String>,
+        executed: Map<String, T>,
+        rejected: (String) -> T,
+    ): List<T> = callIds.map { id -> executed[id] ?: rejected(id) }
+
     private fun isReadOnly(name: String): Boolean =
         name.isNotBlank() &&
             (name in SubagentProfile.READ_ONLY_TOOLS ||
