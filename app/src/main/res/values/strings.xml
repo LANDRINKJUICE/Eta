@@ -1590,8 +1590,6 @@
     <string name="preset_section_policy">Runtime policy</string>
     <string name="preset_none">No preset</string>
     <string name="preset_none_summary">Default behavior, nothing injected</string>
-    <string name="preset_summary_selected">Active in this conversation</string>
-    <string name="preset_summary_idle">Tap to enable for this conversation</string>
     <string name="preset_edit_summary">Edit prompt and policy</string>
     <string name="preset_new">New preset</string>
     <string name="preset_new_summary">Start from a blank prompt</string>
@@ -1664,4 +1662,6 @@
     <string name="preset_editor_arm2">2 · Synthetic fixture</string>
     <string name="preset_editor_arm3">3 · Seed (append to last user message)</string>
     <string name="preset_editor_arm4">4 · Smallest component</string>
+    <string name="preset_policy_tools_summary">What the model can see in this preset. Only affects the request, not device permissions.</string>
+    <string name="preset_diag_size">Main %1$d B · Boost %2$d B</string>
 </resources>

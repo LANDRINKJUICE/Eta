@@ -1571,8 +1571,6 @@
     <string name="preset_section_policy">运行策略</string>
     <string name="preset_none">不使用预设</string>
     <string name="preset_none_summary">默认行为，不注入任何内容</string>
-    <string name="preset_summary_selected">本会话已启用</string>
-    <string name="preset_summary_idle">点一下对当前会话启用</string>
     <string name="preset_edit_summary">编辑提示词与运行策略</string>
     <string name="preset_new">新建预设</string>
     <string name="preset_new_summary">从空白提示词开始</string>
@@ -1645,4 +1643,6 @@
     <string name="preset_editor_arm2">2 · 合成夹具</string>
     <string name="preset_editor_arm3">3 · seed（贴到用户消息末尾）</string>
     <string name="preset_editor_arm4">4 · 最小可交付组件</string>
+    <string name="preset_policy_tools_summary">这个预设下模型能看到哪些工具；只影响请求，不改设备权限。</string>
+    <string name="preset_diag_size">正文 %1$d B · 强化段 %2$d B</string>
 </resources>

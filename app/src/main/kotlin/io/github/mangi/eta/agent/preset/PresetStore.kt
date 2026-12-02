@@ -53,7 +53,7 @@ internal object PresetStore {
     /** 按 filesDir 缓存的绑定关系；进程内读优先，避免刚选完就发送时读到旧文件。 */
     private val bindingCache = ConcurrentHashMap<String, Map<String, String>>()
 
-    fun isValidId(id: String): Boolean = ID_PATTERN.matches(id)
+    fun isValidId(id: String): Boolean = id != OFF_ID && ID_PATTERN.matches(id)
 
     fun newId(): String = "custom-" + UUID.randomUUID().toString().take(8)
 

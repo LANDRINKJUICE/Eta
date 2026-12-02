@@ -4,6 +4,12 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -14,16 +20,19 @@ import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetToolProfile
+import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.components.SettingsTextField
 import io.github.mangi.eta.ui.model.PresetUiState
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 预设编辑：名称、提示词、收尾段、运行策略。保存后下一次 run 生效。 */
 @Composable
@@ -76,6 +85,7 @@ internal fun PresetEditorScreen(
     )
     val policyTitle = stringResource(R.string.preset_section_policy)
     val toolsTitle = stringResource(R.string.preset_policy_tools)
+    val toolsSummary = stringResource(R.string.preset_policy_tools_summary)
     val toolsAll = stringResource(R.string.preset_policy_tools_all)
     val toolsRead = stringResource(R.string.preset_policy_tools_read)
     val toolsNone = stringResource(R.string.preset_policy_tools_none)
@@ -92,6 +102,7 @@ internal fun PresetEditorScreen(
     val builtinBadge = stringResource(R.string.preset_builtin_badge)
     val missingTitle = stringResource(R.string.preset_editor_missing)
     val noticeText = state.notice?.let { presetNoticeRes(it) }?.let { stringResource(it) }
+    val editorFooterText = if (editor?.hasUnsavedChanges == true) unsavedTitle else savedTitle
 
     ScaffoldPage(
         title = pageTitle,
@@ -118,12 +129,14 @@ internal fun PresetEditorScreen(
                         .padding(horizontal = 12.dp)
                         .padding(bottom = 12.dp),
                 ) {
-                    SettingsTextField(
-                        label = nameLabel,
-                        value = editor.name,
-                        enabled = !editor.builtin,
-                        onChange = onNameChange,
-                    )
+                    PresetFieldColumn {
+                        SettingsTextField(
+                            label = nameLabel,
+                            value = editor.name,
+                            enabled = !editor.builtin,
+                            onChange = onNameChange,
+                        )
+                    }
                     BasicComponent(
                         title = buildString {
                             if (editor.builtin) append(builtinBadge).append(" · ")
@@ -187,28 +200,27 @@ internal fun PresetEditorScreen(
                         .padding(horizontal = 12.dp)
                         .padding(bottom = 12.dp),
                 ) {
-                    BasicComponent(title = toolsTitle)
-                    SwitchPreference(
-                        title = toolsAll,
-                        checked = editor.policy.tools == PresetToolProfile.ALL,
-                        onCheckedChange = { checked ->
-                            if (checked) onPolicyChange(editor.policy.copy(tools = PresetToolProfile.ALL))
-                        },
-                    )
-                    SwitchPreference(
-                        title = toolsRead,
-                        checked = editor.policy.tools == PresetToolProfile.READ_ONLY,
-                        onCheckedChange = { checked ->
-                            if (checked) onPolicyChange(editor.policy.copy(tools = PresetToolProfile.READ_ONLY))
-                        },
-                    )
-                    SwitchPreference(
-                        title = toolsNone,
-                        checked = editor.policy.tools == PresetToolProfile.NONE,
-                        onCheckedChange = { checked ->
-                            if (checked) onPolicyChange(editor.policy.copy(tools = PresetToolProfile.NONE))
-                        },
-                    )
+                    BasicComponent(title = toolsTitle, summary = toolsSummary)
+                    listOf(
+                        PresetToolProfile.ALL to toolsAll,
+                        PresetToolProfile.READ_ONLY to toolsRead,
+                        PresetToolProfile.NONE to toolsNone,
+                    ).forEach { (profile, label) ->
+                        BasicComponent(
+                            title = label,
+                            endActions = {
+                                if (editor.policy.tools == profile) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                        tint = MiuixTheme.colorScheme.primary,
+                                    )
+                                }
+                            },
+                            onClick = { onPolicyChange(editor.policy.copy(tools = profile)) },
+                        )
+                    }
                     SwitchPreference(
                         title = refusalTitle,
                         checked = editor.policy.refusalRetry,
@@ -272,6 +284,9 @@ internal fun PresetEditorScreen(
                     }
                 }
             }
+            item(key = "preset_editor_footer") {
+                FooterHint(text = editorFooterText)
+            }
             item(key = "preset_editor_actions") {
                 Card(
                     modifier = Modifier
@@ -280,6 +295,7 @@ internal fun PresetEditorScreen(
                 ) {
                     ArrowPreference(
                         title = saveTitle,
+                        startAction = { PresetIcon(Icons.Rounded.Check) },
                         summary = when {
                             editor.hasUnsavedChanges -> unsavedTitle
                             state.isSaving -> null
@@ -289,17 +305,20 @@ internal fun PresetEditorScreen(
                     )
                     ArrowPreference(
                         title = exportTitle,
+                        startAction = { PresetIcon(Icons.Rounded.Download) },
                         summary = exportSummary,
                         onClick = { exporter.launch("preset-${editor.id}.json") },
                     )
                     if (editor.builtin) {
                         ArrowPreference(
                             title = restoreTitle,
+                            startAction = { PresetIcon(Icons.Rounded.RestartAlt) },
                             onClick = onRestore,
                         )
                     } else {
                         ArrowPreference(
                             title = deleteTitle,
+                            startAction = { PresetIcon(Icons.Rounded.Delete) },
                             onClick = onDelete,
                         )
                     }

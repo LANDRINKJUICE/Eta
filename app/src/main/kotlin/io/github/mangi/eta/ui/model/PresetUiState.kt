@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import io.github.mangi.eta.agent.preset.PresetAuditEntry
 import io.github.mangi.eta.agent.preset.PresetMeta
 import io.github.mangi.eta.agent.preset.PresetPolicy
+import io.github.mangi.eta.agent.preset.PresetStore
 
 /** 预设编辑页的草稿状态；保存前所有改动只在这里。 */
 @Immutable
@@ -51,7 +52,7 @@ internal data class PresetUiState(
     /** 当前是否处于"不使用预设"：没有绑定也没默认，或绑定的是关闭哨兵。 */
     fun isOff(conversationId: String?): Boolean {
         val id = effectiveId(conversationId) ?: return true
-        return id == "off"
+        return id == PresetStore.OFF_ID
     }
 
     fun nameOf(presetId: String?): String? =

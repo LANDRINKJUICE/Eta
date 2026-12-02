@@ -595,6 +595,20 @@ seed 版本升到 5，老装机自动替换。
 
 **清理**：删除预设、恢复内置时一并清掉 `.arms.json`，避免同 id 复用带出旧文案。seed 版本 6。
 
+**UI 精修（复用 Eta 现有组件）**：
+
+- 预设页选择区从一排 `SwitchPreference` 改成**单选列表 + 末尾勾选**（`BasicComponent` +
+  `endActions`），语义上明确"预设互斥"；左侧按内置 id 给图标（破甲=Security、代码严格=Code、
+  闲聊=ChatBubble、自定义=Description）。
+- 所有入口行加 `startAction` 图标，与设置页 `SettingsIcon` 同一口径（24dp、右留 8dp）。
+- 页尾说明改用现成的 `FooterHint`；编辑器底部也加一行状态提示（有未保存修改 / 已保存）。
+- 编辑器工具档位三选一改成单选列表 + 勾选；名称卡、正文卡、四臂卡的输入框统一走
+  `PresetFieldColumn`（16dp 内边距 + 12dp 间距）。
+- 诊断页预览行改成"名称 + 字节统计 + 图标"，判定结果按命中与否换图标。
+- 审计页空态改用 `ListEmptyState`（图标 + 居中），事件行按类型配图标。
+- 清掉两条不再使用的文案（`preset_summary_selected` / `preset_summary_idle`）。
+- `PresetStore.isValidId` 排除 `off`，保证哨兵不会被当成真实预设 id。
+
 ---
 
 ### 2026-12-01：容器时间对齐手机时区（`cd33cde`）

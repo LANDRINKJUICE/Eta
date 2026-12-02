@@ -4,12 +4,26 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.preset.PresetTexts
+import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.model.PresetNotice
 import io.github.mangi.eta.ui.model.PresetUiState
@@ -18,9 +32,12 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 
-/** 会话预设：本会话用哪个（唯一开关），以及正文与策略的入口。 */
+/**
+ * 会话预设：本会话用哪个（唯一开关），以及正文与策略的入口。
+ *
+ * 选择用"单选列表 + 末尾勾选"而不是一排开关：预设是互斥的，开关会让人以为能多选。
+ */
 @Composable
 internal fun PresetScreen(
     state: PresetUiState,
@@ -44,8 +61,6 @@ internal fun PresetScreen(
     val editTitle = stringResource(R.string.preset_section_edit)
     val noneTitle = stringResource(R.string.preset_none)
     val noneSummary = stringResource(R.string.preset_none_summary)
-    val selectedSummary = stringResource(R.string.preset_summary_selected)
-    val idleSummary = stringResource(R.string.preset_summary_idle)
     val editSummary = stringResource(R.string.preset_edit_summary)
     val newTitle = stringResource(R.string.preset_new)
     val newSummary = stringResource(R.string.preset_new_summary)
@@ -87,26 +102,32 @@ internal fun PresetScreen(
             Card(
                 modifier = Modifier
                     .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 6.dp),
             ) {
-                BasicComponent(title = noConversationText)
-                SwitchPreference(
+                if (conversationId == null) {
+                    BasicComponent(title = noConversationText)
+                }
+                BasicComponent(
                     title = noneTitle,
                     summary = noneSummary,
-                    checked = presetOff,
-                    onCheckedChange = { checked -> if (checked) onSelect(null) },
+                    startAction = { PresetIcon(Icons.Rounded.Tune) },
+                    endActions = { SelectedMark(visible = presetOff) },
+                    onClick = { onSelect(null) },
                 )
                 state.presets.forEach { preset ->
-                    SwitchPreference(
+                    BasicComponent(
                         title = preset.name,
-                        summary = if (boundId == preset.id) selectedSummary else idleSummary,
-                        checked = boundId == preset.id,
-                            onCheckedChange = { checked ->
-                            if (checked) onSelect(preset.id) else onSelect(null)
+                        summary = buildString {
+                            if (preset.builtin) append(builtinBadge).append(" · ")
+                            append(editSummary)
                         },
+                        startAction = { PresetIcon(iconOf(preset.id)) },
+                        endActions = { SelectedMark(visible = !presetOff && boundId == preset.id) },
+                        onClick = { onSelect(preset.id) },
                     )
                 }
             }
+            FooterHint(text = noteText)
         }
         item(key = "preset_edit") {
             SmallTitle(editTitle)
@@ -124,17 +145,20 @@ internal fun PresetScreen(
                             append(editSummary)
                             if (preset.bytes > 0) append(" · ").append(sizeText)
                         },
+                        startAction = { PresetIcon(iconOf(preset.id)) },
                         onClick = { onEdit(preset.id) },
                     )
                 }
                 ArrowPreference(
                     title = newTitle,
                     summary = newSummary,
+                    startAction = { PresetIcon(Icons.Rounded.Add) },
                     onClick = onCreate,
                 )
                 ArrowPreference(
                     title = importTitle,
                     summary = importSummary,
+                    startAction = { PresetIcon(Icons.Rounded.Download) },
                     onClick = {
                         importer.launch(
                             arrayOf("application/json", "text/plain", "application/octet-stream"),
@@ -143,27 +167,38 @@ internal fun PresetScreen(
                 )
                 ArrowPreference(
                     title = auditTitle,
+                    startAction = { PresetIcon(Icons.Rounded.History) },
                     onClick = onOpenAudit,
                 )
                 ArrowPreference(
                     title = diagnosticsTitle,
                     summary = diagnosticsSummary,
+                    startAction = { PresetIcon(Icons.Rounded.Insights) },
                     onClick = { diagnosticsTarget?.let(onOpenDiagnostics) },
                 )
             }
         }
-        item(key = "preset_note") {
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
-            ) {
-                BasicComponent(
-                    title = noteText,
-                )
-            }
-        }
     }
+}
+
+/** 预设条目左侧图标：内置三套各有语义，自定义用通用图标。 */
+private fun iconOf(presetId: String): ImageVector = when (presetId) {
+    PresetTexts.ID_ARMOR -> Icons.Rounded.Security
+    PresetTexts.ID_CODE -> Icons.Rounded.Code
+    PresetTexts.ID_CHAT -> Icons.Rounded.ChatBubble
+    else -> Icons.Rounded.Description
+}
+
+/** 单选列表末尾的勾选：未选中时占位但不绘制，避免文字左右跳动。 */
+@Composable
+private fun SelectedMark(visible: Boolean) {
+    if (!visible) return
+    Icon(
+        imageVector = Icons.Rounded.Check,
+        contentDescription = null,
+        modifier = Modifier.size(20.dp),
+        tint = MiuixTheme.colorScheme.primary,
+    )
 }
 
 /** 预设页与编辑页共用的提示文案映射。 */

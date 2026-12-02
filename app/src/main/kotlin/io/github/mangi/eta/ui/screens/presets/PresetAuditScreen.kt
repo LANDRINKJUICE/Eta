@@ -7,6 +7,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Security
+import io.github.mangi.eta.ui.components.ListEmptyState
 import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.model.PresetUiState
 import java.time.Instant
@@ -36,18 +42,23 @@ internal fun PresetAuditScreen(
     ) {
         item(key = "preset_audit_section") {
             SmallTitle(sectionTitle)
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
-            ) {
-                if (state.audit.isEmpty()) {
-                    BasicComponent(title = emptyText)
-                } else {
+            if (state.audit.isEmpty()) {
+                ListEmptyState(
+                    title = emptyText,
+                    icon = Icons.Rounded.History,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+            } else {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                ) {
                     state.audit.forEach { entry ->
                         val label = stringResource(auditEventRes(entry.event))
                         BasicComponent(
                             title = label,
+                            startAction = { PresetIcon(icon = auditEventIcon(entry.event)) },
                             summary = buildString {
                                 append(formatTime(entry.ts))
                                 val presetName = names[entry.presetId] ?: entry.presetId
@@ -82,3 +93,11 @@ private fun formatTime(epochMillis: Long): String =
             Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(TIME_FORMATTER)
         }.getOrDefault("--")
     }
+
+/** 审计事件图标：与文案语义对齐，扫一眼就能分出"注入/重试/续写"。 */
+private fun auditEventIcon(event: String): androidx.compose.ui.graphics.vector.ImageVector = when (event) {
+    "preset_applied" -> Icons.Rounded.Security
+    "preset_missing" -> Icons.Rounded.History
+    "continue_truncated" -> Icons.Rounded.Bolt
+    else -> Icons.Rounded.Refresh
+}

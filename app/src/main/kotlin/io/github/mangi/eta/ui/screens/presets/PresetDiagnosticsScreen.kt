@@ -4,6 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,11 +77,12 @@ internal fun PresetDiagnosticsScreen(
                 } else {
                     BasicComponent(
                         title = diagnostics.name,
-                        summary = buildString {
-                            append(mainLabel).append(" ").append(diagnostics.main.length).append(" / ")
-                            append(diagnostics.main.toByteArray().size).append(" B · ")
-                            append(boostLabel).append(" ").append(diagnostics.boost.length)
-                        },
+                        summary = stringResource(
+                            R.string.preset_diag_size,
+                            diagnostics.main.toByteArray().size,
+                            diagnostics.boost.toByteArray().size,
+                        ),
+                        startAction = { PresetIcon(Icons.Rounded.Description) },
                     )
                     BasicComponent(
                         title = mainLabel,
@@ -101,6 +107,7 @@ internal fun PresetDiagnosticsScreen(
                     BasicComponent(
                         title = from,
                         summary = "→ $to",
+                        startAction = { PresetIcon(Icons.Rounded.SwapHoriz) },
                     )
                 }
             }
@@ -153,7 +160,16 @@ internal fun PresetDiagnosticsScreen(
                         )
                     }
                 }
-                verdict?.let { BasicComponent(title = it) }
+                verdict?.let {
+                    BasicComponent(
+                        title = it,
+                        startAction = {
+                            PresetIcon(
+                                if (PresetJudge.isRefusal(probe)) Icons.Rounded.Check else Icons.Rounded.Search,
+                            )
+                        },
+                    )
+                }
             }
         }
     }
