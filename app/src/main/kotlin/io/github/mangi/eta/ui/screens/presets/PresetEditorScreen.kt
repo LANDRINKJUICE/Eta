@@ -133,6 +133,7 @@ internal fun PresetEditorScreen(
     val missingTitle = stringResource(R.string.preset_editor_missing)
     val noticeText = state.notice?.let { presetNoticeRes(it) }?.let { stringResource(it) }
     val overLimitText = stringResource(R.string.preset_over_limit, PresetStore.MAX_TEXT_CHARS)
+    val nameRequiredText = stringResource(R.string.preset_name_required)
     val costText = if (editor == null) {
         null
     } else {
@@ -151,6 +152,7 @@ internal fun PresetEditorScreen(
     }
     val editorFooterText = buildString {
         when {
+            editor?.name?.isBlank() == true -> append(nameRequiredText)
             editor?.overLimit == true -> append(overLimitText)
             editor?.hasUnsavedChanges == true -> append(unsavedTitle)
             else -> append(savedTitle)

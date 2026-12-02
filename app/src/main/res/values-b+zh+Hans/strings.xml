@@ -1675,6 +1675,7 @@
     <string name="preset_import_all_summary">恢复整包备份：内置回填，自定义新增</string>
     <string name="preset_history_open">编辑历史</string>
     <string name="preset_history_open_summary">查看并回滚以前的版本</string>
-    <string name="preset_diag_cost">每轮约 %1$d tokens</string>
+    <string name="preset_diag_cost">首轮约 %1$d tokens（命中前缀缓存后更低）</string>
     <string name="preset_diag_cost_label">成本估算</string>
+    <string name="preset_name_required">先给这个预设起个名字才能保存。</string>
 </resources>

@@ -1694,6 +1694,7 @@
     <string name="preset_import_all_summary">Restore a full export; built-ins are filled, customs are added</string>
     <string name="preset_history_open">Edit history</string>
     <string name="preset_history_open_summary">Review and roll back previous versions</string>
-    <string name="preset_diag_cost">≈ %1$d tokens per turn</string>
+    <string name="preset_diag_cost">≈ %1$d tokens for the first turn (cheaper once the prefix cache hits)</string>
     <string name="preset_diag_cost_label">Cost estimate</string>
+    <string name="preset_name_required">Give this preset a name before saving.</string>
 </resources>

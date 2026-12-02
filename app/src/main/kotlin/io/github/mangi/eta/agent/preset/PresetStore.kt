@@ -243,8 +243,11 @@ internal object PresetStore {
         }
         ensureSeeded(context)
         // 覆盖前先留一份旧版本；新建或旧版本为空时不记，避免历史里堆空条目。
-        snapshot(context, id)?.takeIf { it.main.isNotBlank() || it.boost.isNotBlank() }
-            ?.let { previous -> PresetHistory.record(context, id, previous) }
+        // 历史是附加能力：它失败绝不能挡住保存本身。
+        runCatching {
+            snapshot(context, id)?.takeIf { it.main.isNotBlank() || it.boost.isNotBlank() }
+                ?.let { previous -> PresetHistory.record(context, id, previous) }
+        }
         return runCatching {
             writeText(textFile(context, id), main)
             if (boost.isBlank()) {
@@ -349,8 +352,10 @@ internal object PresetStore {
             PresetTexts.ID_CODE -> PresetPolicy(refusalRetry = false, continueOnTruncation = true)
             else -> PresetPolicy(tools = PresetToolProfile.NONE)
         }
-        snapshot(context, id)?.takeIf { it.main.isNotBlank() || it.boost.isNotBlank() }
-            ?.let { previous -> PresetHistory.record(context, id, previous) }
+        runCatching {
+            snapshot(context, id)?.takeIf { it.main.isNotBlank() || it.boost.isNotBlank() }
+                ?.let { previous -> PresetHistory.record(context, id, previous) }
+        }
         return runCatching {
             writeText(textFile(context, id), text)
             if (boost.isBlank()) boostFile(context, id).delete() else writeText(boostFile(context, id), boost)

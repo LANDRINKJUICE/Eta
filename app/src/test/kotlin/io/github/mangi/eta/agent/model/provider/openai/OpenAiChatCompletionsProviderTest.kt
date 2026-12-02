@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -498,6 +499,25 @@ class OpenAiChatCompletionsProviderTest {
             assertEquals(250, parsed.cacheWriteTokens)
             assertEquals(120, parsed.outputTokens)
         }
+    }
+
+    /**
+     * 预设把工具档位裁成空时，请求里不能出现 "tools": []：
+     * 部分 OpenAI 兼容端点会直接 400，且没有 tools 时 tool_choice 属于非法组合。
+     */
+    @Test
+    fun emptyToolCatalogOmitsToolsAndToolChoice() {
+        val captured = AtomicReference<String>()
+        val body = buildString {
+            append(sseChunk(JSONObject().put("content", "好的"), finishReason = "stop"))
+            append("data: [DONE]\n\n")
+        }
+        withSseServer(body, onRequest = { captured.set(it) }) { baseUrl ->
+            OpenAiChatCompletionsProvider.complete(providerRequest(baseUrl), AgentRunController()) { }
+        }
+        val sent = JSONObject(captured.get())
+        assertFalse("空工具目录不应发送 tools 字段", sent.has("tools"))
+        assertFalse("没有 tools 时不应发送 tool_choice", sent.has("tool_choice"))
     }
 
     private fun providerRequest(
