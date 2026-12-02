@@ -621,8 +621,11 @@ seed 版本升到 5，老装机自动替换。
 
 - `PresetStore.create(…, fromId)` 现在整份克隆（含四臂），配合预设页内置行的「复制」按钮，
   可以"复制破甲再改"而不动原版；副本名自动带「副本」后缀并直接打开编辑器。
-- CI 增加 `:app:testDebugUnitTest` 步骤：此前 `magpie-build.yml` 只构建不测试，
-  写的单元测试不会被执行。新增 `PresetToolFilterTest`、两条超限拒绝用例。
+- CI 增加预设单元测试步骤，范围限定 `io.github.mangi.eta.agent.preset.*`：此前
+  `magpie-build.yml` 只构建不测试，写的测试永远不会被执行。全量测试里有两处上游既有失败
+  （`AlpineEnvironmentInstallerTest`、`GeminiProviderConfigurationTest`，最后修改于 4.0.0 发布提交），
+  与预设无关，放在功能分支 CI 里会长期变红；全量测试仍由 `pr-check.yml` 负责。
+  新增 `PresetToolFilterTest` 与两条超限拒绝用例。
 
 ---
 
