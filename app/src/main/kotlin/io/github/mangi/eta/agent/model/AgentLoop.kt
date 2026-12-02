@@ -174,7 +174,9 @@ internal class AgentLoop(
                 roleplayContext?.projectMessages(messages) ?: messages,
             )
             // 预设补丁只加在本次请求的投影上：messages / transcript 一个字节都不动。
-            // 每一轮都加临场重申；重试轮再叠加 nudge / seed。
+            // 只有"用户新输入"轮才贴临场重申：工具循环轮的最后一条是 tool 结果，
+            // 改写它会破坏工具协议；追加 system 消息又会让 Anthropic 的 system 前缀缓存
+            // 每轮失效（代价远大于这一段的收益）。工具循环本身仍在信封与正文的约束下。
             if (preset != null && purpose == ProviderRequestPurpose.CHAT) {
                 val nudge = presetNudge
                 val seed = presetSeed
