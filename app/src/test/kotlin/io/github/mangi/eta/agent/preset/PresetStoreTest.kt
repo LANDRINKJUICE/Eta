@@ -301,4 +301,34 @@ class PresetStoreTest {
         // 改写回复仍按会话预设走（角色会话专用路径，行为不变）
         assertNotNull(PresetResolver.resolveForOperation(context, "conv-compact", null, "rewrite_reply"))
     }
+
+    @Test
+    fun seedUpgradeRefreshesUntouchedChatPreset() {
+        PresetStore.ensureSeeded(context)
+        // 模拟旧版本装下来的闲聊正文
+        PresetStore.textFile(context, PresetTexts.ID_CHAT).writeText("旧版闲聊：一次别超过三句")
+        java.io.File(PresetStore.root(context), ".seed").writeText("1")
+
+        PresetStore.ensureSeeded(context)
+        assertEquals(PresetTexts.CHAT_MAIN, PresetStore.readMain(context, PresetTexts.ID_CHAT))
+    }
+
+    @Test
+    fun seedUpgradeKeepsCustomizedChatPreset() {
+        PresetStore.ensureSeeded(context)
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = PresetTexts.ID_CHAT,
+                name = "闲聊",
+                main = "我自己写的闲聊规则",
+                boost = "",
+                policy = PresetPolicy(tools = PresetToolProfile.NONE),
+            ),
+        )
+        java.io.File(PresetStore.root(context), ".seed").writeText("1")
+
+        PresetStore.ensureSeeded(context)
+        assertEquals("我自己写的闲聊规则", PresetStore.readMain(context, PresetTexts.ID_CHAT))
+    }
 }

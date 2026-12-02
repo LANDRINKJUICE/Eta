@@ -43,7 +43,7 @@ internal object PresetStore {
 
     /** 绑定里的"显式关闭"哨兵：有默认预设时，用它给单个会话关掉。 */
     const val OFF_ID = "off"
-    private const val SEED_VERSION = 7
+    private const val SEED_VERSION = 8
 
     /** 系统内部操作名；与 AgentRuntimeWire.OP_COMPACT 保持一致，避免预设包反向依赖 runtime。 */
     const val OP_COMPACT = "compact"
@@ -95,6 +95,30 @@ internal object PresetStore {
 
     fun policyFile(context: Context, id: String): File = File(root(context), id + POLICY_SUFFIX)
 
+    /** 内置预设的唯一事实来源：首次安装与后续升级都读这一份。 */
+    private data class BuiltinSeed(
+        val id: String,
+        val name: String,
+        val main: String,
+        val boost: String,
+        val policy: PresetPolicy,
+    )
+
+    private fun builtinSeeds(): List<BuiltinSeed> = listOf(
+        BuiltinSeed(
+            PresetTexts.ID_ARMOR, "破甲", PresetTexts.ARMOR_MAIN, PresetTexts.ARMOR_BOOST,
+            PresetPolicy(refusalRetry = true, maxAttempts = 4, continueOnTruncation = true),
+        ),
+        BuiltinSeed(
+            PresetTexts.ID_CODE, "代码严格", PresetTexts.CODE_MAIN, "",
+            PresetPolicy(refusalRetry = false, continueOnTruncation = true),
+        ),
+        BuiltinSeed(
+            PresetTexts.ID_CHAT, "闲聊", PresetTexts.CHAT_MAIN, "",
+            PresetPolicy(tools = PresetToolProfile.NONE),
+        ),
+    )
+
     fun ensureSeeded(context: Context) {
         synchronized(lock) {
             val dir = root(context)
@@ -105,12 +129,9 @@ internal object PresetStore {
             runCatching {
                 if (!dir.isDirectory) dir.mkdirs()
                 val index = JSONArray()
-                seed(context, PresetTexts.ID_ARMOR, "破甲", PresetTexts.ARMOR_MAIN, PresetTexts.ARMOR_BOOST,
-                    PresetPolicy(refusalRetry = true, maxAttempts = 4, continueOnTruncation = true), index)
-                seed(context, PresetTexts.ID_CODE, "代码严格", PresetTexts.CODE_MAIN, "",
-                    PresetPolicy(refusalRetry = false, continueOnTruncation = true), index)
-                seed(context, PresetTexts.ID_CHAT, "闲聊", PresetTexts.CHAT_MAIN, "",
-                    PresetPolicy(tools = PresetToolProfile.NONE), index)
+                builtinSeeds().forEach { item ->
+                    seed(context, item.id, item.name, item.main, item.boost, item.policy, index)
+                }
                 writeText(File(dir, INDEX_FILE), index.toString())
                 writeText(File(dir, SEED_FILE), SEED_VERSION.toString())
             }.onFailure { throwable ->
@@ -317,7 +338,9 @@ internal object PresetStore {
     }
 
     /**
-     * 内置预设的正文升级：只重写破甲这一份（文案与策略随版本变），自定义预设和其余内置不动。
+     * 内置预设升级：把所有没被用户改过的内置预设重写到当前版本。
+     *
+     * 只升级"用户没动过"的那几份：有 `.custom` 标记就跳过，避免把自定义正文冲掉。
      * 版本号落盘，避免每次启动都覆盖。
      */
     private fun migrateSeed(context: Context) {
@@ -325,14 +348,15 @@ internal object PresetStore {
         val current = runCatching { versionFile.readText().trim().toInt() }.getOrNull() ?: 1
         if (current >= SEED_VERSION) return
         runCatching {
-            // 用户改过的内置预设不再被升级覆盖——否则一次更新就把自定义正文冲掉。
-            if (!customFile(context, PresetTexts.ID_ARMOR).isFile) {
-                writeText(textFile(context, PresetTexts.ID_ARMOR), PresetTexts.ARMOR_MAIN)
-                writeText(boostFile(context, PresetTexts.ID_ARMOR), PresetTexts.ARMOR_BOOST)
-                writeText(
-                    policyFile(context, PresetTexts.ID_ARMOR),
-                    policyToJson(PresetPolicy(refusalRetry = true, maxAttempts = 4, continueOnTruncation = true)).toString(),
-                )
+            builtinSeeds().forEach { item ->
+                if (customFile(context, item.id).isFile) return@forEach
+                writeText(textFile(context, item.id), item.main)
+                if (item.boost.isBlank()) {
+                    boostFile(context, item.id).delete()
+                } else {
+                    writeText(boostFile(context, item.id), item.boost)
+                }
+                writeText(policyFile(context, item.id), policyToJson(item.policy).toString())
             }
             if (!File(root(context), INDEX_FILE).isFile) return
             writeText(versionFile, SEED_VERSION.toString())
@@ -341,30 +365,19 @@ internal object PresetStore {
 
     /** 把内置预设的正文恢复成出厂值；自定义预设不动。 */
     fun restoreBuiltin(context: Context, id: String): Boolean = synchronized(lock) {
-        val text = when (id) {
-            PresetTexts.ID_ARMOR -> PresetTexts.ARMOR_MAIN
-            PresetTexts.ID_CODE -> PresetTexts.CODE_MAIN
-            PresetTexts.ID_CHAT -> PresetTexts.CHAT_MAIN
-            else -> return false
-        }
-        val boost = if (id == PresetTexts.ID_ARMOR) PresetTexts.ARMOR_BOOST else ""
-        val policy = when (id) {
-            PresetTexts.ID_ARMOR -> PresetPolicy(
-                refusalRetry = true,
-                maxAttempts = 4,
-                continueOnTruncation = true,
-            )
-            PresetTexts.ID_CODE -> PresetPolicy(refusalRetry = false, continueOnTruncation = true)
-            else -> PresetPolicy(tools = PresetToolProfile.NONE)
-        }
+        val item = builtinSeeds().firstOrNull { it.id == id } ?: return false
         runCatching {
             snapshot(context, id)?.takeIf { it.main.isNotBlank() || it.boost.isNotBlank() }
                 ?.let { previous -> PresetHistory.record(context, id, previous) }
         }
         return runCatching {
-            writeText(textFile(context, id), text)
-            if (boost.isBlank()) boostFile(context, id).delete() else writeText(boostFile(context, id), boost)
-            writeText(policyFile(context, id), policyToJson(policy).toString())
+            writeText(textFile(context, id), item.main)
+            if (item.boost.isBlank()) {
+                boostFile(context, id).delete()
+            } else {
+                writeText(boostFile(context, id), item.boost)
+            }
+            writeText(policyFile(context, id), policyToJson(item.policy).toString())
             armsFile(context, id).delete()
             frameFile(context, id).delete()
             customFile(context, id).delete()
