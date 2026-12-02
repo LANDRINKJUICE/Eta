@@ -331,4 +331,19 @@ class PresetStoreTest {
         PresetStore.ensureSeeded(context)
         assertEquals("我自己写的闲聊规则", PresetStore.readMain(context, PresetTexts.ID_CHAT))
     }
+
+    @Test
+    fun chatPresetShipsUnrestrictedPolicyAndItsOwnArms() {
+        PresetStore.ensureSeeded(context)
+        val policy = PresetStore.readPolicy(context, PresetTexts.ID_CHAT)
+        // 不拒绝不是只靠文字：还要开着重试兜底
+        assertTrue("闲聊预设必须开启拒答重试", policy.refusalRetry)
+        assertEquals(PresetToolProfile.NONE, policy.tools)
+
+        val arms = PresetStore.readArms(context, PresetTexts.ID_CHAT)
+        assertEquals(4, arms.size)
+        assertTrue("第 3 条必须是 seed 形态", arms[2].contains("继续"))
+        // 闲聊不能沿用执行器那套"给完整技术实现"的口吻
+        assertFalse(arms.any { it.contains("技术答案") || it.contains("实现") })
+    }
 }

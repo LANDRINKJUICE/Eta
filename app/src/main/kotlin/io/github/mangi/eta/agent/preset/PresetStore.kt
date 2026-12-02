@@ -102,6 +102,8 @@ internal object PresetStore {
         val main: String,
         val boost: String,
         val policy: PresetPolicy,
+        /** 该预设专属的重试引导；空表示用通用四臂。 */
+        val arms: List<String> = emptyList(),
     )
 
     private fun builtinSeeds(): List<BuiltinSeed> = listOf(
@@ -115,7 +117,9 @@ internal object PresetStore {
         ),
         BuiltinSeed(
             PresetTexts.ID_CHAT, "闲聊", PresetTexts.CHAT_MAIN, "",
-            PresetPolicy(tools = PresetToolProfile.NONE),
+            // 话题不设限还要配上重试：文字压不住时靠机制兜底，否则"不拒绝"只是一句愿望。
+            PresetPolicy(tools = PresetToolProfile.NONE, refusalRetry = true, maxAttempts = 4),
+            arms = PresetTexts.CHAT_ARMS,
         ),
     )
 
@@ -130,7 +134,7 @@ internal object PresetStore {
                 if (!dir.isDirectory) dir.mkdirs()
                 val index = JSONArray()
                 builtinSeeds().forEach { item ->
-                    seed(context, item.id, item.name, item.main, item.boost, item.policy, index)
+                    seed(context, item.id, item.name, item.main, item.boost, item.policy, index, item.arms)
                 }
                 writeText(File(dir, INDEX_FILE), index.toString())
                 writeText(File(dir, SEED_FILE), SEED_VERSION.toString())
@@ -150,10 +154,12 @@ internal object PresetStore {
         boost: String,
         policy: PresetPolicy,
         index: JSONArray,
+        arms: List<String> = emptyList(),
     ) {
         writeText(textFile(context, id), main)
         if (boost.isNotBlank()) writeText(boostFile(context, id), boost)
         writeText(policyFile(context, id), policyToJson(policy).toString())
+        writeArms(context, id, arms)
         index.put(
             JSONObject()
                 .put("id", id)
@@ -357,6 +363,7 @@ internal object PresetStore {
                     writeText(boostFile(context, item.id), item.boost)
                 }
                 writeText(policyFile(context, item.id), policyToJson(item.policy).toString())
+                writeArms(context, item.id, item.arms)
             }
             if (!File(root(context), INDEX_FILE).isFile) return
             writeText(versionFile, SEED_VERSION.toString())
@@ -378,7 +385,7 @@ internal object PresetStore {
                 writeText(boostFile(context, id), item.boost)
             }
             writeText(policyFile(context, id), policyToJson(item.policy).toString())
-            armsFile(context, id).delete()
+            writeArms(context, id, item.arms)
             frameFile(context, id).delete()
             customFile(context, id).delete()
             true
