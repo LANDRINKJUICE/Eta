@@ -8,7 +8,7 @@ import org.json.JSONObject
  *
  * 设计约束：
  * - 只暴露预设这一层语义，模型拿不到文件路径，也不需要知道存储布局；
- * - 读工具（list/read）与写工具分开声明，`PresetToolFilter.READ_ONLY` 依赖这个划分；
+ * - 读工具（list/read）与写工具分开声明，`PresetToolProfile.READ_ONLY` 依赖这个划分；
  * - 所有写入都走 `PresetStore.save`，与界面同一条校验路径（长度上限、原子写、历史快照）。
  */
 internal object AgentPresetToolCatalog {
