@@ -74,9 +74,13 @@ internal data class PresetRun(
     fun armText(attempt: Int): String =
         arms.getOrNull(attempt - 1)?.takeIf { it.isNotBlank() } ?: PresetTexts.defaultArm(attempt)
 
-    /** 实际注入的系统提示正文；关掉信封时原样使用。 */
+    /**
+     * 实际注入的系统提示正文；关掉信封时原样使用。
+     *
+     * 正文为空时返回空串：只填了强化段的预设不应该注入一个空的 <session_preset> 块。
+     */
     fun injectedMain(): String =
-        PresetTexts.injectedMain(main, policy.envelope, frame.envelope)
+        if (main.isBlank()) "" else PresetTexts.injectedMain(main, policy.envelope, frame.envelope)
 
     /** 实际注入的尾部回执；关掉信封时只发用户自己的强化段。 */
     fun injectedTail(): String =

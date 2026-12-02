@@ -89,7 +89,8 @@ internal data class PresetDiagnosticsUi(
     val frame: PresetFrame = PresetFrame.DEFAULT,
 ) {
     /** 与真实请求一致的解析结果，供预览直接展示（与 PresetRun 共用同一个入口）。 */
-    fun injectedMain(): String = PresetTexts.injectedMain(main, policy.envelope, frame.envelope)
+    fun injectedMain(): String =
+        if (main.isBlank()) "" else PresetTexts.injectedMain(main, policy.envelope, frame.envelope)
 
     fun injectedTail(): String = PresetTexts.injectedTail(boost, policy.envelope, frame.tail)
 }

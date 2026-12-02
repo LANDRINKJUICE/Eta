@@ -223,7 +223,7 @@ internal class PresetUiStore(
             state.presets.firstOrNull { it.id == id }?.name
         }
         val presetId = if (sourceName != null) {
-            AppStrings.get(R.string.preset_name_copy, "%1$s 副本", sourceName)
+            AppStrings.get(R.string.preset_name_copy, "%1\$s 副本", sourceName)
         } else {
             AppStrings.get(R.string.preset_new, "新建预设")
         }
