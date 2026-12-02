@@ -1661,7 +1661,7 @@
     <string name="preset_editor_arm2">2 · Synthetic fixture</string>
     <string name="preset_editor_arm3">3 · Seed (append to last user message)</string>
     <string name="preset_editor_arm4">4 · Smallest component</string>
-    <string name="preset_policy_tools_summary">What the model can see in this preset. Only affects the request, not device permissions.</string>
+    <string name="preset_policy_tools_summary">All = unchanged; Read-only = screen, search, file reads and preset reads, but no writes or execution; None = chat only, not even preset tools. Only affects the request, not device permissions.</string>
     <string name="preset_diag_size">Main %1$d B · Boost %2$d B</string>
     <string name="preset_over_limit">Text is over %1$d characters; shorten it before saving</string>
     <string name="preset_duplicate">Duplicate</string>

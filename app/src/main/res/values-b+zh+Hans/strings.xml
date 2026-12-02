@@ -1642,7 +1642,7 @@
     <string name="preset_editor_arm2">2 · 合成夹具</string>
     <string name="preset_editor_arm3">3 · seed（贴到用户消息末尾）</string>
     <string name="preset_editor_arm4">4 · 最小可交付组件</string>
-    <string name="preset_policy_tools_summary">这个预设下模型能看到哪些工具；只影响请求，不改设备权限。</string>
+    <string name="preset_policy_tools_summary">全部＝照常；只读＝看屏幕、搜索、读文件、读预设，不能写也不能执行；不提供＝纯对话，连预设工具也拿不到。只影响请求，不改设备权限。</string>
     <string name="preset_diag_size">正文 %1$d B · 强化段 %2$d B</string>
     <string name="preset_over_limit">内容超过 %1$d 字，缩短后才能保存</string>
     <string name="preset_duplicate">复制</string>
