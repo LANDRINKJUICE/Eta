@@ -24,6 +24,8 @@ internal fun SettingsTextField(
     value: String,
     secret: Boolean = false,
     singleLine: Boolean = true,
+    /** 多行时的最大可见行数；null 表示不限制（沿用旧行为）。 */
+    maxLines: Int? = null,
     enabled: Boolean = true,
     inputTransformation: InputTransformation? = if (singleLine) TrimWhitespace else null,
     onChange: (String) -> Unit,
@@ -54,7 +56,11 @@ internal fun SettingsTextField(
             state = fieldState,
             inputTransformation = inputTransformation,
             label = label,
-            lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
+            lineLimits = when {
+                singleLine -> TextFieldLineLimits.SingleLine
+                maxLines != null -> TextFieldLineLimits.MultiLine(maxHeightInLines = maxLines)
+                else -> TextFieldLineLimits.Default
+            },
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
         )

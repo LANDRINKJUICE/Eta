@@ -79,11 +79,15 @@ internal fun PresetScreen(
     val boundId = state.effectiveId(conversationId)
     val presetOff = state.isOff(conversationId)
     val pageTitle = stringResource(R.string.route_presets)
-    val currentTitle = stringResource(R.string.preset_section_current)
+    // 没有打开的会话时，这里选的是"默认预设"，标题要跟着变，不能还写"本会话"。
+    val currentTitle = stringResource(
+        if (conversationId == null) R.string.preset_section_default else R.string.preset_section_current,
+    )
     val editTitle = stringResource(R.string.preset_section_edit)
     val noneTitle = stringResource(R.string.preset_none)
     val noneSummary = stringResource(R.string.preset_none_summary)
     val editSummary = stringResource(R.string.preset_edit_summary)
+    val unconfiguredText = stringResource(R.string.preset_unconfigured)
     val newTitle = stringResource(R.string.preset_new)
     val newSummary = stringResource(R.string.preset_new_summary)
     val noteText = stringResource(R.string.preset_page_note)
@@ -149,7 +153,7 @@ internal fun PresetScreen(
                         title = preset.name,
                         summary = buildString {
                             if (preset.builtin) append(builtinBadge).append(" · ")
-                            append(editSummary)
+                            if (preset.bytes == 0) append(unconfiguredText) else append(editSummary)
                         },
                         startAction = { PresetIcon(iconOf(preset.id)) },
                         endActions = { SelectedMark(visible = !presetOff && boundId == preset.id) },
@@ -172,21 +176,22 @@ internal fun PresetScreen(
                         title = preset.name,
                         summary = buildString {
                             if (preset.builtin) append(builtinBadge).append(" · ")
-                            append(editSummary)
-                            if (preset.bytes > 0) append(" · ").append(sizeText)
+                            if (preset.bytes == 0) {
+                                append(unconfiguredText)
+                            } else {
+                                append(editSummary).append(" · ").append(sizeText)
+                            }
                         },
                         startAction = { PresetIcon(iconOf(preset.id)) },
                         endActions = {
-                            // 内置预设改不动原版，给一个"复制一份再改"的入口。
-                            if (preset.builtin) {
-                                TextButton(
-                                    text = duplicateTitle,
-                                    minWidth = 0.dp,
-                                    minHeight = 32.dp,
-                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    onClick = { onDuplicate(preset.id) },
-                                )
-                            }
+                            // 任何预设都能复制：内置的用来"留原版再改"，自定义的用来做分支版本。
+                            TextButton(
+                                text = duplicateTitle,
+                                minWidth = 0.dp,
+                                minHeight = 32.dp,
+                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                onClick = { onDuplicate(preset.id) },
+                            )
                         },
                         onClick = { onEdit(preset.id) },
                     )

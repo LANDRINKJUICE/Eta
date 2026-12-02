@@ -57,6 +57,8 @@ internal data class PresetUiState(
     val history: List<PresetVersion> = emptyList(),
     val historyPresetId: String? = null,
     val isSaving: Boolean = false,
+    /** 详情类页面（编辑器 / 诊断 / 历史）正在读盘；用来区分"还没加载"和"真的不存在"。 */
+    val isLoadingDetail: Boolean = false,
     val notice: PresetNotice? = null,
 ) {
     fun bindingOf(conversationId: String?): String? =

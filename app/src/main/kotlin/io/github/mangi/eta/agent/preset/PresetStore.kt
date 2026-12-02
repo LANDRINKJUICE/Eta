@@ -1,7 +1,9 @@
 package io.github.mangi.eta.agent.preset
 
 import android.content.Context
+import io.github.mangi.eta.R
 import io.github.mangi.eta.core.AndroidAgentLogger
+import io.github.mangi.eta.core.AppStrings
 import io.github.mangi.eta.core.safeLogType
 import org.json.JSONArray
 import org.json.JSONObject
@@ -544,7 +546,8 @@ internal object PresetStore {
         val boost = json.optString("boost")
         if (main.length > MAX_TEXT_CHARS || boost.length > MAX_TEXT_CHARS) return null
         if (main.isBlank() && boost.isBlank()) return null
-        val name = json.optString("name").trim().take(MAX_NAME_CHARS).ifBlank { "导入预设" }
+        val name = json.optString("name").trim().take(MAX_NAME_CHARS)
+            .ifBlank { AppStrings.get(R.string.preset_name_imported, "导入预设") }
         val policy = PresetPolicy(
             tools = PresetToolProfile.fromWire(json.optString("tools")),
             refusalRetry = json.optBoolean("refusalRetry", false),

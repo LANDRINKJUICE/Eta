@@ -69,7 +69,11 @@ internal fun PresetEditorScreen(
     onExport: (Uri) -> Unit,
     onNoticeShown: () -> Unit,
 ) {
-    LaunchedEffect(presetId) { onLoad() }
+    // 只在"这个预设还没进编辑器"时读盘：从历史/诊断返回时编辑器仍在内存里，
+    // 重新读盘会把用户没保存的改动直接覆盖掉。
+    LaunchedEffect(presetId) {
+        if (state.editor?.id != presetId) onLoad()
+    }
     var showDelete by rememberSaveable { mutableStateOf(false) }
     var showRestore by rememberSaveable { mutableStateOf(false) }
     var showDiscard by rememberSaveable { mutableStateOf(false) }
@@ -234,7 +238,7 @@ internal fun PresetEditorScreen(
         },
     ) {
         if (editor == null) {
-            item(key = "preset_editor_empty") {
+            if (!state.isLoadingDetail) item(key = "preset_editor_empty") {
                 Card(
                     modifier = Modifier
                         .padding(horizontal = 12.dp)
@@ -284,12 +288,14 @@ internal fun PresetEditorScreen(
                             label = mainLabel,
                             value = editor.main,
                             singleLine = false,
+                            maxLines = 12,
                             onChange = onMainChange,
                         )
                         SettingsTextField(
                             label = boostLabel,
                             value = editor.boost,
                             singleLine = false,
+                            maxLines = 8,
                             onChange = onBoostChange,
                         )
                     }
@@ -308,18 +314,21 @@ internal fun PresetEditorScreen(
                             label = frameEnvelopeLabel,
                             value = editor.frame.envelope,
                             singleLine = false,
+                            maxLines = 6,
                             onChange = { value -> onFrameChange { it.copy(envelope = value) } },
                         )
                         SettingsTextField(
                             label = frameTailLabel,
                             value = editor.frame.tail,
                             singleLine = false,
+                            maxLines = 6,
                             onChange = { value -> onFrameChange { it.copy(tail = value) } },
                         )
                         SettingsTextField(
                             label = frameAssertionLabel,
                             value = editor.frame.assertion,
                             singleLine = false,
+                            maxLines = 6,
                             onChange = { value -> onFrameChange { it.copy(assertion = value) } },
                         )
                         TextButton(
@@ -344,6 +353,7 @@ internal fun PresetEditorScreen(
                                 label = label,
                                 value = editor.arms.getOrElse(index) { "" },
                                 singleLine = false,
+                                maxLines = 5,
                                 onChange = { value -> onArmChange(index, value) },
                             )
                         }

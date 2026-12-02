@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetAudit
 import io.github.mangi.eta.agent.preset.PresetFrame
 import io.github.mangi.eta.agent.preset.PresetHistory
@@ -13,6 +14,7 @@ import io.github.mangi.eta.agent.preset.PresetVersion
 import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.preset.PresetTexts
+import io.github.mangi.eta.core.AppStrings
 import io.github.mangi.eta.ui.model.PresetDiagnosticsUi
 import io.github.mangi.eta.ui.model.PresetEditorUi
 import io.github.mangi.eta.ui.model.PresetNotice
@@ -66,6 +68,7 @@ internal class PresetUiStore(
 
     /** 诊断页：读一次正文与强化段，用来本地预览，不发网络请求。 */
     fun openDiagnostics(presetId: String) {
+        state = state.copy(isLoadingDetail = true)
         scope.launch(Dispatchers.IO) {
             val meta = runCatching { PresetStore.index(appContext).firstOrNull { it.id == presetId } }.getOrNull()
             val main = runCatching { PresetStore.readMain(appContext, presetId) }.getOrDefault("")
@@ -86,16 +89,20 @@ internal class PresetUiStore(
                             frame = frame,
                         )
                     },
+                    isLoadingDetail = false,
                 )
             }
         }
     }
 
     fun openEditor(presetId: String) {
+        state = state.copy(isLoadingDetail = true)
         scope.launch(Dispatchers.IO) {
             val meta = runCatching { PresetStore.index(appContext).firstOrNull { it.id == presetId } }.getOrNull()
             if (meta == null) {
-                withContext(Dispatchers.Main) { state = state.copy(editor = null) }
+                withContext(Dispatchers.Main) {
+                    state = state.copy(editor = null, isLoadingDetail = false)
+                }
                 return@launch
             }
             val main = runCatching { PresetStore.readMain(appContext, presetId) }.getOrDefault("")
@@ -123,13 +130,14 @@ internal class PresetUiStore(
                         frame = frame,
                         savedFrame = frame,
                     ),
+                    isLoadingDetail = false,
                 )
             }
         }
     }
 
     fun closeEditor() {
-        state = state.copy(editor = null)
+        state = state.copy(editor = null, isLoadingDetail = false)
     }
 
     fun updateName(value: String) = updateEditor { it.copy(name = value.take(PresetStore.MAX_NAME_CHARS)) }
@@ -214,7 +222,11 @@ internal class PresetUiStore(
         val sourceName = fromId?.let { id ->
             state.presets.firstOrNull { it.id == id }?.name
         }
-        val presetId = if (sourceName != null) "$sourceName 副本" else "新建预设"
+        val presetId = if (sourceName != null) {
+            AppStrings.get(R.string.preset_name_copy, "%1$s 副本", sourceName)
+        } else {
+            AppStrings.get(R.string.preset_new, "新建预设")
+        }
         scope.launch(Dispatchers.IO) {
             val created = runCatching { PresetStore.create(appContext, presetId, fromId) }.getOrNull()
             val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
@@ -295,10 +307,15 @@ internal class PresetUiStore(
 
     /** 打开编辑历史；只读，回滚要显式点。 */
     fun openHistory(presetId: String) {
+        state = state.copy(isLoadingDetail = true)
         scope.launch(Dispatchers.IO) {
             val versions = runCatching { PresetHistory.list(appContext, presetId) }.getOrDefault(emptyList())
             withContext(Dispatchers.Main) {
-                state = state.copy(history = versions, historyPresetId = presetId)
+                state = state.copy(
+                    history = versions,
+                    historyPresetId = presetId,
+                    isLoadingDetail = false,
+                )
             }
         }
     }
@@ -354,11 +371,11 @@ internal class PresetUiStore(
             val size = runCatching {
                 appContext.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
             }.getOrNull() ?: -1L
-            val text = if (size <= MAX_IMPORT_BYTES) {
+            val text = if (size <= MAX_BULK_IMPORT_BYTES) {
                 runCatching {
                     appContext.contentResolver.openInputStream(uri)?.use { stream ->
                         if (size < 0L) {
-                            stream.readNBytes(MAX_IMPORT_BYTES.toInt()).toString(Charsets.UTF_8)
+                            stream.readNBytes(MAX_BULK_IMPORT_BYTES.toInt()).toString(Charsets.UTF_8)
                         } else {
                             stream.readBytes().toString(Charsets.UTF_8)
                         }
@@ -394,12 +411,12 @@ internal class PresetUiStore(
             val size = runCatching {
                 appContext.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
             }.getOrNull() ?: -1L
-            val text = if (size <= MAX_BULK_IMPORT_BYTES) {
+            val text = if (size <= MAX_IMPORT_BYTES) {
                 runCatching {
                     appContext.contentResolver.openInputStream(uri)?.use { stream ->
                         // 大小未知（-1）的来源也走有界读取，避免一次读进超大文件。
                         if (size < 0L) {
-                            stream.readNBytes(MAX_BULK_IMPORT_BYTES.toInt()).toString(Charsets.UTF_8)
+                            stream.readNBytes(MAX_IMPORT_BYTES.toInt()).toString(Charsets.UTF_8)
                         } else {
                             stream.readBytes().toString(Charsets.UTF_8)
                         }

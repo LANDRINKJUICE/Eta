@@ -97,7 +97,7 @@ internal fun PresetVersionHistoryScreen(
         }
         item(key = "preset_history_title") { SmallTitle(sectionTitle) }
         if (versions.isEmpty()) {
-            item(key = "preset_history_empty") {
+            if (!state.isLoadingDetail) item(key = "preset_history_empty") {
                 ListEmptyState(title = emptyText, icon = Icons.Rounded.History)
             }
         } else {
