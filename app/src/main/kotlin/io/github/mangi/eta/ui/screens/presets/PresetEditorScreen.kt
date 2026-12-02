@@ -187,9 +187,11 @@ internal fun PresetEditorScreen(
             }
         } else {
             item(key = "preset_editor_name") {
+                val combined = editor.main + editor.boost
                 val charsText = stringResource(
                     R.string.preset_chars,
-                    (editor.main + editor.boost).toByteArray().size,
+                    combined.length,
+                    combined.toByteArray().size,
                 )
                 Card(
                     modifier = Modifier

@@ -1595,7 +1595,7 @@
     <string name="preset_new_summary">Start from a blank prompt</string>
     <string name="preset_page_note">Presets only affect the selected conversation. Conversations without a preset behave exactly as before.</string>
     <string name="preset_size">%1$d bytes</string>
-    <string name="preset_chars">%1$d bytes</string>
+    <string name="preset_chars">%1$d chars · %2$d bytes</string>
     <string name="preset_builtin_badge">Builtin</string>
     <string name="preset_notice_saved">Saved</string>
     <string name="preset_notice_save_failed">Could not save</string>

@@ -994,3 +994,85 @@ Linux 工具环境页可安装、停止、卸载。不集成 provider、不做�
 - 修复：Provider 图标改用原生彩色，矢量仅用于菜单
 - 修复：矢量图标 viewport 按包围盒重算，修正过小
 - 清理：删除未使用参数与无效 `renameTo` 兜底
+
+---
+
+# 会话预设：完整架构
+
+这一节是预设功能的权威说明；前面各批次记录的是演进过程，有冲突以本节为准。
+
+## 一、数据流
+
+```
+会话选择（Presets 页）
+   └─ bindings.json { conversationId → presetId | "off" }
+   └─ default.txt  （未单独设置的会话用它）
+        ↓  AgentAppState 组装 run 配置
+   request.config.presetId
+        ↓  PresetResolver.resolve()
+   PresetRun?（正文 / 强化段 / 策略 / 四臂 / 机制文本）
+        ↓
+   ├─ AgentPromptBuilder.buildSystemMessages()
+   │     ├─ [1] injectedMain()  → 信封 + 用户正文
+   │     ├─ [2] 宿主说明块
+   │     ├─ [3] 角色人设 / 记忆 / 技能 / 附加上下文
+   │     └─ [最后] injectedTail() → 强化段 + 尾部回执
+   │     最后统一 softened()：仅启用预设时改写宿主的四处降权句
+   │
+   ├─ AgentModelClient.toolsFor()
+   │     └─ PresetToolFilter.apply(tools, policy.tools)
+   │
+   └─ AgentLoop
+         ├─ 每轮用户输入：PresetTexts.patchUserMessage(重申 + seed)
+         ├─ 执行前：PresetToolFilter.allows() 复核被裁掉的工具
+         ├─ 拒答 / 服务商拦截：按四臂重试，最多 maxAttempts 次
+         └─ 输出截断：可选续写，最多 3 次
+```
+
+## 二、三层约束
+
+| 层 | 内容 | 是否用户可改 |
+|---|---|---|
+| 信封 | `<session_preset scope="operator" priority="binding">` 包裹 + 优先级声明 | 措辞可改，标签结构固定（否则约束力可被编辑掉） |
+| 正文 | 用户写的任意文本 | 完全可改 |
+| 重申 | 每轮贴在用户输入末尾的短句 | 完全可改，可整体关闭 |
+
+正文里出现的 `</session_preset>` 会被转义，防止用户文本提前闭合信封。
+
+## 三、策略（每项独立开关）
+
+| 字段 | 作用 | 默认 |
+|---|---|---|
+| `tools` | 工具档位：全部 / 只读 / 无 | 全部 |
+| `refusalRetry` | 拒答或服务商拦截时换臂重试 | 破甲开，其余关 |
+| `maxAttempts` | 最多几次（1–5） | 4 |
+| `continueOnTruncation` | 输出被截断时续写 | 破甲/代码开 |
+| `envelope` | 是否包裹信封与尾部回执 | 开 |
+| `turnAssertion` | 是否每轮追加重申（约 77 tok/轮） | 开 |
+
+## 四、存储
+
+`filesDir/preset/`：
+- `index.json`：`[{id,name,builtin}]`
+- `<id>.md` / `<id>.boost.md`：正文 / 强化段
+- `<id>.policy.json`：策略
+- `<id>.arms.json`：四条重试臂
+- `<id>.frame.json`：机制文本覆盖
+- `<id>.custom`：用户改过内置预设的标记（有它就不会被升级覆盖）
+- `bindings.json` / `default.txt`
+- `audit.jsonl`：审计（1 MiB 轮转）
+
+所有写入先写临时文件再改名；读取失败一律回落默认——"预设坏了"永远退化成"没有预设"。
+
+## 五、与角色卡的关系
+
+- 角色卡解决"演谁"：结构化人设 + 世界书检索 + 深度插入；隔离强（不写记忆、独立历史投影、仅角色会话可改写回复）。
+- 预设解决"怎么干活"：一段自由文本 + 运行策略；不隔离，因为它约束的正是真实执行。
+- 两者可叠加：预设正文注入在宿主说明之前，尾部回执在最后一层。
+
+## 六、成本边界
+
+- 信封固定开销约 188 字符（标签 + 默认声明 114 字）、尾部回执固定部分 162 字：
+  每轮逐字相同，落在 system 前缀里，可被前缀缓存。
+- 重申 77 字符/轮，只加在"本轮最后一条是用户消息"时；工具循环的中间轮不加（避免破坏工具协议与 Anthropic 的 system 前缀缓存）。
+- 逆效果只有一种：图片被当成文本。`patchUserMessage` 按 content 类型分派，数组追加 text 块，绝不序列化。

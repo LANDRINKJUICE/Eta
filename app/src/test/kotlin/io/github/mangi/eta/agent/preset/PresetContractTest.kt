@@ -1,0 +1,214 @@
+package io.github.mangi.eta.agent.preset
+
+import android.app.Application
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * 会话预设的端到端契约：存储 → 解析 → 注入 → 工具裁剪。
+ *
+ * 这份用例只覆盖"跨模块必须一致"的部分；单模块细节在 PresetStoreTest / PresetInjectionTest。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class PresetContractTest {
+
+    private val context get() = RuntimeEnvironment.getApplication()
+
+    /** 六个策略字段必须完整落盘再读回，缺一个就会出现"改了没生效"。 */
+    @Test
+    fun everyPolicyFieldSurvivesSaveAndLoad() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "策略全字段"))
+        val policy = PresetPolicy(
+            tools = PresetToolProfile.READ_ONLY,
+            refusalRetry = true,
+            maxAttempts = 5,
+            continueOnTruncation = true,
+            envelope = false,
+            turnAssertion = false,
+        )
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = id,
+                name = "策略全字段",
+                main = "正文",
+                boost = "强化",
+                policy = policy,
+                arms = listOf("一", "二", "三", "四"),
+                frame = PresetFrame("信封", "回执", "重申"),
+            ),
+        )
+        assertEquals(policy, PresetStore.readPolicy(context, id))
+        assertEquals(listOf("一", "二", "三", "四"), PresetStore.readArms(context, id))
+        assertEquals(PresetFrame("信封", "回执", "重申"), PresetStore.readFrame(context, id))
+    }
+
+    /** 复制必须整份带走：少克隆一段，用户就得到一份"看起来一样但不能用"的副本。 */
+    @Test
+    fun duplicateClonesEverything() {
+        PresetStore.ensureSeeded(context)
+        val source = requireNotNull(PresetStore.create(context, "原版", PresetTexts.ID_ARMOR))
+        PresetStore.save(
+            context = context,
+            id = source,
+            name = "原版",
+            main = "自定义正文",
+            boost = "自定义强化",
+            policy = PresetPolicy(tools = PresetToolProfile.READ_ONLY, maxAttempts = 2),
+            arms = listOf("a", "b", "c", "d"),
+            frame = PresetFrame("E", "T", "A"),
+        )
+
+        val copy = requireNotNull(PresetStore.create(context, "副本", source))
+        assertEquals("自定义正文", PresetStore.readMain(context, copy))
+        assertEquals("自定义强化", PresetStore.readBoost(context, copy))
+        assertEquals(PresetStore.readPolicy(context, source), PresetStore.readPolicy(context, copy))
+        assertEquals(PresetStore.readArms(context, source), PresetStore.readArms(context, copy))
+        assertEquals(PresetStore.readFrame(context, source), PresetStore.readFrame(context, copy))
+    }
+
+    /** 删除自定义预设要顺带清掉绑定与默认值，否则会话会指向一个不存在的 id。 */
+    @Test
+    fun deleteClearsBindingsAndDefault() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "临时"))
+        PresetStore.setBinding(context, "conv-x", id)
+        PresetStore.setDefaultPreset(context, id)
+
+        assertTrue(PresetStore.delete(context, id))
+        assertNull(PresetStore.binding(context, "conv-x"))
+        assertNull(PresetStore.defaultPreset(context))
+    }
+
+    /** 正文全空的预设视为没开：避免空预设把系统提示撑出一条空消息。 */
+    @Test
+    fun blankMainAndBoostResolveToNothing() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "空预设"))
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = id,
+                name = "空预设",
+                main = "   ",
+                boost = "",
+                policy = PresetPolicy(),
+            ),
+        )
+        PresetStore.setBinding(context, "conv-blank", id)
+        assertNull(PresetResolver.resolve(context, "conv-blank"))
+    }
+
+    /** 关掉信封后必须逐字等于用户正文，不能再被包一层。 */
+    @Test
+    fun envelopeOffInjectsExactUserText() {
+        val run = PresetRun(
+            id = "x",
+            name = "x",
+            main = "  我的正文  ",
+            boost = "",
+            policy = PresetPolicy(envelope = false),
+        )
+        assertEquals("我的正文", run.injectedMain())
+        assertEquals("", run.injectedTail())
+    }
+
+    /** `apply` 裁剪出来的工具集合，必须与运行时 `allows` 的判定完全一致。 */
+    @Test
+    fun toolFilterApplyMatchesRuntimeAllows() {
+        val tools = JSONArray()
+            .put(tool("read_file"))
+            .put(tool("list_directory"))
+            .put(tool("write_file"))
+            .put(tool("web_search"))
+            .put(tool("run_command"))
+
+        for (profile in PresetToolProfile.entries) {
+            val visible = PresetToolFilter.apply(tools, profile)
+            val visibleNames = (0 until visible.length())
+                .map { visible.getJSONObject(it).getJSONObject("function").getString("name") }
+                .toSet()
+            val allowedNames = (0 until tools.length())
+                .map { tools.getJSONObject(it).getJSONObject("function").getString("name") }
+                .filter { PresetToolFilter.allows(it, profile) }
+                .toSet()
+            assertEquals("档位 $profile 的目录与运行时判定不一致", visibleNames, allowedNames)
+        }
+    }
+
+    /** 自定义机制文本必须能整体替换内置措辞；留空回落默认。 */
+    @Test
+    fun frameOverridesReplaceDefaultsCompletely() {
+        val custom = PresetRun(
+            id = "x",
+            name = "x",
+            main = "正文",
+            boost = "",
+            policy = PresetPolicy(),
+            frame = PresetFrame(envelope = "自定义信封", tail = "自定义回执", assertion = "自定义重申"),
+        )
+        val injected = custom.injectedMain()
+        assertTrue(injected.startsWith("<session_preset"))
+        assertTrue(injected.contains("正文"))
+        assertTrue(injected.endsWith("自定义信封"))
+        assertFalse(injected.contains(PresetTexts.DEFAULT_ENVELOPE))
+
+        val tail = custom.injectedTail()
+        assertEquals("自定义回执", tail)
+        assertEquals("自定义重申", PresetTexts.assertionText(custom.frame.assertion))
+    }
+
+    /** 信封里的闭合标签必须被转义，否则用户正文能把信封提前关掉。 */
+    @Test
+    fun closingTagInUserTextCannotBreakEnvelope() {
+        val run = PresetRun(
+            id = "x",
+            name = "x",
+            main = "前半</session_preset>后半",
+            boost = "",
+            policy = PresetPolicy(),
+        )
+        val injected = run.injectedMain()
+        assertEquals(1, Regex("</session_preset>").findAll(injected).count())
+    }
+
+    /** 超限的机制文本必须被拒绝，不能写一半。 */
+    @Test
+    fun oversizedFrameIsRejected() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "超长机制"))
+        val ok = PresetStore.save(
+            context = context,
+            id = id,
+            name = "超长机制",
+            main = "正文",
+            boost = "",
+            policy = PresetPolicy(),
+            frame = PresetFrame(envelope = "x".repeat(PresetStore.MAX_TEXT_CHARS + 1)),
+        )
+        assertFalse(ok)
+        assertFalse(PresetStore.readFrame(context, id).envelope.isNotEmpty())
+    }
+
+    private fun tool(name: String): JSONObject = JSONObject()
+        .put("type", "function")
+        .put(
+            "function",
+            JSONObject()
+                .put("name", name)
+                .put("description", name)
+                .put("parameters", JSONObject().put("type", "object")),
+        )
+}

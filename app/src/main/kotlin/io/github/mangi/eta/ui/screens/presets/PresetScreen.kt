@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -213,12 +214,12 @@ private fun iconOf(presetId: String): ImageVector = when (presetId) {
 /** 单选列表末尾的勾选：未选中时占位但不绘制，避免文字左右跳动。 */
 @Composable
 private fun SelectedMark(visible: Boolean) {
-    if (!visible) return
     Icon(
         imageVector = Icons.Rounded.Check,
         contentDescription = null,
         modifier = Modifier.size(20.dp),
-        tint = MiuixTheme.colorScheme.primary,
+        // 未选中画透明勾：占住同样的宽度，切换时文字不会左右跳。
+        tint = if (visible) MiuixTheme.colorScheme.primary else Color.Transparent,
     )
 }
 

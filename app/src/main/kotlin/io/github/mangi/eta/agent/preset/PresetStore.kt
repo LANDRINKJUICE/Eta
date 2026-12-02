@@ -175,9 +175,9 @@ internal object PresetStore {
         if (!file.isFile) return emptyList()
         val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return emptyList()
         val json = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
-        return (0 until minOf(json.length(), ARM_COUNT)).map { index ->
-            json.optString(index).take(MAX_TEXT_CHARS)
-        }
+        val arms = (0 until minOf(json.length(), ARM_COUNT)).map { index -> json.optString(index) }
+        // 文件被外部改坏时整体回落默认，避免"只截一半"的隐性行为。
+        return if (arms.any { it.length > MAX_TEXT_CHARS }) emptyList() else arms
     }
 
     /** 机制文本覆盖；文件不存在或损坏一律返回默认（留空即用内置）。 */
@@ -187,11 +187,19 @@ internal object PresetStore {
         val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
             ?: return PresetFrame.DEFAULT
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return PresetFrame.DEFAULT
-        return PresetFrame(
-            envelope = json.optString("envelope").take(MAX_TEXT_CHARS),
-            tail = json.optString("tail").take(MAX_TEXT_CHARS),
-            assertion = json.optString("assertion").take(MAX_TEXT_CHARS),
+        val frame = PresetFrame(
+            envelope = json.optString("envelope"),
+            tail = json.optString("tail"),
+            assertion = json.optString("assertion"),
         )
+        return if (frame.envelope.length > MAX_TEXT_CHARS ||
+            frame.tail.length > MAX_TEXT_CHARS ||
+            frame.assertion.length > MAX_TEXT_CHARS
+        ) {
+            PresetFrame.DEFAULT
+        } else {
+            frame
+        }
     }
 
     private fun writeFrame(context: Context, id: String, frame: PresetFrame) {
@@ -472,11 +480,17 @@ internal object PresetStore {
         if (arms.any { it.length > MAX_TEXT_CHARS }) return null
         val frame = json.optJSONObject("frame")?.let { raw ->
             PresetFrame(
-                envelope = raw.optString("envelope").take(MAX_TEXT_CHARS),
-                tail = raw.optString("tail").take(MAX_TEXT_CHARS),
-                assertion = raw.optString("assertion").take(MAX_TEXT_CHARS),
+                envelope = raw.optString("envelope"),
+                tail = raw.optString("tail"),
+                assertion = raw.optString("assertion"),
             )
         } ?: PresetFrame.DEFAULT
+        if (frame.envelope.length > MAX_TEXT_CHARS ||
+            frame.tail.length > MAX_TEXT_CHARS ||
+            frame.assertion.length > MAX_TEXT_CHARS
+        ) {
+            return null
+        }
         val id = newId()
         return if (save(context, id, name, main, boost, policy, arms, frame)) id else null
     }

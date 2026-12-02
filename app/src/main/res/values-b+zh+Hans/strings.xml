@@ -1576,7 +1576,7 @@
     <string name="preset_new_summary">从空白提示词开始</string>
     <string name="preset_page_note">预设只作用于选中的会话；没有选预设的会话与默认行为完全一致。</string>
     <string name="preset_size">%1$d 字节</string>
-    <string name="preset_chars">%1$d 字节</string>
+    <string name="preset_chars">%1$d 字 · %2$d 字节</string>
     <string name="preset_builtin_badge">内置</string>
     <string name="preset_notice_saved">已保存</string>
     <string name="preset_notice_save_failed">保存失败</string>

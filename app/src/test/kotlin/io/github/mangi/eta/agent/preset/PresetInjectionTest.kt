@@ -133,13 +133,6 @@ class PresetInjectionTest {
     }
 
     @Test
-    fun emptyExtraLeavesMessageUntouched() {
-        val message = org.json.JSONObject().put("role", "user").put("content", "原始输入")
-        assertEquals(message, PresetTexts.patchUserMessage(message, emptyList()))
-    }
-
-    /** 预设注入的固定开销必须有上界：一旦有人把图片/长文本塞进这条路径，占用会指数膨胀。 */
-    @Test
     fun injectedOverheadStaysBounded() {
         val preset = armor()
         val total = preset.injectedMain().length +
@@ -170,7 +163,7 @@ class PresetInjectionTest {
         // 关键：内容仍然是块数组，绝不会变成包含 base64 的字符串
         assertEquals(3, content.length())
         assertEquals("image_url", content.getJSONObject(1).optString("type"))
-        assertTrue(patched.opt("content") is JSONArray, "content 必须是块数组，不能是字符串")
+        assertTrue("content 必须是块数组，不能是字符串", patched.opt("content") is JSONArray)
     }
 
     private fun armor(): PresetRun = PresetRun(

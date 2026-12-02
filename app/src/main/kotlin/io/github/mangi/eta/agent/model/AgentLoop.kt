@@ -978,7 +978,8 @@ internal class AgentLoop(
 }
 
 /** 预设软拒绝的连续失败上限；到达后停止自动重试，只保留文本层。 */
-private const val MAX_PRESET_FAIL_STREAK = 4
+// 必须 >= PresetPolicy.MAX_ATTEMPTS_LIMIT，否则用户把重试次数调到 5 时第 5 次永远走不到。
+private const val MAX_PRESET_FAIL_STREAK = 5
 
 /** 单个 run 允许的截断续写次数。 */
 private const val MAX_PRESET_CONTINUE = 3
