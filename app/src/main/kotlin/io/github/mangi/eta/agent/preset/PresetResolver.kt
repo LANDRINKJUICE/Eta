@@ -6,10 +6,12 @@ import android.content.Context
  * 把"会话绑定 / 入参"解析成一次 run 的预设。
  *
  * 规则，任一条不满足就返回 null（= 完全按原生行为跑）：
- * 1. 显式传入的 id 优先，其次读会话绑定；都没有就是没开；
+ * 1. 显式传入的 id 优先，其次是会话绑定，最后是"默认预设"；
  * 2. 绑定值为 `off` 表示"这个会话显式关闭"，不再回落到默认预设；
  * 3. id 必须存在于索引里，删了文件自动失效；
- * 4. 正文全空视为没开。
+ * 4. 正文与强化段都为空视为没开。
+ *
+ * 默认预设在这里兜底而不是交给调用方：只要多一个入口忘了带，默认就会静默失效。
  *
  * 角色会话同样参与：预设只追加一条系统提示，不触碰角色卡的世界书投影与记忆隔离。
  */
@@ -37,7 +39,10 @@ internal object PresetResolver {
         val explicit = requested?.takeIf { PresetStore.isValidId(it) }
         val boundRaw = PresetStore.binding(context, conversationId)
         if (explicit == null && boundRaw == PresetStore.OFF_ID) return null
-        val id = explicit ?: boundRaw?.takeIf { PresetStore.isValidId(it) } ?: return null
+        val id = explicit
+            ?: boundRaw?.takeIf { PresetStore.isValidId(it) }
+            ?: PresetStore.defaultPreset(context)?.takeIf { PresetStore.isValidId(it) }
+            ?: return null
         val meta = PresetStore.index(context).firstOrNull { it.id == id } ?: return null
         val main = PresetStore.readMain(context, id)
         val boost = PresetStore.readBoost(context, id)

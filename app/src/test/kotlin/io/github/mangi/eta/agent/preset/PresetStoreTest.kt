@@ -375,4 +375,22 @@ class PresetStoreTest {
         assertEquals(PresetTexts.CODE_TAIL, frame.tail)
         assertEquals(PresetTexts.CODE_ASSERTION, frame.assertion)
     }
+
+    @Test
+    fun resolverAppliesDefaultPresetWithoutBinding() {
+        PresetStore.ensureSeeded(context)
+        PresetStore.setDefaultPreset(context, PresetTexts.ID_CODE)
+        assertEquals(PresetTexts.ID_CODE, PresetResolver.resolve(context, "conv-untouched")?.id)
+    }
+
+    @Test
+    fun explicitOffBeatsDefaultPreset() {
+        PresetStore.ensureSeeded(context)
+        PresetStore.setDefaultPreset(context, PresetTexts.ID_CODE)
+        PresetStore.setBinding(context, "conv-off-default", PresetStore.OFF_ID)
+        // 用户在这个会话里明确关掉，就不该被默认预设顶回来
+        assertNull(PresetResolver.resolve(context, "conv-off-default"))
+        // 显式传 off 同理
+        assertNull(PresetResolver.resolve(context, "conv-untouched", PresetStore.OFF_ID))
+    }
 }
