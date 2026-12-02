@@ -165,7 +165,7 @@ internal class PresetTools(
             if (text.length > PresetStore.MAX_TEXT_CHARS) {
                 return error("PRESET_TOO_LARGE", "正文超过 ${PresetStore.MAX_TEXT_CHARS} 字上限")
             }
-            PresetStore.save(
+            val written = PresetStore.save(
                 context = context,
                 id = id,
                 name = name.take(PresetStore.MAX_NAME_CHARS),
@@ -175,6 +175,10 @@ internal class PresetTools(
                 arms = PresetStore.readArms(context, id),
                 frame = PresetStore.readFrame(context, id),
             )
+            // 预设已经建出来了，正文却没写进去——不能回 ok，否则模型会以为内容已生效
+            if (!written) {
+                return error("PRESET_SAVE_REJECTED", "预设已创建（$id），但正文写入被拒绝，请用 preset_update 重试")
+            }
         }
         return JSONObject().put("ok", true).put("id", id).put("name", name)
     }
