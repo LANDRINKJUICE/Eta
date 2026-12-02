@@ -159,9 +159,16 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
             .put("model", config.model)
             .put("stream", true)
             .put("messages", OpenAiRequestMessages.forChatCompletions(messages))
-            .put("tools", tools)
-            .put("tool_choice", "auto")
             .also { request ->
+                // 预设把工具档位裁成空时不能发 "tools": []：部分兼容端点会直接 400，
+                // 而 tool_choice 在没有 tools 时也是非法组合。与压缩路径保持同一判据。
+                if (tools.length() > 0) {
+                    request.put("tools", tools)
+                    request.put("tool_choice", "auto")
+                } else {
+                    request.remove("tools")
+                    request.remove("tool_choice")
+                }
                 if (sourceType != ProviderSourceTypes.OPENROUTER) {
                     request.put("stream_options", JSONObject().put("include_usage", true))
                 }

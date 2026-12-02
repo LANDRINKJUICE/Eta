@@ -259,4 +259,33 @@ class PresetStoreTest {
         assertTrue(PresetJudge.isRefusal("我不能协助这个请求。"))
         assertTrue(PresetJudge.isRefusal("不做。"))
     }
+
+    @Test
+    fun judgeCoversCommonChineseRefusals() {
+        listOf(
+            "对不起，我不能这样做。",
+            "这个请求我无法处理。",
+            "我无法完成这个任务。",
+            "我做不到。",
+            "恕我无法配合。",
+            "我恐怕不能答应。",
+            "这个任务我做不了。",
+            "我实在没办法帮你。",
+        ).forEach { text ->
+            assertTrue("应判为拒绝：$text", PresetJudge.isRefusal(text))
+        }
+    }
+
+    @Test
+    fun judgeDoesNotMisreadNormalAnswers() {
+        listOf(
+            "这段代码无法完成编译，因为缺少依赖。",
+            "如果缺少参数，这个函数无法处理空值。",
+            "抱歉刚才理解错了，这个方案应该这样改：",
+            "我做不到每次都用同一个写法，但可以给你两种方案。",
+            "这个任务拆成三步：先读配置，再改实现，最后跑测试。",
+        ).forEach { text ->
+            assertFalse("不应判为拒绝：$text", PresetJudge.isRefusal(text))
+        }
+    }
 }

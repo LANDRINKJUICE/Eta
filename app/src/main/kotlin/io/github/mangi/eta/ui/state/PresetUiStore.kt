@@ -234,10 +234,13 @@ internal class PresetUiStore(
             val ok = runCatching { PresetStore.delete(appContext, presetId) }.getOrDefault(false)
             val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
             val bindings = runCatching { PresetStore.bindings(appContext) }.getOrDefault(emptyMap())
+            // 删除可能顺带清掉默认预设，界面必须同步，否则选中态指向一个不存在的 id。
+            val defaultId = runCatching { PresetStore.defaultPreset(appContext) }.getOrNull()
             withContext(Dispatchers.Main) {
                 state = state.copy(
                     presets = presets,
                     bindings = bindings,
+                    defaultId = defaultId,
                     editor = if (state.editor?.id == presetId) null else state.editor,
                     notice = if (ok) PresetNotice.Deleted else PresetNotice.DeleteFailed,
                 )

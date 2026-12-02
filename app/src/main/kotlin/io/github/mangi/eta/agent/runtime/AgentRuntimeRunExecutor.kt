@@ -469,7 +469,8 @@ internal class AgentRuntimeRunExecutor(
             }
             val completedResponse = AgentModelClient.complete(
                 config = request.config,
-                preset = presetRun,
+                // 压缩是系统工具：不继承会话预设，避免把用户人格带进摘要、也省掉一份固定开销。
+                preset = presetRun.takeIf { request.operation != AgentRuntimeWire.OP_COMPACT },
                 onPresetEvent = { event ->
                     presetRun?.let { active ->
                         PresetAudit.record(

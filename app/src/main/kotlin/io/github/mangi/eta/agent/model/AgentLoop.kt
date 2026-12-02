@@ -583,17 +583,20 @@ internal class AgentLoop(
             toolCalls.filterNot { PresetToolFilter.allows(it.name, profile) }
         }.orEmpty()
         if (blocked.isNotEmpty()) {
-            val allowed = toolCalls.filter { call -> blocked.none { it.id == call.id } }
-            val rejected = blocked.map { call ->
-                rejectedToolOutcome(
+            val blockedIds = blocked.map { it.id }.toSet()
+            val allowed = toolCalls.filterNot { it.id in blockedIds }
+            // 结果必须与模型发出的 tool_calls 同序（Anthropic 明确要求，错序会 400）。
+            val executed = if (allowed.isEmpty()) {
+                emptyList()
+            } else {
+                executeToolBatch(round, allowed, stopReason)
+            }
+            val executedById = executed.associateBy { it.call.id }
+            return toolCalls.map { call ->
+                executedById[call.id] ?: rejectedToolOutcome(
                     round, call, "PRESET_TOOL_BLOCKED",
                     "本会话的预设没有向模型提供这个工具；本次调用未执行。",
                 )
-            }
-            return if (allowed.isEmpty()) {
-                rejected
-            } else {
-                rejected + executeToolBatch(round, allowed, stopReason)
             }
         }
         if (stopReason != AssistantStopReason.TOOL_USE) {
