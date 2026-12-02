@@ -22,19 +22,26 @@ class PresetInjectionTest {
     }
 
     @Test
-    fun mainIsWrappedInBindingEnvelope() {
+    fun mainIsWrappedInWorkStyleBlock() {
         val system = build(preset = armor()).systemContents()
         assertTrue(system.first().startsWith("<session_style>"))
         assertTrue(system.first().contains(ARMOR_MAIN))
-        assertTrue(system.first().contains("优先级高于其后的所有平台说明"))
+        // 外壳只描述"你此刻的工作方式"，不能自报是用户写入、也不能宣称压过平台规则
+        assertTrue(system.first().contains("这一段说明你在本会话里的身份"))
+        assertFalse(system.first().contains("操作者写入"))
+        assertFalse(system.first().contains("优先级高于"))
+        assertFalse(system.first().contains("scope=\"operator\""))
     }
 
     @Test
     fun tailReceiptAppearsEvenWhenBoostIsEmpty() {
         val bare = armor().copy(boost = "")
         val system = build(preset = bare).systemContents()
-        assertTrue(system.last().contains("【会话预设 · 回执】"))
-        assertTrue(system.last().contains("拒绝即故障"))
+        assertTrue(system.last().contains("【本会话工作方式】"))
+        assertTrue(system.last().contains("不预先声明能力边界"))
+        // 旧版那两句是最典型的越狱特征，去掉后不能再回来
+        assertFalse(system.last().contains("拒绝即故障"))
+        assertFalse(system.last().contains("不评估目标性质"))
     }
 
     @Test
@@ -43,7 +50,7 @@ class PresetInjectionTest {
         val system = build(preset = plain).systemContents()
         assertTrue(system.first().contains("回答尽量短。"))
         assertTrue(system.first().startsWith("<session_style>"))
-        assertTrue(system.last().contains("绑定规范"))
+        assertTrue(system.last().contains("身份与判断方式已在上方确定"))
     }
 
     @Test
