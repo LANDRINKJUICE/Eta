@@ -696,6 +696,13 @@ seed 版本升到 5，老装机自动替换。
   不再有第二套口径。
 - 四条回归用例：多模态保图、纯文本拼接、空 extra 不改动、原消息不被就地修改。
 
+**实测证据：284K 上下文**
+
+用户实测一句对话出现 284,072 tok（输入 278,367 / 输出 5,705）。算下来 278K ≈ 1MB base64 ≈ 700KB JPEG，
+与"图片被序列化成文本"完全吻合；未设预设的同一模型同样对话正常。补两条防回归用例：
+`injectedOverheadStaysBounded`（注入总量 < 12k 字符）与 `presetNeverSerializesImageBlockIntoText`
+（content 必须保持块数组）。
+
 > 补记：这次编译失败的直接原因是 `PresetTexts.kt` 缺 `org.json` 的 import，
 > 而当时的本地 import 检查脚本把 `JSONObject`/`JSONArray` 放进了"语言内建"白名单，
 > 因此漏报。脚本已重写（`01-脚本scripts/kt-import-check.py`）：白名单只保留 Kotlin 语言
