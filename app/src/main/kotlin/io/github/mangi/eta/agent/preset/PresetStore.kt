@@ -60,6 +60,8 @@ internal object PresetStore {
 
     fun boostFile(context: Context, id: String): File = File(root(context), id + BOOST_SUFFIX)
 
+    private fun armsFile(context: Context, id: String): File = File(root(context), id + ARMS_SUFFIX)
+
     fun policyFile(context: Context, id: String): File = File(root(context), id + POLICY_SUFFIX)
 
     fun ensureSeeded(context: Context) {

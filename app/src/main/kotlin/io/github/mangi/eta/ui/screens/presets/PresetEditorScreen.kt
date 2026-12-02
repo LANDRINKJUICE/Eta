@@ -64,6 +64,15 @@ internal fun PresetEditorScreen(
     val mainLabel = stringResource(R.string.preset_field_main)
     val boostLabel = stringResource(R.string.preset_field_boost)
     val textTitle = stringResource(R.string.preset_section_text)
+    val armsTitle = stringResource(R.string.preset_editor_arms)
+    val armsSummary = stringResource(R.string.preset_editor_arms_summary)
+    val armsReset = stringResource(R.string.preset_editor_arms_reset)
+    val armLabels = listOf(
+        stringResource(R.string.preset_editor_arm1),
+        stringResource(R.string.preset_editor_arm2),
+        stringResource(R.string.preset_editor_arm3),
+        stringResource(R.string.preset_editor_arm4),
+    )
     val policyTitle = stringResource(R.string.preset_section_policy)
     val toolsTitle = stringResource(R.string.preset_policy_tools)
     val toolsAll = stringResource(R.string.preset_policy_tools_all)

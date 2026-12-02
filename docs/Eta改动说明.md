@@ -577,7 +577,8 @@ seed 版本升到 5，老装机自动替换。
 **四臂可编辑**：`preset/<id>.arms.json` 存四条重试文案，留空回落内置默认；
 `PresetRun.arms` + `armText(attempt)` 统一取文案（第 3 条仍是真 seed）。
 编辑器新增「重试引导」卡片（四个文本框 + 恢复默认），导入导出都会带上 arms。
-修复：诊断页三个 `Card` 漏了 content lambda，导致 CI 编译失败。
+修复：诊断页三个 `Card` 漏了 content lambda；`PresetStore` 漏 `armsFile` 定义、编辑器漏
+`stringResource` 变量声明——两处编译错误均已在本次提交内修掉。
 
 ---
 
