@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetFrame
 import io.github.mangi.eta.agent.preset.PresetPolicy
+import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.preset.PresetToolProfile
 import io.github.mangi.eta.ui.components.DialogActions
@@ -58,6 +60,7 @@ internal fun PresetEditorScreen(
     onResetArms: () -> Unit,
     onFrameChange: ((PresetFrame) -> PresetFrame) -> Unit,
     onResetFrame: () -> Unit,
+    onOpenHistory: () -> Unit,
     onSave: () -> Unit,
     onDelete: () -> Unit,
     onRestore: () -> Unit,
@@ -116,6 +119,8 @@ internal fun PresetEditorScreen(
     val continueTitle = stringResource(R.string.preset_policy_continue)
     val attemptsTitle = stringResource(R.string.preset_policy_attempts)
     val saveTitle = stringResource(R.string.preset_save)
+    val historyTitle = stringResource(R.string.preset_history_open)
+    val historySummary = stringResource(R.string.preset_history_open_summary)
     val deleteTitle = stringResource(R.string.preset_delete)
     val deleteConfirmText = stringResource(R.string.preset_delete_confirm)
     val restoreConfirmText = stringResource(R.string.preset_restore_confirm)
@@ -128,10 +133,29 @@ internal fun PresetEditorScreen(
     val missingTitle = stringResource(R.string.preset_editor_missing)
     val noticeText = state.notice?.let { presetNoticeRes(it) }?.let { stringResource(it) }
     val overLimitText = stringResource(R.string.preset_over_limit, PresetStore.MAX_TEXT_CHARS)
-    val editorFooterText = when {
-        editor?.overLimit == true -> overLimitText
-        editor?.hasUnsavedChanges == true -> unsavedTitle
-        else -> savedTitle
+    val costText = if (editor == null) {
+        null
+    } else {
+        stringResource(
+            R.string.preset_diag_cost,
+            PresetTexts.estimateTurnTokens(
+                main = editor.main,
+                boost = editor.boost,
+                envelopeEnabled = editor.policy.envelope,
+                turnAssertionEnabled = editor.policy.turnAssertion,
+                envelope = editor.frame.envelope,
+                tail = editor.frame.tail,
+                assertion = editor.frame.assertion,
+            ),
+        )
+    }
+    val editorFooterText = buildString {
+        when {
+            editor?.overLimit == true -> append(overLimitText)
+            editor?.hasUnsavedChanges == true -> append(unsavedTitle)
+            else -> append(savedTitle)
+        }
+        costText?.let { append("\n").append(it) }
     }
 
     ScaffoldPage(
@@ -424,6 +448,12 @@ internal fun PresetEditorScreen(
                         },
                         enabled = editor.canSave,
                         onClick = onSave,
+                    )
+                    ArrowPreference(
+                        title = historyTitle,
+                        summary = historySummary,
+                        startAction = { PresetIcon(Icons.Rounded.History) },
+                        onClick = onOpenHistory,
                     )
                     ArrowPreference(
                         title = exportTitle,

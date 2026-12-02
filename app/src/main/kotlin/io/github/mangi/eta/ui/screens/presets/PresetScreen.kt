@@ -12,11 +12,14 @@ import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -57,10 +60,21 @@ internal fun PresetScreen(
     onOpenAudit: () -> Unit,
     onOpenDiagnostics: (String) -> Unit,
     onDuplicate: (String) -> Unit,
+    onOpenTemplates: () -> Unit,
+    onExportAll: (Uri) -> Unit,
+    onImportAll: (Uri) -> Unit,
     onNoticeShown: () -> Unit,
 ) {
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImport(uri)
+    }
+    val bulkImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onImportAll(uri)
+    }
+    val bulkExporter = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) onExportAll(uri)
     }
     val boundId = state.effectiveId(conversationId)
     val presetOff = state.isOff(conversationId)
@@ -77,6 +91,12 @@ internal fun PresetScreen(
     val importSummary = stringResource(R.string.preset_import_summary)
     val auditTitle = stringResource(R.string.preset_audit_open)
     val duplicateTitle = stringResource(R.string.preset_duplicate)
+    val templatesTitle = stringResource(R.string.preset_templates_open)
+    val templatesSummary = stringResource(R.string.preset_templates_open_summary)
+    val exportAllTitle = stringResource(R.string.preset_export_all)
+    val exportAllSummary = stringResource(R.string.preset_export_all_summary)
+    val importAllTitle = stringResource(R.string.preset_import_all)
+    val importAllSummary = stringResource(R.string.preset_import_all_summary)
     val diagnosticsTitle = stringResource(R.string.preset_diag_open)
     val diagnosticsSummary = stringResource(R.string.preset_diag_open_summary)
     val diagnosticsTarget = boundId?.takeIf { it != PresetStore.OFF_ID }
@@ -183,6 +203,28 @@ internal fun PresetScreen(
                     startAction = { PresetIcon(Icons.Rounded.Download) },
                     onClick = {
                         importer.launch(
+                            arrayOf("application/json", "text/plain", "application/octet-stream"),
+                        )
+                    },
+                )
+                ArrowPreference(
+                    title = templatesTitle,
+                    summary = templatesSummary,
+                    startAction = { PresetIcon(Icons.Rounded.Dashboard) },
+                    onClick = onOpenTemplates,
+                )
+                ArrowPreference(
+                    title = exportAllTitle,
+                    summary = exportAllSummary,
+                    startAction = { PresetIcon(Icons.Rounded.Upload) },
+                    onClick = { bulkExporter.launch("eta-presets.json") },
+                )
+                ArrowPreference(
+                    title = importAllTitle,
+                    summary = importAllSummary,
+                    startAction = { PresetIcon(Icons.Rounded.FileDownload) },
+                    onClick = {
+                        bulkImporter.launch(
                             arrayOf("application/json", "text/plain", "application/octet-stream"),
                         )
                     },

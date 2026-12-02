@@ -44,6 +44,7 @@ internal object PresetStore {
     private const val SEED_VERSION = 7
 
     const val EXCHANGE_FORMAT = "eta-preset"
+    const val EXCHANGE_ALL_FORMAT = "eta-presets"
     const val EXCHANGE_VERSION = 1
 
     const val MAX_TEXT_CHARS = 40_000
@@ -56,6 +57,16 @@ internal object PresetStore {
     private val bindingCache = ConcurrentHashMap<String, Map<String, String>>()
 
     fun isValidId(id: String): Boolean = id != OFF_ID && ID_PATTERN.matches(id)
+
+    /** 解析后待落盘的预设草稿；单份导入与全量导入共用。 */
+    private data class PresetDraft(
+        val name: String,
+        val main: String,
+        val boost: String,
+        val policy: PresetPolicy,
+        val arms: List<String>,
+        val frame: PresetFrame,
+    )
 
     fun newId(): String = "custom-" + UUID.randomUUID().toString().take(8)
 
@@ -116,7 +127,7 @@ internal object PresetStore {
     ) {
         writeText(textFile(context, id), main)
         if (boost.isNotBlank()) writeText(boostFile(context, id), boost)
-        writeText(policyFile(context, id), toJson(policy).toString())
+        writeText(policyFile(context, id), policyToJson(policy).toString())
         index.put(
             JSONObject()
                 .put("id", id)
@@ -166,7 +177,7 @@ internal object PresetStore {
         if (!file.isFile) return PresetPolicy.DEFAULT
         val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return PresetPolicy.DEFAULT
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return PresetPolicy.DEFAULT
-        return fromJson(json)
+        return policyFromJson(json)
     }
 
     /** 读四臂；文件缺失或损坏就回落成空列表，运行时用内置默认。 */
@@ -207,11 +218,7 @@ internal object PresetStore {
             frameFile(context, id).delete()
             return
         }
-        val json = JSONObject()
-            .put("envelope", frame.envelope)
-            .put("tail", frame.tail)
-            .put("assertion", frame.assertion)
-        writeText(frameFile(context, id), json.toString())
+        writeText(frameFile(context, id), frameToJson(frame).toString())
     }
 
     fun save(
@@ -235,6 +242,9 @@ internal object PresetStore {
             return false
         }
         ensureSeeded(context)
+        // 覆盖前先留一份旧版本；新建或旧版本为空时不记，避免历史里堆空条目。
+        snapshot(context, id)?.takeIf { it.main.isNotBlank() || it.boost.isNotBlank() }
+            ?.let { previous -> PresetHistory.record(context, id, previous) }
         return runCatching {
             writeText(textFile(context, id), main)
             if (boost.isBlank()) {
@@ -242,7 +252,7 @@ internal object PresetStore {
             } else {
                 writeText(boostFile(context, id), boost)
             }
-            writeText(policyFile(context, id), toJson(policy.normalized()).toString())
+            writeText(policyFile(context, id), policyToJson(policy.normalized()).toString())
             writeArms(context, id, arms)
             writeFrame(context, id, frame)
             if (PresetTexts.isBuiltinId(id)) writeText(customFile(context, id), "1")
@@ -290,6 +300,7 @@ internal object PresetStore {
             armsFile(context, id).delete()
             frameFile(context, id).delete()
             customFile(context, id).delete()
+            PresetHistory.clear(context, id)
             writeIndex(context, metas.filterNot { it.id == id })
             dropBindings(context, id)
             if (defaultPreset(context) == id) setDefaultPreset(context, null)
@@ -312,7 +323,7 @@ internal object PresetStore {
                 writeText(boostFile(context, PresetTexts.ID_ARMOR), PresetTexts.ARMOR_BOOST)
                 writeText(
                     policyFile(context, PresetTexts.ID_ARMOR),
-                    toJson(PresetPolicy(refusalRetry = true, maxAttempts = 4, continueOnTruncation = true)).toString(),
+                    policyToJson(PresetPolicy(refusalRetry = true, maxAttempts = 4, continueOnTruncation = true)).toString(),
                 )
             }
             if (!File(root(context), INDEX_FILE).isFile) return
@@ -338,15 +349,31 @@ internal object PresetStore {
             PresetTexts.ID_CODE -> PresetPolicy(refusalRetry = false, continueOnTruncation = true)
             else -> PresetPolicy(tools = PresetToolProfile.NONE)
         }
+        snapshot(context, id)?.takeIf { it.main.isNotBlank() || it.boost.isNotBlank() }
+            ?.let { previous -> PresetHistory.record(context, id, previous) }
         return runCatching {
             writeText(textFile(context, id), text)
             if (boost.isBlank()) boostFile(context, id).delete() else writeText(boostFile(context, id), boost)
-            writeText(policyFile(context, id), toJson(policy).toString())
+            writeText(policyFile(context, id), policyToJson(policy).toString())
             armsFile(context, id).delete()
             frameFile(context, id).delete()
             customFile(context, id).delete()
             true
         }.getOrDefault(false)
+    }
+
+    /** 当前磁盘内容的一份快照；预设不存在时返回 null。 */
+    private fun snapshot(context: Context, id: String): PresetVersion? {
+        val meta = index(context).firstOrNull { it.id == id } ?: return null
+        return PresetVersion(
+            ts = System.currentTimeMillis(),
+            name = meta.name,
+            main = readMain(context, id),
+            boost = readBoost(context, id),
+            policy = readPolicy(context, id),
+            arms = readArms(context, id),
+            frame = readFrame(context, id),
+        )
     }
 
     fun binding(context: Context, conversationId: String?): String? {
@@ -432,8 +459,8 @@ internal object PresetStore {
     private fun toBindingsJson(bindings: Map<String, String>): JSONObject =
         JSONObject().also { json -> bindings.forEach { (id, preset) -> json.put(id, preset) } }
 
-    /** 导出成单个 JSON 文件，正文与策略一起带走；换机或分享只需拷这一个文件。 */
-    fun exportJson(context: Context, id: String): String? {
+    /** 单份导出对象；批量导出复用同一份结构，避免两套格式。 */
+    private fun buildExchange(context: Context, id: String): JSONObject? {
         val meta = index(context).firstOrNull { it.id == id } ?: return null
         val policy = readPolicy(context, id)
         return runCatching {
@@ -450,14 +477,16 @@ internal object PresetStore {
                 .put("envelope", policy.envelope)
                 .put("turnAssertion", policy.turnAssertion)
                 .put("arms", JSONArray(readArms(context, id).ifEmpty { PresetTexts.defaultArms() }))
-                .put("frame", toJson(readFrame(context, id)))
-                .toString(2)
+                .put("frame", frameToJson(readFrame(context, id)))
         }.getOrNull()
     }
 
-    /** 导入一个导出文件；格式、版本或长度不符一律拒绝，不做静默截断。 */
-    fun importJson(context: Context, text: String): String? {
-        val json = runCatching { JSONObject(text) }.getOrNull() ?: return null
+    /** 导出成单个 JSON 文件，正文与策略一起带走；换机或分享只需拷这一个文件。 */
+    fun exportJson(context: Context, id: String): String? =
+        buildExchange(context, id)?.toString(2)
+
+    /** 解析一份导出对象；格式、版本或长度不符一律拒绝，不做静默截断。 */
+    private fun parseExchange(json: JSONObject): PresetDraft? {
         if (json.optString("format") != EXCHANGE_FORMAT) return null
         if (json.optInt("version", 0) !in 1..EXCHANGE_VERSION) return null
         val main = json.optString("main")
@@ -476,7 +505,6 @@ internal object PresetStore {
         val arms = runCatching { json.optJSONArray("arms") }.getOrNull()?.let { array ->
             (0 until minOf(array.length(), ARM_COUNT)).map { index -> array.optString(index) }
         } ?: emptyList()
-        // 导入也要守住上限：超长就整体拒绝，不能悄悄丢掉重试文案。
         if (arms.any { it.length > MAX_TEXT_CHARS }) return null
         val frame = json.optJSONObject("frame")?.let { raw ->
             PresetFrame(
@@ -491,54 +519,65 @@ internal object PresetStore {
         ) {
             return null
         }
+        return PresetDraft(name, main, boost, policy, arms, frame)
+    }
+
+    /** 导入一个导出文件；成功后返回新 id。 */
+    fun importJson(context: Context, text: String): String? {
+        val json = runCatching { JSONObject(text) }.getOrNull() ?: return null
+        val draft = parseExchange(json) ?: return null
         val id = newId()
-        return if (save(context, id, name, main, boost, policy, arms, frame)) id else null
-    }
-
-    private fun dropBindings(context: Context, presetId: String) {
-        val key = root(context).absolutePath
-        val current = bindings(context)
-        val stale = current.filterValues { it == presetId }.keys
-        if (stale.isEmpty()) return
-        val next = LinkedHashMap(current).apply { stale.forEach(::remove) }
-        bindingCache[key] = next
-        runCatching {
-            writeText(File(root(context), BINDINGS_FILE), toBindingsJson(next).toString())
+        return if (save(context, id, draft.name, draft.main, draft.boost, draft.policy, draft.arms, draft.frame)) {
+            id
+        } else {
+            null
         }
     }
 
-    private fun readBindings(context: Context): JSONObject? {
-        val file = File(root(context), BINDINGS_FILE)
-        if (!file.isFile) return null
-        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
-        return runCatching { JSONObject(raw) }.getOrNull()
-    }
-
-    private fun writeIndex(context: Context, metas: List<PresetMeta>) {
-        val array = JSONArray()
-        metas.forEach { meta ->
-            array.put(
-                JSONObject()
-                    .put("id", meta.id)
-                    .put("name", meta.name)
-                    .put("builtin", meta.builtin),
-            )
+    /**
+     * 全量导出：把所有预设打成一个文件。
+     *
+     * 不复用单份的 `format`：顶层用 `eta-presets`，条目里仍是单份结构，导入时逐条走同一套校验。
+     */
+    fun exportAll(context: Context): String? = runCatching {
+        val presets = JSONArray()
+        index(context).forEach { meta ->
+            buildExchange(context, meta.id)?.let(presets::put)
         }
-        writeText(File(root(context), INDEX_FILE), array.toString())
-    }
+        JSONObject()
+            .put("format", EXCHANGE_ALL_FORMAT)
+            .put("version", EXCHANGE_VERSION)
+            .put("presets", presets)
+            .toString(2)
+    }.getOrNull()
 
-    private fun writeArms(context: Context, id: String, arms: List<String>) {
-        val trimmed = arms.take(ARM_COUNT)
-        if (trimmed.all { it.isBlank() }) {
-            armsFile(context, id).delete()
-            return
+    /**
+     * 全量导入：内置预设回填到同名内置，自定义预设一律新建 id。
+     *
+     * 这样绝不覆盖用户现有数据；重复导入同一文件只会多出重复条目，不会丢东西。
+     * 返回成功条数；格式不符返回 null。
+     */
+    fun importAll(context: Context, text: String): Int? {
+        val json = runCatching { JSONObject(text) }.getOrNull() ?: return null
+        if (json.optString("format") != EXCHANGE_ALL_FORMAT) return null
+        if (json.optInt("version", 0) !in 1..EXCHANGE_VERSION) return null
+        val array = json.optJSONArray("presets") ?: return null
+        var imported = 0
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val draft = parseExchange(item) ?: continue
+            val sourceId = item.optString("id")
+            val targetId = if (PresetTexts.isBuiltinId(sourceId)) sourceId else newId()
+            if (save(context, targetId, draft.name, draft.main, draft.boost, draft.policy, draft.arms, draft.frame)) {
+                imported += 1
+            }
         }
-        val json = JSONArray()
-        for (index in 0 until ARM_COUNT) json.put(trimmed.getOrElse(index) { "" })
-        writeText(armsFile(context, id), json.toString())
+        return imported
     }
 
-    private fun writeText(file: File, text: String) {
+
+    /** 先写临时文件再改名；失败时退回直接写，保证不会留下半截文件。 */
+    internal fun writeText(file: File, text: String) {
         val parent = file.parentFile ?: return
         if (!parent.isDirectory) parent.mkdirs()
         val temp = File(parent, file.name + ".tmp")
@@ -549,13 +588,13 @@ internal object PresetStore {
         }
     }
 
-    private fun toJson(frame: PresetFrame): JSONObject =
+    internal fun frameToJson(frame: PresetFrame): JSONObject =
         JSONObject()
             .put("envelope", frame.envelope)
             .put("tail", frame.tail)
             .put("assertion", frame.assertion)
 
-    private fun toJson(policy: PresetPolicy): JSONObject =
+    internal fun policyToJson(policy: PresetPolicy): JSONObject =
         JSONObject()
             .put("tools", policy.tools.wireValue)
             .put("refusalRetry", policy.refusalRetry)
@@ -564,7 +603,7 @@ internal object PresetStore {
             .put("envelope", policy.envelope)
             .put("turnAssertion", policy.turnAssertion)
 
-    private fun fromJson(json: JSONObject): PresetPolicy =
+    internal fun policyFromJson(json: JSONObject): PresetPolicy =
         PresetPolicy(
             tools = PresetToolProfile.fromWire(json.optString("tools")),
             refusalRetry = json.optBoolean("refusalRetry", false),

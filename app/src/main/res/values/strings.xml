@@ -1677,4 +1677,23 @@
     <string name="preset_policy_assertion_summary">Adds ~77 tokens per turn; turn it off in long conversations</string>
     <string name="preset_delete_confirm">Delete this preset? The text and policy files are removed and cannot be recovered.</string>
     <string name="preset_restore_confirm">Restore the built-in text? Your current edits to this preset will be lost.</string>
+    <string name="route_preset_templates">Preset templates</string>
+    <string name="route_preset_history">Edit history</string>
+    <string name="preset_templates_section">Templates</string>
+    <string name="preset_templates_note">Pick a template to clone it into an editable preset. Templates themselves are read-only and never stored.</string>
+    <string name="preset_history_section">Saved versions</string>
+    <string name="preset_history_empty">No history yet. Every save keeps the previous version here.</string>
+    <string name="preset_history_restore">Restore</string>
+    <string name="preset_history_restore_confirm">Restore this version? The current version is kept in history, so you can undo.</string>
+    <string name="preset_history_summary">%1$s · %2$d chars</string>
+    <string name="preset_templates_open">From template</string>
+    <string name="preset_templates_open_summary">Clone a ready-made starting point</string>
+    <string name="preset_export_all">Export all</string>
+    <string name="preset_export_all_summary">Pack every preset into one file</string>
+    <string name="preset_import_all">Import all</string>
+    <string name="preset_import_all_summary">Restore a full export; built-ins are filled, customs are added</string>
+    <string name="preset_history_open">Edit history</string>
+    <string name="preset_history_open_summary">Review and roll back previous versions</string>
+    <string name="preset_diag_cost">≈ %1$d tokens per turn</string>
+    <string name="preset_diag_cost_label">Cost estimate</string>
 </resources>

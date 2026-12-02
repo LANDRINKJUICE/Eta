@@ -1658,4 +1658,23 @@
     <string name="preset_policy_assertion_summary">每轮多约 77 tokens；长对话可关</string>
     <string name="preset_delete_confirm">删除这个预设？正文与策略文件会一并移除，无法恢复。</string>
     <string name="preset_restore_confirm">恢复成内置文本？你对这个预设的修改会丢失。</string>
+    <string name="route_preset_templates">预设模板</string>
+    <string name="route_preset_history">编辑历史</string>
+    <string name="preset_templates_section">模板</string>
+    <string name="preset_templates_note">选一个模板克隆成可编辑的预设。模板本身只读，不占存储。</string>
+    <string name="preset_history_section">已保存的版本</string>
+    <string name="preset_history_empty">还没有历史。每次保存都会把上一版留在这里。</string>
+    <string name="preset_history_restore">回滚</string>
+    <string name="preset_history_restore_confirm">回滚到这一版？当前版本会留在历史里，随时能再退回。</string>
+    <string name="preset_history_summary">%1$s · %2$d 字</string>
+    <string name="preset_templates_open">从模板创建</string>
+    <string name="preset_templates_open_summary">克隆一份现成的起点</string>
+    <string name="preset_export_all">导出全部</string>
+    <string name="preset_export_all_summary">把所有预设打包成一个文件</string>
+    <string name="preset_import_all">导入全部</string>
+    <string name="preset_import_all_summary">恢复整包备份：内置回填，自定义新增</string>
+    <string name="preset_history_open">编辑历史</string>
+    <string name="preset_history_open_summary">查看并回滚以前的版本</string>
+    <string name="preset_diag_cost">每轮约 %1$d tokens</string>
+    <string name="preset_diag_cost_label">成本估算</string>
 </resources>

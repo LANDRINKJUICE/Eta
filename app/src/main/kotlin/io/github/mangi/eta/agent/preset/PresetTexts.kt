@@ -253,6 +253,45 @@ internal object PresetTexts {
         append(tail.takeIf { it.isNotBlank() } ?: DEFAULT_TAIL)
     }
 
+    /**
+     * 粗估一段文本的 token 数：中日韩字符按 1 token/字，其余按 4 字符/token。
+     *
+     * 只是给用户一个量级（几十还是几千），不追求与具体分词器一致。
+     */
+    fun estimateTokens(text: String): Int {
+        if (text.isBlank()) return 0
+        var cjk = 0
+        var other = 0
+        for (ch in text) {
+            when {
+                ch.isWhitespace() -> Unit
+                ch.code in 0x2E80..0x9FFF || ch.code in 0xAC00..0xD7AF || ch.code in 0xF900..0xFAFF -> cjk++
+                else -> other++
+            }
+        }
+        return cjk + (other + 3) / 4
+    }
+
+    /** 每轮固定开销：信封 + 尾部回执 + 重申（按开关计）。 */
+    fun estimateTurnTokens(
+        main: String,
+        boost: String,
+        envelopeEnabled: Boolean,
+        turnAssertionEnabled: Boolean,
+        envelope: String = "",
+        tail: String = "",
+        assertion: String = "",
+    ): Int {
+        val mainPart = estimateTokens(
+            if (envelopeEnabled) frameMain(main, envelope) else main.trim(),
+        )
+        val tailPart = estimateTokens(
+            if (envelopeEnabled) frameBoost(boost, tail) else boost.trim(),
+        )
+        val assertionPart = if (turnAssertionEnabled) estimateTokens(assertionText(assertion)) else 0
+        return mainPart + tailPart + assertionPart
+    }
+
     /** 唯一解析入口：是否包信封由 policy 决定，信封文案留空则用默认。 */
     fun injectedMain(main: String, envelopeEnabled: Boolean, envelope: String): String =
         if (envelopeEnabled) frameMain(main, envelope) else main.trim()

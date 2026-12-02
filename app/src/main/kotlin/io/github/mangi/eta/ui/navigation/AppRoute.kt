@@ -105,7 +105,16 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object PresetAudit : AppRoute
 
+    /** 预设模板库：从内置模板克隆一份可编辑预设。 */
+    @Serializable
+    data object PresetTemplates : AppRoute
+
+    /** 预设编辑历史：查看与回滚旧版本。 */
+    @Serializable
+    data class PresetVersionHistory(val presetId: String) : AppRoute
+
     /** 预设诊断：本地预览注入内容与判定规则。 */
+    @Serializable
     data class PresetDiagnostics(val presetId: String) : AppRoute
 
     @Serializable

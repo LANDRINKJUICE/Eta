@@ -94,6 +94,8 @@ import io.github.mangi.eta.ui.screens.mcp.McpServerDetailScreen
 import io.github.mangi.eta.ui.screens.mcp.McpServersScreen
 import io.github.mangi.eta.ui.screens.memory.AgentMemoryScreen
 import io.github.mangi.eta.ui.screens.presets.PresetAuditScreen
+import io.github.mangi.eta.ui.screens.presets.PresetTemplatesScreen
+import io.github.mangi.eta.ui.screens.presets.PresetVersionHistoryScreen
 import io.github.mangi.eta.ui.screens.presets.PresetDiagnosticsScreen
 import io.github.mangi.eta.ui.screens.presets.PresetEditorScreen
 import io.github.mangi.eta.ui.screens.presets.PresetScreen
@@ -995,7 +997,29 @@ fun AgentAppRoot(
                                     created?.let { pushRoute(AppRoute.PresetEditor(it)) }
                                 }
                             },
+                            onOpenTemplates = { pushRoute(AppRoute.PresetTemplates) },
+                            onExportAll = { uri -> presets.exportAllToUri(uri) },
+                            onImportAll = { uri -> presets.importAllFromUri(uri) },
                             onNoticeShown = presets::clearNotice,
+                        )
+                    }
+                    entry<AppRoute.PresetTemplates>(swipeDismiss = activeSwipeDismiss) {
+                        PresetTemplatesScreen(
+                            onPick = { templateId ->
+                                presets.createFromTemplate(templateId) { created ->
+                                    created?.let { pushRoute(AppRoute.PresetEditor(it)) }
+                                }
+                            },
+                            onBack = ::popRoute,
+                        )
+                    }
+                    entry<AppRoute.PresetVersionHistory>(swipeDismiss = activeSwipeDismiss) { route ->
+                        PresetVersionHistoryScreen(
+                            presetId = route.presetId,
+                            state = presets.state,
+                            onLoad = presets::openHistory,
+                            onRestore = { version -> presets.restoreVersion(route.presetId, version) },
+                            onBack = ::popRoute,
                         )
                     }
                     entry<AppRoute.PresetAudit>(swipeDismiss = activeSwipeDismiss) {
@@ -1030,6 +1054,7 @@ fun AgentAppRoot(
                             onResetArms = presets::resetArms,
                             onFrameChange = presets::updateFrame,
                             onResetFrame = presets::resetFrame,
+                            onOpenHistory = { pushRoute(AppRoute.PresetVersionHistory(route.presetId)) },
                             onSave = presets::saveEditor,
                             onDelete = {
                                 presets.delete(route.presetId) { ok -> if (ok) popRoute() }

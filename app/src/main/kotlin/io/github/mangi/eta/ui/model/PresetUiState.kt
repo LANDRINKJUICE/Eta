@@ -7,6 +7,7 @@ import io.github.mangi.eta.agent.preset.PresetMeta
 import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.preset.PresetTexts
+import io.github.mangi.eta.agent.preset.PresetVersion
 
 /** 预设编辑页的草稿状态；保存前所有改动只在这里。 */
 @Immutable
@@ -52,6 +53,9 @@ internal data class PresetUiState(
     val defaultId: String? = null,
     val editor: PresetEditorUi? = null,
     val diagnostics: PresetDiagnosticsUi? = null,
+    /** 编辑历史页的数据；为空表示还没加载或该预设没有历史。 */
+    val history: List<PresetVersion> = emptyList(),
+    val historyPresetId: String? = null,
     val isSaving: Boolean = false,
     val notice: PresetNotice? = null,
 ) {

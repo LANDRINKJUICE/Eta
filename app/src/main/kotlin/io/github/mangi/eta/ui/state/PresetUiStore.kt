@@ -7,6 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.mangi.eta.agent.preset.PresetAudit
 import io.github.mangi.eta.agent.preset.PresetFrame
+import io.github.mangi.eta.agent.preset.PresetHistory
+import io.github.mangi.eta.agent.preset.PresetTemplates
+import io.github.mangi.eta.agent.preset.PresetVersion
 import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.preset.PresetTexts
@@ -254,6 +257,122 @@ internal class PresetUiStore(
                 )
             }
             if (ok) openEditor(presetId)
+        }
+    }
+
+    /** 从内置模板克隆一份可编辑预设。 */
+    fun createFromTemplate(templateId: String, onCreated: (String?) -> Unit = {}) {
+        val template = PresetTemplates.ALL.firstOrNull { it.id == templateId }
+        if (template == null) {
+            onCreated(null)
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val id = PresetStore.newId()
+            val ok = runCatching {
+                PresetStore.save(
+                    context = appContext,
+                    id = id,
+                    name = template.name,
+                    main = template.main,
+                    boost = template.boost,
+                    policy = template.policy,
+                )
+            }.getOrDefault(false)
+            val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                state = state.copy(
+                    presets = presets,
+                    notice = if (ok) PresetNotice.Created else PresetNotice.CreateFailed,
+                )
+                onCreated(if (ok) id else null)
+            }
+        }
+    }
+
+    /** 打开编辑历史；只读，回滚要显式点。 */
+    fun openHistory(presetId: String) {
+        scope.launch(Dispatchers.IO) {
+            val versions = runCatching { PresetHistory.list(appContext, presetId) }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                state = state.copy(history = versions, historyPresetId = presetId)
+            }
+        }
+    }
+
+    /** 回滚到某一版：把该版写回，同时保留当前版本（回滚本身可撤销）。 */
+    fun restoreVersion(presetId: String, version: PresetVersion, onDone: (Boolean) -> Unit = {}) {
+        scope.launch(Dispatchers.IO) {
+            val ok = runCatching {
+                PresetStore.save(
+                    context = appContext,
+                    id = presetId,
+                    name = version.name,
+                    main = version.main,
+                    boost = version.boost,
+                    policy = version.policy,
+                    arms = version.arms,
+                    frame = version.frame,
+                )
+            }.getOrDefault(false)
+            val versions = runCatching { PresetHistory.list(appContext, presetId) }.getOrDefault(emptyList())
+            val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                state = state.copy(
+                    history = versions,
+                    presets = presets,
+                    notice = if (ok) PresetNotice.Restored else PresetNotice.RestoreFailed,
+                )
+                onDone(ok)
+            }
+            if (ok) openEditor(presetId)
+        }
+    }
+
+    /** 全量导出：所有预设打成一个文件。 */
+    fun exportAllToUri(uri: Uri, onDone: (Boolean) -> Unit = {}) {
+        scope.launch(Dispatchers.IO) {
+            val text = runCatching { PresetStore.exportAll(appContext) }.getOrNull()
+            val written = text != null && runCatching {
+                appContext.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(text.toByteArray(Charsets.UTF_8))
+                } ?: error("no stream")
+            }.isSuccess
+            withContext(Dispatchers.Main) {
+                state = state.copy(notice = if (written) PresetNotice.Exported else PresetNotice.ExportFailed)
+                onDone(written)
+            }
+        }
+    }
+
+    /** 全量导入：逐条校验，内置回填、自定义新建。 */
+    fun importAllFromUri(uri: Uri, onDone: (Int) -> Unit = {}) {
+        scope.launch(Dispatchers.IO) {
+            val size = runCatching {
+                appContext.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
+            }.getOrNull() ?: -1L
+            val text = if (size <= MAX_IMPORT_BYTES) {
+                runCatching {
+                    appContext.contentResolver.openInputStream(uri)?.use { stream ->
+                        if (size < 0L) {
+                            stream.readNBytes(MAX_IMPORT_BYTES.toInt()).toString(Charsets.UTF_8)
+                        } else {
+                            stream.readBytes().toString(Charsets.UTF_8)
+                        }
+                    }
+                }.getOrNull()
+            } else {
+                null
+            }
+            val count = text?.let { runCatching { PresetStore.importAll(appContext, it) }.getOrNull() } ?: 0
+            val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                state = state.copy(
+                    presets = presets,
+                    notice = if (count > 0) PresetNotice.Imported else PresetNotice.ImportFailed,
+                )
+                onDone(count)
+            }
         }
     }
 

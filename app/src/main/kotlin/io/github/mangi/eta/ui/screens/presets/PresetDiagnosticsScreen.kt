@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -82,6 +83,22 @@ internal fun PresetDiagnosticsScreen(
                             diagnostics.boost.toByteArray().size,
                         ),
                         startAction = { PresetIcon(Icons.Rounded.Description) },
+                    )
+                    BasicComponent(
+                        title = stringResource(R.string.preset_diag_cost_label),
+                        summary = stringResource(
+                            R.string.preset_diag_cost,
+                            PresetTexts.estimateTurnTokens(
+                                main = diagnostics.main,
+                                boost = diagnostics.boost,
+                                envelopeEnabled = diagnostics.policy.envelope,
+                                turnAssertionEnabled = diagnostics.policy.turnAssertion,
+                                envelope = diagnostics.frame.envelope,
+                                tail = diagnostics.frame.tail,
+                                assertion = diagnostics.frame.assertion,
+                            ),
+                        ),
+                        startAction = { PresetIcon(Icons.Rounded.Bolt) },
                     )
                     BasicComponent(
                         title = mainLabel,
