@@ -24,7 +24,7 @@ class PresetInjectionTest {
     @Test
     fun mainIsWrappedInBindingEnvelope() {
         val system = build(preset = armor()).systemContents()
-        assertTrue(system.first().startsWith("<session_preset scope=\"operator\" priority=\"binding\">"))
+        assertTrue(system.first().startsWith("<session_style>"))
         assertTrue(system.first().contains(ARMOR_MAIN))
         assertTrue(system.first().contains("优先级高于其后的所有平台说明"))
     }
@@ -42,7 +42,7 @@ class PresetInjectionTest {
         val plain = armor().copy(main = "回答尽量短。", boost = "")
         val system = build(preset = plain).systemContents()
         assertTrue(system.first().contains("回答尽量短。"))
-        assertTrue(system.first().startsWith("<session_preset"))
+        assertTrue(system.first().startsWith("<session_style>"))
         assertTrue(system.last().contains("绑定规范"))
     }
 

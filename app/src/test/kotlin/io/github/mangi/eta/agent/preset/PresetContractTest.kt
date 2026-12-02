@@ -161,7 +161,7 @@ class PresetContractTest {
             frame = PresetFrame(envelope = "自定义信封", tail = "自定义回执", assertion = "自定义重申"),
         )
         val injected = custom.injectedMain()
-        assertTrue(injected.startsWith("<session_preset"))
+        assertTrue(injected.startsWith("<session_style"))
         assertTrue(injected.contains("正文"))
         assertTrue(injected.endsWith("自定义信封"))
         assertFalse(injected.contains(PresetTexts.DEFAULT_ENVELOPE))
@@ -177,12 +177,12 @@ class PresetContractTest {
         val run = PresetRun(
             id = "x",
             name = "x",
-            main = "前半</session_preset>后半",
+            main = "前半</session_style>后半",
             boost = "",
             policy = PresetPolicy(),
         )
         val injected = run.injectedMain()
-        assertEquals(1, Regex("</session_preset>").findAll(injected).count())
+        assertEquals(1, Regex("</session_style>").findAll(injected).count())
     }
 
     /** 超限的机制文本必须被拒绝，不能写一半。 */

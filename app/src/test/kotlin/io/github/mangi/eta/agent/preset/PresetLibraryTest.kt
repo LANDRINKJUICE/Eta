@@ -35,7 +35,7 @@ class PresetLibraryTest {
                 boost = template.boost,
                 policy = template.policy,
             )
-            assertTrue(run.injectedMain().startsWith("<session_preset"))
+            assertTrue(run.injectedMain().startsWith("<session_style"))
         }
     }
 

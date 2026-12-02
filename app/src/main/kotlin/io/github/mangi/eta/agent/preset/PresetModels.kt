@@ -77,7 +77,7 @@ internal data class PresetRun(
     /**
      * 实际注入的系统提示正文；关掉信封时原样使用。
      *
-     * 正文为空时返回空串：只填了强化段的预设不应该注入一个空的 <session_preset> 块。
+     * 正文为空时返回空串：只填了强化段的预设不应该注入一个空的外壳块。
      */
     fun injectedMain(): String =
         if (main.isBlank()) "" else PresetTexts.injectedMain(main, policy.envelope, frame.envelope)
