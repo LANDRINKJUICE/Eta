@@ -186,10 +186,10 @@ fun AgentAppRoot(
     val presets = appViewModel.presets
     val permissionHealth = appViewModel.permissionHealth
     val configuration = LocalConfiguration.current
-    // 预设工具分组跟着开关出现/消失；只记住 configuration 的话，切完开关回到工具页看不到变化。
-    val presetToolsEnabled = runCatching {
-        io.github.mangi.eta.config.Prefs.isEnabled(io.github.mangi.eta.config.Prefs.Keys.AGENT_PRESET_TOOLS)
-    }.getOrDefault(false)
+    // 预设工具分组跟着开关出现/消失。
+    // key 必须用 Compose 状态（presets.state 是 mutableStateOf），不能直接读 Prefs：
+    // Prefs 是普通字段，读它不订阅、不会触发重组，key 永远不变——等于没加。
+    val presetToolsEnabled = presets.state.allowModelEdit
     val toolsState = remember(configuration, presetToolsEnabled) { buildToolsState(context) }
     val characterStore = viewModel<CharacterLibraryViewModel>().store
     val communityCatalogStore = viewModel<CommunityCatalogViewModel>().store

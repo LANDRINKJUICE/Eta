@@ -120,7 +120,18 @@ internal object AgentPresetToolCatalog {
                             JSONObject()
                                 .put("name", JSONObject().put("type", "string").put("maxLength", 40).put("description", "名称。"))
                                 .put("from_id", JSONObject().put("type", "string").put("description", "可选：复制来源的设定 id。"))
-                                .put("template_id", JSONObject().put("type", "string").put("description", "可选：内置模板 id。"))
+                                .put(
+                                    "template_id",
+                                    JSONObject().put("type", "string")
+                                        // 枚举写进 schema：模型每次都能看到合法值，不用先问一遍
+                                        .put(
+                                            "enum",
+                                            JSONArray()
+                                                .put("translate").put("writing").put("code-review")
+                                                .put("data-analysis").put("tutor").put("meeting-notes"),
+                                        )
+                                        .put("description", "可选：按内置模板新建。"),
+                                )
                                 .put("body", text("可选：直接写入正文。")),
                         )
                         .put("required", JSONArray().put("name")),
