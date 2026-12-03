@@ -192,4 +192,17 @@ class PresetToolsTest {
         // 拼错不能静默放宽成 all
         assertEquals(before, PresetStore.readPolicy(context, PresetTexts.ID_CHAT).tools)
     }
+
+    @Test
+    fun catalogDeclaresAllFivePresetTools() {
+        val tools = org.json.JSONArray().also { AgentPresetToolCatalog.appendTo(it) }
+        val names = (0 until tools.length()).map {
+            tools.getJSONObject(it).getJSONObject("function").getString("name")
+        }.toSet()
+        // 开关打开后模型能看到的正是这五个；少一个能力就不完整
+        assertEquals(
+            setOf("preset_list", "preset_read", "preset_update", "preset_create", "preset_bind"),
+            names,
+        )
+    }
 }

@@ -1709,4 +1709,15 @@
     <string name="preset_diag_saved_only">Preview reflects the saved preset; unsaved edits in the editor are not included.</string>
     <string name="preset_allow_model_edit">Let the model edit presets</string>
     <string name="preset_allow_model_edit_summary">Adds preset tools to every request. Off by default: those tools describe how presets are injected, which makes models more likely to refuse.</string>
+    <string name="tool_group_presets">Session presets</string>
+    <string name="tool_preset_list">List presets</string>
+    <string name="tool_preset_list_desc">Show every preset on this device with its id, name, and size.</string>
+    <string name="tool_preset_read">Read preset</string>
+    <string name="tool_preset_read_desc">Read one preset in full: body, reinforcement, policy, retry arms, and mechanism overrides.</string>
+    <string name="tool_preset_update">Edit preset</string>
+    <string name="tool_preset_update_desc">Change only the fields you pass; editing a built-in preset marks it as customized.</string>
+    <string name="tool_preset_create">Create preset</string>
+    <string name="tool_preset_create_desc">Create a preset from scratch, from a built-in template, or by copying an existing one.</string>
+    <string name="tool_preset_bind">Bind preset</string>
+    <string name="tool_preset_bind_desc">Bind a preset to this conversation, or set it as the global default.</string>
 </resources>

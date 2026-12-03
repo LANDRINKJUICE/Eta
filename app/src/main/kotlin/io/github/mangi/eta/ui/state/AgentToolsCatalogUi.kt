@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.state
 
 import android.content.Context
 import io.github.mangi.eta.R
+import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.ui.model.AgentToolsUiState
 import io.github.mangi.eta.ui.model.ToolGroupUi
 import io.github.mangi.eta.ui.model.ToolItemUi
@@ -151,5 +152,28 @@ internal fun buildToolsState(context: Context): AgentToolsUiState =
                     ToolItemUi("list_directory", context.getString(R.string.tool_ui_list_directory_96e765), context.getString(R.string.tool_ui_list_directory_contents_feff30)),
                 ),
             ),
-        )
+        ) + presetGroups(context),
     )
+
+/**
+ * 预设工具分组：跟着"允许模型修改预设"这个总开关出现。
+ *
+ * 开关关着时请求里根本没有这些工具，列表里也就不该出现——否则用户会以为单项开关无效。
+ */
+private fun presetGroups(context: Context): List<ToolGroupUi> {
+    val enabled = runCatching { Prefs.isEnabled(Prefs.Keys.AGENT_PRESET_TOOLS) }.getOrDefault(false)
+    if (!enabled) return emptyList()
+    return listOf(
+        ToolGroupUi(
+            id = "preset",
+            title = context.getString(R.string.tool_group_presets),
+            tools = listOf(
+                ToolItemUi("preset_list", context.getString(R.string.tool_preset_list), context.getString(R.string.tool_preset_list_desc)),
+                ToolItemUi("preset_read", context.getString(R.string.tool_preset_read), context.getString(R.string.tool_preset_read_desc)),
+                ToolItemUi("preset_update", context.getString(R.string.tool_preset_update), context.getString(R.string.tool_preset_update_desc)),
+                ToolItemUi("preset_create", context.getString(R.string.tool_preset_create), context.getString(R.string.tool_preset_create_desc)),
+                ToolItemUi("preset_bind", context.getString(R.string.tool_preset_bind), context.getString(R.string.tool_preset_bind_desc)),
+            ),
+        ),
+    )
+}

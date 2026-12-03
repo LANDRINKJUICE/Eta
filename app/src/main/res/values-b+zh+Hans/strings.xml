@@ -1690,4 +1690,15 @@
     <string name="preset_diag_saved_only">预览基于已保存的内容；编辑器里未保存的改动不会出现在这里。</string>
     <string name="preset_allow_model_edit">允许模型修改预设</string>
     <string name="preset_allow_model_edit_summary">会把预设工具加进每一次请求。默认关闭：这些工具的描述会说明预设是怎么注入的，模型更容易因此拒绝。</string>
+    <string name="tool_group_presets">会话预设</string>
+    <string name="tool_preset_list">列出预设</string>
+    <string name="tool_preset_list_desc">列出这台设备上的全部预设：id、名称与字节数。</string>
+    <string name="tool_preset_read">读取预设</string>
+    <string name="tool_preset_read_desc">读取一份预设的完整内容：正文、强化段、策略、四条重试臂与机制文本覆盖。</string>
+    <string name="tool_preset_update">修改预设</string>
+    <string name="tool_preset_update_desc">只改传入的字段；修改内置预设会标记为已自定义。</string>
+    <string name="tool_preset_create">新建预设</string>
+    <string name="tool_preset_create_desc">从零、从内置模板，或复制现有预设来创建。</string>
+    <string name="tool_preset_bind">绑定预设</string>
+    <string name="tool_preset_bind_desc">把预设绑定到当前会话，或设为全局默认。</string>
 </resources>
