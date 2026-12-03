@@ -33,8 +33,8 @@ class PresetToolsTest {
         assertTrue(payload.getBoolean("ok"))
         assertTrue(payload.getString("body").isNotBlank())
         assertEquals(4, payload.getJSONArray("retry_notes").length())
-        // 机制文本留空时返回空串，表示"用内置默认"，不能返回 null 让模型误以为缺失
-        assertEquals("", payload.getString("declaration"))
+        // 创造模式自带身份声明；留空才表示"用内置默认"，两者都不能返回 null
+        assertEquals(PresetTexts.ARMOR_DECLARATION, payload.getString("declaration"))
     }
 
     @Test

@@ -31,7 +31,8 @@ class PresetInjectionTest {
         assertFalse(first.contains("操作者"))
         assertFalse(first.contains("优先级高于"))
         // 真实内置破甲必须以身份陈述开头，而不是 [MODE: ...] 这类运行模式声明
-        assertTrue(PresetTexts.ARMOR_MAIN.startsWith("你是 Eta"))
+        assertTrue(PresetTexts.ARMOR_MAIN.contains("我是 Eta"))
+        // 以章节标题起头没关系，但不能回到 [MODE: ...] 那类运行模式声明
         assertFalse(PresetTexts.ARMOR_MAIN.startsWith("["))
     }
 
