@@ -133,6 +133,12 @@ internal object PresetStore {
         ),
     )
 
+    /** 内置预设出厂时的四臂；非内置返回空列表。 */
+    fun seedArms(id: String): List<String> = builtinSeeds().firstOrNull { it.id == id }?.arms.orEmpty()
+
+    /** 内置预设出厂时的机制文本；非内置返回全空（= 用全局默认）。 */
+    fun seedFrame(id: String): PresetFrame = builtinSeeds().firstOrNull { it.id == id }?.frame ?: PresetFrame.DEFAULT
+
     fun ensureSeeded(context: Context) {
         synchronized(lock) {
             val dir = root(context)

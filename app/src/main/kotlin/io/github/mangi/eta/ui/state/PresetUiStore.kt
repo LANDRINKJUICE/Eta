@@ -169,7 +169,16 @@ internal class PresetUiStore(
         state = state.copy(editor = editor.copy(frame = transform(editor.frame)))
     }
 
-    fun resetFrame() = updateFrame { PresetFrame.DEFAULT }
+    /**
+     * 恢复机制文本。
+     *
+     * 内置预设自带出厂值（比如创造模式的身份声明/收尾/重申），恢复应当回到**它自己的**出厂值；
+     * 清成全局默认等于把它降级成一份普通预设。自定义预设没有出厂值，才回到全空。
+     */
+    fun resetFrame() {
+        val id = state.editor?.id ?: return
+        updateFrame { PresetStore.seedFrame(id) }
+    }
 
     fun updateArm(index: Int, text: String) {
         val editor = state.editor ?: return
@@ -182,7 +191,10 @@ internal class PresetUiStore(
     /** 把四臂恢复成内置默认文案（不落盘，保存后才生效）。 */
     fun resetArms() {
         val editor = state.editor ?: return
-        state = state.copy(editor = editor.copy(arms = PresetTexts.defaultArms()))
+        val seeded = PresetStore.seedArms(editor.id)
+        state = state.copy(
+            editor = editor.copy(arms = seeded.ifEmpty { PresetTexts.defaultArms() }),
+        )
     }
 
     fun saveEditor() {

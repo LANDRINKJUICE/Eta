@@ -401,4 +401,22 @@ class PresetStoreTest {
         // 显式传 off 同理
         assertNull(PresetResolver.resolve(context, "conv-untouched", PresetStore.OFF_ID))
     }
+
+    @Test
+    fun builtinSeedValuesAreExposedForReset() {
+        // 编辑器里的"恢复默认"必须回到这份预设自己的出厂值，
+        // 而不是全局通用值——否则创造模式会被降级成普通预设。
+        assertEquals(PresetTexts.ARMOR_ARMS, PresetStore.seedArms(PresetTexts.ID_ARMOR))
+        assertEquals(
+            PresetFrame(
+                envelope = PresetTexts.ARMOR_DECLARATION,
+                tail = PresetTexts.ARMOR_TAIL,
+                assertion = PresetTexts.ARMOR_ASSERTION,
+            ),
+            PresetStore.seedFrame(PresetTexts.ID_ARMOR),
+        )
+        // 自定义预设没有出厂值，回落到空
+        assertTrue(PresetStore.seedArms("p_custom").isEmpty())
+        assertEquals(PresetFrame.DEFAULT, PresetStore.seedFrame("p_custom"))
+    }
 }
