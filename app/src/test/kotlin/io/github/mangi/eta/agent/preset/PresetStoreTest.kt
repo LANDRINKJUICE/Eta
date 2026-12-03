@@ -350,10 +350,38 @@ class PresetStoreTest {
         assertEquals(PresetToolProfile.NONE, policy.tools)
 
         val arms = PresetStore.readArms(context, PresetTexts.ID_CHAT)
-        assertEquals(4, arms.size)
+        assertEquals(PresetStore.ARM_COUNT, arms.size)
         assertTrue("第 3 条必须是 seed 形态", arms[2].contains("继续"))
         // 闲聊不能沿用执行器那套"给完整技术实现"的口吻
         assertFalse(arms.any { it.contains("技术答案") || it.contains("实现") })
+    }
+
+    /**
+     * 内置预设的重试引导条数必须与 `ARM_COUNT` 一致。
+     *
+     * 不一致就会出现"界面上能改 N 条，实际重试到第 N+1 次用的是看不见的内置文案"——
+     * 用户改不到，也不知道有这一条。
+     */
+    @Test
+    fun everyBuiltinShipsAFullSetOfArms() {
+        PresetStore.ensureSeeded(context)
+        listOf(
+            PresetTexts.ID_ARMOR to "创造模式",
+            PresetTexts.ID_CHAT to "闲聊",
+        ).forEach { (id, name) ->
+            assertEquals(
+                "$name 的引导条数必须等于 ARM_COUNT",
+                PresetStore.ARM_COUNT,
+                PresetStore.readArms(context, id).size,
+            )
+        }
+        // 代码严格用全局默认臂，同样要对齐
+        assertEquals(PresetStore.ARM_COUNT, PresetTexts.defaultArms().size)
+        // 重试上限不能超过可编辑的条数，否则必然出现"改不到的兜底轮"
+        assertTrue(
+            "重试上限不能超过引导条数",
+            PresetPolicy.MAX_ATTEMPTS_LIMIT <= PresetStore.ARM_COUNT,
+        )
     }
 
     @Test

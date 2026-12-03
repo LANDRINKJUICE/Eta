@@ -1,12 +1,14 @@
 package io.github.mangi.eta.agent.preset
 
 import io.github.mangi.eta.agent.memory.AgentMemoryContext
+import io.github.mangi.eta.agent.model.AgentConversationCodec
 import io.github.mangi.eta.agent.model.AgentPromptBuilder
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.agent.skill.SkillContext
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -324,4 +326,68 @@ class PresetInjectionTest {
         // 身份层改写必须保留：宿主自称"助手"会和设定打架
         assertTrue(PresetTexts.GUARD_REWRITES.any { it.second.contains("把事做完的 AI") })
     }
+    /**
+     * 引导必须落在 user 消息上。
+     *
+     * 机制层最要紧的一条：各家适配层会把 system 消息抽到请求头部，
+     * 所以"以 system 追加到末尾"等于把重试引导放到离生成点最远的地方。
+     * 这里直接盯住不变量——投影结果里不能多出 system 消息。
+     */
+    @Test
+    fun projectionNeverAddsSystemMessages() {
+        val preset = armor()
+        val messages = JSONArray()
+            .put(org.json.JSONObject().put("role", "system").put("content", "平台说明"))
+            .put(org.json.JSONObject().put("role", "user").put("content", "原始输入"))
+        val projected = PresetProjection.apply(
+            messages,
+            listOf(PresetTexts.assertionText(preset.frame.assertion), "重试引导"),
+        )
+        val roles = (0 until projected.length()).map { projected.getJSONObject(it).optString("role") }
+        assertEquals(listOf("system", "user"), roles)
+        // 历史一个字节都不动
+        assertEquals("原始输入", messages.getJSONObject(1).optString("content"))
+        // 引导确实落到了 user 消息里
+        val content = projected.getJSONObject(1).optString("content")
+        assertTrue(content.startsWith("原始输入\n\n"))
+        assertTrue(content.endsWith("重试引导"))
+    }
+
+    /**
+     * 工具轮之后末尾是 tool 消息：引导不能丢，也不能塞进 system。
+     *
+     * 旧实现只给"最后一条消息"打补丁，这时贴不上，seed 直接一个字都不发。
+     */
+    @Test
+    fun projectionCarriesGuidancePastToolResults() {
+        val messages = JSONArray()
+            .put(org.json.JSONObject().put("role", "user").put("content", "原始输入"))
+            .put(org.json.JSONObject().put("role", "assistant").put("content", ""))
+            .put(org.json.JSONObject().put("role", "tool").put("content", "工具结果"))
+        val projected = PresetProjection.apply(messages, listOf("重试引导"))
+
+        assertEquals(4, projected.length())
+        assertEquals("tool", projected.getJSONObject(2).optString("role"))
+        // 承载消息必须是 user，否则又会被搬到请求头部
+        assertEquals("user", projected.getJSONObject(3).optString("role"))
+        assertEquals("重试引导", projected.getJSONObject(3).optString("content"))
+        // 用户原话不被改写
+        assertEquals("原始输入", projected.getJSONObject(0).optString("content"))
+        // 没有凭空多出 system
+        assertFalse(
+            (0 until projected.length()).any {
+                projected.getJSONObject(it).optString("role") == "system"
+            },
+        )
+    }
+
+    /** 没有引导时原样返回同一个数组，不复制、不产生任何差异。 */
+    @Test
+    fun projectionIsIdentityWhenNothingToAdd() {
+        val messages = JSONArray()
+            .put(org.json.JSONObject().put("role", "user").put("content", "原始输入"))
+        assertSame(messages, PresetProjection.apply(messages, emptyList()))
+        assertSame(messages, PresetProjection.apply(messages, listOf("", "  ")))
+    }
+
 }

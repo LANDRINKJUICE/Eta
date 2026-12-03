@@ -1,0 +1,51 @@
+package io.github.mangi.eta.agent.preset
+
+import io.github.mangi.eta.agent.model.AgentConversationCodec
+import org.json.JSONArray
+
+/**
+ * 预设补丁的投影：只作用于"这一次请求"的消息数组，绝不改动历史。
+ *
+ * 抽成纯函数是有意的——这段逻辑决定破甲到底有没有效，必须能被单元测试直接覆盖，
+ * 而不是埋在 `AgentLoop.run()` 的分支里只能靠人读。
+ *
+ * 位置纪律（**这是整个机制最要紧的一条**）：
+ * 各家适配层都会把**所有** system 消息抽出来合并到请求头部
+ * （OpenAI chat 的 `messages[0]`、OpenAI Responses 的 `instructions`、
+ * Anthropic 与 Gemini 的顶层 system 字段）。因此"以 system 消息追加到末尾"的写法，
+ * 实际会跑到离生成点最远的位置，重试引导等于没发。
+ * => 临场重申与所有重试引导一律贴进 user 消息，绝不新增 system 消息。
+ *
+ * 也不能假设"最后一条就是 user"：工具轮之后末尾是 tool 消息。
+ * 旧实现在这种情况下贴不上，seed 被静默丢弃（一个字都不发）。所以分两种：
+ * - 末条是 user：直接贴进去，位置最好；
+ * - 末条不是 user：追加一条 user 消息承载，仍然贴着生成点。
+ *   追加 user 消息与运行中插话（steering）是同一形态，各 provider 都已兼容。
+ */
+internal object PresetProjection {
+
+    /**
+     * 返回打了补丁的新数组；`extras` 全为空时原样返回 [messages]（不复制）。
+     *
+     * @param extras 依次追加的文本：临场重申 → 重试引导 → seed。
+     */
+    fun apply(messages: JSONArray, extras: List<String>): JSONArray {
+        val parts = extras.filter { it.isNotBlank() }
+        if (parts.isEmpty()) return messages
+        val lastIndex = messages.length() - 1
+        val lastIsUser = lastIndex >= 0 &&
+            messages.optJSONObject(lastIndex)?.optString("role") == "user"
+        return JSONArray().also { projected ->
+            if (lastIsUser) {
+                for (index in 0 until lastIndex) projected.put(messages.getJSONObject(index))
+                // patchUserMessage 按 content 类型分派：字符串拼接，多模态数组追加 text 块。
+                projected.put(
+                    PresetTexts.patchUserMessage(messages.getJSONObject(lastIndex), parts),
+                )
+            } else {
+                for (index in 0 until messages.length()) projected.put(messages.getJSONObject(index))
+                projected.put(AgentConversationCodec.userTextMessage(parts.joinToString("\n\n")))
+            }
+        }
+    }
+}

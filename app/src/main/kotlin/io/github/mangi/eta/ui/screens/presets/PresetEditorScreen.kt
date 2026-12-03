@@ -105,6 +105,7 @@ internal fun PresetEditorScreen(
         stringResource(R.string.preset_editor_arm2),
         stringResource(R.string.preset_editor_arm3),
         stringResource(R.string.preset_editor_arm4),
+        stringResource(R.string.preset_editor_arm5),
     )
     val frameTitle = stringResource(R.string.preset_frame_title)
     val frameSummary = stringResource(R.string.preset_frame_summary)

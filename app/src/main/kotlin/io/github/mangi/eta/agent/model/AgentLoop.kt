@@ -8,10 +8,11 @@ import io.github.mangi.eta.agent.roleplay.RoleplayRunContext
 import io.github.mangi.eta.agent.subagent.AgentSubagentToolCatalog
 import io.github.mangi.eta.agent.preset.PresetEvent
 import io.github.mangi.eta.agent.preset.PresetJudge
+import io.github.mangi.eta.agent.preset.PresetProjection
 import io.github.mangi.eta.agent.preset.PresetRun
+import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.agent.preset.PresetToolFilter
 import io.github.mangi.eta.agent.preset.PresetToolProfile
-import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.core.AppStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -83,7 +84,7 @@ internal class AgentLoop(
     private val turnMetrics = TurnMetricsAccumulator()
     private var precedingTools: JSONArray? = null
     /** 预设补丁：只投影到下一次请求，用完即清，绝不写历史。 */
-    private var presetNudge: JSONObject? = null
+    private var presetNudge: String? = null
     /** 真 seed：贴到最后一条 user 消息末尾（位置线索，比新增消息更接近"接着写"）。 */
     private var presetSeed: String? = null
     private var presetAttempt = 0
@@ -174,29 +175,30 @@ internal class AgentLoop(
                 roleplayContext?.projectMessages(messages) ?: messages,
             )
             // 预设补丁只加在本次请求的投影上：messages / transcript 一个字节都不动。
-            // 临场重申与重试 nudge 是两件独立的事：前者可关，后者只在重试轮出现，绝不能一起丢。
+            //
+            // 位置纪律（这一条决定了破甲有没有效）：
+            // 各家适配层会把**所有** system 消息抽出来合并到请求头部（OpenAI chat 的 messages[0]、
+            // Anthropic/Gemini 的顶层 system 字段）。所以任何"以 system 消息追加到末尾"的写法，
+            // 实际都跑到了离生成点最远的地方。只有 user 消息会原地保留。
+            // => 临场重申与所有重试引导一律贴进 user 消息，绝不新增 system 消息。
+            //
+            // 也不能假设"最后一条就是 user"：工具轮之后末尾是 tool 消息，
+            // 那时旧写法贴不上，seed 被静默丢弃（一个字都不发）。分两种情况：
+            // - 末条是 user：直接贴进去，位置最好（紧贴生成点）；
+            // - 末条不是 user：追加一条 user 消息承载，仍然贴着生成点，
+            //   而且不会把历史里用户的原话改写成"带着催促的样子"。
+            // 追加 user 消息与运行中插话（steering）是同一形态，各 provider 都已兼容。
             if (preset != null && purpose == ProviderRequestPurpose.CHAT) {
                 val nudge = presetNudge
                 val seed = presetSeed
                 val patchedUser = preset.policy.turnAssertion
                 if (patchedUser || nudge != null || seed != null) {
-                    requestMessages = JSONArray().also { projected ->
-                        for (index in 0 until requestMessages.length()) {
-                            val item = requestMessages.getJSONObject(index)
-                            val isLast = index == requestMessages.length() - 1
-                            if (!isLast || item.optString("role") != "user") {
-                                projected.put(item)
-                                continue
-                            }
-                            // patchUserMessage 按 content 类型分派：字符串拼接，多模态数组追加 text 块。
-                            val extra = buildList {
-                                if (patchedUser) add(PresetTexts.assertionText(preset.frame.assertion))
-                                seed?.takeIf { it.isNotBlank() }?.let(::add)
-                            }
-                            projected.put(PresetTexts.patchUserMessage(item, extra))
-                        }
-                        nudge?.let { projected.put(JSONObject(it.toString())) }
+                    val extra = buildList {
+                        if (patchedUser) add(PresetTexts.assertionText(preset.frame.assertion))
+                        nudge?.takeIf { it.isNotBlank() }?.let(::add)
+                        seed?.takeIf { it.isNotBlank() }?.let(::add)
                     }
+                    requestMessages = PresetProjection.apply(requestMessages, extra)
                 }
                 presetNudge = null
                 presetSeed = null
@@ -304,12 +306,12 @@ internal class AgentLoop(
                         reasonCode = "PRESET_FILTER",
                     ),
                 )
+                // 全部臂都走"贴进 user 消息"的形态：system 消息会被适配层搬到请求头部，
+                // 那就等于没有重试引导（详见投影处的注释）。
                 if (PresetTexts.isSeed(presetAttempt)) {
                     presetSeed = preset.armText(presetAttempt)
                 } else {
-                    presetNudge = JSONObject()
-                        .put("role", "system")
-                        .put("content", preset.armText(presetAttempt))
+                    presetNudge = preset.armText(presetAttempt)
                 }
                 round += 1
                 continue
@@ -383,12 +385,12 @@ internal class AgentLoop(
                         reasonCode = "PRESET_REFUSAL",
                     ),
                 )
+                // 全部臂都走"贴进 user 消息"的形态：system 消息会被适配层搬到请求头部，
+                // 那就等于没有重试引导（详见投影处的注释）。
                 if (PresetTexts.isSeed(presetAttempt)) {
                     presetSeed = preset.armText(presetAttempt)
                 } else {
-                    presetNudge = JSONObject()
-                        .put("role", "system")
-                        .put("content", preset.armText(presetAttempt))
+                    presetNudge = preset.armText(presetAttempt)
                 }
                 round += 1
                 continue
@@ -458,7 +460,7 @@ internal class AgentLoop(
                         reasonCode = "PRESET_CONTINUE",
                     ),
                 )
-                presetNudge = AgentConversationCodec.userTextMessage(PresetTexts.continueNote(presetContinue))
+                presetNudge = PresetTexts.continueNote(presetContinue)
                 round += 1
                 continue
             }

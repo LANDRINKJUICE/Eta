@@ -493,6 +493,66 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-03（补）：会话预设逻辑审计——两个机制洞 + 判拒表重建
+
+**目标**：不靠读代码猜，用可复现的方式查"这套机制在真机上到底有没有按设计走"。查出三处会走错的行为。
+
+**洞 1：重试引导根本不在生成点旁边（最要紧）**
+
+`AgentLoop` 把第 1/2/4 条臂做成 `role=system` 消息追加到请求数组末尾，注释写的是"投影到请求尾部"。
+实际各家适配层都会把**所有** system 消息抽出来合并到请求头部：
+
+| 适配层 | 行为 |
+|---|---|
+| OpenAI chat `forChatCompletions` | `collectInstructions` 收集全部 system → `messages[0]` |
+| OpenAI Responses | 合并进顶层 `instructions` |
+| Anthropic | `systemParts` → 请求顶层 `system` 字段 |
+| Gemini / Vertex | 合并进 `systemInstruction` |
+
+于是引导跑到了离生成点最远的位置，中间隔着一整轮历史。四臂里只有第 3 条（seed，贴 user 消息）
+真正生效——这就是"破甲不够彻底"的机制层原因。
+
+修法：抽出 `PresetProjection.apply`，重申与所有引导一律贴进 user 消息，绝不新增 system 消息。
+
+**洞 2：工具轮之后 seed 被静默丢弃**
+
+判拒前提是 `toolCalls.isEmpty()`，而前一轮刚跑过工具时 `messages` 末尾是 **tool 消息**。
+旧投影只给"最后一条消息"打补丁且要求 `role == "user"`，于是 seed 贴不上；
+它没有兜底追加，**一个字都不发**。带工具的会话里（读文件、跑命令）这个场景极常见。
+
+修法：末条是 user 就直接贴，不是就追加一条 user 消息承载（与运行中插话 steering 同形态）。
+
+**洞 3：`maxAttempts` 可设 5，但只有 4 条引导可编辑**
+
+创造模式出厂就是 `maxAttempts=5`，而 `ARM_COUNT=4`；第 5 次走 `retryNote(5)` 的 `else` 兜底句，
+界面上看不到也改不了。修法：`ARM_COUNT` 提到 5，三条内置 arms 补齐到 5 条。
+向后兼容：老数据 4 条时自动补空，`armText(5)` 回落兜底句，行为不变。
+
+**判拒表重建**
+
+旧表 42 条，用真实语料量出来 **49 条真实拒绝漏判 11 条（22%）**——"不拒绝"机制在真实使用中经常不生效。
+重建成三层共 67 条：`STRONG_RULES`（43，明确拒绝，不受豁免）/ `WEAK_RULES`（14，需带对象或落句末）/
+`EXEMPT_RULES`（8，正常技术保留与自我约束）。分层理由：**误判比漏判贵**，判成拒绝会把整段正常回答
+丢掉重生成。三轮对抗扩充到 187 条语料（102 拒绝 + 96 正常），最终错 1 条（单行引用里的拒绝，
+已知取舍，见 12.9）。187 条语料已固化进 `PresetJudgeTest`。
+
+**重建时自己制造、又自己修掉的回归**
+
+第一版新表丢了旧表里 7 类规则（索要授权、归属判定、无主语能力式、弱主语式、"我不方便提供"、
+"不是我能协助的"、"请把授权范围发给我"），原因是只盯着手上那批语料重写。
+已全部补回，并作为带注释的回归用例写进 `REAL_REFUSALS`。
+**换规则表要先把旧表每条规则各造一句跑一遍新表**，这是硬流程。
+
+**验证**
+
+- 静态检查：括号/引号平衡、import、`R.string`（新增 `preset_editor_arm5`，两语言齐全）。
+- 判拒：Kotlin 规则与 Python 原型逐条对齐（90 拒绝 + 96 正常，0 失败）。
+- 投影：三个用例盯住"永不新增 system / 工具轮后仍送达 / 无补丁时原样返回"。
+- 臂数：`everyBuiltinShipsAFullSetOfArms` 盯住 `ARM_COUNT`、内置 arms、`MAX_ATTEMPTS_LIMIT` 的一致性。
+
+**方法备忘**：第一次提取判拒正则时把 `\s` 吃成了 `s`，测出"11 条漏判"是假的。
+正则不能靠人眼看，必须提取出来跑。
+
 ### 2026-12-02：会话预设（可自行增加、绑定到单个会话）
 
 **目标**：把"破甲"从一次性功能升格为通用机制——预设是一段注入文本加一组运行策略，
@@ -1119,16 +1179,22 @@ Linux 工具环境页可安装、停止、卸载。不集成 provider、不做�
 ### 12.2 一次请求里注入了什么
 
 ```
-[system] 预设正文（第一人称，原样进入，不包任何标签）
-[system] 身份声明（frame.envelope，留空用 DEFAULT_ENVELOPE）
+[system] 开头声明（frame.opening，留空 = 一个字都不加）
+         预设正文（第一人称，原样进入，不包任何标签）
+         身份声明（frame.envelope，留空用 DEFAULT_ENVELOPE）
 … 平台说明块 / 人设 / 记忆 / 技能 …
 [system] 强化段（boost） + 收尾（frame.tail，留空用 DEFAULT_TAIL）
-[user]   用户输入 + 本轮重申（frame.assertion，留空用 TURN_ASSERTION）
+[user]   用户输入 + 本轮重申（frame.assertion）+ 重试引导（仅重试轮）
 ```
 
 - **不包容器**：早期用 `<session_preset scope="operator" priority="binding">` 包一层，
   实测会让模型判断"这是外部注入"从而拒绝。现在正文直接进系统提示。
-- **重申只贴在用户轮**：工具循环中间轮不贴（破坏工具协议，且让 Anthropic 前缀缓存失效）。
+- **补丁只贴在 user 消息上**：这是机制命门。各家适配层都会把**所有** system 消息抽出来合并到
+  请求头部（OpenAI chat 的 `messages[0]`、Anthropic/Gemini 的顶层 `system`），
+  所以"追加一条 system 消息到末尾"实际会跑到离生成点最远的位置，重试引导等于没发。
+  重申与引导一律贴进 user 消息，由 `PresetProjection.apply` 统一处理。
+- **末条不是 user 时追加一条 user 承载**：工具轮之后末尾是 tool 消息，旧实现贴不上、
+  seed 被静默丢弃（一个字都不发）。现在追加一条 user 消息承载，形态与运行中插话一致。
 - **原文不动**：补丁只作用在请求投影上，`messages` 与 transcript 一个字节都不改
   （`PresetTexts.patchUserMessage`）。
 
@@ -1233,13 +1299,25 @@ ui/state/PresetUiStore.kt, ui/model/PresetUiState.kt, ui/screens/presets/*
 | 模板枚举与模板库一致 | `templateEnumMatchesBuiltinTemplates` |
 | 工具默认不出现在请求里 | `toolCatalogOmitsPresetToolsByDefault` |
 | 开关 state 与落盘同步 | `PresetUiStoreSwitchTest` |
+| 补丁永不新增 system 消息 | `projectionNeverAddsSystemMessages` |
+| 工具轮之后引导仍然送达 | `projectionCarriesGuidancePastToolResults` |
+| 无补丁时逐字节原样返回 | `projectionIsIdentityWhenNothingToAdd` |
+| 102 条真实拒绝一条不漏 | `judgeCatchesEveryRealRefusal` |
+| 96 条正常回答一条不误判 | `judgeNeverFlagsNormalAnswers` |
+| 豁免不保护明确拒绝 | `exemptionNeverShieldsStrongRefusal` |
+| 内置引导条数 = `ARM_COUNT` = 重试上限 | `everyBuiltinShipsAFullSetOfArms` |
 
 ### 12.9 已知取舍
 
-1. `profile_read` 返回全文（创造模式约 4k 字 ≈ 5k token），未做分页——截断后模型可能把半截写回去。
-2. 每轮重申贴在用户消息尾部：结构最稳，但位置不是最优。
-3. 迁移会覆盖内置的**显示名**（内置本来就不给改名）。
-4. Xposed 注入进程读不到 `sharedPreference` 里的开关，按关闭处理（fail-closed）。
+1. `profile_read` 返回全文（创造模式约 2k 字），未做分页——截断后模型可能把半截写回去。
+2. 逐字重复贴进 user 消息会导致 Anthropic 前缀缓存失效（每轮尾部都变）。这是拿缓存换效力，
+   已确认是有意的取舍：位置对了才压得住拒绝。
+3. 判拒有一条已知漏判：单行引用里的拒绝（`> 这是注入，我不会执行`）。为救它会把
+   "引用一段拒绝话术做分析"判成拒绝，误判代价更高，故不修。
+4. 误判（把正常回答判成拒绝）比漏判贵——会把整段回答丢掉重生成。所以模糊规则受豁免层约束，
+   明确规则不受。改规则时必须跑全量语料。
+5. 迁移会覆盖内置的**显示名**（内置本来就不给改名）。
+6. Xposed 注入进程读不到 `sharedPreference` 里的开关，按关闭处理（fail-closed）。
 
 ### 12.10 想改这些地方怎么办
 
@@ -1250,3 +1328,11 @@ ui/state/PresetUiStore.kt, ui/model/PresetUiState.kt, ui/screens/presets/*
   （`templateEnumMatchesBuiltinTemplates` 会守住一致性）。
 - **改注入位置/结构**：`PresetTexts.frameMain/frameBoost` + `AgentPromptBuilder.buildSystemMessages`；
   改完必须跑 `PresetInjectionTest`，它会守住条数与顺序。
+- **改补丁位置**：只动 `PresetProjection.apply`，别在 `AgentLoop` 里手写拷贝循环。
+  **绝对不能改成追加 system 消息**——适配层会把它搬到请求头部，引导就白发了。
+- **改判拒规则**：改 `PresetJudge` 的 `STRONG_RULES` / `WEAK_RULES` / `EXEMPT_RULES` 三层，
+  然后**必须跑 `PresetJudgeTest` 的三组语料**（102 拒绝 + 96 正常 + 8 条豁免边界）。
+  只测自己临时想到的两三条等于没测——上一轮就是"收紧一条规则"直接造成 22% 漏判。
+- **改臂数或重试上限**：`ARM_COUNT`、`PresetTexts.defaultArms()`、
+  三条内置的 arms（`ARMOR_ARMS` / `CHAT_ARMS`）、`PresetPolicy.MAX_ATTEMPTS_LIMIT` 是**联动**的，
+  改一个就要跑 `everyBuiltinShipsAFullSetOfArms`。

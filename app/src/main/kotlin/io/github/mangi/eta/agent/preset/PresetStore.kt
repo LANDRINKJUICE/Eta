@@ -38,8 +38,14 @@ internal object PresetStore {
     private const val FRAME_SUFFIX = ".frame.json"
     private const val CUSTOM_SUFFIX = ".custom"
 
-    /** 四臂条数固定为 4：1/2/4 走 system 尾，3 是真 seed。 */
-    const val ARM_COUNT = 4
+    /**
+     * 可编辑的重试引导条数。
+     *
+     * 必须 >= `PresetPolicy.MAX_ATTEMPTS_LIMIT`：否则重试到超过条数的那一轮只能走硬编码兜底句，
+     * 界面上看不到也改不了（创造模式出厂 `maxAttempts=5`，这边却是 4 就会漏一条）。
+     * 全部引导都以文本形态贴进 user 消息（`PresetProjection`），不能做成 system 消息。
+     */
+    const val ARM_COUNT = 5
 
     /** 绑定里的"显式关闭"哨兵：有默认预设时，用它给单个会话关掉。 */
     const val OFF_ID = "off"

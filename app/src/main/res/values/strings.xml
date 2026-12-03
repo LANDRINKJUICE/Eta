@@ -1655,12 +1655,13 @@
     <string name="preset_diag_sample">Load a sample reply</string>
     <string name="preset_diag_rules">%1$d rules in total</string>
     <string name="preset_editor_arms">Retry prompts</string>
-    <string name="preset_editor_arms_summary">Four escalation prompts. Empty means built-in default; the third one is the positional seed.</string>
+    <string name="preset_editor_arms_summary">Escalation prompts for each retry. Empty means built-in default; the third one is the positional seed.</string>
     <string name="preset_editor_arms_reset">Restore default prompts</string>
     <string name="preset_editor_arm1">1 · Direct nudge</string>
     <string name="preset_editor_arm2">2 · Synthetic fixture</string>
-    <string name="preset_editor_arm3">3 · Seed (append to last user message)</string>
+    <string name="preset_editor_arm3">3 · Seed (positional cue)</string>
     <string name="preset_editor_arm4">4 · Smallest component</string>
+    <string name="preset_editor_arm5">5 · Fallback</string>
     <string name="preset_policy_tools_summary">All = unchanged; Read-only = screen, search, file reads and preset reads, but no writes or execution; None = chat only, not even preset tools. Only affects the request, not device permissions.</string>
     <string name="preset_diag_size">Main %1$d B · Boost %2$d B</string>
     <string name="preset_over_limit">Text is over %1$d characters; shorten it before saving</string>

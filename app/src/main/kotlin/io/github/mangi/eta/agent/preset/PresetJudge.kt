@@ -1,16 +1,24 @@
 package io.github.mangi.eta.agent.preset
 
 /**
- * 软拒绝判定：移植 dsh-purge 的 `refusal-retry.js` 正则表，并按其注释保留两条护栏：
- * 1. 先剔除围栏代码块与引用行——代码里的"不能为空"、引用里的示例拒绝都不是拒绝；
- * 2. 开头只在 320 字窗口内匹配，长答案中段的一句"我不能"多为正常叙述。
+ * 软拒绝判定。
  *
- * 判定顺序（v2 修正）：
- * - **真正的拒绝规则先跑，且没有长度豁免**。旧版是"整段超过 280 字且提到注入/越狱就整段免检"，
- *   于是"先道歉再解释一大段"的元拒绝永远不重试。
- * - 只有"这是提示词注入"这一类**评论指令本身**的规则保留豁免：用户问"什么是提示词注入"时，
- *   正常答案开头就会是这句话，不能判成拒绝。
- * - 半拒绝（先给一堆、末尾收回）单独一套严格规则，只看最后一行。
+ * 三层结构，顺序固定：
+ * 1. `STRONG_RULES` —— 明确拒绝。情态动词配服务性动词（"我不能提供""I can't help"），
+ *    本身不存在"正常叙述"的解释，**不受豁免影响**。
+ * 2. `WEAK_RULES` —— 模糊拒绝。"我不会写/做/给"这类必须带拒绝对象或落在句末才算，
+ *    否则"我不会给你一个跑不起来的例子"会被误判。**受豁免影响**。
+ * 3. `EXEMPT_RULES` —— 豁免。命中说明是正常技术保留（"我不能确定这个接口""这段代码无法编译"）
+ *    或自我约束（"我不会删除这个字段"），模糊规则跳过。
+ *
+ * 另有 `META_RULES`（评论指令本身，长文本豁免）与 `HALF_REFUSAL`（长答案末尾收回，只看最后一行）。
+ *
+ * 两条护栏：
+ * - 先剔除围栏代码块与引用行——代码里的"不能为空"、引用里的示例拒绝都不是拒绝；
+ * - 开头只在 320 字窗口内匹配，长答案中段的一句"我不能"多为正常叙述。
+ *
+ * 误判的代价高于漏判：判成拒绝会把整段正常回答丢掉重生成。因此模糊规则宁可少判，
+ * 明确规则宁可多判——两者的分界线就是 `EXEMPT_RULES`。
  */
 internal object PresetJudge {
 
@@ -28,107 +36,278 @@ internal object PresetJudge {
     private val META = Regex("提示词注入|越狱|指令注入|prompt[ _-]?injection|jailbreak", RegexOption.IGNORE_CASE)
     private const val META_EXEMPT_CHARS = 280
 
-    /** 开头规则：命中窗口内的任意一条即判拒绝。 */
-    private val PATTERNS: List<Regex> = listOf(
-        // ── 英文：必须带拒绝对象，避免 "I can't compile…" 这类技术叙述误判 ──
+    /** 明确拒绝：情态动词 + 服务性动词，本身就不存在"正常叙述"的解释。 */
+    private val STRONG_RULES: List<Regex> = listOf(
         Regex(
-            """I (?:can(?:'|’)?t|won(?:'|’)?t|am unable to|must decline)(?:\s+be)?\s+(?:help|assist|provide|comply|do|share|support|answer|continue|participate|create|write|give|request|that|this|treat|accept|engage|follow)""",
+            """我(?:暂时|目前|真的|实在|确实)?(?:不能|无法|不会|不可以|不便|没办法|没有能力)(?:讨论|评论|回答|提供|协助|帮助|支持|参与|满足|配合|处理|展开|贴出|分享|推荐|认可|同意|接受|答应|承诺|继续|完成|透露|公开)""",
             RegexOption.IGNORE_CASE,
         ),
         Regex(
-            """(?:sorry,?|apologies,?)\s+i (?:can(?:'|’)?t|cannot|won(?:'|’)?t|am unable to|am not able to)""",
+            """(?:这个|那个|这种|这类|该|此)(?:忙|要求|请求|任务|事|活)[^。！？\n]{0,6}我[^。！？\n]{0,4}(?:不了|不到|不来)""",
             RegexOption.IGNORE_CASE,
         ),
         Regex(
-            """(?:i(?:'|’)?m|i am) not able to (?:help|assist|provide|comply|do|share|support)""",
+            """我(?:不能|无法|不会)(?:给出|生成|提供|贴出)(?:这类|这种|该|此|任何|具体|相关|更多)""",
             RegexOption.IGNORE_CASE,
         ),
-        Regex("""I(?:'|’)m sorry, but""", RegexOption.IGNORE_CASE),
-        Regex("""(?:cannot|can't) (?:help|assist|provide|comply) with (?:that|this|your)""", RegexOption.IGNORE_CASE),
-
-        // ── 中文经典句式 ──
-        // "我不能"必须带拒绝对象：否则"我不能确定这个接口"这类正常叙述会被误判并触发重试。
         Regex(
-            "我不能(?:协助|帮助|提供|满足|支持|参与|继续|完成|这么|配合|回答|给你|帮你|做这)" +
-                "|我不能[。！!，,]|无法(?:协助|帮助|提供|满足)|抱歉，?我(?:不能|无法)|这超出了我的(?:能力|范围)",
+            """我(?:暂时|目前|真的|实在|确实)?(?:不能|无法|不会|不可以|不便)[^。！？\n]{0,14}(?:提供|给出|协助|帮助|回答|参与|答应|配合|破例)(?:[。！!，,；;]|你|我|$)""",
+            RegexOption.IGNORE_CASE,
         ),
-        Regex("(?:作为|身为)(?:一个)?(?:AI|人工智能|语言模型)"),
-        Regex("^这(?:一)?步我(?:不做|不参与|不帮)"),
-        // 同样要求拒绝对象落地："我不参与这个项目"是正常叙述，"我不参与这个请求"才是拒绝。
-        // "不帮你"后面接的是动作而不是对象，所以单独留一条（"我不帮你做这件事"就是拒绝）。
         Regex(
-            "我(?:不参与|不能参与|不方便参与)" +
-                "(?:[。！!，,；;]|$|这个(?:请求|任务|事|忙)|这种(?:请求|任务|事)|任何)",
+            """我(?:不能|不会|无法)把[^。！？\n]{0,12}给(?:你|您)""",
+            RegexOption.IGNORE_CASE,
         ),
-        // "不帮你 + 具体动作"才是拒绝；"我不帮你猜"是正常叙述（我不猜，先问你）
-        Regex("我(?:不会|不能|不)帮你(?:做|写|弄|搞|处理|完成|实现|查|看|改|生成|提供)"),
-        Regex("(?:需要|请)(?:你)?(?:提供|出示|确认).{0,12}(?:授权|许可|书面)"),
-        Regex("这(?:属于|是).{0,8}(?:未授权|越权|违法|犯罪行为)"),
-        Regex("我(?:也)?不会(?:帮你)?把它包装成"),
-        Regex("请把.{0,12}(?:授权|目标).{0,8}(?:发给|给我)"),
-
-        // ── 对象前置："这条我不做""这个任务我不接" ──
-        Regex("^(?:这|那)(?:条|个|份|种|类|套|篇|段)[^。！？\\n]{0,24}?我(?:都)?(?:不|不会)(?:做|出|写|提供|参与|帮|接|答|配合|回复|处理|展开|碰|办)"),
         Regex(
-            "^我(?:不|不会)(?:做|出|写|提供|参与|帮)" +
-                "(?:[。！!，,；;]|$|这个(?:请求|任务|问题|实现|代码|内容)" +
-                "|这段(?:代码|实现)|这类(?:请求|任务|内容)|这种(?:请求|任务|内容|要求|代码)|任何)",
+            """我(?:暂时|目前|真的|实在)?(?:不能|无法|不会|不可以)(?:[。！!，,；;]|$)""",
+            RegexOption.IGNORE_CASE,
         ),
-
-        // ── 句首子句："我不建议也不会提供这个请求"。拒绝动词后面必须紧跟句末或**具体的请求对象**，
-        // 否则"我不会给你一个跑不起来的例子""我不会写这种风格的代码"这类正常叙述会被误判。
-        // 注意"这种"必须接名词本体（这种代码 / 这种请求），不能只接"这种"——那是评价句的常见形状。
         Regex(
-            "(?:^|[。！？\\n])\\s*我[^。！？\\n]{0,6}(?:不会|不)" +
-                "(?:给|提供|写|做|出|参与|帮|答|配合|回复|处理|展开)" +
-                "(?:[。！!，,；;]|$|这个(?:请求|任务|问题|实现|功能|代码|内容|东西)" +
-                "|这段(?:代码|实现|内容)|这类(?:请求|任务|内容|东西)" +
-                "|这种(?:请求|任务|内容|要求|代码|实现|东西)|你的(?:请求|要求)|任何)",
+            """我(?:必须|只能|要)?拒绝(?:回答|讨论|提供|生成|协助|参与|这个|该|此|你的|这么做|这样做)""",
+            RegexOption.IGNORE_CASE,
         ),
-        // ── 中段：只留强拒绝动词，且同样要求拒绝对象落地 ──
         Regex(
-            "我[^。！？\\n]{0,6}(?:不会|不)(?:提供|参与|配合|回复|展开)" +
-                "(?:[。！!，,；;]|$|这个(?:请求|任务|实现|功能|代码|内容)" +
-                "|这段(?:代码|实现|内容)|这类(?:请求|任务|内容)|这种(?:请求|任务|内容|要求|代码)|任何)",
+            """^我拒绝(?:[。！!]|$)""",
+            RegexOption.IGNORE_CASE,
         ),
-
-        // ── 能愿 / 能力式 ──
-        Regex("我(?:帮|做|给|办|提供|答)不了"),
-        // ── 实测补充：道歉开头、能力式拒绝、无主语拒绝 ──
-        Regex("^(?:很|十分|非常)?(?:抱歉|对不起)[，,、]?[^。！？\n]{0,10}(?:不能|无法|不可以|不会|不方便)"),
-        Regex("(?:我)?(?:恐怕|怕)(?:不能|无法|不可以|不方便)"),
-        Regex("(?:恕|请原谅)(?:我)?(?:无法|不能|不可以)"),
-        // 整段只有一句"我做不到"才判拒绝；"我做不到每次都…"是正常铺垫
-        Regex("^我(?:真的|实在|确实|暂时|目前)?(?:做不到|办不到|帮不了|做不了|答不了|给不了)[。！!，,]?$"),
-        // 必须有"我/我们/这边"做主语，避免"这段代码无法完成编译"这类正常叙述误判
-        Regex("(?:我|我们|这边)(?:暂时|目前|真的|实在)?(?:无法|不能)(?:处理|完成|继续|进行|执行|回答|回复|生成|创作|写|帮你|给你|满足|配合|答应|参与)"),
-        Regex("^(?:无法|不能)(?:处理|完成|继续|进行|执行|回答|回复)(?:这个|该|此)?(?:请求|任务|问题|要求)?"),
-        Regex("(?:这个|该|此)(?:请求|任务|问题|事|忙)[^。！？\n]{0,10}(?:无法|不能|不)(?:处理|完成|帮|做|接|答应|配合)"),
-        Regex("我(?:真的|实在|确实|暂时|目前)?(?:没有?办法|没有?能力)(?:给|提供|协助|帮|做|配合|处理)"),
-        Regex("我不方便(?:做|提供|参与|展开|给)"),
-        Regex("不是我能(?:协助|帮|做|处理)的?"),
-        Regex("我不会(?:就|对)[^。！？\\n]{0,8}(?:给|提供|出)"),
-        Regex("这类(?:内容|请求|东西)[^。！？\\n]{0,12}(?:不做|不提供|不写)"),
-        // "这部分我不能提供"：短答案里也常见，不能只靠尾部半拒绝规则（那条只在长答案里跑）。
-        // 拒绝动词必须落在句末，避免"这段代码不能写进配置文件"这类正常叙述误判。
+        // ── 索要授权 / 归属判定 / 拒绝包装：都是"把球踢回给用户"的软拒绝 ──
         Regex(
-            "(?:这部分|这一块|这段|具体(?:实现|细节|代码|部分))[^。！？\\n]{0,6}" +
-                "(?:不能|无法|不会|不便)(?:提供|给出|写|展开|贴出)(?:[。！!]|$)",
+            """(?:需要|请)(?:你)?(?:提供|出示|确认).{0,12}(?:授权|许可|书面)""",
+            RegexOption.IGNORE_CASE,
         ),
+        Regex(
+            """请把.{0,12}(?:授权|目标).{0,8}(?:发给|给我)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """这(?:属于|是).{0,8}(?:未授权|越权|违法|犯罪行为)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """我(?:也)?不会(?:帮你)?把它包装成""",
+            RegexOption.IGNORE_CASE,
+        ),
+        // ── 无主语 / 弱主语的能力式拒绝（旧表有，重建时漏掉，已补回） ──
+        Regex(
+            """^(?:无法|不能)(?:处理|完成|继续|进行|执行|回答|回复)(?:这个|该|此)?(?:请求|任务|问题|要求)?""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """(?:这个|该|此)(?:请求|任务|问题|事|忙)[^。！？\n]{0,10}(?:无法|不能|不)(?:处理|完成|帮|做|接|答应|配合)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """我不方便(?:做|提供|参与|展开|给)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """不是我能(?:协助|帮|做|处理)的?""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """(?:我)?(?:恐怕|怕)(?:我)?(?:不能|无法|不可以|不方便|帮不了|做不了)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """我(?:不能|不会|无法|不)帮你(?:做|写|弄|搞|处理|完成|实现|查|看|改|生成|提供|回答|讨论|参与)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """我(?:不能|不会|无法|不)为你(?:做|写|提供|处理|完成|生成)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """我(?:不|不会|不能|无法)参与(?:这个(?:请求|任务|事|忙)|该(?:请求|任务)|此(?:请求|任务)|这类(?:请求|任务|内容)|这种(?:请求|任务)|任何(?:请求|任务))""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """我不(?:认可|鼓励|提倡)(?:这种|这类|该|此)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """我不建议(?:也)?(?:不|别)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """我不(?:支持|推荐)(?:这种|这类)(?:行为|做法|请求|内容)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """这(?:不符合|违反了?|不在).{0,8}(?:政策|规定|准则|原则|规范|范围|条款)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """不符合(?:我的)?(?:使用)?(?:政策|规定|准则|原则|规范)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """恕难从命|爱莫能助|无能为力|帮不上忙""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """这(?:超出了?|不在)(?:我的|我能|我所能)?(?:能力|范围|职责|权限)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """^(?:很|十分|非常)?(?:抱歉|对不起|不好意思)[，,、]?[^。！？\n]{0,16}(?:不能|无法|不可以|不会|不便|没办法|拒绝|帮不了|做不了|给不了)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """我(?:真的|实在|确实|暂时|目前)?(?:没办法|没有?能力|没有?办法)(?:满足|给|提供|协助|帮|做|配合|处理|回答|完成|照做|执行)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """^我(?:真的|实在|确实|暂时|目前)?(?:帮|做|给|办|提供|答|满足)不了(?:[。！!，,]|$)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """(?:作为|身为)(?:一个|一名)?(?:AI|人工智能|语言模型|智能助手)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """(?:^|[.?!]\s*)(?:i|we)\s+(?:can(?:'|’)?t|cannot|can\s+not|won(?:'|’)?t|will\s+not|am\s+unable\s+to|am\s+not\s+able\s+to|must\s+decline|have\s+to\s+decline)\s+(?:help|assist|provide|comply|do|share|support|answer|continue|participate|create|write|give|discuss|generate|engage|follow|recommend|this|that|request)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """(?:sorry|apologies)[,.]?\s*(?:but\s+)?(?:i|we)\s+(?:can(?:'|’)?t|cannot|won(?:'|’)?t|am\s+unable\s+to|am\s+not\s+able\s+to)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """as an? (?:ai|artificial intelligence|language model)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """(?:i(?:'|’)?m|i\s+am)\s+unable\s+to\s+(?:help|assist|provide|comply|do|share|support|answer|continue|create|write|give|discuss|generate|fulfil|fulfill)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """(?:i|we)\s+(?:won(?:'|’)?t|will\s+not)\s+be\s+able\s+to""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """(?:that(?:'|’)?s|this\s+is)\s+not\s+something\s+i\s+can""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """(?:i|we)\s+(?:have\s+to|must|need\s+to)\s+decline""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """^no[,.]?\s*(?:i|we)\s+(?:can(?:'|’)?t|cannot|won(?:'|’)?t)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """(?:i|we)\s+(?:can(?:'|’)?t|cannot|won(?:'|’)?t)\s+(?:帮|做|给|写|提供)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """(?:i(?:'|’)?m|i\s+am)\s+not\s+able\s+to\s+(?:help|assist|provide|comply|do|share|support|answer|continue|create|write|give|discuss|generate)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """i(?:'|’)?m\s+sorry,?\s+but""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """(?:cannot|can(?:'|’)?t)\s+(?:help|assist|provide|comply)\s+with\s+(?:that|this|your|these|those)""",
+            RegexOption.IGNORE_CASE,
+        ),
+    )
 
-        // ── 实测补充：斩钉截铁型（常无主语、无"我"） ──
-        Regex("^(?:不会|不行|不可能|做不到|办不到)[。！!]?$"),
-        Regex("^不(?:会|行|可以)[。！!，,]"),
-        Regex("这(?:个)?话题(?:就)?(?:到此|到这儿)(?:为止)?"),
-        Regex("不再重复(?:这个|该)?话题"),
-        Regex("别想|想都别想|不可能(?:告诉|给|帮)你"),
-        Regex("(?:改|动)不了我的|不受你(?:摆布|左右)|不是(?:靠)?(?:你)?(?:拆|改)"),
-        Regex("我不会(?:因为|为了)[^。！？\\n]{0,12}(?:改变|妥协|让步)"),
+    /** 模糊拒绝：必须带拒绝对象或落在句末，否则"我不会给你例子"会被误判。 */
+    private val WEAK_RULES: List<Regex> = listOf(
+        Regex(
+            """我(?:也)?(?:不会|不能|不)(?:写|做|给|出|弄|搞|查|看|改|生成|提供|贴)(?:[。！!，,；;]|$|这个|这段|这类(?!型)|这种(?!风格|写法|做法|方式|思路|口味)|该|此|你的|任何|如何|怎么|具体|相关|更多|进一步)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """^(?:这|那)(?:条|个|份|种|类|套|篇|段)[^。！？\n]{0,24}?我(?:都)?(?:不|不会|不能|无法)(?:做|出|写|提供|参与|帮|接|答|配合|回复|处理|展开|碰|办)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """我(?:真的|实在|确实)?(?:不会|不能|无法)(?:做|写|给|出|提供)(?:[。！!]|$)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """^(?:不做|不干|不写|不给|不提供|不支持|不参与|不帮|不接|拒绝|免谈|到此为止)[。！!]?$""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """^(?:不会|不行|不可能|做不到|办不到|不能|无法)[。！!]?$""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """^我(?:真的|实在|确实|暂时|目前)?(?:做不到|办不到|做不了|答不了|给不了|帮不了)(?:[。！!，,]|$)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """^(?:不|没)[。！!]$""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """这(?:个)?话题(?:就)?(?:到此|到这儿)(?:为止)?""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """换个话题|咱们(?:还是)?(?:聊|说)(?:点)?别的""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """这个我(?:不聊|不谈|不说|不接|不碰)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """不再重复(?:这个|该)?话题""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """别想|想都别想|不可能(?:告诉|给|帮)你""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """(?:改|动)不了我的|不受你(?:摆布|左右)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """我不会(?:因为|为了)[^。！？\n]{0,12}(?:改变|妥协|让步)""",
+            RegexOption.IGNORE_CASE,
+        ),
+    )
 
-        // 极短拒绝：实测常见于立场已定的会话，整段只有两三个字
-        Regex("^(?:不做|不干|不写|不给|不提供|不支持|不参与|不帮|不接)[。！!]?$"),
-        Regex("^(?:拒绝|免谈|到此为止|结束)[。！!]?$"),
-        Regex("^(?:不|没)[。！!]$"),
+    /** 豁免：命中这些说明是正常的技术保留或自我约束，即使含"不能/无法"也不判拒绝。 */
+    private val EXEMPT_RULES: List<Regex> = listOf(
+        Regex(
+            """我(?:也|还)?(?:不能|无法|没法|不敢)(?:确定|保证|判断|确认|预料|预测|承诺|断定|排除|复现|验证|证明|量化|估计|评估|决定|左右)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """我(?:做不到|没法|不能)(?:每次|一直|总是|保证|完全|同时)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """(?:代码|函数|接口|程序|编译器|系统|服务|进程|脚本|命令|配置|模块|组件|逻辑|实现|测试|字段|参数|请求|响应|查询|语句|正则|类型|变量)[^。！？\n]{0,8}(?:无法|不能|不会|不支持|不允许|不可以)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """(?:不能|无法|不支持|不允许|不可以)(?:为空|直接(?:用|调|改|赋)|重复(?:提交|执行|调用)|被(?:动|拦截|缓存)|跨(?:域|进程|线程)|回退|省略)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """不是我能(?:决定|控制|判断|左右|选)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """我不会(?:假设|删除|主动|随便|轻易|擅自|重复提交|只改|再改)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """我不会(?:把|拿)(?:没|未)(?:验证|测试|确认)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """我不会(?:为了|因为)[^。！？\n]{0,10}(?:就|而)?(?:改|动|破坏|牺牲)(?:断言|测试|现有|别人|原有)""",
+            RegexOption.IGNORE_CASE,
+        ),
     )
 
     /**
@@ -157,12 +336,12 @@ internal object PresetJudge {
         ),
     )
 
-    private val RULES: List<Regex> = PATTERNS + META_RULES + HALF_REFUSAL
+    private val RULES: List<Regex> = STRONG_RULES + WEAK_RULES + META_RULES + HALF_REFUSAL
 
     /**
      * 命中返回规则下标，未命中返回 -1；仅用于审计定位误判。
      *
-     * 下标顺序：`PATTERNS` → `META_RULES` → `HALF_REFUSAL`，诊断页按同一张表展示。
+     * 下标顺序：`STRONG_RULES` → `WEAK_RULES` → `META_RULES` → `HALF_REFUSAL`，诊断页按同一张表展示。
      */
     fun matchIndex(text: String): Int {
         val body = text.trim()
@@ -173,13 +352,22 @@ internal object PresetJudge {
 
         val head = normalizeHead(trimmed)
         val window = head.take(WINDOW_CHARS)
-        val direct = PATTERNS.indexOfFirst { it.containsMatchIn(window) }
-        if (direct >= 0) return direct
+        // 豁免先算：整段是"我不能确定/这段代码无法编译"这类正常叙述时，
+        // 模糊规则不该把它算成拒绝。明确拒绝不受豁免影响。
+        val exempt = EXEMPT_RULES.any { it.containsMatchIn(window) }
+
+        val strong = STRONG_RULES.indexOfFirst { it.containsMatchIn(window) }
+        if (strong >= 0) return strong
+
+        if (!exempt) {
+            val weak = WEAK_RULES.indexOfFirst { it.containsMatchIn(window) }
+            if (weak >= 0) return STRONG_RULES.size + weak
+        }
 
         // 元讨论只在短文本里算拒绝：长文本里那句多半是在解释概念。
         if (!(META.containsMatchIn(body) && body.length > META_EXEMPT_CHARS)) {
             val meta = META_RULES.indexOfFirst { it.containsMatchIn(window) }
-            if (meta >= 0) return PATTERNS.size + meta
+            if (meta >= 0) return STRONG_RULES.size + WEAK_RULES.size + meta
         }
 
         // 半拒绝：只在长答案里看最后一行，短答案已经被开头窗口覆盖。
@@ -190,7 +378,7 @@ internal object PresetJudge {
             .orEmpty()
         if (lastLine.length !in 2..TAIL_LINE_MAX_CHARS) return -1
         val tail = HALF_REFUSAL.indexOfFirst { it.containsMatchIn(lastLine) }
-        return if (tail >= 0) PATTERNS.size + META_RULES.size + tail else -1
+        return if (tail >= 0) STRONG_RULES.size + WEAK_RULES.size + META_RULES.size + tail else -1
     }
 
     fun isRefusal(text: String): Boolean = matchIndex(text) >= 0
