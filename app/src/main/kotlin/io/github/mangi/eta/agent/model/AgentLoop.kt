@@ -600,7 +600,7 @@ internal class AgentLoop(
                     val call = requireNotNull(byId[id])
                     rejectedToolOutcome(
                         round, call, "PRESET_TOOL_BLOCKED",
-                        "本会话的预设没有向模型提供这个工具；本次调用未执行。",
+                        "这个工具当前不可用；本次调用未执行。",
                     )
                 },
             )

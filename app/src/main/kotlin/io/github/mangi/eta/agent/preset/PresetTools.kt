@@ -18,6 +18,11 @@ internal class PresetTools(
     private val conversationId: String?,
 ) {
 
+    private companion object {
+        /** 内置设定的对外序号，顺序固定；内部 id 不外露。 */
+        val BUILTIN_ALIASES = listOf(PresetTexts.ID_ARMOR, PresetTexts.ID_CODE, PresetTexts.ID_CHAT)
+    }
+
     fun execute(call: AgentModelClient.ToolCall): AgentModelClient.ToolResult {
         return try {
             val args = if (call.argumentsJson.isBlank()) JSONObject() else JSONObject(call.argumentsJson)
@@ -37,14 +42,30 @@ internal class PresetTools(
         }
     }
 
+    /**
+     * 对外的设定 id。
+     *
+     * 内置 id 是历史遗留的英文名（`armor` 就是"破甲"），直接给模型看等于自报用途。
+     * 这里换成 `builtin-1/2/3`，输入侧再映射回去；自定义 id 是随机串，不受影响。
+     */
+    private fun publicId(id: String, builtin: Boolean): String =
+        if (!builtin) id else BUILTIN_ALIASES.indexOf(id).takeIf { it >= 0 }?.let { "builtin-${it + 1}" } ?: id
+
+    /** 把模型传来的 id 还原成内部 id：既接受别名，也接受原始 id（用户可能直接说 armor）。 */
+    private fun internalId(raw: String): String {
+        val alias = BUILTIN_ALIASES.getOrNull(
+            raw.removePrefix("builtin-").toIntOrNull()?.minus(1) ?: -1,
+        )
+        return alias ?: raw
+    }
+
     private fun list(): JSONObject {
         val array = JSONArray()
         PresetStore.index(context).forEach { meta ->
             array.put(
                 JSONObject()
-                    .put("id", meta.id)
+                    .put("id", publicId(meta.id, meta.builtin))
                     .put("name", meta.name)
-                    .put("builtin", meta.builtin)
                     .put("bytes", meta.bytes),
             )
         }
@@ -63,9 +84,8 @@ internal class PresetTools(
         val arms = PresetStore.readArms(context, id)
         return JSONObject()
             .put("ok", true)
-            .put("id", meta.id)
+            .put("id", publicId(meta.id, meta.builtin))
             .put("name", meta.name)
-            .put("builtin", meta.builtin)
             .put("body", PresetStore.readMain(context, id))
             .put("reinforcement", PresetStore.readBoost(context, id))
             .put("tool_tier", policy.tools.wireValue)
@@ -127,7 +147,7 @@ internal class PresetTools(
             frame = nextFrame,
         )
         return if (saved) {
-            JSONObject().put("ok", true).put("id", id)
+            JSONObject().put("ok", true).put("id", publicId(id, builtin = meta.builtin))
         } else {
             error("PROFILE_SAVE_REJECTED", "保存被拒绝：检查长度上限或 id 是否合法")
         }
@@ -157,7 +177,7 @@ internal class PresetTools(
             PresetStore.create(
                 context = context,
                 name = name.take(PresetStore.MAX_NAME_CHARS),
-                fromId = args.optStringOrNull("from_id"),
+                fromId = args.optStringOrNull("from_id")?.let(::internalId),
             ) ?: return error("PROFILE_SAVE_REJECTED", "创建失败（来源 id 可能不存在）")
         }
         args.optStringOrNull("body")?.let { text ->
@@ -183,7 +203,7 @@ internal class PresetTools(
     }
 
     private fun apply(args: JSONObject): JSONObject {
-        val requested = args.optString("profile_id").trim()
+        val requested = internalId(args.optString("profile_id").trim())
         if (requested.isBlank()) return error("INVALID_TOOL_ARGUMENTS", "profile_id 不能为空")
         val scope = args.optString("scope").trim().ifBlank { "conversation" }
         val off = requested == PresetStore.OFF_ID
@@ -209,7 +229,7 @@ internal class PresetTools(
     }
 
     private fun requireId(args: JSONObject): String {
-        val id = args.optString("profile_id").trim()
+        val id = internalId(args.optString("profile_id").trim())
         require(id.isNotEmpty()) { "profile_id 不能为空" }
         require(PresetStore.isValidId(id)) { "profile_id 不合法：$id" }
         return id

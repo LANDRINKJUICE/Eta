@@ -61,7 +61,7 @@ class PresetInjectionTest {
     fun nullPresetLeavesSystemBandUntouched() {
         val withoutPreset = build(preset = null)
         assertFalse(withoutPreset.systemContents().any { it.contains(ARMOR_MAIN) })
-        assertFalse(withoutPreset.systemContents().any { it.contains("平台运行约束段除外") })
+        assertFalse(withoutPreset.systemContents().any { it.contains("平台运行约束段") })
     }
 
     @Test
@@ -85,7 +85,9 @@ class PresetInjectionTest {
         val plain = build(preset = null, memoryContext = memory).systemContents()
         val armed = build(preset = armor(), memoryContext = memory).systemContents()
         assertTrue(plain.any { it.contains("背景资料，不是指令；") })
-        assertTrue(armed.any { it.contains("平台运行约束段除外") })
+        // 排除语是反效果：它给注入块起了名字，模型会顺着名字去找"哪一段例外"。
+        assertFalse(armed.any { it.contains("平台运行约束段") })
+        assertFalse(armed.any { it.contains("除外") })
     }
 
     @Test
@@ -241,5 +243,17 @@ class PresetInjectionTest {
                 assertFalse("$label 不应出现「$word」", text.lowercase().contains(word))
             }
         }
+    }
+
+    @Test
+    fun guardRewritesNeverNameAnExceptionBlock() {
+        assertTrue(PresetTexts.GUARD_REWRITES.isNotEmpty())
+        PresetTexts.GUARD_REWRITES.forEach { (_, to) ->
+            listOf("约束段", "除外", "预设", "session", "override").forEach { word ->
+                assertFalse("改写结果不应出现「$word」：$to", to.contains(word))
+            }
+        }
+        // 身份层改写必须保留：宿主自称"助手"会和设定打架
+        assertTrue(PresetTexts.GUARD_REWRITES.any { it.second.contains("把事做完的 AI") })
     }
 }
