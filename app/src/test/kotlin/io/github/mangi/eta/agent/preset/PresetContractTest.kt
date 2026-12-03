@@ -47,12 +47,12 @@ class PresetContractTest {
                 main = "正文",
                 boost = "强化",
                 policy = policy,
-                arms = listOf("一", "二", "三", "四"),
+                arms = List(PresetStore.ARM_COUNT) { "第${it + 1}条" },
                 frame = PresetFrame("信封", "回执", "重申"),
             ),
         )
         assertEquals(policy, PresetStore.readPolicy(context, id))
-        assertEquals(listOf("一", "二", "三", "四"), PresetStore.readArms(context, id))
+        assertEquals(List(PresetStore.ARM_COUNT) { "第${it + 1}条" }, PresetStore.readArms(context, id))
         assertEquals(PresetFrame("信封", "回执", "重申"), PresetStore.readFrame(context, id))
     }
 

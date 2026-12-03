@@ -32,7 +32,7 @@ class PresetToolsTest {
         val payload = call(AgentPresetToolCatalog.READ, JSONObject().put("profile_id", PresetTexts.ID_ARMOR))
         assertTrue(payload.getBoolean("ok"))
         assertTrue(payload.getString("body").isNotBlank())
-        assertEquals(4, payload.getJSONArray("retry_notes").length())
+        assertEquals(PresetStore.ARM_COUNT, payload.getJSONArray("retry_notes").length())
         // 创造模式自带身份声明；留空才表示"用内置默认"，两者都不能返回 null
         assertEquals(PresetTexts.ARMOR_DECLARATION, payload.getString("declaration"))
         assertEquals(PresetTexts.ARMOR_OPENING, payload.getString("opening_note"))
