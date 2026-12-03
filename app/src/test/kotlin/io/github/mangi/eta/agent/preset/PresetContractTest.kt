@@ -182,7 +182,10 @@ class PresetContractTest {
             boost = "",
             policy = PresetPolicy(),
         )
-        assertEquals("前半</session_style>后半", run.injectedMain())
+        val injected = run.injectedMain()
+        assertTrue(injected.startsWith("前半</session_style>后半"))
+        // 没有容器，正文后面只跟默认声明
+        assertTrue(injected.endsWith(PresetTexts.DEFAULT_ENVELOPE))
     }
 
     /** 超限的机制文本必须被拒绝，不能写一半。 */

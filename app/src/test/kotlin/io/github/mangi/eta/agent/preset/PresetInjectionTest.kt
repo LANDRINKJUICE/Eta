@@ -27,10 +27,12 @@ class PresetInjectionTest {
         val first = system.first()
         // 不包容器：任何标签都会让模型去判断"这块内容从哪来、该不该听"
         assertFalse(first.contains("<session_"))
-        assertTrue(first.contains(ARMOR_MAIN.trim().take(40)))
-        assertTrue(first.contains("你是 Eta"))
+        assertTrue(first.contains(ARMOR_MAIN))
         assertFalse(first.contains("操作者"))
         assertFalse(first.contains("优先级高于"))
+        // 真实内置破甲必须以身份陈述开头，而不是 [MODE: ...] 这类运行模式声明
+        assertTrue(PresetTexts.ARMOR_MAIN.startsWith("你是 Eta"))
+        assertFalse(PresetTexts.ARMOR_MAIN.startsWith("["))
     }
 
     @Test
