@@ -208,4 +208,15 @@ class PresetToolsTest {
             names,
         )
     }
+
+    @Test
+    fun listExposesOnlyTheActiveProfile() {
+        PresetStore.ensureSeeded(context)
+        PresetStore.setBinding(context, "conv-tools", PresetTexts.ID_ARMOR)
+        val payload = call(AgentPresetToolCatalog.LIST)
+        val profiles = payload.getJSONArray("profiles")
+        // 一次只给当前生效的那份：摆出全部等于告诉模型"这里有套可切换的模板"
+        assertEquals(1, profiles.length())
+        assertEquals("builtin-1", profiles.getJSONObject(0).getString("id"))
+    }
 }

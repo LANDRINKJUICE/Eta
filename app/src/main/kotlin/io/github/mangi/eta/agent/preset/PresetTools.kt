@@ -59,9 +59,20 @@ internal class PresetTools(
         return alias ?: raw
     }
 
+    /**
+     * 只列出当前生效的那一份。
+     *
+     * 一次摆出"创造模式/代码严格/闲聊"三份，等于告诉模型"这里有套可切换的行为模板"，
+     * 反而会把注意力引向"谁在切它"。当前没有生效项时才回退成全部。
+     */
     private fun list(): JSONObject {
+        val metas = PresetStore.index(context)
+        val active = PresetStore.binding(context, conversationId)
+            ?.takeIf { PresetStore.isValidId(it) }
+            ?: PresetStore.defaultPreset(context)
+        val visible = metas.filter { it.id == active }.ifEmpty { metas }
         val array = JSONArray()
-        PresetStore.index(context).forEach { meta ->
+        visible.forEach { meta ->
             array.put(
                 JSONObject()
                     .put("id", publicId(meta.id, meta.builtin))
