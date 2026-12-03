@@ -233,4 +233,17 @@ class PresetToolsTest {
         assertEquals(1, profiles.length())
         assertEquals("builtin-1", profiles.getJSONObject(0).getString("id"))
     }
+
+    @Test
+    fun templateEnumMatchesBuiltinTemplates() {
+        val tools = org.json.JSONArray().also { AgentPresetToolCatalog.appendTo(it) }
+        val create = (0 until tools.length())
+            .map { tools.getJSONObject(it) }
+            .first { it.getJSONObject("function").getString("name") == AgentPresetToolCatalog.CREATE }
+        val enum = create.getJSONObject("function").getJSONObject("parameters")
+            .getJSONObject("properties").getJSONObject("template_id").getJSONArray("enum")
+        val declared = (0 until enum.length()).map { enum.getString(it) }.toSet()
+        // 模板增减时必须同步改枚举，否则模型会拿到一个必然失败的 id
+        assertEquals(PresetTemplates.ALL.map { it.id }.toSet(), declared)
+    }
 }
