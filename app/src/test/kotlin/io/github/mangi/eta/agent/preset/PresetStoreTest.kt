@@ -204,7 +204,7 @@ class PresetStoreTest {
     }
 
     @Test
-    fun restoringBuiltinClearsFrameOverrides() {
+    fun restoringBuiltinResetsFrameToSeedValues() {
         PresetStore.ensureSeeded(context)
         assertTrue(
             PresetStore.save(
@@ -218,7 +218,15 @@ class PresetStoreTest {
             ),
         )
         assertTrue(PresetStore.restoreBuiltin(context, PresetTexts.ID_ARMOR))
-        assertEquals(PresetFrame.DEFAULT, PresetStore.readFrame(context, PresetTexts.ID_ARMOR))
+        // 内置自带机制文本，"恢复"的语义是回到种子值，而不是清空
+        assertEquals(
+            PresetFrame(
+                envelope = PresetTexts.ARMOR_DECLARATION,
+                tail = PresetTexts.ARMOR_TAIL,
+                assertion = PresetTexts.ARMOR_ASSERTION,
+            ),
+            PresetStore.readFrame(context, PresetTexts.ID_ARMOR),
+        )
     }
 
     @Test
