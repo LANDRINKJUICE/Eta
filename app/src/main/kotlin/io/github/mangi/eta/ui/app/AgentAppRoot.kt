@@ -186,7 +186,11 @@ fun AgentAppRoot(
     val presets = appViewModel.presets
     val permissionHealth = appViewModel.permissionHealth
     val configuration = LocalConfiguration.current
-    val toolsState = remember(configuration) { buildToolsState(context) }
+    // 预设工具分组跟着开关出现/消失；只记住 configuration 的话，切完开关回到工具页看不到变化。
+    val presetToolsEnabled = runCatching {
+        io.github.mangi.eta.config.Prefs.isEnabled(io.github.mangi.eta.config.Prefs.Keys.AGENT_PRESET_TOOLS)
+    }.getOrDefault(false)
+    val toolsState = remember(configuration, presetToolsEnabled) { buildToolsState(context) }
     val characterStore = viewModel<CharacterLibraryViewModel>().store
     val communityCatalogStore = viewModel<CommunityCatalogViewModel>().store
     val requestExecutionNotifications = rememberExecutionNotificationRequest()

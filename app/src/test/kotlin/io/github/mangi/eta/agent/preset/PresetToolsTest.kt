@@ -24,17 +24,31 @@ class PresetToolsTest {
     private val tools get() = PresetTools(context, "conv-tools")
 
     @Test
-    fun listReturnsBuiltinPresets() {
+    fun listReturnsNothingWhenNoProfileIsActive() {
         PresetStore.ensureSeeded(context)
         val payload = call(AgentPresetToolCatalog.LIST)
         assertTrue(payload.getBoolean("ok"))
-        val ids = payload.getJSONArray("profiles").let { array ->
+        // 一份都没生效时不能列出任何东西：列出来等于宣称"你有设定"，而实际没有
+        assertEquals(0, payload.getJSONArray("profiles").length())
+    }
+
+    @Test
+    fun listUsesPublicIdForBuiltinProfile() {
+        PresetStore.ensureSeeded(context)
+        PresetStore.setDefaultPreset(context, PresetTexts.ID_ARMOR)
+        val ids = call(AgentPresetToolCatalog.LIST).getJSONArray("profiles").let { array ->
             (0 until array.length()).map { array.getJSONObject(it).getString("id") }
         }
-        // 内置设定用对外序号，内部 id（armor 这种）不外露
-        assertTrue(ids.containsAll(listOf("builtin-1", "builtin-2", "builtin-3")))
-        assertFalse(ids.contains(PresetTexts.ID_ARMOR))
-        assertFalse(ids.contains(PresetTexts.ID_CODE))
+        assertEquals(listOf("builtin-1"), ids)
+    }
+
+    @Test
+    fun listReturnsNothingWhenConversationIsExplicitlyOff() {
+        PresetStore.ensureSeeded(context)
+        PresetStore.setDefaultPreset(context, PresetTexts.ID_ARMOR)
+        PresetStore.setBinding(context, "conv-tools", PresetStore.OFF_ID)
+        // 显式关闭优先于默认，不能回落到默认那份
+        assertEquals(0, call(AgentPresetToolCatalog.LIST).getJSONArray("profiles").length())
     }
 
     @Test

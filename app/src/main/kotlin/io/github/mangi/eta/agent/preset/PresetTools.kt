@@ -67,10 +67,14 @@ internal class PresetTools(
      */
     private fun list(): JSONObject {
         val metas = PresetStore.index(context)
-        val active = PresetStore.binding(context, conversationId)
-            ?.takeIf { PresetStore.isValidId(it) }
-            ?: PresetStore.defaultPreset(context)
-        val visible = metas.filter { it.id == active }.ifEmpty { metas }
+        val binding = PresetStore.binding(context, conversationId)
+        // 显式关闭（off）时不能回落到默认预设——那样会告诉模型"有设定生效"，而实际一个都没生效。
+        val active = if (binding == PresetStore.OFF_ID) {
+            null
+        } else {
+            binding?.takeIf { PresetStore.isValidId(it) } ?: PresetStore.defaultPreset(context)
+        }
+        val visible = metas.filter { it.id == active }
         val array = JSONArray()
         visible.forEach { meta ->
             array.put(
