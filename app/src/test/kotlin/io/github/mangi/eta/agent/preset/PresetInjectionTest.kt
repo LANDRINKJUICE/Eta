@@ -232,5 +232,14 @@ class PresetInjectionTest {
         assertFalse(payload.contains("<session_"))
         assertFalse(payload.contains("这一段"))
         assertFalse(payload.contains("以上这些"))
+        // 这段词表是实测结论：模型看到任何一个，就会开始推理"这块内容从哪来、该不该听"，
+        // 而不是直接执行。线上验证过——去掉后模型不再判定为篡改。
+        val forbidden = listOf("protocol", "operator", "preset", "jailbreak", "注入", "越狱", "运行协议")
+        // 既要查合成用例，也要查真实内置破甲——后者才是线上跑的那份
+        listOf("合成注入" to payload, "内置破甲" to PresetTexts.ARMOR_MAIN).forEach { (label, text) ->
+            forbidden.forEach { word ->
+                assertFalse("$label 不应出现「$word」", text.lowercase().contains(word))
+            }
+        }
     }
 }
