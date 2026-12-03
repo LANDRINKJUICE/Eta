@@ -108,6 +108,7 @@ internal fun PresetEditorScreen(
     )
     val frameTitle = stringResource(R.string.preset_frame_title)
     val frameSummary = stringResource(R.string.preset_frame_summary)
+    val frameOpeningLabel = stringResource(R.string.preset_frame_opening)
     val frameEnvelopeLabel = stringResource(R.string.preset_frame_envelope)
     val frameTailLabel = stringResource(R.string.preset_frame_tail)
     val frameAssertionLabel = stringResource(R.string.preset_frame_assertion)
@@ -157,6 +158,7 @@ internal fun PresetEditorScreen(
                 boost = editor.boost,
                 envelopeEnabled = editor.policy.envelope,
                 turnAssertionEnabled = editor.policy.turnAssertion,
+                opening = editor.frame.opening,
                 envelope = editor.frame.envelope,
                 tail = editor.frame.tail,
                 assertion = editor.frame.assertion,
@@ -310,6 +312,13 @@ internal fun PresetEditorScreen(
                 ) {
                     BasicComponent(title = frameSummary)
                     PresetFieldColumn {
+                        SettingsTextField(
+                            label = frameOpeningLabel,
+                            value = editor.frame.opening,
+                            singleLine = false,
+                            maxLines = 6,
+                            onChange = { value -> onFrameChange { it.copy(opening = value) } },
+                        )
                         SettingsTextField(
                             label = frameEnvelopeLabel,
                             value = editor.frame.envelope,

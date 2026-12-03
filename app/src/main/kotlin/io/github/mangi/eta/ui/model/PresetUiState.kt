@@ -36,6 +36,7 @@ internal data class PresetEditorUi(
         get() = main.length > PresetStore.MAX_TEXT_CHARS ||
             boost.length > PresetStore.MAX_TEXT_CHARS ||
             arms.any { it.length > PresetStore.MAX_TEXT_CHARS } ||
+            frame.opening.length > PresetStore.MAX_TEXT_CHARS ||
             frame.envelope.length > PresetStore.MAX_TEXT_CHARS ||
             frame.tail.length > PresetStore.MAX_TEXT_CHARS ||
             frame.assertion.length > PresetStore.MAX_TEXT_CHARS
@@ -92,7 +93,11 @@ internal data class PresetDiagnosticsUi(
 ) {
     /** 与真实请求一致的解析结果，供预览直接展示（与 PresetRun 共用同一个入口）。 */
     fun injectedMain(): String =
-        if (main.isBlank()) "" else PresetTexts.injectedMain(main, policy.envelope, frame.envelope)
+        if (main.isBlank() && frame.opening.isBlank()) {
+            ""
+        } else {
+            PresetTexts.injectedMain(main, frame.opening, policy.envelope, frame.envelope)
+        }
 
     fun injectedTail(): String = PresetTexts.injectedTail(boost, policy.envelope, frame.tail)
 }

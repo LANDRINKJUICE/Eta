@@ -482,17 +482,26 @@ internal class AgentRuntimeRunExecutor(
                         conversationId = conversationId,
                         presetId = effectivePreset.id,
                         event = "preset_applied",
-                        reason = "main=${effectivePreset.main.length},boost=${effectivePreset.boost.length}",
+                        reason = "main=${effectivePreset.main.length},boost=${effectivePreset.boost.length}," +
+                            "assertion=${if (effectivePreset.policy.turnAssertion) 1 else 0}",
+                        // 实际注入字节：排查"到底注入了多少"不用再猜
+                        chars = effectivePreset.injectedMain().length + effectivePreset.injectedTail().length,
                     )
-                } else if (request.config.presetId.isNotBlank() &&
-                    request.config.presetId != PresetStore.OFF_ID
-                ) {
-                    PresetAudit.record(
-                        context = appContext,
-                        conversationId = conversationId,
-                        presetId = request.config.presetId,
-                        event = "preset_missing",
-                    )
+                } else {
+                    // 显式 id 与绑定都算：绑定指向一个被删掉的预设时，这里必须留下痕迹，
+                    // 否则用户只会看到"改了没生效"。
+                    val requested = request.config.presetId
+                        .takeIf { it.isNotBlank() && it != PresetStore.OFF_ID }
+                        ?: PresetStore.binding(appContext, conversationId)
+                            ?.takeIf { it != PresetStore.OFF_ID }
+                    if (requested != null) {
+                        PresetAudit.record(
+                            context = appContext,
+                            conversationId = conversationId,
+                            presetId = requested,
+                            event = "preset_missing",
+                        )
+                    }
                 }
             }
             val completedResponse = AgentModelClient.complete(

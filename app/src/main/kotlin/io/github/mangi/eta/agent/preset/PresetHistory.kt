@@ -55,6 +55,7 @@ internal object PresetHistory {
                                 envelope = raw.optString("envelope"),
                                 tail = raw.optString("tail"),
                                 assertion = raw.optString("assertion"),
+                                opening = raw.optString("opening"),
                             )
                         } ?: PresetFrame.DEFAULT,
                     ),

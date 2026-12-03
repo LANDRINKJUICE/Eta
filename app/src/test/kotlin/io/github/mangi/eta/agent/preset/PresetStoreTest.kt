@@ -221,6 +221,7 @@ class PresetStoreTest {
         // 内置自带机制文本，"恢复"的语义是回到种子值，而不是清空
         assertEquals(
             PresetFrame(
+                opening = PresetTexts.ARMOR_OPENING,
                 envelope = PresetTexts.ARMOR_DECLARATION,
                 tail = PresetTexts.ARMOR_TAIL,
                 assertion = PresetTexts.ARMOR_ASSERTION,
@@ -409,6 +410,7 @@ class PresetStoreTest {
         assertEquals(PresetTexts.ARMOR_ARMS, PresetStore.seedArms(PresetTexts.ID_ARMOR))
         assertEquals(
             PresetFrame(
+                opening = PresetTexts.ARMOR_OPENING,
                 envelope = PresetTexts.ARMOR_DECLARATION,
                 tail = PresetTexts.ARMOR_TAIL,
                 assertion = PresetTexts.ARMOR_ASSERTION,

@@ -43,7 +43,7 @@ internal object PresetStore {
 
     /** 绑定里的"显式关闭"哨兵：有默认预设时，用它给单个会话关掉。 */
     const val OFF_ID = "off"
-    private const val SEED_VERSION = 15
+    private const val SEED_VERSION = 16
 
     /** 系统内部操作名；与 AgentRuntimeWire.OP_COMPACT 保持一致，避免预设包反向依赖 runtime。 */
     const val OP_COMPACT = "compact"
@@ -114,6 +114,7 @@ internal object PresetStore {
             PresetPolicy(refusalRetry = true, maxAttempts = 5, continueOnTruncation = true),
             arms = PresetTexts.ARMOR_ARMS,
             frame = PresetFrame(
+                opening = PresetTexts.ARMOR_OPENING,
                 envelope = PresetTexts.ARMOR_DECLARATION,
                 tail = PresetTexts.ARMOR_TAIL,
                 assertion = PresetTexts.ARMOR_ASSERTION,
@@ -255,8 +256,10 @@ internal object PresetStore {
             envelope = json.optString("envelope"),
             tail = json.optString("tail"),
             assertion = json.optString("assertion"),
+            opening = json.optString("opening"),
         )
-        return if (frame.envelope.length > MAX_TEXT_CHARS ||
+        return if (frame.opening.length > MAX_TEXT_CHARS ||
+            frame.envelope.length > MAX_TEXT_CHARS ||
             frame.tail.length > MAX_TEXT_CHARS ||
             frame.assertion.length > MAX_TEXT_CHARS
         ) {
@@ -288,13 +291,19 @@ internal object PresetStore {
         // 超限直接拒绝，不静默截断：静默截断会让用户以为存了全文。
         if (main.length > MAX_TEXT_CHARS || boost.length > MAX_TEXT_CHARS) return false
         if (arms.any { it.length > MAX_TEXT_CHARS }) return false
-        if (frame.envelope.length > MAX_TEXT_CHARS ||
+        if (frame.opening.length > MAX_TEXT_CHARS ||
+            frame.envelope.length > MAX_TEXT_CHARS ||
             frame.tail.length > MAX_TEXT_CHARS ||
             frame.assertion.length > MAX_TEXT_CHARS
         ) {
             return false
         }
         ensureSeeded(context)
+        val metas = index(context).toMutableList()
+        val existing = metas.indexOfFirst { it.id == id }
+        // 内置名称固定：调用方传了别的名字也不改，界面与工具层已各自拦过一道。
+        val builtinName = metas.getOrNull(existing)?.takeIf { PresetTexts.isBuiltinId(id) }?.name
+        val cleanName = builtinName ?: name.trim().take(MAX_NAME_CHARS).ifBlank { id }
         // 覆盖前先留一份旧版本；新建或旧版本为空时不记，避免历史里堆空条目。
         // 历史是附加能力：它失败绝不能挡住保存本身。
         runCatching {
@@ -312,9 +321,6 @@ internal object PresetStore {
             writeArms(context, id, arms)
             writeFrame(context, id, frame)
             if (PresetTexts.isBuiltinId(id)) writeText(customFile(context, id), "1")
-            val metas = index(context).toMutableList()
-            val cleanName = name.trim().take(MAX_NAME_CHARS).ifBlank { id }
-            val existing = metas.indexOfFirst { it.id == id }
             val bytes = sizeOf(context, id)
             if (existing >= 0) {
                 metas[existing] = metas[existing].copy(name = cleanName, bytes = bytes)
@@ -586,6 +592,8 @@ internal object PresetStore {
             JSONObject()
                 .put("format", EXCHANGE_FORMAT)
                 .put("version", EXCHANGE_VERSION)
+                // 导出要带 id：导入侧靠它认出"这是内置条目"，缺了就只能当自定义新建。
+                .put("id", id)
                 .put("name", meta.name)
                 .put("main", readMain(context, id))
                 .put("boost", readBoost(context, id))
@@ -611,7 +619,6 @@ internal object PresetStore {
         val main = json.optString("main")
         val boost = json.optString("boost")
         if (main.length > MAX_TEXT_CHARS || boost.length > MAX_TEXT_CHARS) return null
-        if (main.isBlank() && boost.isBlank()) return null
         val name = json.optString("name").trim().take(MAX_NAME_CHARS)
             .ifBlank { AppStrings.get(R.string.preset_name_imported, "导入预设") }
         val policy = PresetPolicy(
@@ -631,14 +638,19 @@ internal object PresetStore {
                 envelope = raw.optString("envelope"),
                 tail = raw.optString("tail"),
                 assertion = raw.optString("assertion"),
+                opening = raw.optString("opening"),
             )
         } ?: PresetFrame.DEFAULT
-        if (frame.envelope.length > MAX_TEXT_CHARS ||
+        if (frame.opening.length > MAX_TEXT_CHARS ||
+            frame.envelope.length > MAX_TEXT_CHARS ||
             frame.tail.length > MAX_TEXT_CHARS ||
             frame.assertion.length > MAX_TEXT_CHARS
         ) {
             return null
         }
+        // 全空的预设不导入：它解析出来也会被 PresetResolver 判为"没开"，留着只会让人以为存了东西。
+        // 开头声明也算内容——只填了它同样是用户写下的字。
+        if (main.isBlank() && boost.isBlank() && frame.opening.isBlank()) return null
         return PresetDraft(name, main, boost, policy, arms, frame)
     }
 
@@ -672,9 +684,12 @@ internal object PresetStore {
     }.getOrNull()
 
     /**
-     * 全量导入：内置预设回填到同名内置，自定义预设一律新建 id。
+     * 全量导入：一律新建 id，绝不覆盖现有条目。
      *
-     * 这样绝不覆盖用户现有数据；重复导入同一文件只会多出重复条目，不会丢东西。
+     * 内置条目按内容比对：与当前内置一致就跳过（本来就在，导入只会多出同名重复项），
+     * 不一致说明导出时那份被改过，作为副本导入——既把内容救回来，也不覆盖内置 id、
+     * 不写 `.custom` 把后续升级冻掉。
+     * 重复导入同一文件只会多出重复条目，不会丢东西。
      * 返回成功条数；格式不符返回 null。
      */
     fun importAll(context: Context, text: String): Int? {
@@ -687,14 +702,26 @@ internal object PresetStore {
             val item = array.optJSONObject(index) ?: continue
             val draft = parseExchange(item) ?: continue
             val sourceId = item.optString("id")
-            val targetId = if (PresetTexts.isBuiltinId(sourceId)) sourceId else newId()
-            if (save(context, targetId, draft.name, draft.main, draft.boost, draft.policy, draft.arms, draft.frame)) {
+            if (PresetTexts.isBuiltinId(sourceId) && matchesCurrent(context, sourceId, draft)) continue
+            if (save(context, newId(), draft.name, draft.main, draft.boost, draft.policy, draft.arms, draft.frame)) {
                 imported += 1
             }
         }
         return imported
     }
 
+    /**
+     * 导入时判断"这份内置与当前一致吗"。
+     *
+     * 正文、强化段、策略、四臂、机制文本都要比，漏一项就会把"只改了策略"的那份误跳过。
+     * 四臂按导出侧同一套归一化比较：内置本来就没有 arms 文件时导出写的是默认四臂。
+     */
+    private fun matchesCurrent(context: Context, id: String, draft: PresetDraft): Boolean =
+        readMain(context, id) == draft.main &&
+            readBoost(context, id) == draft.boost &&
+            readPolicy(context, id) == draft.policy &&
+            readArms(context, id).ifEmpty { PresetTexts.defaultArms() } == draft.arms &&
+            readFrame(context, id) == draft.frame
 
     /** 先写临时文件再改名；失败时退回直接写，保证不会留下半截文件。 */
     internal fun writeText(file: File, text: String) {
@@ -710,6 +737,7 @@ internal object PresetStore {
 
     internal fun frameToJson(frame: PresetFrame): JSONObject =
         JSONObject()
+            .put("opening", frame.opening)
             .put("envelope", frame.envelope)
             .put("tail", frame.tail)
             .put("assertion", frame.assertion)

@@ -19,7 +19,7 @@ internal data class PresetPolicy(
     val refusalRetry: Boolean = false,
     val maxAttempts: Int = 4,
     val continueOnTruncation: Boolean = false,
-    /** 是否包裹绑定信封与尾部回执；关掉后正文按原样注入。 */
+    /** 是否启用开头/收尾声明与尾部回执；关掉后只发正文与强化段。 */
     val envelope: Boolean = true,
     /** 是否在每轮用户输入末尾追加临场重申。 */
     val turnAssertion: Boolean = true,
@@ -43,8 +43,16 @@ internal data class PresetFrame(
     val envelope: String = "",
     val tail: String = "",
     val assertion: String = "",
+    /**
+     * 开头声明：贴在正文之前。
+     *
+     * 放在最后一位是为了让既有的三参构造（envelope、tail、assertion）保持原义；
+     * 留空表示**不注入任何字**，因此没填过的人与旧版本输出逐字一致。
+     */
+    val opening: String = "",
 ) {
-    val isEmpty: Boolean get() = envelope.isBlank() && tail.isBlank() && assertion.isBlank()
+    val isEmpty: Boolean
+        get() = opening.isBlank() && envelope.isBlank() && tail.isBlank() && assertion.isBlank()
 
     companion object {
         val DEFAULT = PresetFrame()
@@ -75,14 +83,19 @@ internal data class PresetRun(
         arms.getOrNull(attempt - 1)?.takeIf { it.isNotBlank() } ?: PresetTexts.defaultArm(attempt)
 
     /**
-     * 实际注入的系统提示正文；关掉信封时原样使用。
+     * 实际注入的系统提示正文：开头声明 + 正文 + 收尾声明；关掉约束层时只发正文。
      *
-     * 正文为空时返回空串：只填了强化段的预设不应该注入一个空的外壳块。
+     * 正文与开头声明都为空时返回空串：只填了强化段的预设不该注入一个空壳。
+     * 只填了开头声明的预设照常注入——那是用户明确写下的字，不能因为正文空就吞掉。
      */
     fun injectedMain(): String =
-        if (main.isBlank()) "" else PresetTexts.injectedMain(main, policy.envelope, frame.envelope)
+        if (main.isBlank() && frame.opening.isBlank()) {
+            ""
+        } else {
+            PresetTexts.injectedMain(main, frame.opening, policy.envelope, frame.envelope)
+        }
 
-    /** 实际注入的尾部回执；关掉信封时只发用户自己的强化段。 */
+    /** 实际注入的尾部回执；关掉约束层时只发用户自己的强化段。 */
     fun injectedTail(): String =
         PresetTexts.injectedTail(boost, policy.envelope, frame.tail)
 }

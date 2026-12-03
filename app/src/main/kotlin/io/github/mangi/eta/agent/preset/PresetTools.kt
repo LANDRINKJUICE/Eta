@@ -98,6 +98,7 @@ internal class PresetTools(
             .put("retry_on_decline", policy.refusalRetry)
             .put("max_attempts", policy.maxAttempts)
             .put("continue_on_truncation", policy.continueOnTruncation)
+            .put("opening_note", frame.opening)
             .put("declaration", frame.envelope)
             .put("per_turn_note", frame.assertion)
             .put("tail_note", frame.tail)
@@ -137,6 +138,7 @@ internal class PresetTools(
             envelope = args.optStringOrNull("declaration") ?: frame.envelope,
             tail = args.optStringOrNull("tail_note") ?: frame.tail,
             assertion = args.optStringOrNull("per_turn_note") ?: frame.assertion,
+            opening = args.optStringOrNull("opening_note") ?: frame.opening,
         )
         val arms = args.optJSONArray("retry_notes")?.let { array ->
             (0 until minOf(array.length(), PresetStore.ARM_COUNT)).map { array.optString(it) }

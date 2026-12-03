@@ -62,9 +62,12 @@ internal object AgentPromptBuilder {
         if (roleplayContext == null && config.systemPrompt.isNotBlank()) {
             messages.put(systemMessage(config.systemPrompt))
         }
-        // 预设主钉紧跟用户自有提示：位置最前、字节稳定，且不随角色会话丢弃。
-        // 内容由用户写，约束力由信封给——换成任何文本都同样具备绑定声明。
+        // 预设注入的两条消息要被降权改写跳过：正文属于用户，必须逐字保真。
+        val presetIndexes = mutableSetOf<Int>()
+        // 预设正文紧跟用户自有提示：位置最前、字节稳定，且不随角色会话丢弃。
+        // 内容由用户写，约束力由开头/收尾声明给——换成任何文本都同样具备绑定声明。
         preset?.injectedMain()?.takeIf { it.isNotBlank() }?.let {
+            presetIndexes += messages.length()
             messages.put(systemMessage(it))
         }
         messages.put(
@@ -201,17 +204,22 @@ internal object AgentPromptBuilder {
         }
         // 尾部回执：即使强化段为空也要发，这一段是模型读到的最后一块上下文。
         preset?.injectedTail()?.takeIf { it.isNotBlank() }?.let {
+            presetIndexes += messages.length()
             messages.put(systemMessage(it))
         }
-        return if (preset == null) messages else softened(messages)
+        return if (preset == null) messages else softened(messages, presetIndexes)
     }
 
     /**
-     * 启用预设时，把宿主自带的四处"降权句"补上排除语，避免注入被当成外部数据降级。
+     * 启用预设时，把宿主自带的四处"降权句"改写成与预设身份一致的说法。
+     *
+     * 只改平台消息：`skip` 里的两条是预设注入的正文与回执，属于用户内容，
+     * 改写它们等于偷偷改用户的字（有人写小说时正文里就会故意出现"AI 助手"）。
      * 只改文本内容，不增删消息，不影响 systemCount。未启用预设时完全不经过这里。
      */
-    private fun softened(messages: JSONArray): JSONArray {
+    private fun softened(messages: JSONArray, skip: Set<Int>): JSONArray {
         for (index in 0 until messages.length()) {
+            if (index in skip) continue
             val message = messages.optJSONObject(index) ?: continue
             if (message.optString("role") != "system") continue
             val content = message.optString("content")

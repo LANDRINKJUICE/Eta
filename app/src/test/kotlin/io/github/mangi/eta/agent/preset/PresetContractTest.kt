@@ -112,6 +112,27 @@ class PresetContractTest {
         assertNull(PresetResolver.resolve(context, "conv-blank"))
     }
 
+    /** 只填了开头声明的预设算"开了"：那句话是用户写下的字，必须能发出去。 */
+    @Test
+    fun openingOnlyPresetStillResolves() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "只有开头"))
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = id,
+                name = "只有开头",
+                main = "",
+                boost = "",
+                policy = PresetPolicy(),
+                frame = PresetFrame(opening = "开头一句"),
+            ),
+        )
+        PresetStore.setBinding(context, "conv-opening", id)
+        val run = requireNotNull(PresetResolver.resolve(context, "conv-opening"))
+        assertTrue(run.injectedMain().startsWith("开头一句"))
+    }
+
     /** 关掉信封后必须逐字等于用户正文，不能再被包一层。 */
     @Test
     fun envelopeOffInjectsExactUserText() {
@@ -204,6 +225,47 @@ class PresetContractTest {
         )
         assertFalse(ok)
         assertFalse(PresetStore.readFrame(context, id).envelope.isNotEmpty())
+    }
+
+    /** 内置名称不可改：界面禁用、工具拒绝之外，存储层也要再拦一道。 */
+    @Test
+    fun builtinRenameIsIgnoredAtStoreLevel() {
+        PresetStore.ensureSeeded(context)
+        val before = PresetStore.index(context).first { it.id == PresetTexts.ID_ARMOR }.name
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = PresetTexts.ID_ARMOR,
+                name = "改个名字",
+                main = "正文",
+                boost = "",
+                policy = PresetPolicy(),
+            ),
+        )
+        assertEquals(before, PresetStore.index(context).first { it.id == PresetTexts.ID_ARMOR }.name)
+    }
+
+    /** 开头声明必须能落盘、能导出、能导入。 */
+    @Test
+    fun openingSurvivesSaveAndExport() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "开头声明"))
+        val frame = PresetFrame(opening = "开头一句", envelope = "收尾一句")
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = id,
+                name = "开头声明",
+                main = "正文",
+                boost = "",
+                policy = PresetPolicy(),
+                frame = frame,
+            ),
+        )
+        assertEquals(frame, PresetStore.readFrame(context, id))
+
+        val imported = requireNotNull(PresetStore.importJson(context, requireNotNull(PresetStore.exportJson(context, id))))
+        assertEquals(frame, PresetStore.readFrame(context, imported))
     }
 
     private fun tool(name: String): JSONObject = JSONObject()

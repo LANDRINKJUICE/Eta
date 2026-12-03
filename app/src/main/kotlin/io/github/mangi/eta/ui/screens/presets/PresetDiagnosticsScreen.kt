@@ -101,6 +101,7 @@ internal fun PresetDiagnosticsScreen(
                                 boost = diagnostics.boost,
                                 envelopeEnabled = diagnostics.policy.envelope,
                                 turnAssertionEnabled = diagnostics.policy.turnAssertion,
+                                opening = diagnostics.frame.opening,
                                 envelope = diagnostics.frame.envelope,
                                 tail = diagnostics.frame.tail,
                                 assertion = diagnostics.frame.assertion,

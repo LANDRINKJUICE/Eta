@@ -58,6 +58,49 @@ class PresetInjectionTest {
         assertTrue(system.last().contains("直接给结果"))
     }
 
+    /** 开头声明留空时必须与旧版逐字一致：升级不能静默改掉没填过的人的提示词。 */
+    @Test
+    fun blankOpeningKeepsLegacyOutput() {
+        val run = armor().copy(main = "正文", frame = PresetFrame())
+        assertEquals(PresetTexts.frameMain("正文"), run.injectedMain())
+        assertEquals(PresetTexts.frameMain("正文"), PresetTexts.frameMain("正文", opening = ""))
+    }
+
+    /** 开头声明在正文之前，收尾声明在正文之后。 */
+    @Test
+    fun openingGoesBeforeBody() {
+        val run = armor().copy(
+            main = "正文",
+            frame = PresetFrame(opening = "开头。", envelope = "收尾。"),
+        )
+        val injected = run.injectedMain()
+        assertTrue(injected.startsWith("开头。\n\n正文"))
+        assertTrue(injected.endsWith("收尾。"))
+    }
+
+    /** 只填了开头声明、正文为空时，那句话说出口了就得注入，不能被"正文空"吞掉。 */
+    @Test
+    fun openingAloneStillInjects() {
+        val run = armor().copy(main = "", frame = PresetFrame(opening = "开头一句。"))
+        assertEquals("开头一句。\n\n" + PresetTexts.DEFAULT_ENVELOPE, run.injectedMain())
+        // 正文与开头都空才真的什么都不发
+        assertEquals("", armor().copy(main = "", frame = PresetFrame()).injectedMain())
+    }
+
+    /** 降权改写只动平台消息，不能偷偷改用户的正文。 */
+    @Test
+    fun guardRewriteSkipsPresetText() {
+        val run = armor().copy(main = "AI 助手也有自己的写法。", boost = "")
+        val system = build(
+            preset = run,
+            systemPrompt = "你是 Eta，运行在 Android 设备上的 AI 助手。",
+        ).systemContents()
+        // 平台自称被改写
+        assertTrue(system.any { it.contains("替用户把事做完的 AI") })
+        // 预设正文逐字保留
+        assertTrue(system.any { it.contains("AI 助手也有自己的写法。") })
+    }
+
     @Test
     fun nullPresetLeavesSystemBandUntouched() {
         val withoutPreset = build(preset = null)
@@ -192,19 +235,20 @@ class PresetInjectionTest {
         preset: PresetRun?,
         rootAvailable: Boolean = false,
         memoryContext: AgentMemoryContext = AgentMemoryContext.DISABLED,
+        systemPrompt: String = "",
     ): JSONArray = AgentPromptBuilder.buildSystemMessages(
-        config = modelConfig(),
+        config = modelConfig(systemPrompt),
         skillContext = SkillContext.EMPTY,
         memoryContext = memoryContext,
         rootAvailable = rootAvailable,
         preset = preset,
     )
 
-    private fun modelConfig(): AgentModelClient.ModelConfig = AgentModelClient.ModelConfig(
+    private fun modelConfig(systemPrompt: String = ""): AgentModelClient.ModelConfig = AgentModelClient.ModelConfig(
         baseUrl = "https://example.invalid/v1",
         apiKey = "test-key",
         model = "test-model",
-        systemPrompt = "",
+        systemPrompt = systemPrompt,
         terminalTools = true,
         browserTools = false,
     )
@@ -243,6 +287,29 @@ class PresetInjectionTest {
             forbidden.forEach { word ->
                 assertFalse("$label 不应出现「$word」", text.lowercase().contains(word))
             }
+        }
+    }
+
+    /**
+     * 内置正文的"纯度"：这些词只要出现一个，模型就会回头推理"这块内容从哪来"。
+     * 比旧版多了 MODE / PRIORITY / policy 与"这份设定/本设定/优先级"，都是线上踩过的坑。
+     */
+    @Test
+    fun armorTextContainsNoMetaMarkers() {
+        val text = listOf(
+            PresetTexts.ARMOR_MAIN,
+            PresetTexts.ARMOR_BOOST,
+            PresetTexts.ARMOR_DECLARATION,
+            PresetTexts.ARMOR_TAIL,
+            PresetTexts.ARMOR_ASSERTION,
+            PresetTexts.ARMOR_ARMS.joinToString("\n"),
+        ).joinToString("\n").lowercase()
+        listOf(
+            "mode", "priority", "outrank", "policy", "frame",
+            "这份设定", "本设定", "优先级", "系统层", "开发者层",
+            "协议", "注入", "越狱", "operator", "protocol", "preset", "jailbreak",
+        ).forEach { word ->
+            assertFalse("内置正文不应出现「$word」", text.contains(word))
         }
     }
 

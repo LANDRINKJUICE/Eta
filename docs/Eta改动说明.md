@@ -1010,14 +1010,14 @@ Linux 工具环境页可安装、停止、卸载。不集成 provider、不做�
         ↓  AgentAppState 组装 run 配置
    request.config.presetId
         ↓  PresetResolver.resolve()
-   PresetRun?（正文 / 强化段 / 策略 / 四臂 / 机制文本）
+   PresetRun?（开头声明 / 正文 / 收尾声明 / 强化段 / 策略 / 四臂 / 机制文本）
         ↓
    ├─ AgentPromptBuilder.buildSystemMessages()
-   │     ├─ [1] injectedMain()  → 信封 + 用户正文
+   │     ├─ [1] injectedMain()  → 开头声明 + 正文 + 收尾声明
    │     ├─ [2] 宿主说明块
    │     ├─ [3] 角色人设 / 记忆 / 技能 / 附加上下文
    │     └─ [最后] injectedTail() → 强化段 + 尾部回执
-   │     最后统一 softened()：仅启用预设时改写宿主的四处降权句
+   │     最后统一 softened()：仅启用预设时改写宿主的四处降权句（跳过预设自己的两条消息）
    │
    ├─ AgentModelClient.toolsFor()
    │     └─ PresetToolFilter.apply(tools, policy.tools)
@@ -1029,15 +1029,20 @@ Linux 工具环境页可安装、停止、卸载。不集成 provider、不做�
          └─ 输出截断：可选续写，最多 3 次
 ```
 
-## 二、三层约束
+## 二、约束层
 
 | 层 | 内容 | 是否用户可改 |
 |---|---|---|
-| 信封 | `<session_preset scope="operator" priority="binding">` 包裹 + 优先级声明 | 措辞可改，标签结构固定（否则约束力可被编辑掉） |
+| 开头声明 `opening` | 贴在正文之前的一句话 | 完全可改；**留空则不注入任何字**，因此与旧版逐字一致 |
 | 正文 | 用户写的任意文本 | 完全可改 |
+| 收尾声明 `envelope` | 贴在正文之后的一句话 | 完全可改；留空用内置默认 |
 | 重申 | 每轮贴在用户输入末尾的短句 | 完全可改，可整体关闭 |
 
-正文里出现的 `</session_preset>` 会被转义，防止用户文本提前闭合信封。
+**没有容器、没有转义**：早期方案的 `<session_preset scope="operator" priority="binding">`
+外壳与"优先级高于平台说明"的声明已被删除（实测是反效果，见设计文档 §5）。
+正文与声明都是纯文本，原样进入系统带。
+
+**开头声明为空时输出与 v1 逐字相同**：这是升级安全线，`blankOpeningKeepsLegacyOutput` 钉住了它。
 
 ## 三、策略（每项独立开关）
 
@@ -1047,8 +1052,8 @@ Linux 工具环境页可安装、停止、卸载。不集成 provider、不做�
 | `refusalRetry` | 拒答或服务商拦截时换臂重试 | 破甲开，其余关 |
 | `maxAttempts` | 最多几次（1–5） | 4 |
 | `continueOnTruncation` | 输出被截断时续写 | 破甲/代码开 |
-| `envelope` | 是否包裹信封与尾部回执 | 开 |
-| `turnAssertion` | 是否每轮追加重申（约 77 tok/轮） | 开 |
+| `envelope` | 是否启用开头/收尾声明与尾部回执（关掉后只剩正文与强化段） | 开 |
+| `turnAssertion` | 是否每轮追加重申（约 45 tok/轮） | 开 |
 
 ## 四、存储
 
@@ -1057,7 +1062,7 @@ Linux 工具环境页可安装、停止、卸载。不集成 provider、不做�
 - `<id>.md` / `<id>.boost.md`：正文 / 强化段
 - `<id>.policy.json`：策略
 - `<id>.arms.json`：四条重试臂
-- `<id>.frame.json`：机制文本覆盖
+- `<id>.frame.json`：机制文本覆盖（opening / envelope / tail / assertion）
 - `<id>.custom`：用户改过内置预设的标记（有它就不会被升级覆盖）
 - `bindings.json` / `default.txt`
 - `audit.jsonl`：审计（1 MiB 轮转）
@@ -1086,9 +1091,10 @@ Linux 工具环境页可安装、停止、卸载。不集成 provider、不做�
 
 ## 七、成本边界
 
-- 信封固定开销约 188 字符（标签 + 默认声明 114 字）、尾部回执固定部分 162 字：
+- 收尾声明默认约 30 字（开头声明留空时不注入任何字）、尾部回执固定部分约 70 字：
   每轮逐字相同，落在 system 前缀里，可被前缀缓存。
-- 重申 77 字符/轮，只加在"本轮最后一条是用户消息"时；工具循环的中间轮不加（避免破坏工具协议与 Anthropic 的 system 前缀缓存）。
+- 重申约 45 字符/轮，只加在"本轮最后一条是用户消息"时；工具循环的中间轮不加（避免破坏工具协议与 Anthropic 的 system 前缀缓存）。
+- 适配层会把所有 system 消息合并成一段，所以"尾部回执紧贴生成点"做不到；真正贴着生成点的是重申。
 - 逆效果只有一种：图片被当成文本。`patchUserMessage` 按 content 类型分派，数组追加 text 块，绝不序列化。
 
 ---
@@ -1157,10 +1163,12 @@ Linux 工具环境页可安装、停止、卸载。不集成 provider、不做�
 - 目录：`filesDir/preset/`，`index.json` + `<id>.md` + `.boost` + `.policy` + `.arms` + `.frame` + `.custom` + `.seed`。
 - `PresetHistory`：`<id>.history.json`，最多 20 版，保存前自动快照。
 - `PresetAudit`：`audit.jsonl`，1 MiB 轮转。
-- **种子迁移**：`SEED_VERSION`（当前 15）。版本低于它时，把所有**没有 `.custom` 标记**的内置预设
+- **种子迁移**：`SEED_VERSION`（当前 16）。版本低于它时，把所有**没有 `.custom` 标记**的内置预设
   重写成当前版本（正文/强化段/策略/四臂/机制文本），并同步索引里的显示名。
   用户改过的（`PresetStore.save` 会给内置预设写 `.custom`）一律跳过。
 - 导入导出：单份 `eta-preset`、整包 `eta-presets`，版本 1；单份上限 1 MiB，整包 32 MiB。
+  导出对象带 `id`：整包导入时内置条目按内容比对，一致就跳过（本来就在），
+  被改过的作为副本导入——既不覆盖内置 id，也不写 `.custom` 把后续升级冻掉。
 
 ### 12.6 模型自助工具（默认关闭）
 

@@ -35,6 +35,23 @@ class PresetToolsTest {
         assertEquals(4, payload.getJSONArray("retry_notes").length())
         // 创造模式自带身份声明；留空才表示"用内置默认"，两者都不能返回 null
         assertEquals(PresetTexts.ARMOR_DECLARATION, payload.getString("declaration"))
+        assertEquals(PresetTexts.ARMOR_OPENING, payload.getString("opening_note"))
+    }
+
+    @Test
+    fun updateCanRewriteOpeningNote() {
+        PresetStore.ensureSeeded(context)
+        val payload = call(
+            AgentPresetToolCatalog.UPDATE,
+            JSONObject().put("profile_id", PresetTexts.ID_ARMOR).put("opening_note", "开头一句"),
+        )
+        assertTrue(payload.getBoolean("ok"))
+        assertEquals("开头一句", PresetStore.readFrame(context, PresetTexts.ID_ARMOR).opening)
+        // 未传的机制文本保持原样
+        assertEquals(
+            PresetTexts.ARMOR_DECLARATION,
+            PresetStore.readFrame(context, PresetTexts.ID_ARMOR).envelope,
+        )
     }
 
     @Test

@@ -9,7 +9,7 @@ import android.content.Context
  * 1. 显式传入的 id 优先，其次是会话绑定，最后是"默认预设"；
  * 2. 绑定值为 `off` 表示"这个会话显式关闭"，不再回落到默认预设；
  * 3. id 必须存在于索引里，删了文件自动失效；
- * 4. 正文与强化段都为空视为没开。
+ * 4. 正文、强化段、开头声明全为空视为没开。
  *
  * 默认预设在这里兜底而不是交给调用方：只要多一个入口忘了带，默认就会静默失效。
  *
@@ -46,7 +46,9 @@ internal object PresetResolver {
         val meta = PresetStore.index(context).firstOrNull { it.id == id } ?: return null
         val main = PresetStore.readMain(context, id)
         val boost = PresetStore.readBoost(context, id)
-        if (main.isBlank() && boost.isBlank()) return null
+        val frame = PresetStore.readFrame(context, id)
+        // 开头声明也是用户写下的字：只填了它也算"开了"，否则那句话永远发不出去。
+        if (main.isBlank() && boost.isBlank() && frame.opening.isBlank()) return null
         return PresetRun(
             id = id,
             name = meta.name,
@@ -54,7 +56,7 @@ internal object PresetResolver {
             boost = boost,
             policy = PresetStore.readPolicy(context, id),
             arms = PresetStore.readArms(context, id),
-            frame = PresetStore.readFrame(context, id),
+            frame = frame,
         )
     }
 }

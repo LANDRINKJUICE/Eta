@@ -95,11 +95,10 @@ class PresetLibraryTest {
         assertFalse(PresetStore.index(context).any { it.id == custom })
 
         val count = requireNotNull(PresetStore.importAll(context, exported))
-        // 三个内置回填 + 一个自定义新建
-        assertEquals(4, count)
+        // 三份内置与当前一致 → 跳过；自定义预设新建一份副本
+        assertEquals(1, count)
         val after = PresetStore.index(context).map { it.id }.toSet()
         assertTrue(after.containsAll(before - setOf(custom)))
-        assertTrue("自定义预设必须重新出现", after.size >= before.size)
         val restored = requireNotNull(
             PresetStore.index(context).firstOrNull { it.name == "批量自定义" },
         ) { "导入必须保留名称" }
@@ -107,6 +106,36 @@ class PresetLibraryTest {
         assertEquals("批量强化", PresetStore.readBoost(context, restored.id))
         assertEquals(PresetToolProfile.READ_ONLY, PresetStore.readPolicy(context, restored.id).tools)
         assertEquals(2, PresetStore.readPolicy(context, restored.id).maxAttempts)
+        // 内置没有被改名成副本
+        assertTrue(PresetStore.index(context).none { it.id != restored.id && it.name == "批量自定义" })
+    }
+
+    /** 导出时改过的内置，导入要作为副本救回来，而不是静默跳过。 */
+    @Test
+    fun bulkImportKeepsEditedBuiltinAsCopy() {
+        PresetStore.ensureSeeded(context)
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = PresetTexts.ID_ARMOR,
+                name = "创造模式",
+                main = "我改过的正文",
+                boost = "",
+                policy = PresetPolicy(),
+            ),
+        )
+        val exported = requireNotNull(PresetStore.exportAll(context))
+        assertTrue(PresetStore.restoreBuiltin(context, PresetTexts.ID_ARMOR))
+
+        val count = requireNotNull(PresetStore.importAll(context, exported))
+        assertEquals("只有被改过的那份内置需要作为副本导入", 1, count)
+        // 内置本身仍是出厂值，副本里才是改过的内容
+        assertEquals(PresetTexts.ARMOR_MAIN, PresetStore.readMain(context, PresetTexts.ID_ARMOR))
+        assertTrue(
+            PresetStore.index(context)
+                .filter { it.id.startsWith("custom-") }
+                .any { PresetStore.readMain(context, it.id) == "我改过的正文" },
+        )
     }
 
     @Test

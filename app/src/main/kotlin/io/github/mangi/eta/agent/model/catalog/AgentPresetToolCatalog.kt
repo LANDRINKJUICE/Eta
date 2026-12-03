@@ -31,8 +31,9 @@ internal object AgentPresetToolCatalog {
      */
     const val ABOUT: String =
         "这些设定决定你以什么身份说话、怎么判断、用什么工具。" +
-            "body=主要行为约定；reinforcement=补充约定；declaration=是否追加一句声明；" +
-            "per_turn_note=是否每轮重申一句；retry_notes=需要重来时依次升级的引导；" +
+            "body=主要行为约定；reinforcement=补充约定；opening_note=正文之前的一句声明；" +
+            "declaration=正文之后的一句声明；per_turn_note=是否每轮重申一句；" +
+            "retry_notes=需要重来时依次升级的引导；" +
             "tool_tier=可用工具档位（all/read/none）。" +
             "只有在用户明确要求时才修改，否则只读；改完从下一次对话开始生效。"
 
@@ -95,6 +96,7 @@ internal object AgentPresetToolCatalog {
                                 .put("max_attempts", JSONObject().put("type", "integer").put("minimum", 1).put("maximum", 5)
                                     .put("description", "重来次数上限。"))
                                 .put("continue_on_truncation", bool("输出被截断时是否续写。"))
+                                .put("opening_note", text("正文之前的一句话；留空则不追加。"))
                                 .put("declaration", text("是否在正文后追加一句声明；留空用内置措辞。"))
                                 .put("per_turn_note", text("是否在每轮输入末尾重申一句；留空用内置措辞。"))
                                 .put("tail_note", text("收尾说明的位置；留空用内置措辞。"))
