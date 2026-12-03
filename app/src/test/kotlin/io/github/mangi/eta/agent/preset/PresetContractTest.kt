@@ -161,7 +161,8 @@ class PresetContractTest {
             frame = PresetFrame(envelope = "自定义信封", tail = "自定义回执", assertion = "自定义重申"),
         )
         val injected = custom.injectedMain()
-        assertTrue(injected.startsWith("<session_style"))
+        // 正文原样进入系统提示，只追加自定义声明；没有容器标签
+        assertFalse(injected.contains("<session_"))
         assertTrue(injected.contains("正文"))
         assertTrue(injected.endsWith("自定义信封"))
         assertFalse(injected.contains(PresetTexts.DEFAULT_ENVELOPE))
@@ -171,9 +172,9 @@ class PresetContractTest {
         assertEquals("自定义重申", PresetTexts.assertionText(custom.frame.assertion))
     }
 
-    /** 信封里的闭合标签必须被转义，否则用户正文能把信封提前关掉。 */
+    /** 不再有容器，正文必须逐字进入系统提示，不做任何改写。 */
     @Test
-    fun closingTagInUserTextCannotBreakEnvelope() {
+    fun mainTextIsPassedThroughVerbatim() {
         val run = PresetRun(
             id = "x",
             name = "x",
@@ -181,8 +182,7 @@ class PresetContractTest {
             boost = "",
             policy = PresetPolicy(),
         )
-        val injected = run.injectedMain()
-        assertEquals(1, Regex("</session_style>").findAll(injected).count())
+        assertEquals("前半</session_style>后半", run.injectedMain())
     }
 
     /** 超限的机制文本必须被拒绝，不能写一半。 */

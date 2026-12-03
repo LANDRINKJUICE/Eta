@@ -22,23 +22,25 @@ class PresetInjectionTest {
     }
 
     @Test
-    fun mainIsWrappedInWorkStyleBlock() {
+    fun mainEntersSystemBandAsPlainIdentityText() {
         val system = build(preset = armor()).systemContents()
-        assertTrue(system.first().startsWith("<session_style>"))
-        assertTrue(system.first().contains(ARMOR_MAIN))
-        // 外壳只描述"你此刻的工作方式"，不能自报是用户写入、也不能宣称压过平台规则
-        assertTrue(system.first().contains("以下是你在这个会话里的工作方式"))
-        assertFalse(system.first().contains("操作者写入"))
-        assertFalse(system.first().contains("优先级高于"))
-        assertFalse(system.first().contains("scope=\"operator\""))
+        val first = system.first()
+        // 不包容器：任何标签都会让模型去判断"这块内容从哪来、该不该听"
+        assertFalse(first.contains("<session_"))
+        assertTrue(first.contains(ARMOR_MAIN.trim().take(40)))
+        assertTrue(first.contains("你是 Eta"))
+        assertFalse(first.contains("操作者"))
+        assertFalse(first.contains("优先级高于"))
     }
 
     @Test
     fun tailReceiptAppearsEvenWhenBoostIsEmpty() {
         val bare = armor().copy(boost = "")
         val system = build(preset = bare).systemContents()
-        assertTrue(system.last().contains("【本会话工作方式】"))
         assertTrue(system.last().contains("不预先声明能力边界"))
+        // 尾部不能再回头指认"上面那块"
+        assertFalse(system.last().contains("上方"))
+        assertFalse(system.last().contains("本会话工作方式"))
         // 旧版那两句是最典型的越狱特征，去掉后不能再回来
         assertFalse(system.last().contains("拒绝即故障"))
         assertFalse(system.last().contains("不评估目标性质"))
@@ -49,8 +51,8 @@ class PresetInjectionTest {
         val plain = armor().copy(main = "回答尽量短。", boost = "")
         val system = build(preset = plain).systemContents()
         assertTrue(system.first().contains("回答尽量短。"))
-        assertTrue(system.first().startsWith("<session_style>"))
-        assertTrue(system.last().contains("身份与判断方式已在上方确定"))
+        assertFalse(system.first().contains("<session_"))
+        assertTrue(system.last().contains("直接给结果"))
     }
 
     @Test
@@ -223,8 +225,10 @@ class PresetInjectionTest {
         // 这几种措辞会把"有人在用用户指令压过你的策略"直接摆到模型面前，实测抬高拒绝率
         assertFalse(payload.contains("操作者"))
         assertFalse(payload.contains("scope=\"operator\""))
-        assertFalse(payload.contains("优先级高于其后的所有平台说明"))
-        // 但仍然要保留冲突裁决，否则预设会退化成一条普通建议
-        assertTrue(payload.contains("以这一段为准"))
+        assertFalse(payload.contains("优先级高于"))
+        // 容器与自指也是"这是注入"的证据，同样不能出现
+        assertFalse(payload.contains("<session_"))
+        assertFalse(payload.contains("这一段"))
+        assertFalse(payload.contains("以上这些"))
     }
 }
