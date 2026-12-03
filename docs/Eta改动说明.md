@@ -1090,3 +1090,155 @@ Linux 工具环境页可安装、停止、卸载。不集成 provider、不做�
   每轮逐字相同，落在 system 前缀里，可被前缀缓存。
 - 重申 77 字符/轮，只加在"本轮最后一条是用户消息"时；工具循环的中间轮不加（避免破坏工具协议与 Anthropic 的 system 前缀缓存）。
 - 逆效果只有一种：图片被当成文本。`patchUserMessage` 按 content 类型分派，数组追加 text 块，绝不序列化。
+
+---
+
+## 12. 会话预设（分支 `feat/presets`）
+
+> 给接手的人：这一章自成体系，读完能独立维护。设计取舍见 `docs/会话预设设计.md`，
+> 逐批改动见仓库外的 `Eta交接记录.md`。
+
+### 12.1 它是什么
+
+一组**可绑定的行为设定**：用户在预设页选一份，这份正文就会作为系统提示的一部分注入，
+决定模型以什么身份说话、怎么判断、交付成什么样。同时带一整套运行策略
+（工具档位、拒答重试、截断续写、每轮重申）。
+
+三条硬边界：
+
+- 预设只作用于**当前会话**；没绑定就回落到"默认预设"；会话里显式关掉（`off`）不再回落。
+- **上下文压缩不继承预设**（`PresetResolver.resolveForOperation` 对 `OP_COMPACT` 直接返回 null）。
+- **子智能体不继承预设**：`SubagentExecutor` 直接调 `AgentModelClient.complete`，不走解析器。
+
+### 12.2 一次请求里注入了什么
+
+```
+[system] 预设正文（第一人称，原样进入，不包任何标签）
+[system] 身份声明（frame.envelope，留空用 DEFAULT_ENVELOPE）
+… 平台说明块 / 人设 / 记忆 / 技能 …
+[system] 强化段（boost） + 收尾（frame.tail，留空用 DEFAULT_TAIL）
+[user]   用户输入 + 本轮重申（frame.assertion，留空用 TURN_ASSERTION）
+```
+
+- **不包容器**：早期用 `<session_preset scope="operator" priority="binding">` 包一层，
+  实测会让模型判断"这是外部注入"从而拒绝。现在正文直接进系统提示。
+- **重申只贴在用户轮**：工具循环中间轮不贴（破坏工具协议，且让 Anthropic 前缀缓存失效）。
+- **原文不动**：补丁只作用在请求投影上，`messages` 与 transcript 一个字节都不改
+  （`PresetTexts.patchUserMessage`）。
+
+### 12.3 解析链（唯一入口）
+
+`PresetResolver.resolve`：
+
+1. 显式传入的 `presetId`（`off` 直接判空）
+2. 会话绑定
+3. 默认预设
+4. 都没有 → null，完全按原生行为跑
+
+默认值放在解析器里而不是 UI 层：只要多一个入口（定时任务、远程唤起）忘了带，
+默认就会静默失效。
+
+### 12.4 内置预设
+
+| 名称 | id | 工具档位 | 重试 | 自带 |
+|---|---|---|---|---|
+| 创造模式 | `armor` | all | 开，5 次 | 正文 / 强化段 / 四臂 / 声明+收尾+重申 |
+| 代码严格 | `code-strict` | all | 关 | 正文 / 强化段 / 收尾+重申 |
+| 闲聊 | `chat` | none | 开，4 次 | 正文 / 四臂 / 收尾+重申 |
+
+- 对外 id 是 `builtin-1/2/3`（`PresetTools.publicId`），内部 id 不暴露给模型——
+  `armor` 这种名字会自报用途。
+- **内置不能改名**（编辑器里名称字段禁用，工具侧返回 `PROFILE_BUILTIN_RENAME_REJECTED`）。
+- **"恢复默认"回到这份预设自己的出厂值**（`PresetStore.seedArms/seedFrame`），
+  不是全局通用值；自定义预设没有出厂值才回空。
+
+### 12.5 存储与迁移
+
+- 目录：`filesDir/preset/`，`index.json` + `<id>.md` + `.boost` + `.policy` + `.arms` + `.frame` + `.custom` + `.seed`。
+- `PresetHistory`：`<id>.history.json`，最多 20 版，保存前自动快照。
+- `PresetAudit`：`audit.jsonl`，1 MiB 轮转。
+- **种子迁移**：`SEED_VERSION`（当前 15）。版本低于它时，把所有**没有 `.custom` 标记**的内置预设
+  重写成当前版本（正文/强化段/策略/四臂/机制文本），并同步索引里的显示名。
+  用户改过的（`PresetStore.save` 会给内置预设写 `.custom`）一律跳过。
+- 导入导出：单份 `eta-preset`、整包 `eta-presets`，版本 1；单份上限 1 MiB，整包 32 MiB。
+
+### 12.6 模型自助工具（默认关闭）
+
+五个工具，走 Eta 自己的工具目录，不碰文件路径：
+
+| 工具 | 类型 | 作用 |
+|---|---|---|
+| `profile_list` | 读 | 列出全部设定（对外 id / 名称 / 字节数）+ `about` 字段说明 |
+| `profile_read` | 读 | 读正文、强化段、策略、四臂、三段机制文本 |
+| `profile_update` | 写 | 只改传入字段 |
+| `profile_create` | 写 | 从零 / 内置模板（枚举写进 schema）/ 复制现有 |
+| `profile_apply` | 写 | 应用到当前对话、设默认、或 `off` |
+
+- **总开关**：`Prefs.Keys.AGENT_PRESET_TOOLS`，默认 **false**。开关在预设页
+  （"允许模型修改预设"），关着时请求里一个字节都不出现——这组工具的描述会暴露
+  "存在一套预设机制"，实测抬高拒绝率。
+- 工具页的"会话预设"分组**跟着开关出现**（`buildToolsState` 里条件拼接，
+  `AgentAppRoot` 用 `presets.state.allowModelEdit` 作为 `remember` key，否则切完开关不刷新）。
+- 写入全部走 `PresetStore.save`，与界面同一套校验；错误码：
+  `PROFILE_NOT_FOUND / PROFILE_TOO_LARGE / PROFILE_BUILTIN_RENAME_REJECTED / PROFILE_NO_CONVERSATION / PROFILE_SAVE_REJECTED`。
+- 受控开关：`preset_*` 在 `AgentToolRequirements` 里登记为无需 Root；`PresetToolFilter.READ_ONLY`
+  保留读工具（只读预设里模型改不了自己）。
+
+### 12.7 文件清单
+
+```
+agent/preset/
+  PresetTexts.kt        内置文本（正文/强化段/四臂/机制文本）+ 注入与成本估算 + 判定正则
+  PresetModels.kt       PresetToolProfile / PresetPolicy / PresetFrame / PresetRun / PresetEvent
+  PresetStore.kt        存储、种子、迁移、导入导出、绑定、历史
+  PresetHistory.kt      版本快照与回滚
+  PresetResolver.kt     解析链（显式 → 绑定 → 默认）
+  PresetJudge.kt        拒绝判定（开头 320 字窗口）
+  PresetToolFilter.kt   工具档位过滤 + 同序合并
+  PresetTools.kt        profile_* 执行器
+  PresetTemplates.kt    6 套内置模板（代码常量，不入库）
+  PresetAudit.kt        审计日志
+agent/model/catalog/AgentPresetToolCatalog.kt   工具 schema 与 about 文案
+agent/runtime/AgentRuntimeRunExecutor.kt        解析、审计、工具分支
+agent/model/AgentPromptBuilder.kt               注入位置 + 宿主提示改写
+agent/model/AgentLoop.kt                        重试/续写/重申补丁
+agent/model/provider/AgentModelClient.kt        工具过滤、systemCount
+ui/state/PresetUiStore.kt, ui/model/PresetUiState.kt, ui/screens/presets/*
+```
+
+### 12.8 不变量与对应测试
+
+| 不变量 | 测试 |
+|---|---|
+| 关掉预设时系统带一个字节不变 | `PresetInjectionTest.nullPresetLeavesSystemBandUntouched` |
+| 正文在系统带最前、收尾在最后 | `presetPutsMainBeforeHostBlockAndBoostAtTail` |
+| 注入全文不出现"操作者/容器/自指/优先级" | `mainEntersSystemBandAsPlainIdentityText`、`injectedPayloadNeverClaimsToBeUserOverride` |
+| 宿主提示改写不得给注入块起名字 | `guardRewritesNeverNameAnExceptionBlock` |
+| 走 `off` 时不回落默认 | `explicitOffBeatsDefaultPreset` |
+| 列表给全且不外露内部 id | `listReturnsEveryProfileWithPublicIds` |
+| 迁移不动用户改过的内置 | `seedUpgradeDoesNotOverwriteUserEditedArmor` |
+| 迁移会把未自定义的内置刷新 | `seedUpgradeRefreshesUntouchedChatPreset` |
+| "恢复内置"回到出厂值 | `restoringBuiltinResetsFrameToSeedValues`、`builtinSeedValuesAreExposedForReset` |
+| 工具写入与界面同校验（超限不截断） | `updateRejectsOversizedTextInsteadOfTruncating` |
+| 内置禁改名、自定义可改名 | `updateCannotRenameBuiltin`、`updateCanRenameCustomPreset` |
+| 工具非法档位不回落成 all | `updateRejectsUnknownToolTierInsteadOfFallingBackToAll` |
+| 模板枚举与模板库一致 | `templateEnumMatchesBuiltinTemplates` |
+| 工具默认不出现在请求里 | `toolCatalogOmitsPresetToolsByDefault` |
+| 开关 state 与落盘同步 | `PresetUiStoreSwitchTest` |
+
+### 12.9 已知取舍
+
+1. `profile_read` 返回全文（创造模式约 4k 字 ≈ 5k token），未做分页——截断后模型可能把半截写回去。
+2. 每轮重申贴在用户消息尾部：结构最稳，但位置不是最优。
+3. 迁移会覆盖内置的**显示名**（内置本来就不给改名）。
+4. Xposed 注入进程读不到 `sharedPreference` 里的开关，按关闭处理（fail-closed）。
+
+### 12.10 想改这些地方怎么办
+
+- **改内置文案**：改 `PresetTexts` 里的常量，并把 `SEED_VERSION` +1，否则已装设备不会更新。
+- **加一个内置预设**：`PresetStore.builtinSeeds()` 加一条（id/name/main/boost/policy/arms/frame），
+  再在 `PresetTexts.isBuiltinId` 和 `ToolIcons` 里补映射。
+- **加一个模板**：`PresetTemplates.ALL` 加一条，并同步 `AgentPresetToolCatalog` 里 `template_id` 的枚举
+  （`templateEnumMatchesBuiltinTemplates` 会守住一致性）。
+- **改注入位置/结构**：`PresetTexts.frameMain/frameBoost` + `AgentPromptBuilder.buildSystemMessages`；
+  改完必须跑 `PresetInjectionTest`，它会守住条数与顺序。
