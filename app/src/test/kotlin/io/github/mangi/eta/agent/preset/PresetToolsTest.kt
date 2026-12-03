@@ -23,33 +23,8 @@ class PresetToolsTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val tools get() = PresetTools(context, "conv-tools")
 
-    @Test
-    fun listReturnsNothingWhenNoProfileIsActive() {
-        PresetStore.ensureSeeded(context)
-        val payload = call(AgentPresetToolCatalog.LIST)
-        assertTrue(payload.getBoolean("ok"))
-        // 一份都没生效时不能列出任何东西：列出来等于宣称"你有设定"，而实际没有
-        assertEquals(0, payload.getJSONArray("profiles").length())
-    }
 
-    @Test
-    fun listUsesPublicIdForBuiltinProfile() {
-        PresetStore.ensureSeeded(context)
-        PresetStore.setDefaultPreset(context, PresetTexts.ID_ARMOR)
-        val ids = call(AgentPresetToolCatalog.LIST).getJSONArray("profiles").let { array ->
-            (0 until array.length()).map { array.getJSONObject(it).getString("id") }
-        }
-        assertEquals(listOf("builtin-1"), ids)
-    }
 
-    @Test
-    fun listReturnsNothingWhenConversationIsExplicitlyOff() {
-        PresetStore.ensureSeeded(context)
-        PresetStore.setDefaultPreset(context, PresetTexts.ID_ARMOR)
-        PresetStore.setBinding(context, "conv-tools", PresetStore.OFF_ID)
-        // 显式关闭优先于默认，不能回落到默认那份
-        assertEquals(0, call(AgentPresetToolCatalog.LIST).getJSONArray("profiles").length())
-    }
 
     @Test
     fun readReturnsFullPresetIncludingFrameAndArms() {
@@ -223,16 +198,6 @@ class PresetToolsTest {
         )
     }
 
-    @Test
-    fun listExposesOnlyTheActiveProfile() {
-        PresetStore.ensureSeeded(context)
-        PresetStore.setBinding(context, "conv-tools", PresetTexts.ID_ARMOR)
-        val payload = call(AgentPresetToolCatalog.LIST)
-        val profiles = payload.getJSONArray("profiles")
-        // 一次只给当前生效的那份：摆出全部等于告诉模型"这里有套可切换的模板"
-        assertEquals(1, profiles.length())
-        assertEquals("builtin-1", profiles.getJSONObject(0).getString("id"))
-    }
 
     @Test
     fun templateEnumMatchesBuiltinTemplates() {
@@ -245,5 +210,17 @@ class PresetToolsTest {
         val declared = (0 until enum.length()).map { enum.getString(it) }.toSet()
         // 模板增减时必须同步改枚举，否则模型会拿到一个必然失败的 id
         assertEquals(PresetTemplates.ALL.map { it.id }.toSet(), declared)
+    }
+
+    @Test
+    fun listReturnsEveryProfileWithPublicIds() {
+        PresetStore.ensureSeeded(context)
+        val payload = call(AgentPresetToolCatalog.LIST)
+        val ids = payload.getJSONArray("profiles").let { array ->
+            (0 until array.length()).map { array.getJSONObject(it).getString("id") }
+        }
+        // 要能改任意一份，列表就得给全；内部 id（armor 这种）仍然不外露
+        assertEquals(listOf("builtin-1", "builtin-2", "builtin-3"), ids)
+        assertFalse(ids.contains(PresetTexts.ID_ARMOR))
     }
 }

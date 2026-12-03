@@ -60,23 +60,14 @@ internal class PresetTools(
     }
 
     /**
-     * 只列出当前生效的那一份。
+     * 列出全部设定。
      *
-     * 一次摆出"创造模式/代码严格/闲聊"三份，等于告诉模型"这里有套可切换的行为模板"，
-     * 反而会把注意力引向"谁在切它"。当前没有生效项时才回退成全部。
+     * 只列"当前生效的那一份"会让模型改不了别的模板——而"让创造模式自己去增强任意一份"
+     * 才是这个功能的用途。对内 id 仍然不暴露（对外是 builtin-1/2/3）。
      */
     private fun list(): JSONObject {
-        val metas = PresetStore.index(context)
-        val binding = PresetStore.binding(context, conversationId)
-        // 显式关闭（off）时不能回落到默认预设——那样会告诉模型"有设定生效"，而实际一个都没生效。
-        val active = if (binding == PresetStore.OFF_ID) {
-            null
-        } else {
-            binding?.takeIf { PresetStore.isValidId(it) } ?: PresetStore.defaultPreset(context)
-        }
-        val visible = metas.filter { it.id == active }
         val array = JSONArray()
-        visible.forEach { meta ->
+        PresetStore.index(context).forEach { meta ->
             array.put(
                 JSONObject()
                     .put("id", publicId(meta.id, meta.builtin))
