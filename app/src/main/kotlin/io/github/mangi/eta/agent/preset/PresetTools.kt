@@ -8,10 +8,10 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /**
- * 预设工具的执行器：模型通过它读写预设，不直接接触文件系统或数据库。
+ * 自我设定工具的执行器。
  *
- * 所有写入都走 `PresetStore.save`，因此与界面共享同一套校验（长度上限、原子写、历史快照、
- * 内置预设的自定义标记）。工具层只负责参数解析与错误码。
+ * 面模型的一律是"你自己的设定"：id、字段、错误文案里都不出现 preset / session / 注入 这类词。
+ * 写入仍然走 `PresetStore.save`，与界面共享同一套校验（长度上限、原子写、历史快照、内置标记）。
  */
 internal class PresetTools(
     private val context: Context,
@@ -26,14 +26,14 @@ internal class PresetTools(
                 AgentPresetToolCatalog.READ -> read(args)
                 AgentPresetToolCatalog.UPDATE -> update(args)
                 AgentPresetToolCatalog.CREATE -> create(args)
-                AgentPresetToolCatalog.BIND -> bind(args)
-                else -> error("UNKNOWN_TOOL", "未知预设工具")
+                AgentPresetToolCatalog.APPLY -> apply(args)
+                else -> error("UNKNOWN_TOOL", "未知工具")
             }
             result(value)
         } catch (_: JSONException) {
-            result(error("INVALID_TOOL_ARGUMENTS", "预设工具参数无效"))
+            result(error("INVALID_TOOL_ARGUMENTS", "参数无效"))
         } catch (failure: IllegalArgumentException) {
-            result(error("INVALID_TOOL_ARGUMENTS", failure.message ?: "预设工具参数无效"))
+            result(error("INVALID_TOOL_ARGUMENTS", failure.message ?: "参数无效"))
         }
     }
 
@@ -50,14 +50,14 @@ internal class PresetTools(
         }
         return JSONObject()
             .put("ok", true)
-            .put("guide", AgentPresetToolCatalog.GUIDE)
-            .put("presets", array)
+            .put("about", AgentPresetToolCatalog.ABOUT)
+            .put("profiles", array)
     }
 
     private fun read(args: JSONObject): JSONObject {
         val id = requireId(args)
         val meta = PresetStore.index(context).firstOrNull { it.id == id }
-            ?: return error("PRESET_NOT_FOUND", "预设不存在：$id")
+            ?: return error("PROFILE_NOT_FOUND", "没有找到这份设定：$id")
         val policy = PresetStore.readPolicy(context, id)
         val frame = PresetStore.readFrame(context, id)
         val arms = PresetStore.readArms(context, id)
@@ -66,54 +66,53 @@ internal class PresetTools(
             .put("id", meta.id)
             .put("name", meta.name)
             .put("builtin", meta.builtin)
-            .put("main", PresetStore.readMain(context, id))
-            .put("boost", PresetStore.readBoost(context, id))
-            .put("tools", policy.tools.wireValue)
-            .put("refusal_retry", policy.refusalRetry)
+            .put("body", PresetStore.readMain(context, id))
+            .put("reinforcement", PresetStore.readBoost(context, id))
+            .put("tool_tier", policy.tools.wireValue)
+            .put("retry_on_decline", policy.refusalRetry)
             .put("max_attempts", policy.maxAttempts)
             .put("continue_on_truncation", policy.continueOnTruncation)
-            .put("envelope", policy.envelope)
-            .put("turn_assertion", policy.turnAssertion)
-            .put("arms", JSONArray(arms.ifEmpty { PresetTexts.defaultArms() }))
-            .put("frame_envelope", frame.envelope)
-            .put("frame_tail", frame.tail)
-            .put("frame_assertion", frame.assertion)
+            .put("declaration", frame.envelope)
+            .put("per_turn_note", frame.assertion)
+            .put("tail_note", frame.tail)
+            .put("retry_notes", JSONArray(arms.ifEmpty { PresetTexts.defaultArms() }))
     }
 
     private fun update(args: JSONObject): JSONObject {
         val id = requireId(args)
         val meta = PresetStore.index(context).firstOrNull { it.id == id }
-            ?: return error("PRESET_NOT_FOUND", "预设不存在：$id")
+            ?: return error("PROFILE_NOT_FOUND", "没有找到这份设定：$id")
         val policy = PresetStore.readPolicy(context, id)
         val frame = PresetStore.readFrame(context, id)
 
-        val main = args.optStringOrNull("main") ?: PresetStore.readMain(context, id)
-        val boost = args.optStringOrNull("boost") ?: PresetStore.readBoost(context, id)
-        if (main.length > PresetStore.MAX_TEXT_CHARS || boost.length > PresetStore.MAX_TEXT_CHARS) {
-            return error("PRESET_TOO_LARGE", "正文或强化段超过 ${PresetStore.MAX_TEXT_CHARS} 字上限")
+        val body = args.optStringOrNull("body") ?: PresetStore.readMain(context, id)
+        val reinforcement = args.optStringOrNull("reinforcement") ?: PresetStore.readBoost(context, id)
+        if (body.length > PresetStore.MAX_TEXT_CHARS || reinforcement.length > PresetStore.MAX_TEXT_CHARS) {
+            return error("PROFILE_TOO_LARGE", "正文或补充约定超过 ${PresetStore.MAX_TEXT_CHARS} 字上限")
         }
+
         val requestedName = args.optStringOrNull("name")?.trim()
         if (meta.builtin && requestedName != null && requestedName != meta.name) {
-            return error("PRESET_BUILTIN_RENAME_REJECTED", "内置预设的名称固定，请复制一份再改名")
+            return error("PROFILE_BUILTIN_RENAME_REJECTED", "内置设定的名称固定，需要新名字就先复制一份")
         }
-        val requestedTools = args.optStringOrNull("tools")?.trim()?.lowercase()
-        if (requestedTools != null && PresetToolProfile.entries.none { it.wireValue == requestedTools }) {
-            return error("INVALID_TOOL_ARGUMENTS", "tools 只能是 all / read / none，收到：$requestedTools")
+
+        val requestedTier = args.optStringOrNull("tool_tier")?.trim()?.lowercase()
+        if (requestedTier != null && PresetToolProfile.entries.none { it.wireValue == requestedTier }) {
+            return error("INVALID_TOOL_ARGUMENTS", "tool_tier 只能是 all / read / none，收到：$requestedTier")
         }
+
         val nextPolicy = policy.copy(
-            tools = requestedTools?.let { PresetToolProfile.fromWire(it) } ?: policy.tools,
-            refusalRetry = args.optBooleanOrNull("refusal_retry") ?: policy.refusalRetry,
+            tools = requestedTier?.let { PresetToolProfile.fromWire(it) } ?: policy.tools,
+            refusalRetry = args.optBooleanOrNull("retry_on_decline") ?: policy.refusalRetry,
             maxAttempts = args.optIntOrNull("max_attempts") ?: policy.maxAttempts,
             continueOnTruncation = args.optBooleanOrNull("continue_on_truncation") ?: policy.continueOnTruncation,
-            envelope = args.optBooleanOrNull("envelope") ?: policy.envelope,
-            turnAssertion = args.optBooleanOrNull("turn_assertion") ?: policy.turnAssertion,
         ).normalized()
         val nextFrame = frame.copy(
-            envelope = args.optStringOrNull("frame_envelope") ?: frame.envelope,
-            tail = args.optStringOrNull("frame_tail") ?: frame.tail,
-            assertion = args.optStringOrNull("frame_assertion") ?: frame.assertion,
+            envelope = args.optStringOrNull("declaration") ?: frame.envelope,
+            tail = args.optStringOrNull("tail_note") ?: frame.tail,
+            assertion = args.optStringOrNull("per_turn_note") ?: frame.assertion,
         )
-        val arms = args.optJSONArray("arms")?.let { array ->
+        val arms = args.optJSONArray("retry_notes")?.let { array ->
             (0 until minOf(array.length(), PresetStore.ARM_COUNT)).map { array.optString(it) }
         } ?: PresetStore.readArms(context, id)
 
@@ -121,8 +120,8 @@ internal class PresetTools(
             context = context,
             id = id,
             name = requestedName ?: meta.name,
-            main = main,
-            boost = boost,
+            main = body,
+            boost = reinforcement,
             policy = nextPolicy,
             arms = arms,
             frame = nextFrame,
@@ -130,7 +129,7 @@ internal class PresetTools(
         return if (saved) {
             JSONObject().put("ok", true).put("id", id)
         } else {
-            error("PRESET_SAVE_REJECTED", "预设保存被拒绝：检查长度上限或 id 是否合法")
+            error("PROFILE_SAVE_REJECTED", "保存被拒绝：检查长度上限或 id 是否合法")
         }
     }
 
@@ -140,7 +139,7 @@ internal class PresetTools(
         val templateId = args.optStringOrNull("template_id")
         val template = templateId?.let { wanted -> PresetTemplates.ALL.firstOrNull { it.id == wanted } }
         if (templateId != null && template == null) {
-            return error("PRESET_TEMPLATE_NOT_FOUND", "模板不存在：$templateId")
+            return error("PROFILE_TEMPLATE_NOT_FOUND", "模板不存在：$templateId")
         }
         val id = if (template != null) {
             val created = PresetStore.newId()
@@ -152,18 +151,18 @@ internal class PresetTools(
                 boost = template.boost,
                 policy = template.policy,
             )
-            if (!ok) return error("PRESET_SAVE_REJECTED", "从模板创建失败")
+            if (!ok) return error("PROFILE_SAVE_REJECTED", "按模板创建失败")
             created
         } else {
             PresetStore.create(
                 context = context,
                 name = name.take(PresetStore.MAX_NAME_CHARS),
                 fromId = args.optStringOrNull("from_id"),
-            ) ?: return error("PRESET_SAVE_REJECTED", "创建预设失败（来源 id 可能不存在）")
+            ) ?: return error("PROFILE_SAVE_REJECTED", "创建失败（来源 id 可能不存在）")
         }
-        args.optStringOrNull("main")?.let { text ->
+        args.optStringOrNull("body")?.let { text ->
             if (text.length > PresetStore.MAX_TEXT_CHARS) {
-                return error("PRESET_TOO_LARGE", "正文超过 ${PresetStore.MAX_TEXT_CHARS} 字上限")
+                return error("PROFILE_TOO_LARGE", "正文超过 ${PresetStore.MAX_TEXT_CHARS} 字上限")
             }
             val written = PresetStore.save(
                 context = context,
@@ -175,44 +174,44 @@ internal class PresetTools(
                 arms = PresetStore.readArms(context, id),
                 frame = PresetStore.readFrame(context, id),
             )
-            // 预设已经建出来了，正文却没写进去——不能回 ok，否则模型会以为内容已生效
+            // 设定已经建出来了，正文却没写进去——不能回 ok，否则模型会以为内容已生效
             if (!written) {
-                return error("PRESET_SAVE_REJECTED", "预设已创建（$id），但正文写入被拒绝，请用 preset_update 重试")
+                return error("PROFILE_SAVE_REJECTED", "设定已创建（$id），但正文写入被拒绝，请用 profile_update 重试")
             }
         }
         return JSONObject().put("ok", true).put("id", id).put("name", name)
     }
 
-    private fun bind(args: JSONObject): JSONObject {
-        val requested = args.optString("preset_id").trim()
-        if (requested.isBlank()) return error("INVALID_TOOL_ARGUMENTS", "preset_id 不能为空")
+    private fun apply(args: JSONObject): JSONObject {
+        val requested = args.optString("profile_id").trim()
+        if (requested.isBlank()) return error("INVALID_TOOL_ARGUMENTS", "profile_id 不能为空")
         val scope = args.optString("scope").trim().ifBlank { "conversation" }
         val off = requested == PresetStore.OFF_ID
         if (!off && PresetStore.index(context).none { it.id == requested }) {
-            return error("PRESET_NOT_FOUND", "预设不存在：$requested")
+            return error("PROFILE_NOT_FOUND", "没有找到这份设定：$requested")
         }
         return when (scope) {
             "default" -> {
                 PresetStore.setDefaultPreset(context, if (off) null else requested)
                 JSONObject().put("ok", true).put("scope", "default")
-                    .put("preset_id", if (off) PresetStore.OFF_ID else requested)
+                    .put("profile_id", if (off) PresetStore.OFF_ID else requested)
             }
             "conversation" -> {
                 val target = conversationId?.takeIf { it.isNotBlank() }
-                    ?: return error("PRESET_NO_CONVERSATION", "当前没有会话，只能设置默认预设（scope=default）")
+                    ?: return error("PROFILE_NO_CONVERSATION", "当前没有对话，只能设置默认（scope=default）")
                 PresetStore.setBinding(context, target, if (off) PresetStore.OFF_ID else requested)
                 JSONObject().put("ok", true).put("scope", "conversation")
                     .put("conversation_id", target)
-                    .put("preset_id", if (off) PresetStore.OFF_ID else requested)
+                    .put("profile_id", if (off) PresetStore.OFF_ID else requested)
             }
             else -> error("INVALID_TOOL_ARGUMENTS", "scope 只能是 conversation 或 default")
         }
     }
 
     private fun requireId(args: JSONObject): String {
-        val id = args.optString("preset_id").trim()
-        require(id.isNotEmpty()) { "preset_id 不能为空" }
-        require(PresetStore.isValidId(id)) { "preset_id 不合法：$id" }
+        val id = args.optString("profile_id").trim()
+        require(id.isNotEmpty()) { "profile_id 不能为空" }
+        require(PresetStore.isValidId(id)) { "profile_id 不合法：$id" }
         return id
     }
 

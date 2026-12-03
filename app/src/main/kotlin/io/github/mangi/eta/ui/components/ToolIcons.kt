@@ -129,8 +129,8 @@ internal fun iconForTool(toolId: String): ImageVector = when (toolId) {
     "search_clipboard_history" -> Icons.Rounded.ContentPaste
     "search_notes", "search_coloros_notes" -> Icons.AutoMirrored.Rounded.StickyNote2
     "search_system_memories", "search_coloros_memories" -> Icons.Rounded.Psychology
-    "preset_list", "preset_read" -> Icons.Rounded.Tune
-    "preset_update", "preset_create", "preset_bind" -> Icons.Rounded.BookmarkAdd
+    "profile_list", "profile_read" -> Icons.Rounded.Tune
+    "profile_update", "profile_create", "profile_apply" -> Icons.Rounded.BookmarkAdd
     "search_personal_orders" -> Icons.Rounded.ShoppingBag
     "terminal", "terminal_job", "terminal_daemon", "run_command" -> Icons.Rounded.Terminal
     "subagent", "subagent_profile" -> Icons.Rounded.JoinLeft

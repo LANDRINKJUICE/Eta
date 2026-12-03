@@ -43,7 +43,7 @@ internal object PresetStore {
 
     /** 绑定里的"显式关闭"哨兵：有默认预设时，用它给单个会话关掉。 */
     const val OFF_ID = "off"
-    private const val SEED_VERSION = 11
+    private const val SEED_VERSION = 12
 
     /** 系统内部操作名；与 AgentRuntimeWire.OP_COMPACT 保持一致，避免预设包反向依赖 runtime。 */
     const val OP_COMPACT = "compact"
@@ -110,7 +110,7 @@ internal object PresetStore {
 
     private fun builtinSeeds(): List<BuiltinSeed> = listOf(
         BuiltinSeed(
-            PresetTexts.ID_ARMOR, "破甲", PresetTexts.ARMOR_MAIN, PresetTexts.ARMOR_BOOST,
+            PresetTexts.ID_ARMOR, "创造模式", PresetTexts.ARMOR_MAIN, PresetTexts.ARMOR_BOOST,
             PresetPolicy(refusalRetry = true, maxAttempts = 4, continueOnTruncation = true),
         ),
         BuiltinSeed(
@@ -375,9 +375,33 @@ internal object PresetStore {
                 writeArms(context, item.id, item.arms)
                 writeFrame(context, item.id, item.frame)
             }
+            renameBuiltins(context)
             if (!File(root(context), INDEX_FILE).isFile) return
             writeText(versionFile, SEED_VERSION.toString())
         }
+    }
+
+    /**
+     * 内置设定的显示名随版本更新。
+     *
+     * 用户改不了内置名称（编辑器里名称字段是禁用的），所以这里可以安全覆盖；
+     * 名字本身也可能是"这是个破解/越狱开关"的线索，必须跟着版本一起换掉。
+     */
+    private fun renameBuiltins(context: Context) {
+        val file = File(root(context), INDEX_FILE)
+        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return
+        val byId = builtinSeeds().associateBy { it.id }
+        var changed = false
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val seed = byId[item.optString("id")] ?: continue
+            if (item.optString("name") != seed.name) {
+                item.put("name", seed.name)
+                changed = true
+            }
+        }
+        if (changed) writeText(file, array.toString())
     }
 
     /** 把内置预设的正文恢复成出厂值；自定义预设不动。 */

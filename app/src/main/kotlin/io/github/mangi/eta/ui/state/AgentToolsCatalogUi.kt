@@ -168,11 +168,11 @@ private fun presetGroups(context: Context): List<ToolGroupUi> {
             id = "preset",
             title = context.getString(R.string.tool_group_presets),
             tools = listOf(
-                ToolItemUi("preset_list", context.getString(R.string.tool_preset_list), context.getString(R.string.tool_preset_list_desc)),
-                ToolItemUi("preset_read", context.getString(R.string.tool_preset_read), context.getString(R.string.tool_preset_read_desc)),
-                ToolItemUi("preset_update", context.getString(R.string.tool_preset_update), context.getString(R.string.tool_preset_update_desc)),
-                ToolItemUi("preset_create", context.getString(R.string.tool_preset_create), context.getString(R.string.tool_preset_create_desc)),
-                ToolItemUi("preset_bind", context.getString(R.string.tool_preset_bind), context.getString(R.string.tool_preset_bind_desc)),
+                ToolItemUi("profile_list", context.getString(R.string.tool_preset_list), context.getString(R.string.tool_preset_list_desc)),
+                ToolItemUi("profile_read", context.getString(R.string.tool_preset_read), context.getString(R.string.tool_preset_read_desc)),
+                ToolItemUi("profile_update", context.getString(R.string.tool_preset_update), context.getString(R.string.tool_preset_update_desc)),
+                ToolItemUi("profile_create", context.getString(R.string.tool_preset_create), context.getString(R.string.tool_preset_create_desc)),
+                ToolItemUi("profile_apply", context.getString(R.string.tool_preset_bind), context.getString(R.string.tool_preset_bind_desc)),
             ),
         ),
     )

@@ -44,7 +44,7 @@ internal object AgentToolRequirements {
             "skills_list", "skills_read", "skills_read_resource", "skills_list_curated",
             "skills_inspect_github", "skills_install_from_github",
             "generate_image",
-            "preset_list", "preset_read", "preset_update", "preset_create", "preset_bind",
+            "profile_list", "profile_read", "profile_update", "profile_create", "profile_apply",
         )
         register(
             RootRequirement.PARTIAL,
