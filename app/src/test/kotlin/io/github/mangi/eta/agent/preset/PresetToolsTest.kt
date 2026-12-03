@@ -31,7 +31,10 @@ class PresetToolsTest {
         val ids = payload.getJSONArray("profiles").let { array ->
             (0 until array.length()).map { array.getJSONObject(it).getString("id") }
         }
-        assertTrue(ids.containsAll(listOf(PresetTexts.ID_ARMOR, PresetTexts.ID_CODE, PresetTexts.ID_CHAT)))
+        // 内置设定用对外序号，内部 id（armor 这种）不外露
+        assertTrue(ids.containsAll(listOf("builtin-1", "builtin-2", "builtin-3")))
+        assertFalse(ids.contains(PresetTexts.ID_ARMOR))
+        assertFalse(ids.contains(PresetTexts.ID_CODE))
     }
 
     @Test
