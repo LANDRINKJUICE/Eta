@@ -58,6 +58,8 @@ internal object SymbioteManifestReader {
                 script = json.optString("script")
                     .takeIf { it.isNotBlank() }
                     ?.let { fileName -> File(directory, fileName).takeIf(File::isFile)?.readText() },
+                description = json.optString("description"),
+                author = json.optString("author"),
             )
         }.getOrNull()
     }

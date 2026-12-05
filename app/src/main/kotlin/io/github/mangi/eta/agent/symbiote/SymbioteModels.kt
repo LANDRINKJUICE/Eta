@@ -21,6 +21,8 @@ internal data class SymbioteMeta(
     val engine: String = ENGINE_RULES,
     val rules: List<HookRule> = emptyList(),
     val script: String? = null,
+    val description: String = "",
+    val author: String = "",
 ) {
     companion object {
         const val ENGINE_RULES = "rules"

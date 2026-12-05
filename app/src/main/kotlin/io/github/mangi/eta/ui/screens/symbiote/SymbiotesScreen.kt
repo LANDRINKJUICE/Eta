@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,21 +27,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.mangi.eta.EtaApp
+import io.github.mangi.eta.agent.symbiote.RepoPlugin
 import io.github.mangi.eta.agent.symbiote.SymbioteMeta
 import io.github.mangi.eta.ui.components.ListEmptyState
 import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.components.SettingsTextField
 import io.github.mangi.eta.ui.state.SymbiotesUiState
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Delete
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -52,95 +51,149 @@ internal fun SymbiotesScreen(
     onImport: (String) -> Unit,
     onRemove: (String) -> Unit,
     onRepoUrlChange: (String) -> Unit,
+    onRepoTokenChange: (String) -> Unit,
+    onRefreshRepo: () -> Unit,
+    onInstallRepo: (RepoPlugin) -> Unit,
+    onOpenDetail: (String) -> Unit,
+    onRefreshLogs: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { onImport(it.toString()) }
-    }
-    val openZipPicker = {
-        zipPicker.launch(
-            arrayOf(
-                "application/zip",
-                "application/x-zip-compressed",
-                "application/octet-stream",
-            ),
-        )
     }
 
     ScaffoldPage(
         title = "Symbiote",
         onBack = onBack,
         modifier = modifier,
+        actions = {
+            TextButton(text = "本地导入", onClick = {
+                zipPicker.launch(
+                    arrayOf(
+                        "application/zip",
+                        "application/x-zip-compressed",
+                        "application/octet-stream",
+                    ),
+                )
+            })
+        },
     ) {
-        item { SmallTitle("插件来源") }
+        item { SmallTitle("运行状态") }
         item {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 insideMargin = PaddingValues(16.dp),
             ) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatusRow(
+                        "LSPosed 模块",
+                        if (EtaApp.serviceInstance != null) "已连接" else "未连接",
+                    )
+                    StatusRow(
+                        "已启用目标",
+                        "${state.enabledIds.size} 个应用",
+                    )
+                    StatusRow(
+                        "Bridge 在线",
+                        "${state.bridgeStatus.count { it.value }}/${state.bridgeStatus.size}",
+                    )
+                }
+            }
+        }
+
+        item { SmallTitle("插件仓库") }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                insideMargin = PaddingValues(16.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SettingsTextField(
                         label = "GitHub 仓库地址",
                         value = state.repoUrl,
                         onChange = onRepoUrlChange,
                     )
-                    Spacer(Modifier.height(12.dp))
-                    TextButton(
-                        text = "从本地导入 zip",
-                        onClick = openZipPicker,
-                        modifier = Modifier.fillMaxWidth(),
+                    SettingsTextField(
+                        label = "Token（可选，私有仓库或限速时用）",
+                        value = state.repoToken,
+                        secret = true,
+                        onChange = onRepoTokenChange,
                     )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            text = if (state.repoLoading) "刷新中…" else "刷新仓库",
+                            onClick = onRefreshRepo,
+                            enabled = !state.repoLoading,
+                        )
+                        state.repoError?.let { error ->
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = error,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.error,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (state.repoLoading) {
+                        InfiniteProgressIndicator()
+                    }
+                    state.repoPlugins.forEach { plugin ->
+                        RepoPluginRow(plugin = plugin, onInstall = { onInstallRepo(plugin) })
+                    }
                 }
             }
         }
-        state.message?.let { message ->
-            item {
-                Text(
-                    text = message,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                )
-            }
-        }
 
-        when {
-            state.loading -> item {
+        if (state.loading) {
+            item {
                 Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     InfiniteProgressIndicator()
                 }
             }
-
-            state.symbiotes.isEmpty() -> item {
+        } else if (state.symbiotes.isEmpty()) {
+            item {
                 ListEmptyState(
                     title = "还没有 Symbiote",
-                    summary = "从本地导入 zip 插件，或在上方填写你的 GitHub 插件仓库地址。",
-                    action = {
-                        TextButton(text = "从本地导入", onClick = openZipPicker)
-                    },
+                    summary = "通用操作能力不需要插件：在 LSPosed 里勾选目标应用，重启应用即可用 app_operate 直控。插件只做额外 hook，可从仓库安装或本地导入。",
                 )
             }
+        } else {
+            item { SmallTitle("已安装") }
+            items(state.symbiotes, key = { it.id }) { meta ->
+                SymbioteCard(
+                    meta = meta,
+                    enabled = meta.id in state.enabledIds,
+                    bridgeOnline = meta.target.any { state.bridgeStatus[it] == true },
+                    onToggle = { onToggle(meta.id, it) },
+                    onClick = { onOpenDetail(meta.id) },
+                )
+            }
+        }
 
-            else -> {
-                item { SmallTitle("已安装") }
-                items(state.symbiotes, key = { it.id }) { meta ->
-                    SymbioteCard(
-                        meta = meta,
-                        enabled = meta.id in state.enabledIds,
-                        onToggle = { onToggle(meta.id, it) },
-                        onRemove = { onRemove(meta.id) },
-                    )
-                }
-                item {
-                    Text(
-                        text = "在 LSPosed 里勾选目标应用后，重启应用生效。",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-                    )
+        if (state.logs.isNotEmpty()) {
+            item { SmallTitle("最近操作") }
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    insideMargin = PaddingValues(16.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        state.logs.takeLast(8).forEach { line ->
+                            Text(
+                                text = line,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(text = "刷新日志", onClick = onRefreshLogs)
+                    }
                 }
             }
         }
@@ -148,18 +201,63 @@ internal fun SymbiotesScreen(
 }
 
 @Composable
+private fun StatusRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = label, style = MiuixTheme.textStyles.body2)
+        Text(
+            text = value,
+            style = MiuixTheme.textStyles.body2,
+            fontWeight = FontWeight.Medium,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+    }
+}
+
+@Composable
+private fun RepoPluginRow(plugin: RepoPlugin, onInstall: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "${plugin.name}  v${plugin.version}",
+                style = MiuixTheme.textStyles.body2,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${plugin.engine} · ${plugin.target.size} 个应用" +
+                    plugin.description.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        TextButton(text = "安装", onClick = onInstall)
+    }
+}
+
+@Composable
 private fun SymbioteCard(
     meta: SymbioteMeta,
     enabled: Boolean,
+    bridgeOnline: Boolean,
     onToggle: (Boolean) -> Unit,
-    onRemove: () -> Unit,
+    onClick: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         insideMargin = PaddingValues(16.dp),
         pressFeedbackType = PressFeedbackType.Sink,
         showIndication = true,
-        onClick = { onToggle(!enabled) },
+        onClick = onClick,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SymbioteIcon(meta)
@@ -181,18 +279,18 @@ private fun SymbioteCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            IconButton(
-                onClick = onRemove,
-                minWidth = 36.dp,
-                minHeight = 36.dp,
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.Glass.Delete,
-                    contentDescription = "删除",
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = if (bridgeOnline) "Bridge 在线" else "Bridge 离线",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = if (bridgeOnline) {
+                        MiuixTheme.colorScheme.primary
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    },
                 )
             }
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(12.dp))
             Switch(checked = enabled, onCheckedChange = onToggle)
         }
     }

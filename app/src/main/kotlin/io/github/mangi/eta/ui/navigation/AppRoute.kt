@@ -34,6 +34,9 @@ sealed interface AppRoute : NavKey {
     data object Symbiotes : AppRoute
 
     @Serializable
+    data class SymbioteDetail(val id: String) : AppRoute
+
+    @Serializable
     data object ScheduledTasks : AppRoute
 
     @Serializable

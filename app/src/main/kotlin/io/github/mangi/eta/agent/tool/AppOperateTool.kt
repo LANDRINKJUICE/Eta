@@ -3,6 +3,7 @@ package io.github.mangi.eta.agent.tool
 import android.content.Context
 import android.content.Intent
 import io.github.mangi.eta.agent.symbiote.SymbioteClient
+import io.github.mangi.eta.agent.symbiote.SymbioteLog
 import org.json.JSONObject
 
 /**
@@ -47,6 +48,12 @@ internal class AppOperateTool(
             if (!alive) {
                 error.put("hint", "目标应用未运行或 Symbiote 通道未就绪，先调用 app_operate(action=launch)")
             }
+            SymbioteLog.append(
+                context,
+                "$action $packageName 失败: ${error.optString("code")}",
+            )
+        } else {
+            SymbioteLog.append(context, "$action $packageName 成功")
         }
         return result
     }

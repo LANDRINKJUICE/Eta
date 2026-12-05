@@ -58,6 +58,7 @@ import io.github.mangi.eta.data.datastore.SettingsDataStore
 import io.github.mangi.eta.data.repository.LinuxEnvironmentSettingsRepository
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
 import io.github.mangi.eta.ui.screens.settings.AppearanceSettingsScreen
+import io.github.mangi.eta.ui.screens.symbiote.SymbioteDetailScreen
 import io.github.mangi.eta.ui.screens.symbiote.SymbiotesScreen
 import io.github.mangi.eta.ui.state.SymbiotesStore
 import io.github.mangi.eta.ui.IncomingShareRequest
@@ -748,6 +749,31 @@ fun AgentAppRoot(
                             onImport = { uri -> symbiotes.importZip(uri) },
                             onRemove = { id -> symbiotes.remove(id) },
                             onRepoUrlChange = { url -> symbiotes.setRepoUrl(url) },
+                            onRepoTokenChange = { token -> symbiotes.setRepoToken(token) },
+                            onRefreshRepo = { symbiotes.refreshRepo() },
+                            onInstallRepo = { plugin -> symbiotes.installFromRepo(plugin) },
+                            onOpenDetail = { id -> pushRoute(AppRoute.SymbioteDetail(id)) },
+                            onRefreshLogs = { symbiotes.refreshLogs() },
+                        )
+                    }
+                    entry<AppRoute.SymbioteDetail>(swipeDismiss = activeSwipeDismiss) { route ->
+                        val meta = symbiotes.state.symbiotes.firstOrNull { it.id == route.id }
+                        LaunchedEffect(route.id) {
+                            symbiotes.refreshLogs()
+                        }
+                        SymbioteDetailScreen(
+                            meta = meta,
+                            enabled = meta?.let { it.id in symbiotes.state.enabledIds } == true,
+                            bridgeStatus = symbiotes.state.bridgeStatus,
+                            logs = symbiotes.state.logs,
+                            onBack = ::popRoute,
+                            onToggle = { enabled -> meta?.let { symbiotes.toggle(it.id, enabled) } },
+                            onRemove = {
+                                meta?.let { symbiotes.remove(it.id) }
+                                popRoute()
+                            },
+                            onRestart = { packageName -> symbiotes.restartTarget(packageName) },
+                            onRefreshLogs = { symbiotes.refreshLogs() },
                         )
                     }
                     entry<AppRoute.Skills>(swipeDismiss = activeSwipeDismiss) {
