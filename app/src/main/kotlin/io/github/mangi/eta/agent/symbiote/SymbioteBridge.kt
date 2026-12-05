@@ -30,12 +30,22 @@ internal class SymbioteBridge(
         }
         logger.info("SymbioteBridge: 已监听 socket=$name")
         thread(name = "eta-symbiote-$packageName", isDaemon = true) {
+            logger.info("SymbioteBridge: accept 线程已启动, socket=$name")
             try {
                 while (true) {
-                    val client = runCatching { created.accept() }.getOrNull() ?: break
+                    val client = try {
+                        created.accept()
+                    } catch (throwable: Throwable) {
+                        logger.warn(
+                            "SymbioteBridge: accept 失败, socket=$name, " +
+                                "error=${throwable.javaClass.simpleName}: ${throwable.message}"
+                        )
+                        break
+                    }
                     thread(name = "eta-symbiote-client", isDaemon = true) { handle(client) }
                 }
             } finally {
+                logger.warn("SymbioteBridge: accept 线程退出, socket=$name")
                 runCatching { created.close() }
             }
         }
