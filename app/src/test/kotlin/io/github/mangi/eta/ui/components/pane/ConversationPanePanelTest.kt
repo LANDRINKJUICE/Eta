@@ -151,6 +151,7 @@ class ConversationPanePanelTest {
                         onOpenModelProviders = { modelsClicks++ },
                         onOpenTools = { toolsClicks++ },
                         onOpenSkills = { skillsClicks++ },
+                        onOpenSymbiotes = {},
                         onOpenCharacters = { charactersClicks++ },
                         onOpenPermissions = { permissionsClicks++ },
                         activeModelLabel = "claude-sonnet-4",
@@ -298,6 +299,7 @@ class ConversationPanePanelTest {
                         onOpenModelProviders = {},
                         onOpenTools = {},
                         onOpenSkills = {},
+                        onOpenSymbiotes = {},
                         onOpenCharacters = {},
                         onOpenPermissions = {},
                     ) {
@@ -382,6 +384,7 @@ class ConversationPanePanelTest {
                         onOpenModelProviders = {},
                         onOpenTools = {},
                         onOpenSkills = {},
+                        onOpenSymbiotes = {},
                         onOpenCharacters = {},
                         onOpenPermissions = {},
                     ) {
@@ -466,6 +469,7 @@ class ConversationPanePanelTest {
                         onOpenModelProviders = {},
                         onOpenTools = {},
                         onOpenSkills = {},
+                        onOpenSymbiotes = {},
                         onOpenCharacters = {},
                         onOpenPermissions = { permissionsClicks++ },
                         activeModelLabel = "claude-sonnet-4",
