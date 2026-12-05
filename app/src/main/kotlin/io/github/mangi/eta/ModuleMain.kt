@@ -123,7 +123,8 @@ class ModuleMain : XposedModule() {
             }
         }
 
-        // Symbiote：只在主进程、且索引里登记了该包时启动。
+        // Symbiote：通用操作能力写在源码里，不依赖插件。
+        // 只要进程被 LSPosed 选中且是主进程，就启动 Bridge；插件只是可选的扩展。
         if (currentProcessName == param.packageName) {
             val hasSymbiote = symbioteIndex.hasAnyFor(param.packageName)
             logger.info(
@@ -143,10 +144,8 @@ class ModuleMain : XposedModule() {
                         runtime = runtime,
                     )
                 }
-                if (runtimes.isNotEmpty()) {
-                    startSymbioteBridge(param)
-                }
             }
+            startSymbioteBridge(param)
         }
     }
 
