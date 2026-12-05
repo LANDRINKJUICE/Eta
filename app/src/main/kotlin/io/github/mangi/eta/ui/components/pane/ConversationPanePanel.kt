@@ -127,6 +127,7 @@ internal fun ConversationPanePanel(
     onOpenModelProviders: () -> Unit,
     onOpenTools: () -> Unit,
     onOpenSkills: () -> Unit,
+    onOpenSymbiotes: () -> Unit,
     onOpenScheduledTasks: () -> Unit = {},
     onOpenCharacters: () -> Unit,
     onOpenPermissions: () -> Unit,
@@ -196,6 +197,7 @@ internal fun ConversationPanePanel(
                                         onOpenCharacters = onOpenCharacters,
                                         onOpenTools = onOpenTools,
                                         onOpenSkills = onOpenSkills,
+                                        onOpenSymbiotes = onOpenSymbiotes,
                                         onOpenScheduledTasks = onOpenScheduledTasks,
                                     )
                                 }
@@ -291,6 +293,7 @@ private fun PaneWorkbenchSection(
     onOpenCharacters: () -> Unit,
     onOpenTools: () -> Unit,
     onOpenSkills: () -> Unit,
+    onOpenSymbiotes: () -> Unit,
     onOpenScheduledTasks: () -> Unit = {},
 ) {
     val modelSummary = activeModelLabel?.takeIf { it.isNotBlank() }
@@ -316,6 +319,11 @@ private fun PaneWorkbenchSection(
             icon = MiuixIcons.Glass.BookOutline,
             title = stringResource(R.string.route_skills),
             onClick = onOpenSkills,
+        ),
+        WorkbenchEntry(
+            icon = MiuixIcons.Glass.GridView,
+            title = "Symbiote",
+            onClick = onOpenSymbiotes,
         ),
         WorkbenchEntry(
             icon = MiuixIcons.Glass.ClockOutline,

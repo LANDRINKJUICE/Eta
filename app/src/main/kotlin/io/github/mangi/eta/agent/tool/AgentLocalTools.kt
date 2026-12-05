@@ -180,6 +180,8 @@ internal class AgentLocalTools(
         pendingSkillConflict = pendingSkillConflict,
         isClosed = closed::get,
     )
+    private val appOperateTool = AppOperateTool(context)
+    private val symbioteTool = SymbioteTool(context)
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
@@ -320,6 +322,8 @@ internal class AgentLocalTools(
                 "skills_list_curated" -> textResult(skillTools.listCurated())
                 "skills_inspect_github" -> textResult(skillTools.inspectGitHub(args))
                 "skills_install_from_github" -> textResult(skillTools.installFromGitHub(args))
+                "app_operate" -> textResult(appOperateTool.execute(args))
+                "symbiote" -> textResult(symbioteTool.execute(args))
                 else -> textResult(
                     errorResult(
                         code = "UNKNOWN_TOOL",

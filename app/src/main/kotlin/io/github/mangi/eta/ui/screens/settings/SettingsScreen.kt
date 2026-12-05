@@ -549,6 +549,11 @@ private fun SettingsPageContent(
         item(key = "section_extensions") {
             SettingsGroupCard {
                 ArrowPreference(
+                    title = "Symbiote",
+                    startAction = { SettingsIcon(Icons.Rounded.Extension) },
+                    onClick = { onNavigate(AppRoute.Symbiotes) },
+                )
+                ArrowPreference(
                     title = stringResource(R.string.route_skills),
                     startAction = { SettingsIcon(Icons.Rounded.ImportContacts) },
                     onClick = { onNavigate(AppRoute.Skills) },

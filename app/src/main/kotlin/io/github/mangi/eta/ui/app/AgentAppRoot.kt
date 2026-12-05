@@ -58,6 +58,8 @@ import io.github.mangi.eta.data.datastore.SettingsDataStore
 import io.github.mangi.eta.data.repository.LinuxEnvironmentSettingsRepository
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
 import io.github.mangi.eta.ui.screens.settings.AppearanceSettingsScreen
+import io.github.mangi.eta.ui.screens.symbiote.SymbiotesScreen
+import io.github.mangi.eta.ui.state.SymbiotesStore
 import io.github.mangi.eta.ui.IncomingShareRequest
 import io.github.mangi.eta.ui.screens.settings.SettingsScreen
 import io.github.mangi.eta.ui.components.ChatImagePreviewHost
@@ -182,6 +184,7 @@ fun AgentAppRoot(
     val appViewModel = viewModel<AgentAppViewModel>()
     val agentState = appViewModel.state
     val skills = appViewModel.skills
+    val symbiotes = remember { SymbiotesStore(context.applicationContext) }
     val memory = appViewModel.memory
     val presets = appViewModel.presets
     val permissionHealth = appViewModel.permissionHealth
@@ -559,6 +562,7 @@ fun AgentAppRoot(
             },
             onOpenTools = { pushRoute(AppRoute.Tools) },
             onOpenSkills = { pushRoute(AppRoute.Skills) },
+            onOpenSymbiotes = { pushRoute(AppRoute.Symbiotes) },
             onOpenScheduledTasks = { pushRoute(AppRoute.ScheduledTasks) },
             onOpenCharacters = { pushRoute(AppRoute.Characters) },
             onOpenPermissions = { pushRoute(AppRoute.Permissions) },
@@ -732,6 +736,16 @@ fun AgentAppRoot(
                     }
                     entry<AppRoute.AssistantOverlaySettings>(swipeDismiss = activeSwipeDismiss) {
                         AssistantOverlaySettingsScreen(onBack = ::popRoute)
+                    }
+                    entry<AppRoute.Symbiotes>(swipeDismiss = activeSwipeDismiss) {
+                        LaunchedEffect(Unit) {
+                            symbiotes.refresh()
+                        }
+                        SymbiotesScreen(
+                            state = symbiotes.state,
+                            onBack = ::popRoute,
+                            onToggle = { id, enabled -> symbiotes.toggle(id, enabled) },
+                        )
                     }
                     entry<AppRoute.Skills>(swipeDismiss = activeSwipeDismiss) {
                         LaunchedEffect(Unit) {

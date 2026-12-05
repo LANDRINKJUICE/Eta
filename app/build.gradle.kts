@@ -156,6 +156,7 @@ dependencies {
     implementation(libs.jsoup)
     implementation(libs.commons.compress)
     implementation(libs.xz)
+    implementation(libs.beanshell)
     compileOnly(libs.libxposed.api)
     // UI 侧 RemotePreferences 写入桥：通过 XposedService 将配置提交到 LSPosed 数据库；
     // Hook 侧用 XposedInterface.getRemotePreferences 读取当前进程持有的配置缓存。
