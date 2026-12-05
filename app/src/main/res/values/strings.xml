@@ -90,6 +90,11 @@
   <string name="route_tools">Tools</string>
   <string name="route_skills" translatable="false">Skills</string>
   <string name="route_symbiote" translatable="false">Symbiote</string>
+  <string name="state_symbiote_extensions">Symbiote extensions</string>
+  <string name="tool_app_operate">App operate</string>
+  <string name="tool_app_operate_desc">Dump the target app view tree, tap, type, invoke methods, read files, and query databases inside its process.</string>
+  <string name="tool_symbiote">Symbiote plugins</string>
+  <string name="tool_symbiote_desc">List, install, remove, or toggle Symbiote plugins for a target app.</string>
   <string name="route_permissions">Permissions</string>
   <string name="route_system_enhancements">System enhancements</string>
   <string name="route_settings">Settings</string>

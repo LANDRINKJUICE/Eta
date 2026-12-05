@@ -745,6 +745,9 @@ fun AgentAppRoot(
                             state = symbiotes.state,
                             onBack = ::popRoute,
                             onToggle = { id, enabled -> symbiotes.toggle(id, enabled) },
+                            onImport = { uri -> symbiotes.importZip(uri) },
+                            onRemove = { id -> symbiotes.remove(id) },
+                            onRepoUrlChange = { url -> symbiotes.setRepoUrl(url) },
                         )
                     }
                     entry<AppRoute.Skills>(swipeDismiss = activeSwipeDismiss) {

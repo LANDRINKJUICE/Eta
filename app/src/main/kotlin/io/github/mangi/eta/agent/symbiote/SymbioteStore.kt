@@ -13,7 +13,8 @@ import java.io.File
  * 两侧共用 [SymbioteIndex.parse] / [SymbioteIndex.toJson]。
  */
 internal object SymbioteStore {
-    private const val INDEX_FILE = "symbiotes/index.json"
+    private const val ROOT_DIR = "symbiotes"
+    private const val INDEX_FILE = "$ROOT_DIR/index.json"
 
     fun readIndex(context: Context): SymbioteIndex {
         val file = File(context.filesDir, INDEX_FILE)
@@ -86,6 +87,18 @@ internal object SymbioteStore {
         } else {
             current.withEntry(packageName, ids)
         }
+        writeIndex(context, updated)
+        return updated
+    }
+
+    /** 卸载插件：删目录、清理所有包的 entry、移除 runtime。 */
+    fun removePlugin(context: Context, symbioteId: String): SymbioteIndex {
+        File(context.filesDir, "$ROOT_DIR/$symbioteId").deleteRecursively()
+        val current = readIndex(context)
+        val entries = current.entries
+            .mapValues { (_, ids) -> ids.filterNot { it == symbioteId } }
+            .filterValues { it.isNotEmpty() }
+        val updated = current.copy(entries = entries, runtimes = current.runtimes - symbioteId)
         writeIndex(context, updated)
         return updated
     }

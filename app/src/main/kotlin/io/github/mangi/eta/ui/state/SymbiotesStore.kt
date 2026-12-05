@@ -1,9 +1,11 @@
 package io.github.mangi.eta.ui.state
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.mangi.eta.agent.symbiote.SymbioteInstaller
 import io.github.mangi.eta.agent.symbiote.SymbioteManifestReader
 import io.github.mangi.eta.agent.symbiote.SymbioteMeta
 import io.github.mangi.eta.agent.symbiote.SymbioteRuntimeMeta
@@ -18,6 +20,8 @@ internal data class SymbiotesUiState(
     val loading: Boolean = true,
     val symbiotes: List<SymbioteMeta> = emptyList(),
     val enabledIds: Set<String> = emptySet(),
+    val repoUrl: String = "",
+    val message: String? = null,
 )
 
 /**
@@ -30,22 +34,15 @@ internal class SymbiotesStore(
     private val context: Context,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
-    var state by mutableStateOf(SymbiotesUiState())
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    var state by mutableStateOf(
+        SymbiotesUiState(repoUrl = prefs.getString(KEY_REPO_URL, "").orEmpty())
+    )
         private set
 
     fun refresh() {
-        scope.launch {
-            val metas = SymbioteManifestReader.readAll(context)
-            val index = SymbioteStore.syncRuntimes(context)
-            val enabled = index.entries.values.flatten().toSet()
-            withContext(Dispatchers.Main) {
-                state = SymbiotesUiState(
-                    loading = false,
-                    symbiotes = metas,
-                    enabledIds = enabled,
-                )
-            }
-        }
+        scope.launch { reload() }
     }
 
     fun toggle(id: String, enabled: Boolean) {
@@ -69,7 +66,50 @@ internal class SymbiotesStore(
                 index = index.withRuntimes(index.runtimes + (id to SymbioteRuntimeMeta.from(meta)))
             }
             SymbioteStore.writeIndex(context, index)
-            refresh()
+            reload()
         }
+    }
+
+    fun importZip(uri: String) {
+        scope.launch {
+            val result = runCatching { SymbioteInstaller.installZip(context, Uri.parse(uri)) }
+            val message = result.fold(
+                onSuccess = { "已安装: $it" },
+                onFailure = { "安装失败: ${it.message ?: it.javaClass.simpleName}" },
+            )
+            reload(message)
+        }
+    }
+
+    fun remove(id: String) {
+        scope.launch {
+            SymbioteStore.removePlugin(context, id)
+            reload("已删除: $id")
+        }
+    }
+
+    fun setRepoUrl(url: String) {
+        prefs.edit().putString(KEY_REPO_URL, url).apply()
+        state = state.copy(repoUrl = url)
+    }
+
+    private suspend fun reload(message: String? = null) {
+        val metas = SymbioteManifestReader.readAll(context)
+        val index = SymbioteStore.syncRuntimes(context)
+        val enabled = index.entries.values.flatten().toSet()
+        withContext(Dispatchers.Main) {
+            state = SymbiotesUiState(
+                loading = false,
+                symbiotes = metas,
+                enabledIds = enabled,
+                repoUrl = state.repoUrl,
+                message = message,
+            )
+        }
+    }
+
+    private companion object {
+        const val PREFS_NAME = "eta_symbiote_ui"
+        const val KEY_REPO_URL = "repo_url"
     }
 }

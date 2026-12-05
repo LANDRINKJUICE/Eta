@@ -19,7 +19,7 @@ internal object SymbioteManifestReader {
         if (!root.isDirectory) return emptyList()
         val metas = root.listFiles()
             ?.asSequence()
-            ?.filter { it.isDirectory }
+            ?.filter { it.isDirectory && !it.name.startsWith(".") }
             ?.mapNotNull { readOne(it) }
             ?.toList()
             .orEmpty()

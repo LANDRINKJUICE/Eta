@@ -80,6 +80,14 @@ internal fun buildToolsState(context: Context): AgentToolsUiState =
                 ),
             ),
             ToolGroupUi(
+                id = "symbiote",
+                title = context.getString(R.string.state_symbiote_extensions),
+                tools = listOf(
+                    ToolItemUi("app_operate", context.getString(R.string.tool_app_operate), context.getString(R.string.tool_app_operate_desc)),
+                    ToolItemUi("symbiote", context.getString(R.string.tool_symbiote), context.getString(R.string.tool_symbiote_desc)),
+                ),
+            ),
+            ToolGroupUi(
                 id = "personal_data",
                 title = context.getString(R.string.state_direct_access_to_personal_data_387d7b),
                 tools = io.github.mangi.eta.agent.context.PersonalSearchTools.searches.map {

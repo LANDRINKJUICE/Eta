@@ -84,6 +84,7 @@ import top.yukonga.miuix.kmp.icon.glass.Delete
 import top.yukonga.miuix.kmp.icon.glass.Download
 import top.yukonga.miuix.kmp.icon.glass.Edit
 import top.yukonga.miuix.kmp.icon.glass.GridView
+import top.yukonga.miuix.kmp.icon.glass.Import
 import top.yukonga.miuix.kmp.icon.glass.More
 import top.yukonga.miuix.kmp.icon.glass.Pin
 import top.yukonga.miuix.kmp.icon.glass.Processor
@@ -321,7 +322,7 @@ private fun PaneWorkbenchSection(
             onClick = onOpenSkills,
         ),
         WorkbenchEntry(
-            icon = MiuixIcons.Glass.GridView,
+            icon = MiuixIcons.Glass.Import,
             title = "Symbiote",
             onClick = onOpenSymbiotes,
         ),

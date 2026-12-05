@@ -1079,6 +1079,11 @@
   <string name="settings_context_extensions">上下文与扩展</string>
   <string name="settings_conversation_memory">对话与记忆</string>
   <string name="settings_extensions">扩展</string>
+  <string name="state_symbiote_extensions">Symbiote 扩展</string>
+  <string name="tool_app_operate">应用直控</string>
+  <string name="tool_app_operate_desc">在目标应用进程内 dump 界面、点击、输入、反射调用、读文件和查库。</string>
+  <string name="tool_symbiote">Symbiote 插件管理</string>
+  <string name="tool_symbiote_desc">列出、安装、卸载或启停目标应用的 Symbiote 插件。</string>
   <string name="settings_permissions_enhancements">权限与增强</string>
   <string name="settings_llm_providers">LLM 提供商</string>
   <string name="skills_replace">替换</string>
