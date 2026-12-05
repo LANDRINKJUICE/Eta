@@ -19,14 +19,14 @@ internal class SymbioteBridge(
     private val engine: SymbioteEngine,
     private val logger: ModuleLogger,
 ) {
-    fun start() {
+    fun start(): Boolean {
         val name = socketName(packageName)
         val created = runCatching { LocalServerSocket("\u0000$name") }.getOrElse { throwable ->
             logger.warn(
                 "SymbioteBridge: 创建 socket 失败, socket=$name, " +
                     "error=${throwable.javaClass.simpleName}: ${throwable.message}"
             )
-            return
+            return false
         }
         logger.info("SymbioteBridge: 已监听 socket=$name")
         thread(name = "eta-symbiote-$packageName", isDaemon = true) {
@@ -39,6 +39,7 @@ internal class SymbioteBridge(
                 runCatching { created.close() }
             }
         }
+        return true
     }
 
     private fun handle(client: LocalSocket) {

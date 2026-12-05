@@ -322,8 +322,8 @@ internal class AgentLocalTools(
                 "skills_list_curated" -> textResult(skillTools.listCurated())
                 "skills_inspect_github" -> textResult(skillTools.inspectGitHub(args))
                 "skills_install_from_github" -> textResult(skillTools.installFromGitHub(args))
-                "app_operate" -> textResult(appOperateTool.execute(args))
-                "symbiote" -> textResult(symbioteTool.execute(args))
+                "app_operate" -> textResult(appOperateTool.execute(args).toString())
+                "symbiote" -> textResult(symbioteTool.execute(args).toString())
                 else -> textResult(
                     errorResult(
                         code = "UNKNOWN_TOOL",

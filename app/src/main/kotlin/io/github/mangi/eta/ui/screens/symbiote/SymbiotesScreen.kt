@@ -37,7 +37,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 @Composable
-fun SymbiotesScreen(
+internal fun SymbiotesScreen(
     state: SymbiotesUiState,
     onBack: () -> Unit,
     onToggle: (String, Boolean) -> Unit,

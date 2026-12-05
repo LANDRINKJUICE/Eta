@@ -372,6 +372,8 @@ internal class SymbioteEngine(
     }
 
     private fun findViewRecursive(view: View, text: String?, id: String?): View? {
+        // 与 dump/collectViews 使用同一可见性条件，避免按 text/id 命中不可见节点后点错。
+        if (!view.isShown) return null
         if (text != null && viewText(view).contains(text, ignoreCase = true)) return view
         if (id != null && idMatches(view, id)) return view
         if (view is ViewGroup) {
@@ -440,6 +442,8 @@ internal class SymbioteEngine(
                 is Long -> value
                 is Double -> value
                 is Boolean -> value
+                // JSON 的 null 是 JSONObject.NULL 哨兵，直接 toString 会传成字符串 "null"。
+                JSONObject.NULL -> null
                 else -> value.toString()
             }
         }

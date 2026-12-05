@@ -89,6 +89,7 @@
   <string name="magpie_stop_confirm_message">The running Magpie gateway will be stopped. You can start it again from the chat menu.</string>
   <string name="route_tools">Tools</string>
   <string name="route_skills" translatable="false">Skills</string>
+  <string name="route_symbiote" translatable="false">Symbiote</string>
   <string name="route_permissions">Permissions</string>
   <string name="route_system_enhancements">System enhancements</string>
   <string name="route_settings">Settings</string>

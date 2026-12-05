@@ -167,7 +167,11 @@ class ModuleMain : XposedModule() {
                 engine = engine,
                 logger = scoped,
             )
-            bridge.start()
+            if (!bridge.start()) {
+                // socket 创建失败时允许后续 onPackageReady 重试。
+                startedSymbioteBridges.remove(param.packageName)
+                return@runCatching
+            }
             symbioteBridges += bridge
         }.onFailure { throwable ->
             // 失败时允许后续 onPackageReady 重试。
