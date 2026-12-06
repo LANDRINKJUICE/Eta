@@ -996,12 +996,6 @@ fun AgentAppRoot(
                             },
                             onAllowModelEditChange = { presets.setAllowModelEdit(it) },
                             onOpenAudit = { pushRoute(AppRoute.PresetAudit) },
-                            onOpenDiagnostics = { presetId -> pushRoute(AppRoute.PresetDiagnostics(presetId)) },
-                            onDuplicate = { presetId ->
-                                presets.create(presetId) { created ->
-                                    created?.let { pushRoute(AppRoute.PresetEditor(it)) }
-                                }
-                            },
                             onOpenTemplates = { pushRoute(AppRoute.PresetTemplates) },
                             onExportAll = { uri -> presets.exportAllToUri(uri) },
                             onImportAll = { uri -> presets.importAllFromUri(uri) },
@@ -1065,7 +1059,13 @@ fun AgentAppRoot(
                             onResetFrame = presets::resetFrame,
                             onOpenHistory = { pushRoute(AppRoute.PresetVersionHistory(route.presetId)) },
                             onOpenDiagnostics = { pushRoute(AppRoute.PresetDiagnostics(route.presetId)) },
+                            onDuplicate = {
+                                presets.create(route.presetId) { created ->
+                                    created?.let { pushRoute(AppRoute.PresetEditor(it)) }
+                                }
+                            },
                             onSave = presets::saveEditor,
+                            onDiscardChanges = presets::discardEditorChanges,
                             onDelete = {
                                 presets.delete(route.presetId) { ok -> if (ok) popRoute() }
                             },

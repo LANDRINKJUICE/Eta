@@ -164,6 +164,20 @@ internal class PresetUiStore(
         state = state.copy(editor = transform(editor))
     }
 
+    /** 放弃编辑器里未保存的改动：把草稿整体退回上次保存的值。 */
+    fun discardEditorChanges() {
+        updateEditor { editor ->
+            editor.copy(
+                name = editor.savedName,
+                main = editor.savedMain,
+                boost = editor.savedBoost,
+                policy = editor.savedPolicy,
+                arms = editor.savedArms,
+                frame = editor.savedFrame,
+            )
+        }
+    }
+
     fun updateFrame(transform: (PresetFrame) -> PresetFrame) {
         val editor = state.editor ?: return
         state = state.copy(editor = editor.copy(frame = transform(editor.frame)))

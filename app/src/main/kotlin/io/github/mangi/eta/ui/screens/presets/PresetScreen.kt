@@ -3,20 +3,18 @@ package io.github.mangi.eta.ui.screens.presets
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
@@ -28,7 +26,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
-import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.ScaffoldPage
@@ -36,18 +33,23 @@ import io.github.mangi.eta.ui.model.PresetNotice
 import io.github.mangi.eta.ui.model.PresetUiState
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 会话预设：本会话用哪个（唯一开关），以及正文与策略的入口。
+ * 会话预设首页。
  *
- * 选择用"单选列表 + 末尾勾选"而不是一排开关：预设是互斥的，开关会让人以为能多选。
+ * 一屏只回答三个问题，顺序就是用户的心智顺序：
+ * 1. 现在用的是哪个（唯一一份列表，点行切换、点铅笔编辑）；
+ * 2. 想再加一个怎么办（新建 / 模板）；
+ * 3. 想搬走或搬回来怎么办（导入导出、记录、模型自助开关）。
+ *
+ * 以前把同一批预设列了两遍（一遍选、一遍进编辑），5 个预设就变成 10 行重复内容，
+ * 这是页面"看起来乱"的主因。现在同一份数据只出现一次。
  */
 @Composable
 internal fun PresetScreen(
@@ -59,8 +61,6 @@ internal fun PresetScreen(
     onCreate: () -> Unit,
     onImport: (Uri) -> Unit,
     onOpenAudit: () -> Unit,
-    onOpenDiagnostics: (String) -> Unit,
-    onDuplicate: (String) -> Unit,
     onOpenTemplates: () -> Unit,
     onExportAll: (Uri) -> Unit,
     onImportAll: (Uri) -> Unit,
@@ -78,37 +78,10 @@ internal fun PresetScreen(
     ) { uri ->
         if (uri != null) onExportAll(uri)
     }
+
     val boundId = state.effectiveId(conversationId)
     val presetOff = state.isOff(conversationId)
-    val pageTitle = stringResource(R.string.route_presets)
-    // 没有打开的会话时，这里选的是"默认预设"，标题要跟着变，不能还写"本会话"。
-    val currentTitle = stringResource(
-        if (conversationId == null) R.string.preset_section_default else R.string.preset_section_current,
-    )
-    val editTitle = stringResource(R.string.preset_section_edit)
-    val noneTitle = stringResource(R.string.preset_none)
-    val noneSummary = stringResource(R.string.preset_none_summary)
-    val editSummary = stringResource(R.string.preset_edit_summary)
-    val unconfiguredText = stringResource(R.string.preset_unconfigured)
-    val newTitle = stringResource(R.string.preset_new)
-    val newSummary = stringResource(R.string.preset_new_summary)
-    val noteText = stringResource(R.string.preset_page_note)
-    val importTitle = stringResource(R.string.preset_import)
-    val importSummary = stringResource(R.string.preset_import_summary)
-    val auditTitle = stringResource(R.string.preset_audit_open)
-    val duplicateTitle = stringResource(R.string.preset_duplicate)
-    val templatesTitle = stringResource(R.string.preset_templates_open)
-    val templatesSummary = stringResource(R.string.preset_templates_open_summary)
-    val exportAllTitle = stringResource(R.string.preset_export_all)
-    val exportAllSummary = stringResource(R.string.preset_export_all_summary)
-    val importAllTitle = stringResource(R.string.preset_import_all)
-    val importAllSummary = stringResource(R.string.preset_import_all_summary)
-    val diagnosticsTitle = stringResource(R.string.preset_diag_open)
-    val diagnosticsSummary = stringResource(R.string.preset_diag_open_summary)
-    val diagnosticsTarget = boundId?.takeIf { it != PresetStore.OFF_ID }
-        ?: state.presets.firstOrNull()?.id
-    val noConversationText = stringResource(R.string.preset_no_conversation)
-    val builtinBadge = stringResource(R.string.preset_builtin_badge)
+    val jsonTypes = arrayOf("application/json", "text/plain", "application/octet-stream")
     val noticeText = state.notice?.let { presetNoticeRes(it) }?.let { stringResource(it) }
 
     LaunchedEffect(state.notice) {
@@ -119,151 +92,121 @@ internal fun PresetScreen(
     }
 
     ScaffoldPage(
-        title = pageTitle,
+        title = stringResource(R.string.route_presets),
         onBack = onBack,
     ) {
         if (noticeText != null) {
-            item(key = "preset_notice") {
-                Card(
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
-                ) {
-                    BasicComponent(title = noticeText)
-                }
-            }
+            item(key = "preset_notice") { PresetNoticeLine(text = noticeText) }
         }
-        item(key = "preset_current") {
-            SmallTitle(currentTitle)
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 6.dp),
-            ) {
+
+        // ── 生效中 ──────────────────────────────────────────────
+        item(key = "preset_active") {
+            SmallTitle(
+                stringResource(
+                    if (conversationId == null) R.string.preset_section_default else R.string.preset_section_current,
+                ),
+            )
+            PresetCard {
                 if (conversationId == null) {
-                    BasicComponent(title = noConversationText)
+                    BasicComponent(title = stringResource(R.string.preset_no_conversation))
                 }
                 BasicComponent(
-                    title = noneTitle,
-                    summary = noneSummary,
+                    title = stringResource(R.string.preset_none),
+                    summary = stringResource(R.string.preset_none_summary),
                     startAction = { PresetIcon(Icons.Rounded.Tune) },
-                    endActions = { SelectedMark(visible = presetOff) },
+                    endActions = { ActiveMark(visible = presetOff) },
                     onClick = { onSelect(null) },
                 )
                 state.presets.forEach { preset ->
+                    val active = !presetOff && boundId == preset.id
                     BasicComponent(
                         title = preset.name,
-                        summary = buildString {
-                            if (preset.builtin) append(builtinBadge).append(" · ")
-                            if (preset.bytes == 0) append(unconfiguredText) else append(editSummary)
-                        },
+                        summary = presetSummary(preset.builtin, preset.bytes, active),
                         startAction = { PresetIcon(iconOf(preset.id)) },
-                        endActions = { SelectedMark(visible = !presetOff && boundId == preset.id) },
+                        endActions = {
+                            // 勾表示"当前用这个"，铅笔表示"进去改"：两个动作分开，避免点行时猜意图。
+                            ActiveMark(visible = active)
+                            EditAction(onClick = { onEdit(preset.id) })
+                        },
                         onClick = { onSelect(preset.id) },
                     )
                 }
             }
-            FooterHint(text = noteText)
+            FooterHint(text = stringResource(R.string.preset_page_note))
         }
-        item(key = "preset_model_edit") {
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
-            ) {
+
+        // ── 新建 ────────────────────────────────────────────────
+        item(key = "preset_create") {
+            SmallTitle(stringResource(R.string.preset_section_create))
+            PresetCard {
+                ArrowPreference(
+                    title = stringResource(R.string.preset_new),
+                    summary = stringResource(R.string.preset_new_summary),
+                    startAction = { PresetIcon(Icons.Rounded.Add) },
+                    onClick = onCreate,
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.preset_templates_open),
+                    summary = stringResource(R.string.preset_templates_open_summary),
+                    startAction = { PresetIcon(Icons.Rounded.Dashboard) },
+                    onClick = onOpenTemplates,
+                )
+            }
+        }
+
+        // ── 导入与导出 ──────────────────────────────────────────
+        item(key = "preset_transfer") {
+            SmallTitle(stringResource(R.string.preset_section_transfer))
+            PresetCard {
+                ArrowPreference(
+                    title = stringResource(R.string.preset_import),
+                    summary = stringResource(R.string.preset_import_summary),
+                    startAction = { PresetIcon(Icons.Rounded.Download) },
+                    onClick = { importer.launch(jsonTypes) },
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.preset_export_all),
+                    summary = stringResource(R.string.preset_export_all_summary),
+                    startAction = { PresetIcon(Icons.Rounded.Upload) },
+                    onClick = { bulkExporter.launch("eta-presets.json") },
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.preset_import_all),
+                    summary = stringResource(R.string.preset_import_all_summary),
+                    startAction = { PresetIcon(Icons.Rounded.FileDownload) },
+                    onClick = { bulkImporter.launch(jsonTypes) },
+                )
+            }
+        }
+
+        // ── 高级 ────────────────────────────────────────────────
+        item(key = "preset_advanced") {
+            SmallTitle(stringResource(R.string.preset_section_advanced))
+            PresetCard {
                 SwitchPreference(
                     title = stringResource(R.string.preset_allow_model_edit),
                     summary = stringResource(R.string.preset_allow_model_edit_summary),
                     checked = state.allowModelEdit,
                     onCheckedChange = onAllowModelEditChange,
                 )
-            }
-        }
-        item(key = "preset_edit") {
-            SmallTitle(editTitle)
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
-            ) {
-                state.presets.forEach { preset ->
-                    val sizeText = stringResource(R.string.preset_size, preset.bytes)
-                    ArrowPreference(
-                        title = preset.name,
-                        summary = buildString {
-                            if (preset.builtin) append(builtinBadge).append(" · ")
-                            if (preset.bytes == 0) {
-                                append(unconfiguredText)
-                            } else {
-                                append(editSummary).append(" · ").append(sizeText)
-                            }
-                        },
-                        startAction = { PresetIcon(iconOf(preset.id)) },
-                        endActions = {
-                            // 任何预设都能复制：内置的用来"留原版再改"，自定义的用来做分支版本。
-                            TextButton(
-                                text = duplicateTitle,
-                                minWidth = 0.dp,
-                                minHeight = 32.dp,
-                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                onClick = { onDuplicate(preset.id) },
-                            )
-                        },
-                        onClick = { onEdit(preset.id) },
-                    )
-                }
                 ArrowPreference(
-                    title = newTitle,
-                    summary = newSummary,
-                    startAction = { PresetIcon(Icons.Rounded.Add) },
-                    onClick = onCreate,
-                )
-                ArrowPreference(
-                    title = importTitle,
-                    summary = importSummary,
-                    startAction = { PresetIcon(Icons.Rounded.Download) },
-                    onClick = {
-                        importer.launch(
-                            arrayOf("application/json", "text/plain", "application/octet-stream"),
-                        )
-                    },
-                )
-                ArrowPreference(
-                    title = templatesTitle,
-                    summary = templatesSummary,
-                    startAction = { PresetIcon(Icons.Rounded.Dashboard) },
-                    onClick = onOpenTemplates,
-                )
-                ArrowPreference(
-                    title = exportAllTitle,
-                    summary = exportAllSummary,
-                    startAction = { PresetIcon(Icons.Rounded.Upload) },
-                    onClick = { bulkExporter.launch("eta-presets.json") },
-                )
-                ArrowPreference(
-                    title = importAllTitle,
-                    summary = importAllSummary,
-                    startAction = { PresetIcon(Icons.Rounded.FileDownload) },
-                    onClick = {
-                        bulkImporter.launch(
-                            arrayOf("application/json", "text/plain", "application/octet-stream"),
-                        )
-                    },
-                )
-                ArrowPreference(
-                    title = auditTitle,
+                    title = stringResource(R.string.preset_audit_open),
                     startAction = { PresetIcon(Icons.Rounded.History) },
                     onClick = onOpenAudit,
-                )
-                ArrowPreference(
-                    title = diagnosticsTitle,
-                    summary = diagnosticsSummary,
-                    startAction = { PresetIcon(Icons.Rounded.Insights) },
-                    onClick = { diagnosticsTarget?.let(onOpenDiagnostics) },
                 )
             }
         }
     }
+}
+
+/** 一行的摘要：当前生效 → 内置 → 内容状态，用 · 连接，读完一行就知道要不要点。 */
+@Composable
+private fun presetSummary(builtin: Boolean, bytes: Int, active: Boolean): String {
+    val badge = stringResource(R.string.preset_builtin_badge)
+    val unconfigured = stringResource(R.string.preset_unconfigured)
+    val content = if (bytes == 0) unconfigured else stringResource(R.string.preset_size, bytes)
+    val body = if (builtin) "$badge · $content" else content
+    return if (active) stringResource(R.string.preset_active_summary, body) else body
 }
 
 /** 预设条目左侧图标：内置三套各有语义，自定义用通用图标。 */
@@ -274,16 +217,30 @@ private fun iconOf(presetId: String): ImageVector = when (presetId) {
     else -> Icons.Rounded.Description
 }
 
-/** 单选列表末尾的勾选：未选中时占位但不绘制，避免文字左右跳动。 */
+/**
+ * 当前项标记：未选中时画透明勾占位，切换时右侧的铅笔不会左右跳。
+ */
 @Composable
-private fun SelectedMark(visible: Boolean) {
+private fun ActiveMark(visible: Boolean) {
     Icon(
         imageVector = Icons.Rounded.Check,
         contentDescription = null,
         modifier = Modifier.size(20.dp),
-        // 未选中画透明勾：占住同样的宽度，切换时文字不会左右跳。
         tint = if (visible) MiuixTheme.colorScheme.primary else Color.Transparent,
     )
+}
+
+/** 行尾编辑按钮：图标而非文字，避免每行都挂一个"编辑"造成噪音。 */
+@Composable
+private fun EditAction(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            imageVector = Icons.Rounded.Edit,
+            contentDescription = stringResource(R.string.preset_edit_action),
+            modifier = Modifier.size(20.dp),
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+    }
 }
 
 /** 预设页与编辑页共用的提示文案映射。 */

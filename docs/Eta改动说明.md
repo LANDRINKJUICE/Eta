@@ -493,6 +493,36 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-03（补二）：会话预设界面重排——去重、分组、折叠
+
+**问题**：不是配色或间距，是信息架构。
+
+- 列表页把同一批预设列了**两遍**（一遍选中、一遍进编辑）：5 个预设 = 10 行重复内容，
+  再加 8 个动作挤在同一张卡里，一屏 18 行有一半是重复的。
+- 编辑页一屏 **12 个输入框**（名称 1 + 正文/强化 2 + 前后声明 4 + 重试引导 5），
+  最常改的正文和几乎不改的引导长得一模一样，找不到重点；保存要滚到页面最底。
+
+**改法**
+
+- 列表页：**同一份数据只出现一次**。点行 = 切换当前预设，行尾铅笔 = 进编辑；
+  选中状态用摘要文字（`当前生效 · 内置 · 2.0 KB`）表达，不额外占一个图标。
+  动作按用途收成三组：新建 / 导入与导出 / 高级。诊断入口从列表移到编辑页（列表里那个是猜的）。
+- 编辑页：按**改动频率**分四段（内容 / 机制 / 可用工具 / 运行 / 这个预设），
+  补充说明、前后声明、被拒绝时怎么说默认折叠，折叠态给有信息量的摘要（`5 条 · 已自定义 1 条`）。
+  首屏从 12 个输入框降到 2 个。
+- 保存改**底部固定条**：有改动才浮出，不用滚到底。
+- 术语去内部化：`seed`/`envelope`/`assertion`/`机制文本` 一律不上界面。
+
+**为什么不用 Tab**：一次编辑常要同时对照"正文"和"它花多少 token"，Tab 会把上下文切走；
+折叠既保住首屏干净，又保住一屏内可对照。
+
+**顺带**：新增 `PresetUiStore.discardEditorChanges()`（放弃草稿但留在页面），
+与"放弃并返回"分成两个意图，弹窗文案也不同。
+
+**保住的老行为**（重写时专门核对过，少一个都是回归）：
+返回前确认未保存、token 成本估算、名字为空/内容超限的明确提示、删除与恢复二次确认、
+复制、导出、编辑历史、预览注入、模板、导入导出整包、允许模型改动开关、最近记录。
+
 ### 2026-12-03（补）：会话预设逻辑审计——两个机制洞 + 判拒表重建
 
 **目标**：不靠读代码猜，用可复现的方式查"这套机制在真机上到底有没有按设计走"。查出三处会走错的行为。
@@ -1267,7 +1297,8 @@ agent/preset/
   PresetStore.kt        存储、种子、迁移、导入导出、绑定、历史
   PresetHistory.kt      版本快照与回滚
   PresetResolver.kt     解析链（显式 → 绑定 → 默认）
-  PresetJudge.kt        拒绝判定（开头 320 字窗口）
+  PresetJudge.kt        拒绝判定（三层规则：明确 / 模糊 / 豁免）
+  PresetProjection.kt   请求投影：重申与重试引导一律贴进 user 消息
   PresetToolFilter.kt   工具档位过滤 + 同序合并
   PresetTools.kt        profile_* 执行器
   PresetTemplates.kt    6 套内置模板（代码常量，不入库）
@@ -1277,7 +1308,13 @@ agent/runtime/AgentRuntimeRunExecutor.kt        解析、审计、工具分支
 agent/model/AgentPromptBuilder.kt               注入位置 + 宿主提示改写
 agent/model/AgentLoop.kt                        重试/续写/重申补丁
 agent/model/provider/AgentModelClient.kt        工具过滤、systemCount
-ui/state/PresetUiStore.kt, ui/model/PresetUiState.kt, ui/screens/presets/*
+ui/state/PresetUiStore.kt, ui/model/PresetUiState.kt
+ui/screens/presets/
+  PresetScreen.kt          列表页：唯一一份预设列表 + 三组动作
+  PresetEditorScreen.kt    编辑页：四段分组 + 三个折叠区 + 底部固定保存条
+  PresetSections.kt        共用展示件（分组卡 / 折叠卡 / 元信息行 / 通知行 / 保存条）
+  PresetFieldColumn.kt     字段列与图标口径
+  其它：Templates / Diagnostics / Audit / VersionHistory
 ```
 
 ### 12.8 不变量与对应测试
