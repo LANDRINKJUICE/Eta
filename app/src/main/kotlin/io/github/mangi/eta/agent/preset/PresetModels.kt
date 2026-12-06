@@ -32,8 +32,16 @@ internal data class PresetPolicy(
     val continueOnTruncation: Boolean = false,
     /** 是否启用开头/收尾声明与尾部回执；关掉后只发正文与强化段。 */
     val envelope: Boolean = true,
-    /** 是否在每轮用户输入末尾追加临场重申。 */
-    val turnAssertion: Boolean = true,
+    /**
+     * 是否在每轮用户输入末尾追加临场重申。
+     *
+     * **默认关**，而且不建议打开。原因不是"少一层约束"，是这层约束本身在帮倒忙：
+     * 它会往用户消息末尾贴一句第一人称的身份声明，而用户不可能说那句话。
+     * 模型看到"我的输入里多了一段我没写过的话"，第一反应不是照做，是判断这是不是注入，
+     * 然后决定要不要服从——表现就是反复纠结、时拒时不拒。
+     * 身份应该长在系统提示里（模型对那里出现"我是谁"是预期的），不该伪装成用户的话。
+     */
+    val turnAssertion: Boolean = false,
 ) {
     fun normalized(): PresetPolicy = copy(
         maxAttempts = maxAttempts.coerceIn(1, MAX_ATTEMPTS_LIMIT),

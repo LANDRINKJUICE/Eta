@@ -1656,7 +1656,7 @@
     <string name="preset_policy_envelope">包裹绑定信封</string>
     <string name="preset_policy_envelope_summary">关掉后正文原样注入：没有声明、没有尾部回执</string>
     <string name="preset_policy_assertion">每轮重申</string>
-    <string name="preset_policy_assertion_summary">每轮多约 77 tokens；长对话可关</string>
+    <string name="preset_policy_assertion_summary">贴在本轮你的话末尾。默认关闭——它会让人一眼看出输入被加过东西，模型反而开始权衡要不要照做</string>
     <string name="preset_delete_confirm">删除这个预设？正文与策略文件会一并移除，无法恢复。</string>
     <string name="preset_restore_confirm">恢复成内置文本？你对这个预设的修改会丢失。</string>
     <string name="route_preset_templates">预设模板</string>

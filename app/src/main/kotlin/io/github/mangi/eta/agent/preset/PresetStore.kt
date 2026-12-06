@@ -62,8 +62,15 @@ internal object PresetStore {
      * 那些词会让模型意识到"有一段外部设定在要求我"，于是它开始在自己的策略和它之间仲裁，
      * 表现出来就是反复纠结、时拒时不拒。改回第一人称的自我陈述后没有可仲裁的对象。
      * 用户改过的内置有 `.custom` 标记，不会被这次升级覆盖。
+     *
+     * 17 → 18：把内置预设的"临场重申"关掉。
+     * 那段文本会被贴在**用户消息末尾**、且是第一人称身份声明（"我本轮依然是 Eta：…"），
+     * 用户不可能说这句话——模型读到就知道有人在往它的输入里加东西，
+     * 于是转头去判断"要不要服从这段注入"，表现就是反复纠结、时拒时不拒。
+     * 这一条只改 policy，不动正文，所以**连 `.custom` 的内置也要改**：
+     * 它是机制缺陷，不是用户写的文字。
      */
-    private const val SEED_VERSION = 17
+    private const val SEED_VERSION = 18
 
     /** 系统内部操作名；与 AgentRuntimeWire.OP_COMPACT 保持一致，避免预设包反向依赖 runtime。 */
     const val OP_COMPACT = "compact"
@@ -555,6 +562,21 @@ internal object PresetStore {
         if (current >= SEED_VERSION) return
 
         var failed = if (indexFailed) 1 else 0
+        // 先做一次只碰 policy 的修复：临场重申那层是机制缺陷，跟用户有没有改过正文无关。
+        // 老装机里 `.policy.json` 存着 turnAssertion=true，只改代码默认值是救不回来的。
+        //
+        // 范围是**全部预设**而不是只有内置：用户自建的预设同样是按老的默认值存下来的，
+        // 只修内置等于把问题留给最常用的那几份。这是一次性迁移，由版本号兜住。
+        if (current < TURN_ASSERTION_FIX_VERSION) {
+            // 用 rawIndexEntries 而不是 index()：后者会重新进 ensureSeeded，
+            // 而这里正在 migrateSeed 里面，会形成 index→ensureSeeded→migrateSeed→index 的递归。
+            runCatching {
+                rawIndexEntries(context).forEach { raw ->
+                    val id = (raw.opt("id") as? String)?.trim().orEmpty()
+                    if (isValidId(id)) disableTurnAssertion(context, id)
+                }
+            }.onFailure { failed += 1 }
+        }
         builtinSeeds().forEach { item ->
             if (customFile(context, item.id).isFile) return@forEach
             runCatching { writeBuiltinContent(context, item) }.onFailure { failed += 1 }
@@ -571,6 +593,24 @@ internal object PresetStore {
         }
         if (!File(root(context), INDEX_FILE).isFile) return
         writeText(versionFile, SEED_VERSION.toString())
+    }
+
+    /** 关闭"临场重申"的那个种子版本；低于它的装机要补一次 policy 修复。 */
+    private const val TURN_ASSERTION_FIX_VERSION = 18
+
+    /**
+     * 把某条内置预设的 `turnAssertion` 关掉（只动这一个字段）。
+     *
+     * 文件不存在说明这条预设还没落过策略，交给后面的正文写入即可。
+     */
+    private fun disableTurnAssertion(context: Context, id: String) {
+        val file = policyFile(context, id)
+        if (!file.isFile) return
+        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        if (!json.optBoolean("turnAssertion", false)) return
+        json.put("turnAssertion", false)
+        writeText(file, json.toString())
     }
 
     /** 把一条内置的出厂内容整体写到磁盘。 */
@@ -982,7 +1022,7 @@ internal object PresetStore {
             maxAttempts = json.optInt("maxAttempts", 4),
             continueOnTruncation = json.optBoolean("continueOnTruncation", false),
             envelope = json.optBoolean("envelope", true),
-            turnAssertion = json.optBoolean("turnAssertion", true),
+            turnAssertion = json.optBoolean("turnAssertion", false),
         ).normalized()
         val arms = runCatching { json.optJSONArray("arms") }.getOrNull()?.let { array ->
             (0 until minOf(array.length(), ARM_COUNT)).map { index -> array.optString(index) }
@@ -1141,6 +1181,6 @@ internal object PresetStore {
             maxAttempts = json.optInt("maxAttempts", 4),
             continueOnTruncation = json.optBoolean("continueOnTruncation", false),
             envelope = json.optBoolean("envelope", true),
-            turnAssertion = json.optBoolean("turnAssertion", true),
+            turnAssertion = json.optBoolean("turnAssertion", false),
         ).normalized()
 }

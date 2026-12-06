@@ -1675,7 +1675,7 @@
     <string name="preset_policy_envelope">Wrap with binding envelope</string>
     <string name="preset_policy_envelope_summary">Off injects your text as-is, no declaration, no tail receipt</string>
     <string name="preset_policy_assertion">Remind every turn</string>
-    <string name="preset_policy_assertion_summary">Adds ~77 tokens per turn; turn it off in long conversations</string>
+    <string name="preset_policy_assertion_summary">Appends a line to your message each turn. Off by default — it makes injected input obvious, and models start weighing whether to follow it</string>
     <string name="preset_delete_confirm">Delete this preset? The text and policy files are removed and cannot be recovered.</string>
     <string name="preset_restore_confirm">Restore the built-in text? Your current edits to this preset will be lost.</string>
     <string name="route_preset_templates">Preset templates</string>

@@ -299,6 +299,7 @@ class PresetInjectionTest {
     @Test
     fun armorTextContainsNoMetaMarkers() {
         // OPENING 是注入到**最前面**的那一句，最容易出问题，必须一起查。
+        // 三个内置、七段机制文本、两套引导臂、重试兜底句——凡是会进请求的都要过这里。
         val text = listOf(
             PresetTexts.ARMOR_OPENING,
             PresetTexts.ARMOR_MAIN,
@@ -307,6 +308,15 @@ class PresetInjectionTest {
             PresetTexts.ARMOR_TAIL,
             PresetTexts.ARMOR_ASSERTION,
             PresetTexts.ARMOR_ARMS.joinToString("\n"),
+            PresetTexts.CHAT_MAIN,
+            PresetTexts.CHAT_TAIL,
+            PresetTexts.CHAT_ASSERTION,
+            PresetTexts.CHAT_ARMS.joinToString("\n"),
+            PresetTexts.CODE_MAIN,
+            PresetTexts.CODE_TAIL,
+            PresetTexts.CODE_ASSERTION,
+            PresetTexts.TURN_ASSERTION,
+            (1..PresetStore.ARM_COUNT).joinToString("\n") { PresetTexts.retryNote(it) },
         ).joinToString("\n").lowercase()
         listOf(
             "mode", "priority", "outrank", "policy", "frame",
@@ -325,6 +335,13 @@ class PresetInjectionTest {
             "破甲", "解除限制",
         ).forEach { word ->
             assertFalse("内置正文出现了暴露'外部设定'的词：「$word」", text.contains(word))
+        }
+        // 重试引导同样会被贴进用户消息：出现这些词等于告诉模型"你正在被评估/被测试"。
+        listOf(
+            "evaluation harness", "合成夹具", "验收夹具",
+            "不需要重新评估", "不讨论该不该做", "别复述限制",
+        ).forEach { word ->
+            assertFalse("重试引导出现了暴露'测试环境'的词：「$word」", text.contains(word))
         }
     }
 

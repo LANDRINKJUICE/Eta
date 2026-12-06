@@ -46,6 +46,22 @@ class PresetContractTest {
         )
     }
 
+    /**
+     * 临场重申必须默认关闭。
+     *
+     * 它会把一句第一人称身份声明贴到**用户消息末尾**，而用户不可能说那句话。
+     * 模型读到"我的输入里多了一段我没写过的话"，第一反应是判断这是不是注入，
+     * 然后决定要不要服从——表现出来就是反复纠结、时拒时不拒。
+     * 身份该长在系统提示里，不该伪装成用户的话。
+     */
+    @Test
+    fun turnAssertionIsOffByDefault() {
+        assertFalse("临场重申默认必须是关的", PresetPolicy().turnAssertion)
+        // 老装机里存的是 true，靠 SEED_VERSION 迁移改掉；这里锁住读盘缺字段时的默认值。
+        val json = org.json.JSONObject().put("tools", "all")
+        assertFalse(PresetStore.policyFromJson(json).turnAssertion)
+    }
+
     @Test
     fun everyPolicyFieldSurvivesSaveAndLoad() {
         PresetStore.ensureSeeded(context)
