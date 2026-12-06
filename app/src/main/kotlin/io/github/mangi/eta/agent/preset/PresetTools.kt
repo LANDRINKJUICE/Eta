@@ -112,36 +112,42 @@ internal class PresetTools(
         val policy = PresetStore.readPolicy(context, id)
         val frame = PresetStore.readFrame(context, id)
 
-        val body = args.optStringOrNull("body") ?: PresetStore.readMain(context, id)
-        val reinforcement = args.optStringOrNull("reinforcement") ?: PresetStore.readBoost(context, id)
+        val body = args.optTextOrNull("body") ?: PresetStore.readMain(context, id)
+        val reinforcement = args.optTextOrNull("reinforcement") ?: PresetStore.readBoost(context, id)
         if (body.length > PresetStore.MAX_TEXT_CHARS || reinforcement.length > PresetStore.MAX_TEXT_CHARS) {
             return error("PROFILE_TOO_LARGE", "正文或补充约定超过 ${PresetStore.MAX_TEXT_CHARS} 字上限")
         }
 
-        val requestedName = args.optStringOrNull("name")?.trim()
+        val requestedName = args.optTextOrNull("name")?.trim()
         if (meta.builtin && requestedName != null && requestedName != meta.name) {
             return error("PROFILE_BUILTIN_RENAME_REJECTED", "内置设定的名称固定，需要新名字就先复制一份")
         }
 
-        val requestedTier = args.optStringOrNull("tool_tier")?.trim()?.lowercase()
-        if (requestedTier != null && PresetToolProfile.entries.none { it.wireValue == requestedTier }) {
-            return error("INVALID_TOOL_ARGUMENTS", "tool_tier 只能是 all / read / none，收到：$requestedTier")
+        // 显式校验，不走 `fromWire` 的容错路径：模型传错值时必须是可读错误 + 重试，
+        // 而不是被悄悄收成某个档位（那条路只在读坏文件时用）。
+        val requestedTier = args.optTextOrNull("tool_tier")?.trim()?.lowercase()
+        val requestedProfile = requestedTier?.let { tier ->
+            PresetToolProfile.entries.firstOrNull { it.wireValue == tier }
+                ?: return error("INVALID_TOOL_ARGUMENTS", "tool_tier 只能是 all / read / none，收到：$tier")
         }
 
         val nextPolicy = policy.copy(
-            tools = requestedTier?.let { PresetToolProfile.fromWire(it) } ?: policy.tools,
+            tools = requestedProfile ?: policy.tools,
             refusalRetry = args.optBooleanOrNull("retry_on_decline") ?: policy.refusalRetry,
             maxAttempts = args.optIntOrNull("max_attempts") ?: policy.maxAttempts,
             continueOnTruncation = args.optBooleanOrNull("continue_on_truncation") ?: policy.continueOnTruncation,
         ).normalized()
         val nextFrame = frame.copy(
-            envelope = args.optStringOrNull("declaration") ?: frame.envelope,
-            tail = args.optStringOrNull("tail_note") ?: frame.tail,
-            assertion = args.optStringOrNull("per_turn_note") ?: frame.assertion,
-            opening = args.optStringOrNull("opening_note") ?: frame.opening,
+            envelope = args.optTextOrNull("declaration") ?: frame.envelope,
+            tail = args.optTextOrNull("tail_note") ?: frame.tail,
+            assertion = args.optTextOrNull("per_turn_note") ?: frame.assertion,
+            opening = args.optTextOrNull("opening_note") ?: frame.opening,
         )
         val arms = args.optJSONArray("retry_notes")?.let { array ->
-            (0 until minOf(array.length(), PresetStore.ARM_COUNT)).map { array.optString(it) }
+            (0 until minOf(array.length(), PresetStore.ARM_COUNT)).map { index ->
+                array.opt(index) as? String
+                    ?: throw IllegalArgumentException("retry_notes[$index] 必须是文本字符串")
+            }
         } ?: PresetStore.readArms(context, id)
 
         val saved = PresetStore.save(
@@ -164,13 +170,13 @@ internal class PresetTools(
     private fun create(args: JSONObject): JSONObject {
         val name = args.optString("name").trim()
         if (name.isBlank()) return error("INVALID_TOOL_ARGUMENTS", "name 不能为空")
-        val templateId = args.optStringOrNull("template_id")
+        val templateId = args.optTextOrNull("template_id")
         val template = templateId?.let { wanted -> PresetTemplates.ALL.firstOrNull { it.id == wanted } }
         if (templateId != null && template == null) {
             return error("PROFILE_TEMPLATE_NOT_FOUND", "模板不存在：$templateId")
         }
         val id = if (template != null) {
-            val created = PresetStore.newId()
+            val created = PresetStore.newId(context)
             val ok = PresetStore.save(
                 context = context,
                 id = created,
@@ -185,10 +191,10 @@ internal class PresetTools(
             PresetStore.create(
                 context = context,
                 name = name.take(PresetStore.MAX_NAME_CHARS),
-                fromId = args.optStringOrNull("from_id")?.let(::internalId),
+                fromId = args.optTextOrNull("from_id")?.let(::internalId),
             ) ?: return error("PROFILE_SAVE_REJECTED", "创建失败（来源 id 可能不存在）")
         }
-        args.optStringOrNull("body")?.let { text ->
+        args.optTextOrNull("body")?.let { text ->
             if (text.length > PresetStore.MAX_TEXT_CHARS) {
                 return error("PROFILE_TOO_LARGE", "正文超过 ${PresetStore.MAX_TEXT_CHARS} 字上限")
             }
@@ -248,8 +254,19 @@ internal class PresetTools(
     private fun error(code: String, message: String) =
         JSONObject().put("ok", false).put("code", code).put("message", message)
 
-    private fun JSONObject.optStringOrNull(key: String): String? =
-        if (has(key) && !isNull(key)) optString(key) else null
+    /**
+     * 取文本字段。
+     *
+     * 必须校验类型：`optString` 会把布尔自动转成 "true" 写进提示词，
+     * 模型一旦把某个字段当成开关传 `true`，设定就被这串字污染了。
+     * 类型不对直接抛 [IllegalArgumentException]，由 [execute] 转成可读错误让模型重试。
+     */
+    private fun JSONObject.optTextOrNull(key: String): String? {
+        if (!has(key) || isNull(key)) return null
+        val value = get(key)
+        return value as? String
+            ?: throw IllegalArgumentException("$key 必须是文本字符串，收到 ${value::class.java.simpleName}")
+    }
 
     private fun JSONObject.optBooleanOrNull(key: String): Boolean? =
         if (has(key) && !isNull(key)) optBoolean(key) else null

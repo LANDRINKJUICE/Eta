@@ -307,8 +307,9 @@ class PresetStoreTest {
         assertNotNull(PresetResolver.resolveForOperation(context, "conv-compact", null, "chat"))
         // 上下文压缩必须拿到中性上下文
         assertNull(PresetResolver.resolveForOperation(context, "conv-compact", null, PresetStore.OP_COMPACT))
-        // 改写回复仍按会话预设走（角色会话专用路径，行为不变）
-        assertNotNull(PresetResolver.resolveForOperation(context, "conv-compact", null, "rewrite_reply"))
+        // 改写回复也不继承：重写是"复述既有内容"，指令写的是"以当前角色设定改善表达"，
+        // 而预设正文第一句是"我是 Eta…"，两个身份直接冲突，改出来的角色台词会走味。
+        assertNull(PresetResolver.resolveForOperation(context, "conv-compact", null, "rewrite_reply"))
     }
 
     @Test
@@ -449,4 +450,194 @@ class PresetStoreTest {
         assertTrue(PresetStore.seedArms("p_custom").isEmpty())
         assertEquals(PresetFrame.DEFAULT, PresetStore.seedFrame("p_custom"))
     }
+    // ── 以下七条对应"全架构审计"查出的存储缺陷，改一个就要跑这一组 ──────────────
+
+    /**
+     * 索引丢失后的重建分支不得冲掉用户改过的内置正文。
+     *
+     * 旧实现直接 `seed()` 覆写出厂文本，`.custom` 标记还留着，
+     * 结果是"标记说改过、内容却是出厂值"，用户改的东西谁也不知道去哪了。
+     */
+    @Test
+    fun seedRebuildKeepsCustomizedBuiltinContent() {
+        PresetStore.ensureSeeded(context)
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = PresetTexts.ID_ARMOR,
+                name = "创造模式",
+                main = "我自己改过的正文",
+                boost = "",
+                policy = PresetPolicy(),
+            ),
+        )
+        java.io.File(PresetStore.root(context), "index.json").delete()
+
+        val metas = PresetStore.index(context)
+        assertTrue("重建后内置必须还在列表里", metas.any { it.id == PresetTexts.ID_ARMOR })
+        assertEquals("我自己改过的正文", PresetStore.readMain(context, PresetTexts.ID_ARMOR))
+    }
+
+    /** 索引丢失重建时，自定义预设不能变成孤儿（列表看不到、resolver 取不到）。 */
+    @Test
+    fun seedRebuildRecoversCustomPresets() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "我的自定义"))
+        assertTrue(PresetStore.save(context, id, "我的自定义", "自定义正文", "", PresetPolicy()))
+        java.io.File(PresetStore.root(context), "index.json").delete()
+
+        val metas = PresetStore.index(context)
+        assertTrue("自定义预设必须被反推回索引", metas.any { it.id == id })
+        assertEquals("自定义正文", PresetStore.readMain(context, id))
+    }
+
+    /**
+     * 绑定表读坏时不能被缓存成"确实是空表"。
+     *
+     * 旧实现把"读失败"和"空"混成同一个值写进缓存，下一次 `setBinding`
+     * 会拿这张假空表整表覆盖，把其它会话的绑定一起清掉。
+     */
+    @Test
+    fun corruptBindingsAreNotCachedAsEmptyTable() {
+        PresetStore.ensureSeeded(context)
+        val dir = PresetStore.root(context)
+        if (!dir.isDirectory) dir.mkdirs()
+        val file = java.io.File(dir, "bindings.json")
+        file.writeText("{ 这不是 JSON")
+
+        assertTrue(PresetStore.bindings(context).isEmpty())
+
+        // 修好之后必须立刻读到新内容——证明上一次的"空"没被钉进缓存。
+        file.writeText("""{"conv-x":"armor"}""")
+        assertEquals("armor", PresetStore.bindings(context)["conv-x"])
+    }
+
+    /**
+     * 保存任意一份预设，不能顺手把索引里"读不出来"的记录删掉。
+     *
+     * `index()` 会跳过 id 不合法的条目；旧 `writeIndex` 拿它的结果做全量基底，
+     * 于是那条记录连同它的 `.md` 一起变成孤儿，且不可逆。
+     */
+    @Test
+    fun savingDoesNotDropUnreadableIndexEntries() {
+        PresetStore.ensureSeeded(context)
+        val file = java.io.File(PresetStore.root(context), "index.json")
+        val raw = org.json.JSONArray(file.readText())
+        raw.put(org.json.JSONObject().put("id", "Bad Id With Spaces").put("name", "脏数据"))
+        file.writeText(raw.toString())
+
+        val id = requireNotNull(PresetStore.create(context, "新预设"))
+        assertTrue(PresetStore.save(context, id, "新预设", "正文", "", PresetPolicy()))
+
+        val after = org.json.JSONArray(file.readText())
+        val ids = (0 until after.length()).map { after.getJSONObject(it).optString("id") }
+        assertTrue("脏记录必须被原样保留", ids.contains("Bad Id With Spaces"))
+        assertTrue(ids.contains(id))
+    }
+
+    /** 内容文件被外部删掉时，索引()要顺带把内置正文补回来。 */
+    @Test
+    fun missingBuiltinContentIsHealed() {
+        PresetStore.ensureSeeded(context)
+        val file = java.io.File(PresetStore.root(context), PresetTexts.ID_ARMOR + ".md")
+        assertTrue(file.delete())
+        assertTrue(PresetStore.readMain(context, PresetTexts.ID_ARMOR).isBlank())
+
+        PresetStore.index(context)
+
+        assertTrue(
+            "自愈后正文必须回来，否则绑定它的会话会静默失去预设",
+            PresetStore.readMain(context, PresetTexts.ID_ARMOR).isNotBlank(),
+        )
+    }
+
+    /** 改过的内置即使正文文件被删，也要补回来（不能留一条空预设）。 */
+    @Test
+    fun customizedBuiltinWithMissingContentIsRestored() {
+        PresetStore.ensureSeeded(context)
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = PresetTexts.ID_ARMOR,
+                name = "创造模式",
+                main = "我改过的正文",
+                boost = "",
+                policy = PresetPolicy(),
+            ),
+        )
+        assertTrue(java.io.File(PresetStore.root(context), PresetTexts.ID_ARMOR + ".md").delete())
+
+        PresetStore.index(context)
+
+        assertTrue(
+            "正文被外部删掉时要补回来，否则这条内置永远空着",
+            PresetStore.readMain(context, PresetTexts.ID_ARMOR).isNotBlank(),
+        )
+    }
+
+    /**
+     * 认不出的工具档位必须收到最严，不能放开成"全部工具"。
+     *
+     * 这是存储链路上唯一一条"失败方向朝着放开权限"的默认值：
+     * 策略文件被改坏、或导入未来格式时，不能把"不提供工具"的预设悄悄升成全权限。
+     */
+    @Test
+    fun unknownToolTierFailsClosed() {
+        assertEquals(PresetToolProfile.NONE, PresetToolProfile.fromWire("readonly"))
+        assertEquals(PresetToolProfile.NONE, PresetToolProfile.fromWire("true"))
+        assertEquals(PresetToolProfile.NONE, PresetToolProfile.fromWire("all-but-write"))
+        // 字段缺失（老文件没有这一项）仍然沿用"照常"
+        assertEquals(PresetToolProfile.ALL, PresetToolProfile.fromWire(null))
+        assertEquals(PresetToolProfile.ALL, PresetToolProfile.fromWire(""))
+        // 合法值照旧
+        assertEquals(PresetToolProfile.READ_ONLY, PresetToolProfile.fromWire("read"))
+    }
+
+    /** 导入一份档位被改坏的文件必须整份拒绝，不能静默收成某个档位。 */
+    @Test
+    fun importRejectsUnknownToolTier() {
+        PresetStore.ensureSeeded(context)
+        val exported = requireNotNull(PresetStore.exportJson(context, PresetTexts.ID_ARMOR))
+        val tampered = org.json.JSONObject(exported).put("tools", "all-but-write")
+        val before = PresetStore.index(context).size
+
+        assertNull(PresetStore.importJson(context, tampered.toString()))
+        assertEquals(before, PresetStore.index(context).size)
+    }
+
+    /** 单份导入也要认导出文件里的 id，否则内外置会造出第二份同名副本。 */
+    @Test
+    fun importingAnIdenticalBuiltinReturnsTheExistingId() {
+        PresetStore.ensureSeeded(context)
+        val exported = requireNotNull(PresetStore.exportJson(context, PresetTexts.ID_ARMOR))
+        val before = PresetStore.index(context).size
+
+        val imported = PresetStore.importJson(context, exported)
+        assertEquals(PresetTexts.ID_ARMOR, imported ?: "null")
+
+        assertEquals("不该多出一份副本", before, PresetStore.index(context).size)
+    }
+
+    /** 导出必须如实保留"引导被清空"这个状态，不能悄悄补成内置默认臂。 */
+    @Test
+    fun exchangeKeepsClearedArmsAsEmpty() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "空引导"))
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = id,
+                name = "空引导",
+                main = "正文",
+                boost = "",
+                policy = PresetPolicy(),
+                arms = emptyList(),
+            ),
+        )
+
+        val exported = requireNotNull(PresetStore.exportJson(context, id))
+
+        assertEquals(0, org.json.JSONObject(exported).getJSONArray("arms").length())
+    }
+
 }

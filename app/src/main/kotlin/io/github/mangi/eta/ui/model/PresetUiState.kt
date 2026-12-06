@@ -15,6 +15,8 @@ internal data class PresetEditorUi(
     val id: String,
     val name: String,
     val builtin: Boolean,
+    /** 内置且已被改过：后续内置升级不会再覆盖它。 */
+    val customized: Boolean = false,
     val main: String,
     val boost: String,
     val policy: PresetPolicy,
@@ -113,6 +115,7 @@ internal enum class PresetNotice {
     Restored,
     RestoreFailed,
     Imported,
+    ImportedExisting,
     ImportFailed,
     Exported,
     ExportFailed,

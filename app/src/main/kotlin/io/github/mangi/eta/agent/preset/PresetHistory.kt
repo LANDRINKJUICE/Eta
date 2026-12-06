@@ -70,6 +70,9 @@ internal object PresetHistory {
             val existing = list(context, id)
             val latest = existing.firstOrNull()
             if (latest != null &&
+                // 名字也要比：只改名的保存如果被当成"内容没变"跳过，
+                // 用户就再也回滚不到上一个名字。
+                latest.name == version.name &&
                 latest.main == version.main &&
                 latest.boost == version.boost &&
                 latest.policy == version.policy &&

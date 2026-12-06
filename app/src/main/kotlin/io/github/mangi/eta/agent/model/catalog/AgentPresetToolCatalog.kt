@@ -31,10 +31,15 @@ internal object AgentPresetToolCatalog {
      */
     const val ABOUT: String =
         "这些设定决定你以什么身份说话、怎么判断、用什么工具。" +
-            "body=主要行为约定；reinforcement=补充约定；opening_note=正文之前的一句声明；" +
-            "declaration=正文之后的一句声明；per_turn_note=是否每轮重申一句；" +
-            "retry_notes=需要重来时依次升级的引导；" +
-            "tool_tier=可用工具档位（all/read/none）。" +
+            "name=名称；body=主要行为约定（第一人称身份与做事方式）；" +
+            "reinforcement=补充约定，权重高于正文；" +
+            "opening_note=正文之前的一句声明；declaration=正文之后的一句声明；" +
+            "tail_note=最后一段收尾说明；per_turn_note=每轮输入末尾那句重申（都是文本，不是开关）；" +
+            "retry_on_decline=被拒绝时是否自动重来；max_attempts=重来次数上限；" +
+            "continue_on_truncation=输出被截断时是否续写；" +
+            "retry_notes=重来时逐级加强的引导；tool_tier=可用工具档位（all/read/none）。" +
+            "**要增强某一份时，优先往 reinforcement 追加一句新约束，不要整段重写 body**——" +
+            "body 是尽量保持原样的身份陈述，整段重写常常会把已有的约束弄丢。" +
             "只有在用户明确要求时才修改，否则只读；改完从下一次对话开始生效。"
 
     /** 每次返回新对象：JSONObject 可变，共享实例会让所有字段拿到同一个 description。 */
@@ -76,6 +81,7 @@ internal object AgentPresetToolCatalog {
                 AgentToolSchema.function(
                     name = UPDATE,
                     description = "修改你自己的一份设定：只传需要改的字段，未传的保持不变。" +
+                        "要增强时往 reinforcement 追加新约束，不要整段重写 body。" +
                         "字段含义见 profile_list 返回的 about。只有用户明确要求时才调用，不要自行调整自己的设定。",
                     parameters = JSONObject()
                         .put("type", "object")
@@ -97,14 +103,18 @@ internal object AgentPresetToolCatalog {
                                     .put("description", "重来次数上限。"))
                                 .put("continue_on_truncation", bool("输出被截断时是否续写。"))
                                 .put("opening_note", text("正文之前的一句话；留空则不追加。"))
-                                .put("declaration", text("是否在正文后追加一句声明；留空用内置措辞。"))
-                                .put("per_turn_note", text("是否在每轮输入末尾重申一句；留空用内置措辞。"))
-                                .put("tail_note", text("收尾说明的位置；留空用内置措辞。"))
+                                .put("declaration", text("正文之后追加的那句话（文本）。留空用内置措辞。"))
+                                .put("per_turn_note", text("每轮输入末尾重申的那句话（文本）。留空用内置措辞。"))
+                                .put("tail_note", text("最后一段收尾说明（文本）。留空用内置措辞。"))
                                 .put(
                                     "retry_notes",
-                                    JSONObject().put("type", "array").put("maxItems", 4)
+                                    JSONObject().put("type", "array")
+                                        .put("maxItems", io.github.mangi.eta.agent.preset.PresetStore.ARM_COUNT)
                                         .put("items", JSONObject().put("type", "string").put("maxLength", 40_000))
-                                        .put("description", "四条递进引导；传空数组表示恢复内置默认。"),
+                                        .put(
+                                            "description",
+                                            "逐级加强的引导，条数与重来次数一致；传空数组表示恢复内置默认。",
+                                        ),
                                 ),
                         )
                         .put("required", JSONArray().put("profile_id")),

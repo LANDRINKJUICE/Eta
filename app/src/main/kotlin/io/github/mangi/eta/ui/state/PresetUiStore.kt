@@ -128,6 +128,7 @@ internal class PresetUiStore(
                         id = meta.id,
                         name = meta.name,
                         builtin = meta.builtin,
+                        customized = meta.customized,
                         main = main,
                         boost = boost,
                         policy = policy,
@@ -319,7 +320,7 @@ internal class PresetUiStore(
             return
         }
         scope.launch(Dispatchers.IO) {
-            val id = PresetStore.newId()
+            val id = PresetStore.newId(appContext)
             val ok = runCatching {
                 PresetStore.save(
                     context = appContext,
@@ -473,14 +474,22 @@ internal class PresetUiStore(
             } else {
                 null
             }
+            val before = state.presets.mapTo(mutableSetOf()) { it.id }
             val created = text?.let { runCatching { PresetStore.importJson(appContext, it) }.getOrNull() }
             val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
+            // 认领了既有内置（内容完全一致）不算"导入"：不能把用户丢进内置编辑器——
+            // 他在里面点一次保存，这份内置就写了 `.custom`，从此不再跟随升级。
+            val alreadyThere = created != null && created in before
             withContext(Dispatchers.Main) {
                 state = state.copy(
                     presets = presets,
-                    notice = if (created != null) PresetNotice.Imported else PresetNotice.ImportFailed,
+                    notice = when {
+                        created == null -> PresetNotice.ImportFailed
+                        alreadyThere -> PresetNotice.ImportedExisting
+                        else -> PresetNotice.Imported
+                    },
                 )
-                onDone(created)
+                onDone(if (alreadyThere) null else created)
             }
         }
     }

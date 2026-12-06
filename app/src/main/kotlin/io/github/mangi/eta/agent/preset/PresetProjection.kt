@@ -25,6 +25,14 @@ import org.json.JSONArray
 internal object PresetProjection {
 
     /**
+     * 投影承载消息的标记。
+     *
+     * 适配层靠它把这行"只存在于本次请求"的用户消息排除在
+     * "当前轮起点判定""缓存断点""run 起点回落"之外。
+     */
+    const val PRESET_NOTE_KEY = "_eta_preset_note"
+
+    /**
      * 返回打了补丁的新数组；`extras` 全为空时原样返回 [messages]（不复制）。
      *
      * @param extras 依次追加的文本：临场重申 → 重试引导 → seed。
@@ -44,7 +52,15 @@ internal object PresetProjection {
                 )
             } else {
                 for (index in 0 until messages.length()) projected.put(messages.getJSONObject(index))
-                projected.put(AgentConversationCodec.userTextMessage(parts.joinToString("\n\n")))
+                projected.put(
+                    AgentConversationCodec.userTextMessage(parts.joinToString("\n\n"))
+                        // 这条消息只存在于本次请求（不落 messages / transcript）。
+                        // 必须打标记，否则适配层会把它当成"最后一轮真实用户输入"：
+                        // - Anthropic 用它定 currentTurnStart，工具轮的思考签名块会被整段剥掉，开思考时直接 400；
+                        // - Anthropic 还会把缓存断点打在它身上，而它下一轮就不存在，前缀缓存每轮重写；
+                        // - Gemini / Vertex 的 run 起点回落会选中它，把整段会话降级成历史文本。
+                        .put(PRESET_NOTE_KEY, true),
+                )
             }
         }
     }

@@ -254,6 +254,7 @@ internal fun presetNoticeRes(notice: PresetNotice): Int = when (notice) {
     PresetNotice.Restored -> R.string.preset_notice_restored
     PresetNotice.RestoreFailed -> R.string.preset_notice_restore_failed
     PresetNotice.Imported -> R.string.preset_notice_imported
+    PresetNotice.ImportedExisting -> R.string.preset_notice_imported_existing
     PresetNotice.ImportFailed -> R.string.preset_notice_import_failed
     PresetNotice.Exported -> R.string.preset_notice_exported
     PresetNotice.ExportFailed -> R.string.preset_notice_export_failed

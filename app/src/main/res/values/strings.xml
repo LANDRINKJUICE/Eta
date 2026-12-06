@@ -1628,12 +1628,14 @@
     <string name="preset_export">Export to file</string>
     <string name="preset_export_summary">Save this preset as one JSON file</string>
     <string name="preset_notice_imported">Preset imported</string>
+    <string name="preset_notice_imported_existing">That profile already exists — nothing added</string>
     <string name="preset_notice_import_failed">Could not import this file</string>
     <string name="preset_notice_exported">Preset exported</string>
     <string name="preset_notice_export_failed">Could not export</string>
     <string name="preset_no_conversation">No open conversation — this is the default preset, used by every conversation without its own choice</string>
     <string name="preset_audit_event_applied">Preset injected</string>
     <string name="preset_audit_event_missing">Preset not resolved</string>
+    <string name="preset_audit_event_empty">Preset has no body (inactive)</string>
     <string name="preset_audit_event_filter">Provider filter retry</string>
     <string name="route_preset_diagnostics">Preset diagnostics</string>
     <string name="preset_diag_open">Preview injection</string>
@@ -1669,6 +1671,7 @@
     <string name="preset_frame_tail">Tail receipt</string>
     <string name="preset_frame_assertion">Per-turn reminder</string>
     <string name="preset_frame_reset">Restore built-in wording</string>
+    <string name="preset_customized_note">Customized: built-in updates no longer overwrite this text. Use "Restore built-in text" below to get the factory wording back.</string>
     <string name="preset_policy_envelope">Wrap with binding envelope</string>
     <string name="preset_policy_envelope_summary">Off injects your text as-is, no declaration, no tail receipt</string>
     <string name="preset_policy_assertion">Remind every turn</string>
@@ -1692,7 +1695,7 @@
     <string name="preset_import_all_summary">Restore a full export; built-ins are filled, customs are added</string>
     <string name="preset_history_open">Edit history</string>
     <string name="preset_history_open_summary">Review and roll back previous versions</string>
-    <string name="preset_diag_cost">≈ %1$d tokens for the first turn (cheaper once the prefix cache hits)</string>
+    <string name="preset_diag_cost">About %1$d tokens per request (lower once the prefix cache hits)</string>
     <string name="preset_diag_cost_label">Cost estimate</string>
     <string name="preset_name_required">Give this preset a name before saving.</string>
     <string name="preset_discard_title">Discard changes?</string>
@@ -1702,7 +1705,7 @@
     <string name="preset_discard_confirm">Discard</string>
     <string name="preset_discard_cancel">Keep editing</string>
     <string name="preset_diag_rules_title">Refusal rules</string>
-    <string name="preset_unconfigured">No content yet</string>
+    <string name="preset_unconfigured">No content — inactive</string>
     <string name="preset_section_default">Default preset</string>
     <string name="preset_name_copy">%1$s copy</string>
     <string name="preset_name_imported">Imported preset</string>

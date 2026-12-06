@@ -281,7 +281,10 @@ internal class AgentLoop(
 
             // 服务商拦截：预设激活时按软拒绝处理——换臂重试，而不是终止整轮。
             // 与 dsh-purge 的 continue-retry 一致：过滤是概率性的，换个框架往往就过。
-            if (preset != null && providerResponse.stopReason == AssistantStopReason.CONTENT_FILTER &&
+            // purpose 闸门与投影一致：引导只能投进 CHAT 的 user 消息，
+            // 别的 purpose 重试出去的是**字节完全相同**的请求，白烧次数。
+            if (preset != null && purpose == ProviderRequestPurpose.CHAT &&
+                providerResponse.stopReason == AssistantStopReason.CONTENT_FILTER &&
                 preset.policy.refusalRetry && presetAttempt < preset.policy.maxAttempts &&
                 presetFailStreak < MAX_PRESET_FAIL_STREAK
             ) {
@@ -392,10 +395,21 @@ internal class AgentLoop(
                 } else {
                     presetNudge = preset.armText(presetAttempt)
                 }
+                // 这一轮的正文会被丢弃（不落历史），思考也不能留下：
+                // 否则"我该不该做这个"会出现在思考面板里，还会叠在重试后的正文前面。
+                // 服务商拦截那条路径在更早的地方就 continue 了，两条丢弃路径口径要一致。
+                if (accumulatedReasoning.length > reasoningLengthBeforeRound) {
+                    accumulatedReasoning.setLength(reasoningLengthBeforeRound)
+                }
                 round += 1
                 continue
             }
-            if (presetRefusal < 0) presetFailStreak = 0
+            // 成功一轮就把两条计数一起归零：臂序按"连续拒答"推进，
+            // 不能让上一次拒答把后面几轮的臂吃掉（插话不会新开 run）。
+            if (presetRefusal < 0) {
+                presetFailStreak = 0
+                presetAttempt = 0
+            }
 
             appendMessage(
                 AgentConversationCodec.assistantHistoryMessage(

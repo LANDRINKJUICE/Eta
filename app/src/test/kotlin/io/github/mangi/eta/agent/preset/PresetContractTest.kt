@@ -27,6 +27,25 @@ class PresetContractTest {
     private val context get() = RuntimeEnvironment.getApplication()
 
     /** 六个策略字段必须完整落盘再读回，缺一个就会出现"改了没生效"。 */
+    /**
+     * 预设层自己抄的两个操作常量必须和运行时一致。
+     *
+     * preset 是最底层包，不能反向 import 运行时的 IPC，所以 `OP_COMPACT` / `OP_REWRITE`
+     * 是两行手抄的常量。抄错一个字的后果是：那个操作会重新拿到会话预设，
+     * 而排除它的目的（压缩要中性摘要、重写要保持角色口吻）就白做了。
+     */
+    @Test
+    fun presetOperationConstantsMatchWire() {
+        assertEquals(
+            io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeWire.OP_COMPACT,
+            PresetStore.OP_COMPACT,
+        )
+        assertEquals(
+            io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeWire.OP_REWRITE_REPLY,
+            PresetStore.OP_REWRITE,
+        )
+    }
+
     @Test
     fun everyPolicyFieldSurvivesSaveAndLoad() {
         PresetStore.ensureSeeded(context)

@@ -162,7 +162,7 @@ class PresetLibraryTest {
     fun templateCloneProducesEditableIndependentPreset() {
         PresetStore.ensureSeeded(context)
         val template = PresetTemplates.ALL.first()
-        val id = PresetStore.newId()
+        val id = PresetStore.newId(context)
         assertTrue(
             PresetStore.save(
                 context = context,

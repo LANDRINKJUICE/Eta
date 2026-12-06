@@ -120,7 +120,11 @@ internal object VertexContentHistory {
             messages.optJSONObject(it)?.let(GeminiEphemeralState::isRunStart) == true
         } ?: (messages.length() - 1 downTo 0).firstOrNull {
             messages.optJSONObject(it)?.let { message ->
-                message.optString("role") == "user" && !message.optBoolean("_eta_observation")
+                message.optString("role") == "user" &&
+                    !message.optBoolean("_eta_observation") &&
+                    // 预设投影承载消息只存在于本次请求：起点回落到它的话，
+                    // 前面整段真实对话都会被折成历史文本，本轮只剩一句重申是活的。
+                    !message.optBoolean("_eta_preset_note")
             } == true
         } ?: messages.length()
 

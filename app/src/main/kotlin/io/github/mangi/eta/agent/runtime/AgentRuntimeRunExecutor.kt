@@ -475,7 +475,11 @@ internal class AgentRuntimeRunExecutor(
                 operation = request.operation,
             )
             // 每个用户可见的 run 记一条：注入了什么、或为什么没注入。排查"到底生效没"只看这里。
-            if (request.operation != AgentRuntimeWire.OP_COMPACT) {
+            // 闸门必须与 `PresetResolver.resolveForOperation` 一致：那两个操作本来就不该带预设，
+            // 若在这里照常记录，每次重写都会多出一条假的 `preset_missing`。
+            if (request.operation != AgentRuntimeWire.OP_COMPACT &&
+                request.operation != AgentRuntimeWire.OP_REWRITE_REPLY
+            ) {
                 if (effectivePreset != null) {
                     PresetAudit.record(
                         context = appContext,
@@ -490,16 +494,33 @@ internal class AgentRuntimeRunExecutor(
                 } else {
                     // 显式 id 与绑定都算：绑定指向一个被删掉的预设时，这里必须留下痕迹，
                     // 否则用户只会看到"改了没生效"。
+                    // 三层都要覆盖：显式 id → 会话绑定 → 默认预设。
+                    // 少最后一层的话，"默认预设指向一个已被删掉的 id"这种情形
+                    // 只在部分入口里留下痕迹（排队/恢复的 run 传的是空 presetId），
+                    // 用户看到的是"我设了默认却有些地方不生效"，而且查不到原因。
+                    //
+                    // 但**显式关掉（`off`）不能记 missing**：那是用户自己关的，
+                    // 报"预设未解析"等于给他一个假告警。所以绑定为 off 时直接不记，
+                    // 也不回落到默认预设。
+                    val bound = PresetStore.binding(appContext, conversationId)
                     val requested = request.config.presetId
                         .takeIf { it.isNotBlank() && it != PresetStore.OFF_ID }
-                        ?: PresetStore.binding(appContext, conversationId)
-                            ?.takeIf { it != PresetStore.OFF_ID }
+                        ?: when {
+                            bound == PresetStore.OFF_ID -> null
+                            !bound.isNullOrBlank() -> bound
+                            else -> PresetStore.defaultPreset(appContext)
+                                ?.takeIf { it != PresetStore.OFF_ID }
+                        }
                     if (requested != null) {
+                        // "预设被删了"和"预设还在、只是正文是空的"是两件事，
+                        // 用同一个事件名会让人按日志去"找回丢失的预设"，而它一直在那儿。
+                        val stillExists = PresetStore.index(appContext).any { it.id == requested }
                         PresetAudit.record(
                             context = appContext,
                             conversationId = conversationId,
                             presetId = requested,
-                            event = "preset_missing",
+                            event = if (stillExists) "preset_empty" else "preset_missing",
+                            reason = if (stillExists) "empty_body" else "",
                         )
                     }
                 }

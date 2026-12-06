@@ -341,6 +341,12 @@ internal object PresetTexts {
     }
 
     /** 每轮固定开销：开头/收尾声明 + 尾部回执 + 重申（按开关计）。 */
+    /**
+     * 估算"一条请求"的固定注入量。
+     *
+     * 注意口径：临场重申是**每条请求**追加一份，一次工具轮有多个 round 就会重复多份；
+     * 这里只按一份算。重试引导与截断续写文案不在这里（它们不是每轮都发）。
+     */
     fun estimateTurnTokens(
         main: String,
         boost: String,
@@ -398,6 +404,22 @@ internal object PresetTexts {
     fun patchUserMessage(message: JSONObject, extra: List<String>): JSONObject {
         val parts = extra.filter { it.isNotBlank() }
         if (parts.isEmpty()) return message
+        // 幂等：同一条消息被重复打补丁时（投影逻辑一旦有分支漏清状态就会累积）。
+        //
+        // 判定刻意做"窄"：多模态数组只认"最后一块正好是这段文本"，字符串只认
+        // "去掉尾部空白后正好以这段文本结尾"。代价是——用户自己的话恰好以同一句结尾时
+        // （比如他复制粘贴了那句重申）这一次补丁会被跳过。
+        // 反过来（判定放宽）风险更大：一旦出现重复注入，模型会读到"被反复强调"的异常信号。
+        val joined = parts.joinToString("\n\n")
+        val alreadyPatched = when (val current = message.opt("content")) {
+            is String -> current.trimEnd().endsWith(joined)
+            is JSONArray -> {
+                val last = current.optJSONObject(current.length() - 1)
+                last?.optString("type") == "text" && last.optString("text") == joined
+            }
+            else -> false
+        }
+        if (alreadyPatched) return message
         val patched = JSONObject(message.toString())
         when (val content = message.opt("content")) {
             is JSONArray -> patched.put(

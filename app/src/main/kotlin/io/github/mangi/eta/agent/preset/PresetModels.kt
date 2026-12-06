@@ -8,8 +8,19 @@ internal enum class PresetToolProfile(val wireValue: String) {
     ;
 
     companion object {
-        fun fromWire(value: String?): PresetToolProfile =
-            entries.firstOrNull { it.wireValue == value?.trim()?.lowercase() } ?: ALL
+        /**
+         * 从落盘值还原档位。
+         *
+         * 字段缺失（老文件没有这一项、或写信封时没带）沿用"照常"；
+         * 但**认不出的值一律收到最严的 NONE**。
+         * 这是存储链路上唯一一条"失败方向朝着放开权限"的默认值：
+         * 策略文件被改坏、或导入未来格式时，绝不能把"不提供工具"的预设悄悄升成"全部工具"。
+         */
+        fun fromWire(value: String?): PresetToolProfile {
+            val normalized = value?.trim()?.lowercase()
+            if (normalized.isNullOrBlank()) return ALL
+            return entries.firstOrNull { it.wireValue == normalized } ?: NONE
+        }
     }
 }
 
@@ -65,6 +76,13 @@ internal data class PresetMeta(
     val name: String,
     val builtin: Boolean,
     val bytes: Int,
+    /**
+     * 内置预设是否被改过（存在 `.custom` 标记）。
+     *
+     * 改过的内置不再跟随 `SEED_VERSION` 升级——这是有意的（不能把用户的正文冲掉），
+     * 但必须在界面上说出来，否则用户永远不知道自己的创造模式收不到后续改进。
+     */
+    val customized: Boolean = false,
 )
 
 /** 一次 run 冻结的预设；为 null 表示当前会话没有启用预设。 */
@@ -74,13 +92,23 @@ internal data class PresetRun(
     val main: String,
     val boost: String,
     val policy: PresetPolicy,
-    /** 四条重试引导；空项回落到内置默认，保证老数据也能用。 */
+    /** 重试引导，条数见 `PresetStore.ARM_COUNT`；空项回落到内置默认，保证老数据也能用。 */
     val arms: List<String> = emptyList(),
     /** 机制文本覆盖；全空时用内置默认。 */
     val frame: PresetFrame = PresetFrame.DEFAULT,
 ) {
+    /**
+     * 第 attempt 次重来的引导文案。
+     *
+     * 回落顺序：用户/内置存下来的那条 → **该预设自己的出厂文案** → 全局兜底句。
+     * 中间那一层不能省：`arms.json` 缺失或读坏时 `arms` 是空表，
+     * 直接掉到全局兜底会让同一个内置预设因为"文件在不在"注入不同的引导
+     * （例如创造模式第 5 臂是"最后一轮：还没给就现在给"，兜底句却是通用那句）。
+     */
     fun armText(attempt: Int): String =
-        arms.getOrNull(attempt - 1)?.takeIf { it.isNotBlank() } ?: PresetTexts.defaultArm(attempt)
+        arms.getOrNull(attempt - 1)?.takeIf { it.isNotBlank() }
+            ?: PresetStore.seedArms(id).getOrNull(attempt - 1)?.takeIf { it.isNotBlank() }
+            ?: PresetTexts.defaultArm(attempt)
 
     /**
      * 实际注入的系统提示正文：开头声明 + 正文 + 收尾声明；关掉约束层时只发正文。

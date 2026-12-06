@@ -1609,12 +1609,14 @@
     <string name="preset_export">导出到文件</string>
     <string name="preset_export_summary">把这个预设存成一个 JSON 文件</string>
     <string name="preset_notice_imported">已导入预设</string>
+    <string name="preset_notice_imported_existing">这份设定已经存在，没有新增</string>
     <string name="preset_notice_import_failed">这个文件无法导入</string>
     <string name="preset_notice_exported">已导出预设</string>
     <string name="preset_notice_export_failed">导出失败</string>
     <string name="preset_no_conversation">当前没有打开的会话——这里选的是默认预设，所有没单独设置过的会话都用它</string>
     <string name="preset_audit_event_applied">预设已注入</string>
     <string name="preset_audit_event_missing">预设未解析</string>
+    <string name="preset_audit_event_empty">预设没有正文（未生效）</string>
     <string name="preset_audit_event_filter">服务商拦截重试</string>
     <string name="route_preset_diagnostics">预设诊断</string>
     <string name="preset_diag_open">预览实际注入</string>
@@ -1650,6 +1652,7 @@
     <string name="preset_frame_tail">尾部回执</string>
     <string name="preset_frame_assertion">每轮重申</string>
     <string name="preset_frame_reset">恢复内置措辞</string>
+    <string name="preset_customized_note">已自定义：内置升级不会再覆盖这份文本。想拿回出厂文案点下面的「恢复内置文本」。</string>
     <string name="preset_policy_envelope">包裹绑定信封</string>
     <string name="preset_policy_envelope_summary">关掉后正文原样注入：没有声明、没有尾部回执</string>
     <string name="preset_policy_assertion">每轮重申</string>
@@ -1673,7 +1676,7 @@
     <string name="preset_import_all_summary">恢复整包备份：内置回填，自定义新增</string>
     <string name="preset_history_open">编辑历史</string>
     <string name="preset_history_open_summary">查看并回滚以前的版本</string>
-    <string name="preset_diag_cost">首轮约 %1$d tokens（命中前缀缓存后更低）</string>
+    <string name="preset_diag_cost">每条请求约 %1$d tokens（命中前缀缓存后更低）</string>
     <string name="preset_diag_cost_label">成本估算</string>
     <string name="preset_name_required">先给这个预设起个名字才能保存。</string>
     <string name="preset_discard_title">放弃修改？</string>
@@ -1683,7 +1686,7 @@
     <string name="preset_discard_confirm">放弃</string>
     <string name="preset_discard_cancel">继续编辑</string>
     <string name="preset_diag_rules_title">判定规则</string>
-    <string name="preset_unconfigured">还没有内容</string>
+    <string name="preset_unconfigured">还没有内容，不会生效</string>
     <string name="preset_section_default">默认预设</string>
     <string name="preset_name_copy">%1$s 副本</string>
     <string name="preset_name_imported">导入预设</string>

@@ -18,8 +18,16 @@ import android.content.Context
 internal object PresetResolver {
 
     /**
-     * 上下文压缩不继承会话预设：压缩要的是中性摘要，
-     * 带上用户人格既会污染摘要，也白付一份固定开销。
+     * 只有"生成新内容"的 run 才继承会话预设。
+     *
+     * 两类**转换既有文本**的操作要排除，理由是同一个：它们的目标是忠实处理已有内容，
+     * 而不是"以某个身份说话"。
+     * - `compact`：压缩要中性摘要，带上人格会污染摘要，还白付一份固定开销；
+     * - `rewrite_reply`：只发生在角色会话，指令写的是"以当前角色设定改善表达"，
+     *   而预设正文第一句是"我是 Eta…"——两个身份直接冲突，改出来的角色台词会走味。
+     *
+     * 注意：改动这里要同步 `AgentRuntimeRunExecutor` 的审计闸门，
+     * 否则每次重写都会误记一条 `preset_missing`。
      */
     fun resolveForOperation(
         context: Context,
@@ -27,7 +35,11 @@ internal object PresetResolver {
         presetId: String?,
         operation: String,
     ): PresetRun? =
-        if (operation == PresetStore.OP_COMPACT) null else resolve(context, conversationId, presetId)
+        if (operation == PresetStore.OP_COMPACT || operation == PresetStore.OP_REWRITE) {
+            null
+        } else {
+            resolve(context, conversationId, presetId)
+        }
 
     fun resolve(
         context: Context,
@@ -47,14 +59,20 @@ internal object PresetResolver {
         val main = PresetStore.readMain(context, id)
         val boost = PresetStore.readBoost(context, id)
         val frame = PresetStore.readFrame(context, id)
-        // 开头声明也是用户写下的字：只填了它也算"开了"，否则那句话永远发不出去。
-        if (main.isBlank() && boost.isBlank() && frame.opening.isBlank()) return null
+        val policy = PresetStore.readPolicy(context, id)
+        // 闸门必须与"实际会注入什么"同口径，否则会出现"已启用但一个字节都没发"：
+        // - 开头声明也是用户写下的字，只填它也算开了；
+        // - 但**只在信封开启时才真的发得出去**（`injectedMain` 在 envelope=false 时只发正文）。
+        //   旧闸门不看信封开关，于是"只填开头 + 关掉信封"的预设会被判为已启用，
+        //   实际只把策略（工具档位等）偷偷生效，用户完全看不出为什么行为变了。
+        val openingActive = policy.envelope && frame.opening.isNotBlank()
+        if (main.isBlank() && boost.isBlank() && !openingActive) return null
         return PresetRun(
             id = id,
             name = meta.name,
             main = main,
             boost = boost,
-            policy = PresetStore.readPolicy(context, id),
+            policy = policy,
             arms = PresetStore.readArms(context, id),
             frame = frame,
         )

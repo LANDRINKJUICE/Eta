@@ -37,6 +37,12 @@ internal object PresetStore {
     private const val ARMS_SUFFIX = ".arms.json"
     private const val FRAME_SUFFIX = ".frame.json"
     private const val CUSTOM_SUFFIX = ".custom"
+    private const val BAD_SUFFIX = ".bad"
+    private const val BAK_SUFFIX = ".bak"
+    private const val DELETED_SUFFIX = ".deleted"
+
+    /** 绑定表缓存条目：带上文件签名，别的进程改过这张表时能发现。 */
+    private data class BindingSnapshot(val signature: Long, val map: Map<String, String>)
 
     /**
      * 可编辑的重试引导条数。
@@ -54,6 +60,14 @@ internal object PresetStore {
     /** 系统内部操作名；与 AgentRuntimeWire.OP_COMPACT 保持一致，避免预设包反向依赖 runtime。 */
     const val OP_COMPACT = "compact"
 
+    /**
+     * 与 `AgentRuntimeWire.OP_REWRITE_REPLY` 同值。
+     *
+     * 这里不直接引用运行时包：preset 是最底层，反向依赖 IPC 会把编译单元绑在一起。
+     * 一致性由 `PresetContractTest.presetOperationConstantsMatchWire` 守住。
+     */
+    const val OP_REWRITE = "rewrite_reply"
+
     const val EXCHANGE_FORMAT = "eta-preset"
     const val EXCHANGE_ALL_FORMAT = "eta-presets"
     const val EXCHANGE_VERSION = 1
@@ -64,8 +78,13 @@ internal object PresetStore {
     private val ID_PATTERN = Regex("^[a-z0-9][a-z0-9-]{0,39}$")
     private val lock = Any()
 
-    /** 按 filesDir 缓存的绑定关系；进程内读优先，避免刚选完就发送时读到旧文件。 */
-    private val bindingCache = ConcurrentHashMap<String, Map<String, String>>()
+    /**
+     * 按 filesDir 缓存的绑定关系；进程内读优先，避免刚选完就发送时读到旧文件。
+     *
+     * 带上文件的 mtime+size 做签名：有第二个进程（注入进程 / 将来的独立 runtime 进程）
+     * 改过这张表时，本进程能立刻发现而不是一直用启动时那份。
+     */
+    private val bindingCache = ConcurrentHashMap<String, BindingSnapshot>()
 
     fun isValidId(id: String): Boolean = id != OFF_ID && ID_PATTERN.matches(id)
 
@@ -79,7 +98,24 @@ internal object PresetStore {
         val frame: PresetFrame,
     )
 
-    fun newId(): String = "custom-" + UUID.randomUUID().toString().take(8)
+    /**
+     * 新 id：先用 8 位，撞上已有条目就加长重摇。
+     *
+     * 撞了不会报错——`save` 会走覆盖分支，把别人那份正文直接替换掉。所以必须查重，
+     * 且要在同一把锁里查：两个线程同时 `create` 会读到同一份快照。
+     * `context` 不带默认值：留个可空重载，查重就会静默失效。
+     */
+    fun newId(context: Context): String = synchronized(lock) {
+        val existing = runCatching { index(context) }.getOrNull()
+            ?.mapTo(mutableSetOf()) { it.id }
+            .orEmpty()
+        repeat(8) { attempt ->
+            val raw = UUID.randomUUID().toString().replace("-", "")
+            val candidate = "custom-" + raw.take(8 + attempt * 2)
+            if (candidate !in existing) return@synchronized candidate
+        }
+        "custom-" + UUID.randomUUID().toString().replace("-", "")
+    }
 
     fun root(context: Context): File = File(context.filesDir, DIR_NAME)
 
@@ -149,13 +185,35 @@ internal object PresetStore {
     fun ensureSeeded(context: Context) {
         synchronized(lock) {
             val dir = root(context)
-            if (dir.isDirectory && File(dir, INDEX_FILE).isFile) {
-                migrateSeed(context)
+            if (dir.isDirectory && usableIndex(context)) {
+                // 迁移写盘可能抛（writeText 在 rename 双失败时会抛）：
+                // 这里必须兜住，否则异常会顺着 index() → resolve() 冒到调用方，
+                // 把"预设坏了"升级成"聊天不可用"，与整个类的 fail-open 前提相反。
+                runCatching { migrateSeed(context) }.onFailure { throwable ->
+                    AndroidAgentLogger.warnThrottled("preset_migrate_failed") {
+                        "Preset seed migrate failed: type=${throwable.safeLogType()}"
+                    }
+                }
                 return
             }
             runCatching {
                 if (!dir.isDirectory) dir.mkdirs()
+                // 列目录失败就整个中止：宁可这次不重建，也不能把索引写成"只有三条内置"。
+                val alive = existingIds(context) ?: return@runCatching
                 val index = JSONArray()
+                // 索引丢了不等于内容丢了：先把磁盘上还活着的预设反推回索引，
+                // 否则用户自建的预设会变成孤儿（列表看不到、resolver 取不到、绑定静默失效）。
+                // 非内置的只能靠文件名反推 id（名字已经丢了，先用 id 顶上，用户可改）。
+                // 内置一律交给 seed 写，避免同一个 id 在索引里出现两条。
+                alive.filterNot { PresetTexts.isBuiltinId(it) }
+                    .forEach { recovered ->
+                        index.put(
+                            JSONObject()
+                                .put("id", recovered)
+                                .put("name", recovered)
+                                .put("builtin", false),
+                        )
+                    }
                 builtinSeeds().forEach { item ->
                     seed(
                         context, item.id, item.name, item.main, item.boost, item.policy, index,
@@ -172,6 +230,47 @@ internal object PresetStore {
         }
     }
 
+    /**
+     * 索引能不能用。
+     *
+     * 只看"文件存在"是不够的：截断 / 空文件 / 被外部改坏的 JSON 会一直进迁移分支，
+     * 而迁移把 `renameBuiltins` 判为失败、不落版本号 —— 于是**每次 `index()` 都重刷一遍
+     * 三条内置的全部内容**（每轮对话、每次保存、导出的每一行都触发），永远不收敛。
+     * 这种索引一律当"没有"，走重建分支——重建只依赖磁盘上的 `.md`，不依赖这份坏文件。
+     */
+    private fun usableIndex(context: Context): Boolean {
+        val file = File(root(context), INDEX_FILE)
+        if (!file.isFile) return false
+        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return false
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return false
+        return (0 until array.length())
+            .any { array.optJSONObject(it)?.optString("id")?.trim()?.let(::isValidId) == true }
+    }
+
+    /**
+     * 目录里还剩哪些预设 id。
+     *
+     * 只看主正文文件（`<id>.md`）：它是"这条预设存在"的唯一锚点，
+     * `.boost.md` 与 `.policy.json` 都可能是残留。
+     */
+    private fun existingIds(context: Context): List<String>? {
+        val dir = root(context)
+        // 读不到目录 ≠ 目录为空：当成空表会让重建把索引写成"只有三条内置"，
+        // 之后重建分支再也不会跑，用户的自定义预设就永久变孤儿。
+        val files = runCatching { dir.listFiles() }.getOrNull() ?: return null
+        if (files.isEmpty() && !dir.isDirectory) return null
+        return files.asSequence()
+            .map { it.name }
+            // 先排除强化段：`.boost.md` 也以 `.md` 结尾，靠 id 校验兜底虽然也能挡住，
+            // 但那是在依赖"id 不许带点"这条偶然规则，不如写明。
+            .filterNot { it.endsWith(BOOST_SUFFIX) }
+            .mapNotNull { name -> name.takeIf { it.endsWith(TEXT_SUFFIX) }?.removeSuffix(TEXT_SUFFIX) }
+            .filter { isValidId(it) }
+            .distinct()
+            .sorted()
+            .toList()
+    }
+
     private fun seed(
         context: Context,
         id: String,
@@ -183,6 +282,18 @@ internal object PresetStore {
         arms: List<String> = emptyList(),
         frame: PresetFrame = PresetFrame.DEFAULT,
     ) {
+        // 与 migrateSeed 同一口径：改过的内置不能被出厂文本顶掉。
+        // 但"标了改过、正文却没了"是另一种情况——那是文件被外部删掉，
+        // 这时补回出厂正文总比留一条空预设强。
+        if (customFile(context, id).isFile && textFile(context, id).isFile) {
+            index.put(
+                JSONObject()
+                    .put("id", id)
+                    .put("name", name)
+                    .put("builtin", PresetTexts.isBuiltinId(id)),
+            )
+            return
+        }
         writeText(textFile(context, id), main)
         if (boost.isNotBlank()) writeText(boostFile(context, id), boost)
         writeText(policyFile(context, id), policyToJson(policy).toString())
@@ -210,9 +321,20 @@ internal object PresetStore {
             metas.add(
                 PresetMeta(
                     id = id,
-                    name = item.optString("name").trim().ifBlank { id },
-                    builtin = item.optBoolean("builtin", false),
+                    // 内置名字与 builtin 一样是派生值：改名同步只在版本升级时跑，
+                    // 索引里的旧名字会一直显示到下一次升级，模型还能拿它去"改名"，
+                    // 而 save() 又会改回种子名 —— 一次什么都没变的写入 + 一条历史快照。
+                    name = if (PresetTexts.isBuiltinId(id)) {
+                        builtinSeeds().firstOrNull { it.id == id }?.name ?: id
+                    } else {
+                        item.optString("name").trim().ifBlank { id }
+                    },
+                    // builtin 是 id 的派生值，不从 JSON 读：索引一旦被写坏或漏写，
+                    // 内置会以 builtin=false 回归，随后就能被改名、被删除，
+                    // 模型拿到的 id 也会从 builtin-1 退回内部名（armor）。
+                    builtin = PresetTexts.isBuiltinId(id),
                     bytes = sizeOf(context, id),
+                    customized = PresetTexts.isBuiltinId(id) && customFile(context, id).isFile,
                 ),
             )
         }
@@ -308,7 +430,13 @@ internal object PresetStore {
         val metas = index(context).toMutableList()
         val existing = metas.indexOfFirst { it.id == id }
         // 内置名称固定：调用方传了别的名字也不改，界面与工具层已各自拦过一道。
-        val builtinName = metas.getOrNull(existing)?.takeIf { PresetTexts.isBuiltinId(id) }?.name
+        // 名字从种子取而不是从索引取：索引丢过条目时 metas 里没有这一条，
+        // 那样调用方传什么名字就写什么，内置会被改名。
+        val builtinName = if (PresetTexts.isBuiltinId(id)) {
+            builtinSeeds().firstOrNull { it.id == id }?.name
+        } else {
+            null
+        }
         val cleanName = builtinName ?: name.trim().take(MAX_NAME_CHARS).ifBlank { id }
         // 覆盖前先留一份旧版本；新建或旧版本为空时不记，避免历史里堆空条目。
         // 历史是附加能力：它失败绝不能挡住保存本身。
@@ -317,6 +445,9 @@ internal object PresetStore {
                 ?.let { previous -> PresetHistory.record(context, id, previous) }
         }
         return runCatching {
+            // 标记先写：中途被杀时宁可留下"标了但其实没改"，也不能留下"改了但没标"——
+            // 后者会在下一次种子升级时被出厂文本静默覆盖，而用户不会想到去回滚。
+            if (PresetTexts.isBuiltinId(id)) writeText(customFile(context, id), "1")
             writeText(textFile(context, id), main)
             if (boost.isBlank()) {
                 boostFile(context, id).delete()
@@ -326,12 +457,18 @@ internal object PresetStore {
             writeText(policyFile(context, id), policyToJson(policy.normalized()).toString())
             writeArms(context, id, arms)
             writeFrame(context, id, frame)
-            if (PresetTexts.isBuiltinId(id)) writeText(customFile(context, id), "1")
             val bytes = sizeOf(context, id)
             if (existing >= 0) {
                 metas[existing] = metas[existing].copy(name = cleanName, bytes = bytes)
             } else {
-                metas.add(PresetMeta(id = id, name = cleanName, builtin = false, bytes = bytes))
+                metas.add(
+                    PresetMeta(
+                        id = id,
+                        name = cleanName,
+                        builtin = PresetTexts.isBuiltinId(id),
+                        bytes = bytes,
+                    ),
+                )
             }
             writeIndex(context, metas)
             true
@@ -346,7 +483,7 @@ internal object PresetStore {
     /** 新建预设；给 fromId 时整份克隆（正文、强化段、策略、四臂），用于"复制内置再改"。 */
     fun create(context: Context, name: String, fromId: String? = null): String? {
         val source = fromId?.takeIf { isValidId(it) }
-        val id = newId()
+        val id = newId(context)
         val main = source?.let { readMain(context, it) } ?: ""
         val boost = source?.let { readBoost(context, it) } ?: ""
         val policy = source?.let { readPolicy(context, it) } ?: PresetPolicy.DEFAULT
@@ -359,19 +496,34 @@ internal object PresetStore {
     fun delete(context: Context, id: String): Boolean = synchronized(lock) {
         if (!isValidId(id)) return false
         val metas = index(context)
-        val target = metas.firstOrNull { it.id == id } ?: return false
-        if (target.builtin) return false
+        if (metas.none { it.id == id }) return false
+        // 内置身份按 id 派生，不信索引里的标记：索引丢过条目时那个标记会是 false，
+        // 一旦信它，内置就能被删掉，而 restoreBuiltin 不补索引，等于永久消失。
+        if (PresetTexts.isBuiltinId(id)) return false
+        // 顺序是"先摘条目、再删内容"。
+        // 反过来先删文件的话，中途失败会留下"内容没了、列表里还在"的幽灵条目：
+        // 绑定它的会话静默失去预设，而历史已经被清掉，连回滚都没有。
         return runCatching {
-            textFile(context, id).delete()
+            writeIndex(context, metas.filterNot { it.id == id })
+            dropBindings(context, id)
+            if (defaultPreset(context) == id) setDefaultPreset(context, null)
+            // 到这里条目已经不可见了。内容文件删不掉时**必须留墓碑**：
+            // 索引重建是靠磁盘上的 `<id>.md` 反推的，留着正文等于让这条"已删除"的预设
+            // 在下一次重建时复活，名字还会退化成 id。
+            if (!textFile(context, id).delete() && textFile(context, id).isFile) {
+                textFile(context, id).renameTo(
+                    File(root(context), id + TEXT_SUFFIX + DELETED_SUFFIX),
+                )
+                AndroidAgentLogger.warnThrottled("preset_delete_incomplete") {
+                    "Preset content delete failed; tombstoned"
+                }
+            }
             boostFile(context, id).delete()
             policyFile(context, id).delete()
             armsFile(context, id).delete()
             frameFile(context, id).delete()
             customFile(context, id).delete()
             PresetHistory.clear(context, id)
-            writeIndex(context, metas.filterNot { it.id == id })
-            dropBindings(context, id)
-            if (defaultPreset(context) == id) setDefaultPreset(context, null)
             true
         }.getOrDefault(false)
     }
@@ -383,26 +535,107 @@ internal object PresetStore {
      * 版本号落盘，避免每次启动都覆盖。
      */
     private fun migrateSeed(context: Context) {
+        // 自愈不受版本号约束，每次 index() 都跑一遍（几次 stat，可忽略）：
+        // 内置正文被删、索引条目丢失都不该等到下次升级才修——
+        // 正文没了会表现为"还没有内容"，而绑定它的会话直接静默失去预设。
+        healMissingBuiltinContent(context)
+        var indexFailed = false
+        runCatching { ensureBuiltinIndexEntries(context) }.onFailure { indexFailed = true }
+
         val versionFile = File(root(context), SEED_FILE)
         val current = runCatching { versionFile.readText().trim().toInt() }.getOrNull() ?: 1
         if (current >= SEED_VERSION) return
-        runCatching {
-            builtinSeeds().forEach { item ->
-                if (customFile(context, item.id).isFile) return@forEach
-                writeText(textFile(context, item.id), item.main)
-                if (item.boost.isBlank()) {
-                    boostFile(context, item.id).delete()
-                } else {
+
+        var failed = if (indexFailed) 1 else 0
+        builtinSeeds().forEach { item ->
+            if (customFile(context, item.id).isFile) return@forEach
+            runCatching { writeBuiltinContent(context, item) }.onFailure { failed += 1 }
+        }
+        // 名字同步与索引补齐也算进成败：**只有全部成功才落版本号**。
+        // 旧实现用一个 runCatching 包住整个循环，任意一条写失败就把后面全跳过、
+        // 版本号还照写，半升级状态会被永久固定住（下次启动看到版本已最新就不再试）。
+        if (!renameBuiltins(context)) failed += 1
+        if (failed > 0) {
+            AndroidAgentLogger.warnThrottled("preset_seed_partial") {
+                "Preset seed migration incomplete: $failed step(s) failed"
+            }
+            return
+        }
+        if (!File(root(context), INDEX_FILE).isFile) return
+        writeText(versionFile, SEED_VERSION.toString())
+    }
+
+    /** 把一条内置的出厂内容整体写到磁盘。 */
+    private fun writeBuiltinContent(context: Context, item: BuiltinSeed) {
+        writeText(textFile(context, item.id), item.main)
+        if (item.boost.isBlank()) {
+            boostFile(context, item.id).delete()
+        } else {
+            writeText(boostFile(context, item.id), item.boost)
+        }
+        writeText(policyFile(context, item.id), policyToJson(item.policy).toString())
+        writeArms(context, item.id, item.arms)
+        writeFrame(context, item.id, item.frame)
+    }
+
+    /**
+     * 内置文件丢了就**逐个补回来**。
+     *
+     * 只补缺的那一份：用户改过的内置可能只丢了正文文件，强化段、策略、四臂、机制文本
+     * 都还是他自己的版本；整体重写会把它们一起冲回出厂值，而 `.custom` 标记还在、
+     * 界面还显示"已自定义"，用户完全不会察觉自己的东西被换掉了。
+     */
+    private fun healMissingBuiltinContent(context: Context) {
+        builtinSeeds().forEach { item ->
+            val customized = customFile(context, item.id).isFile
+            runCatching {
+                // 正文是"这条预设还在"的锚点：它没了，整条就是坏的，补回出厂正文。
+                if (!textFile(context, item.id).isFile) writeText(textFile(context, item.id), item.main)
+                // 但其它槽位"文件不存在"是**正常状态**：用户清空强化段、清空重试引导时，
+                // 写入路径本来就是删文件。只有没被改过的内置才允许补出厂值，
+                // 否则等于把用户主动清空的选择覆盖回去。
+                if (customized) return@runCatching
+                if (!boostFile(context, item.id).isFile && item.boost.isNotBlank()) {
                     writeText(boostFile(context, item.id), item.boost)
                 }
-                writeText(policyFile(context, item.id), policyToJson(item.policy).toString())
-                writeArms(context, item.id, item.arms)
-                writeFrame(context, item.id, item.frame)
+                if (!policyFile(context, item.id).isFile) {
+                    writeText(policyFile(context, item.id), policyToJson(item.policy).toString())
+                }
+                if (!armsFile(context, item.id).isFile && item.arms.any { it.isNotBlank() }) {
+                    writeArms(context, item.id, item.arms)
+                }
+                if (!frameFile(context, item.id).isFile && item.frame != PresetFrame.DEFAULT) {
+                    writeFrame(context, item.id, item.frame)
+                }
             }
-            renameBuiltins(context)
-            if (!File(root(context), INDEX_FILE).isFile) return
-            writeText(versionFile, SEED_VERSION.toString())
         }
+    }
+
+    /**
+     * 把索引里缺的内置条目补上。
+     *
+     * 新增一条内置时，`migrateSeed` 只写文件、不碰索引，于是老用户列表里永远看不到它。
+     * 这里只"补缺"，不动已有条目（含无法解析的脏数据）。
+     */
+    private fun ensureBuiltinIndexEntries(context: Context) {
+        val file = File(root(context), INDEX_FILE)
+        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return
+        val present = (0 until array.length())
+            .mapNotNull { array.optJSONObject(it)?.optString("id") }
+            .toSet()
+        var changed = false
+        builtinSeeds().forEach { item ->
+            if (item.id in present) return@forEach
+            array.put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("name", item.name)
+                    .put("builtin", true),
+            )
+            changed = true
+        }
+        if (changed) writeText(file, array.toString())
     }
 
     /**
@@ -410,11 +643,14 @@ internal object PresetStore {
      *
      * 用户改不了内置名称（编辑器里名称字段是禁用的），所以这里可以安全覆盖；
      * 名字本身也可能是"这是个破解/越狱开关"的线索，必须跟着版本一起换掉。
+     *
+     * 返回 false 表示"该做的没做成"（索引读不出），调用方据此决定要不要落版本号。
      */
-    private fun renameBuiltins(context: Context) {
+    private fun renameBuiltins(context: Context): Boolean {
         val file = File(root(context), INDEX_FILE)
-        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
-        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return
+        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: return !file.isFile
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return false
         val byId = builtinSeeds().associateBy { it.id }
         var changed = false
         for (index in 0 until array.length()) {
@@ -426,6 +662,7 @@ internal object PresetStore {
             }
         }
         if (changed) writeText(file, array.toString())
+        return true
     }
 
     /** 把内置预设的正文恢复成出厂值；自定义预设不动。 */
@@ -469,6 +706,27 @@ internal object PresetStore {
         return bindings(context)[id]
     }
 
+    /** 绑定表的三种读法结果。 */
+    private sealed interface BindingsLoaded {
+        data class Ok(val map: Map<String, String>) : BindingsLoaded
+        data object Absent : BindingsLoaded
+        data object Corrupt : BindingsLoaded
+    }
+
+    private fun bindingsSignature(context: Context): Long {
+        val file = File(root(context), BINDINGS_FILE)
+        return if (file.isFile) (file.lastModified() shl 20) xor file.length() else -1L
+    }
+
+    private fun loadBindings(context: Context): BindingsLoaded {
+        val file = File(root(context), BINDINGS_FILE)
+        if (!file.isFile) return BindingsLoaded.Absent
+        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: return BindingsLoaded.Corrupt
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return BindingsLoaded.Corrupt
+        return BindingsLoaded.Ok(flattenBindings(json))
+    }
+
     /**
      * 绑定关系的权威读法：进程内缓存优先，落盘只是持久化。
      *
@@ -477,24 +735,70 @@ internal object PresetStore {
      */
     fun bindings(context: Context): Map<String, String> {
         val key = root(context).absolutePath
-        bindingCache[key]?.let { return it }
-        val parsed = runCatching { readBindings(context)?.let(::flattenBindings) }.getOrNull() ?: emptyMap()
-        bindingCache[key] = parsed
-        return parsed
+        val signature = bindingsSignature(context)
+        bindingCache[key]?.takeIf { it.signature == signature }?.let { return it.map }
+        return when (val loaded = loadBindings(context)) {
+            is BindingsLoaded.Ok -> {
+                bindingCache[key] = BindingSnapshot(signature, loaded.map)
+                loaded.map
+            }
+            BindingsLoaded.Absent -> {
+                bindingCache[key] = BindingSnapshot(signature, emptyMap())
+                emptyMap()
+            }
+            // 读坏了**不能**当成空表缓存：否则下一次写绑定会拿这张假空表整表覆盖，
+            // 把所有会话的绑定一起清掉。这里不缓存，让调用方每次都重读，
+            // 写入侧走 writableBindings 先备份再重建。
+            BindingsLoaded.Corrupt -> emptyMap()
+        }
     }
+
+    /**
+     * 写绑定表时的基底。
+     *
+     * 读坏了先把坏文件改名成 `.bad` 留证，再从空表重建——
+     * 直接覆盖会把用户唯一的线索也弄没。
+     */
+    /** 写绑定表时的基底；`needsWrite` 表示"坏文件已被挪走，必须落一份新表"。 */
+    private data class BindingsBase(val map: Map<String, String>, val needsWrite: Boolean)
+
+    private fun writableBindings(context: Context): BindingsBase =
+        when (val loaded = loadBindings(context)) {
+            is BindingsLoaded.Ok -> BindingsBase(loaded.map, needsWrite = false)
+            BindingsLoaded.Absent -> BindingsBase(emptyMap(), needsWrite = false)
+            BindingsLoaded.Corrupt -> {
+                runCatching {
+                    val file = File(root(context), BINDINGS_FILE)
+                    file.renameTo(File(root(context), BINDINGS_FILE + BAD_SUFFIX))
+                }.onFailure { throwable ->
+                    AndroidAgentLogger.warnThrottled("preset_binding_backup_failed") {
+                        "Preset binding backup failed: type=${throwable.safeLogType()}"
+                    }
+                }
+                // 坏文件已经被挪走：哪怕这次"没有要改的条目"，也必须写回一份空表，
+                // 否则 bindings.json 从此不存在，看起来像"所有绑定被清空"。
+                BindingsBase(emptyMap(), needsWrite = true)
+            }
+        }
 
     fun setBinding(context: Context, conversationId: String, presetId: String?) {
         val id = conversationId.takeIf { it.isNotBlank() } ?: return
         val key = root(context).absolutePath
         synchronized(lock) {
-            val next = LinkedHashMap(bindings(context))
+            val base = writableBindings(context)
+            val next = LinkedHashMap(base.map)
             if (presetId.isNullOrBlank()) next.remove(id) else next[id] = presetId
-            bindingCache[key] = next
-            runCatching {
+            val written = runCatching {
                 writeText(File(root(context), BINDINGS_FILE), toBindingsJson(next).toString())
-            }.onFailure { throwable ->
+            }.isSuccess
+            if (written) {
+                // 写完再缓存：签名取自写后的文件，下一次读不用再读一遍盘。
+                bindingCache[key] = BindingSnapshot(bindingsSignature(context), next)
+            } else {
+                // 没写进去就别在缓存里假装成功：下一次读回落到磁盘的真实状态。
+                bindingCache.remove(key)
                 AndroidAgentLogger.warnThrottled("preset_binding_failed") {
-                    "Preset binding failed: type=${throwable.safeLogType()}"
+                    "Preset binding failed: write rejected"
                 }
             }
         }
@@ -504,12 +808,17 @@ internal object PresetStore {
         if (conversationIds.isEmpty()) return
         val key = root(context).absolutePath
         synchronized(lock) {
-            val next = LinkedHashMap(bindings(context))
+            val base = writableBindings(context)
+            val next = LinkedHashMap(base.map)
             val removed = conversationIds.filter { next.remove(it) != null }
-            if (removed.isEmpty()) return
-            bindingCache[key] = next
-            runCatching {
+            if (removed.isEmpty() && !base.needsWrite) return
+            val written = runCatching {
                 writeText(File(root(context), BINDINGS_FILE), toBindingsJson(next).toString())
+            }.isSuccess
+            if (written) {
+                bindingCache[key] = BindingSnapshot(bindingsSignature(context), next)
+            } else {
+                bindingCache.remove(key)
             }
         }
     }
@@ -558,8 +867,24 @@ internal object PresetStore {
         writeText(armsFile(context, id), json.toString())
     }
 
+    /**
+     * 重写索引。
+     *
+     * `index()` 会跳过 id 不合法的条目，所以不能拿它的结果直接做全量基底：
+     * 那样保存任意一份预设时，索引里那条"读不出来"的记录就被永久删掉了，
+     * 而它的 `.md` 还留在磁盘上变成孤儿。这里把原始数组里无法解析的条目原样带回。
+     */
     private fun writeIndex(context: Context, metas: List<PresetMeta>) {
+        val keptIds = metas.mapTo(mutableSetOf()) { it.id }
         val array = JSONArray()
+        rawIndexEntries(context).forEach { raw ->
+            // 用 opt 而不是 optString：`"id": null` 时 optString 会返回字符串 "null"，
+            // 那是个**合法 id**，这条脏记录会被当成正常条目接管，反而被删掉。
+            val rawId = (raw.opt("id") as? String)?.trim().orEmpty()
+            // 认得出的用新值覆盖；认不出（id 非法/缺 id）的原样保留。
+            if (rawId.isNotEmpty() && isValidId(rawId) && rawId in keptIds) return@forEach
+            if (rawId.isEmpty() || !isValidId(rawId)) array.put(raw)
+        }
         metas.forEach { meta ->
             array.put(
                 JSONObject()
@@ -571,23 +896,29 @@ internal object PresetStore {
         writeText(File(root(context), INDEX_FILE), array.toString())
     }
 
-    private fun dropBindings(context: Context, presetId: String) {
-        val key = root(context).absolutePath
-        val current = bindings(context)
-        val stale = current.filterValues { it == presetId }.keys
-        if (stale.isEmpty()) return
-        val next = LinkedHashMap(current).apply { stale.forEach(::remove) }
-        bindingCache[key] = next
-        runCatching {
-            writeText(File(root(context), BINDINGS_FILE), toBindingsJson(next).toString())
-        }
+    /** 索引文件的原始条目；读不出就当空表。 */
+    private fun rawIndexEntries(context: Context): List<JSONObject> {
+        val file = File(root(context), INDEX_FILE)
+        if (!file.isFile) return emptyList()
+        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
     }
 
-    private fun readBindings(context: Context): JSONObject? {
-        val file = File(root(context), BINDINGS_FILE)
-        if (!file.isFile) return null
-        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
-        return runCatching { JSONObject(raw) }.getOrNull()
+    private fun dropBindings(context: Context, presetId: String) {
+        val key = root(context).absolutePath
+        val base = writableBindings(context)
+        val stale = base.map.filterValues { it == presetId }.keys
+        if (stale.isEmpty() && !base.needsWrite) return
+        val next = LinkedHashMap(base.map).apply { stale.forEach(::remove) }
+        val written = runCatching {
+            writeText(File(root(context), BINDINGS_FILE), toBindingsJson(next).toString())
+        }.isSuccess
+        if (written) {
+            bindingCache[key] = BindingSnapshot(bindingsSignature(context), next)
+        } else {
+            bindingCache.remove(key)
+        }
     }
 
     /** 单份导出对象；批量导出复用同一份结构，避免两套格式。 */
@@ -609,7 +940,9 @@ internal object PresetStore {
                 .put("continueOnTruncation", policy.continueOnTruncation)
                 .put("envelope", policy.envelope)
                 .put("turnAssertion", policy.turnAssertion)
-                .put("arms", JSONArray(readArms(context, id).ifEmpty { PresetTexts.defaultArms() }))
+                // 不归一成默认臂：把"用户清空了引导"写成默认臂，
+                // 会让同一份导出在两端表现不一致（见 matchesCurrent 的注释）。
+                .put("arms", JSONArray(readArms(context, id)))
                 .put("frame", frameToJson(readFrame(context, id)))
         }.getOrNull()
     }
@@ -627,8 +960,16 @@ internal object PresetStore {
         if (main.length > MAX_TEXT_CHARS || boost.length > MAX_TEXT_CHARS) return null
         val name = json.optString("name").trim().take(MAX_NAME_CHARS)
             .ifBlank { AppStrings.get(R.string.preset_name_imported, "导入预设") }
+        // 认不出的档位整份拒绝，而不是静默收成某个值：
+        // 导入一份未来格式/被手改过的文件时，最不该发生的就是"权限被悄悄改掉"。
+        val rawTools = json.optString("tools").trim().lowercase()
+        val tools = if (rawTools.isBlank()) {
+            PresetToolProfile.ALL
+        } else {
+            PresetToolProfile.entries.firstOrNull { it.wireValue == rawTools } ?: return null
+        }
         val policy = PresetPolicy(
-            tools = PresetToolProfile.fromWire(json.optString("tools")),
+            tools = tools,
             refusalRetry = json.optBoolean("refusalRetry", false),
             maxAttempts = json.optInt("maxAttempts", 4),
             continueOnTruncation = json.optBoolean("continueOnTruncation", false),
@@ -660,11 +1001,17 @@ internal object PresetStore {
         return PresetDraft(name, main, boost, policy, arms, frame)
     }
 
-    /** 导入一个导出文件；成功后返回新 id。 */
+    /** 导入一个导出文件；成功后返回该预设 id（可能是已存在的内置，见下）。 */
     fun importJson(context: Context, text: String): String? {
         val json = runCatching { JSONObject(text) }.getOrNull() ?: return null
         val draft = parseExchange(json) ?: return null
-        val id = newId()
+        // 与全量导入同一口径：导出文件带 id，内置且内容完全一致就直接认领，
+        // 不要再造一份同名副本——否则同一份文件走"单份导入"和"整包导入"会得到两种结果。
+        val sourceId = json.optString("id")
+        if (PresetTexts.isBuiltinId(sourceId) && matchesCurrent(context, sourceId, draft)) {
+            return sourceId
+        }
+        val id = newId(context)
         return if (save(context, id, draft.name, draft.main, draft.boost, draft.policy, draft.arms, draft.frame)) {
             id
         } else {
@@ -709,7 +1056,7 @@ internal object PresetStore {
             val draft = parseExchange(item) ?: continue
             val sourceId = item.optString("id")
             if (PresetTexts.isBuiltinId(sourceId) && matchesCurrent(context, sourceId, draft)) continue
-            if (save(context, newId(), draft.name, draft.main, draft.boost, draft.policy, draft.arms, draft.frame)) {
+            if (save(context, newId(context), draft.name, draft.main, draft.boost, draft.policy, draft.arms, draft.frame)) {
                 imported += 1
             }
         }
@@ -726,19 +1073,41 @@ internal object PresetStore {
         readMain(context, id) == draft.main &&
             readBoost(context, id) == draft.boost &&
             readPolicy(context, id) == draft.policy &&
-            readArms(context, id).ifEmpty { PresetTexts.defaultArms() } == draft.arms &&
+            // 空就是空：运行时"文件不存在"与"清空"都回落内置默认，
+            // 比较口径也必须一致，否则清空过的预设导入时会被误判成"与当前一致"而跳过。
+            readArms(context, id) == draft.arms &&
             readFrame(context, id) == draft.frame
 
-    /** 先写临时文件再改名；失败时退回直接写，保证不会留下半截文件。 */
+    /**
+     * 先写临时文件再改名，保证读侧永远看不到半截文件。
+     *
+     * rename 失败（目标被占用 / 特殊卷）时的兜底顺序很重要：
+     * **先把目标挪成 `.bak`，再让临时文件顶上，最后删 `.bak`**。
+     * 不能"先删目标再改名"——那一步要是也失败，`index.json` / `bindings.json` 就直接没了，
+     * 索引还有重建立路径，绑定表没有，等于把全部会话的绑定一次性抹掉。
+     */
     internal fun writeText(file: File, text: String) {
         val parent = file.parentFile ?: return
         if (!parent.isDirectory) parent.mkdirs()
         val temp = File(parent, file.name + ".tmp")
         temp.writeText(text)
-        if (!temp.renameTo(file)) {
-            file.writeText(text)
-            temp.delete()
+        if (temp.renameTo(file)) return
+
+        val backup = File(parent, file.name + BAK_SUFFIX)
+        val hadTarget = file.isFile
+        if (hadTarget) {
+            backup.delete()
+            if (!file.renameTo(backup)) {
+                throw IllegalStateException("rename failed: ${file.name}")
+            }
         }
+        if (temp.renameTo(file)) {
+            backup.delete()
+            return
+        }
+        // 顶不上：把备份挪回去，保持"要么新、要么旧"，绝不留空。
+        if (hadTarget) backup.renameTo(file)
+        throw IllegalStateException("rename failed: ${file.name}")
     }
 
     internal fun frameToJson(frame: PresetFrame): JSONObject =

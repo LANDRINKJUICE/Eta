@@ -265,6 +265,11 @@ internal fun PresetEditorScreen(
                                 }
                             }
                         }
+                        // 改过的内置不再跟随内置升级——这是有意的（不能冲掉用户正文），
+                        // 但必须说出来，否则用户永远不知道自己的创造模式收不到后续改进。
+                        if (editor.builtin && editor.customized) {
+                            FooterHint(text = stringResource(R.string.preset_customized_note))
+                        }
                         val costText = stringResource(
                             R.string.preset_diag_cost,
                             PresetTexts.estimateTurnTokens(

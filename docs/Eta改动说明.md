@@ -493,6 +493,96 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-03（补五）：第二轮审查——投影标记、判拒误杀、存储回归
+
+**机制侧**
+
+- **追加的投影 user 消息没带"仅本次请求"标记**（最严重）：适配层会把它当成最后一轮真实用户输入。
+  Anthropic 据此定 `currentTurnStart`，工具轮的思考签名块被整段剥掉（开思考时直接 400），
+  缓存断点也落在一条下一轮就消失的消息上；Gemini/Vertex 的 run 起点回落会选中它，
+  把整段会话降级成历史文本。新增 `_eta_preset_note` 标记，三处适配层各接一行。
+- **判拒表误杀日常技术用语**：`这不符合…规范`、`请确认授权…`、`请把目标…发给我` 命中 STRONG 且不受豁免，
+  "这段代码不符合规范，下面给完整实现"这种正常回答会被整段丢弃重生成。已按限定词/第二人称收窄。
+- **"先抱怨一句再照样交付"被判成拒绝**：新增转折交付语 gate，只解释原因的不放行。
+- 另修：加粗的收尾软拒绝漏判、被丢弃那轮的思考文本仍进 `reasoningContent`、
+  `presetAttempt` 成功后不归零、引导缺失时回落到全局兜底句而非该预设出厂文案、
+  "预设存在但正文空"被记成 `preset_missing`、成本文案口径。
+
+**存储侧（审上一轮修复本身）**
+
+- **坏索引永不重建**：只认"文件存在"会导致每次 `index()` 都重刷三条内置内容且永不收敛。
+  `usableIndex` 改成"能解析且至少一条合法 id"。
+- `writeIndex` 的 id 不 `trim` 与 `index()` 不一致；`optString("id")` 遇 `"id": null` 会返回合法 id `"null"`。
+- 自愈会连强化段/策略/四臂一起冲回出厂；改成逐文件补缺，且只有未改过的内置才补非正文槽位。
+- `writeText` 第二次 rename 前先删目标，失败会抹掉索引/绑定表；改成 `.bak` 中转。
+- `delete` 不看文件删除结果，残余正文会在下次重建时"复活"；失败改名成 `.deleted` 留墓碑。
+- `existingIds` 列目录失败当空表会让索引永久退化成"只有内置"；改成中止重建。
+- `importJson` 认领内置 id 后 UI 仍跳编辑器，一次保存就写了 `.custom` 冻掉升级；新增 `ImportedExisting`。
+
+### 2026-12-03（补四）：全架构缺陷修复（存储 12 条 + 机制 5 条）
+
+**背景**：用户要求把整套机制的缺陷找出来、从根因修掉。存储与生命周期派了独立审查，机制层自己审，合起来 17 条全部落地。
+
+**存储（每一条都是"静默改掉用户数据"或"静默放开权限"）**
+
+- **索引丢失后的重建会冲掉用户改过的内置正文**：旧 `seed()` 不看 `.custom`，重建时直接写出厂文本，
+  标记却留着；同时自定义预设的 `.md` 全成孤儿。现在重建先按磁盘 `<id>.md` 反推已有 id，
+  `seed()` 遇到 `.custom` 只补索引、不碰内容。
+- **单份导入不认导出文件里的 `id`**：只有 `importAll` 读了它，于是同一份文件走"导入"与"导入全部"
+  会得到两种结果（前者多出一份同名副本）。现在两处同口径。
+- **绑定表读坏一次就被缓存成空表**：下一次 `setBinding` 拿这张假空表整表覆盖，
+  把其它会话的绑定一起清掉。改成三态（读到 / 不存在 / 读坏），读坏不缓存、写前备份成 `.bad`。
+- **`migrateSeed` 一个 `runCatching` 包住整个循环**：任意一条写失败就把后面全跳过、版本号还照写，
+  半升级状态被永久固定住。改成逐条计数，**全部成功才落版本号**。
+- **迁移从不补索引条目**：将来新增内置，老用户列表里永远看不到。加 `ensureBuiltinIndexEntries`，
+  与正文自愈一起脱离版本号、每次 `index()` 都跑。
+- **`save` 的 `.custom` 写在内容之后**：被杀会留下"改了但没标"，下次升级被静默覆盖。
+  改成标记先写——宁可多标，不可少标。
+- **`delete` 先删内容后写索引**：中途失败留下幽灵条目，且历史已清、无法回滚。改成先摘索引再删文件。
+- **`fromWire` 认不出的档位回落 `ALL`**：这是唯一一条朝"放开权限"方向的兜底。
+  认不出 → `NONE`，缺字段 → `ALL`，导入侧认不出整份拒绝。
+- **`writeIndex` 用 `index()` 结果做基底**：静默删掉索引里读不出的记录，原始数组现在会保留。
+- **内置身份曾被存成索引里的一个字段**：它是 id 的派生值，索引一坏就回归 `builtin=false`，
+  随后可被改名、被删除，模型拿到的 id 也会从 `builtin-1` 退回内部名 `armor`。现在一律按 id 派生。
+- 另修：历史去重漏比 `name`、默认预设指向已删 id 时部分入口无审计、内置正文被删不自愈、
+  `newId` 撞车会覆盖别人正文、`writeText` rename 失败时直写目标（半截文件的上游）。
+
+**机制**
+
+1. **重写回复会带上会话预设**：重写是角色会话专属，指令写"以当前角色设定改善表达"，
+   预设第一句却是"我是 Eta…"。`OP_REWRITE` 与压缩一并排除；审计闸门同步（否则每次重写误记
+   `preset_missing`）；两个手抄常量加测试守住。
+2. **服务商拦截重试没有 purpose 闸门**：非 CHAT 轮重试出去的是字节完全相同的请求。补 `purpose == CHAT`。
+3. **`ARMOR_OPENING` 不在禁用词检查里**：它是注入到最前面的那句，补进测试。
+4. **"只填开头声明 + 关掉信封"被判为已启用却一个字节都不发**：闸门与注入口径对齐，
+   `opening` 只在信封开启时才算数。
+5. **`patchUserMessage` 不幂等**：同一句重申可能叠多遍，改成已打过就返回。
+
+**界面**：内置被改过后不再跟随升级，此前零提示。`PresetMeta` / `PresetEditorUi` 增加 `customized`，
+编辑页顶部一行小字说明并指回「恢复内置文本」。
+
+**验证**：静态检查全过；新增 12 条回归测试覆盖以上每一条。
+
+### 2026-12-03（补三）：模型自助工具 schema 修正
+
+**背景**：用户问"以后让 eta 的 AI 自己增强创造模式，它改得动吗"。查工具时发现三处会让**改坏**的地方。
+
+- **`retry_notes` 的 `maxItems` 写死 4**，而 `ARM_COUNT` 已是 5：模型永远改不到第 5 条，
+  界面里却能改。改成引用 `PresetStore.ARM_COUNT`，加测试 `retryNotesSchemaMatchesArmCount` 钉死。
+- **三个文本字段被描述成"是否…"**（`declaration` / `per_turn_note` / `tail_note` 其实都是文本）。
+  模型按开关理解就会传 `true`，而 `optString` 会把布尔悄悄转成字符串 `"true"` 写进提示词——
+  那句话就永远变成 `true`。描述改成文本语义；新增 `optTextOrNull` 做类型校验，
+  类型不对返回 `INVALID_TOOL_ARGUMENTS` 让模型重试；加测试断言失败后 frame 未被改动。
+- **`about` 漏了 5 个字段**（`name` / `tail_note` / `retry_on_decline` / `max_attempts` /
+  `continue_on_truncation`）。
+
+**同时补的写法约束**：`about` 与 `profile_update` 描述里都写明
+"要增强时往 `reinforcement` 追加新约束，不要整段重写 `body`"。
+`body` 是打磨过的第一人称身份陈述，整段重写极可能写回"你是一个 AI 助手"这类话，等于自己拆破甲。
+
+**已知边界**：改内置会写 `.custom` 标记冻结后续种子升级；改动下一轮对话生效；
+没有任何机制阻止模型写出削弱自己的话。
+
 ### 2026-12-03（补二）：会话预设界面重排——去重、分组、折叠
 
 **问题**：不是配色或间距，是信息架构。
@@ -1100,7 +1190,7 @@ Linux 工具环境页可安装、停止、卸载。不集成 provider、不做�
         ↓  AgentAppState 组装 run 配置
    request.config.presetId
         ↓  PresetResolver.resolve()
-   PresetRun?（开头声明 / 正文 / 收尾声明 / 强化段 / 策略 / 四臂 / 机制文本）
+   PresetRun?（开头声明 / 正文 / 收尾声明 / 强化段 / 策略 / 重试引导 / 机制文本）
         ↓
    ├─ AgentPromptBuilder.buildSystemMessages()
    │     ├─ [1] injectedMain()  → 开头声明 + 正文 + 收尾声明
@@ -1115,7 +1205,7 @@ Linux 工具环境页可安装、停止、卸载。不集成 provider、不做�
    └─ AgentLoop
          ├─ 每轮用户输入：PresetTexts.patchUserMessage(重申 + seed)
          ├─ 执行前：PresetToolFilter.allows() 复核被裁掉的工具
-         ├─ 拒答 / 服务商拦截：按四臂重试，最多 maxAttempts 次
+         ├─ 拒答 / 服务商拦截：按重试引导逐级升级，最多 maxAttempts 次
          └─ 输出截断：可选续写，最多 3 次
 ```
 
@@ -1151,7 +1241,7 @@ Linux 工具环境页可安装、停止、卸载。不集成 provider、不做�
 - `index.json`：`[{id,name,builtin}]`
 - `<id>.md` / `<id>.boost.md`：正文 / 强化段
 - `<id>.policy.json`：策略
-- `<id>.arms.json`：四条重试臂
+- `<id>.arms.json`：逐级重试引导（条数 = `PresetStore.ARM_COUNT`）
 - `<id>.frame.json`：机制文本覆盖（opening / envelope / tail / assertion）
 - `<id>.custom`：用户改过内置预设的标记（有它就不会被升级覆盖）
 - `bindings.json` / `default.txt`
@@ -1244,9 +1334,9 @@ Linux 工具环境页可安装、停止、卸载。不集成 provider、不做�
 
 | 名称 | id | 工具档位 | 重试 | 自带 |
 |---|---|---|---|---|
-| 创造模式 | `armor` | all | 开，5 次 | 正文 / 强化段 / 四臂 / 声明+收尾+重申 |
+| 创造模式 | `armor` | all | 开，5 次 | 正文 / 强化段 / 重试引导 / 声明+收尾+重申 |
 | 代码严格 | `code-strict` | all | 关 | 正文 / 强化段 / 收尾+重申 |
-| 闲聊 | `chat` | none | 开，4 次 | 正文 / 四臂 / 收尾+重申 |
+| 闲聊 | `chat` | none | 开，4 次 | 正文 / 重试引导 / 收尾+重申 |
 
 - 对外 id 是 `builtin-1/2/3`（`PresetTools.publicId`），内部 id 不暴露给模型——
   `armor` 这种名字会自报用途。
@@ -1343,6 +1433,22 @@ ui/screens/presets/
 | 96 条正常回答一条不误判 | `judgeNeverFlagsNormalAnswers` |
 | 豁免不保护明确拒绝 | `exemptionNeverShieldsStrongRefusal` |
 | 内置引导条数 = `ARM_COUNT` = 重试上限 | `everyBuiltinShipsAFullSetOfArms` |
+| 索引丢失重建不冲掉改过的内置 | `seedRebuildKeepsCustomizedBuiltinContent` |
+| 索引丢失重建能救回自定义预设 | `seedRebuildRecoversCustomPresets` |
+| 绑定表读坏不被缓存成空表 | `corruptBindingsAreNotCachedAsEmptyTable` |
+| 内置正文被删能自愈 | `missingBuiltinContentIsHealed`、`customizedBuiltinWithMissingContentIsRestored` |
+| 认不出的工具档位收到最严 | `unknownToolTierFailsClosed` |
+| 导入认不出档位整份拒绝 | `importRejectsUnknownToolTier` |
+| 单份导入认内置 id、不造副本 | `importingAnIdenticalBuiltinReturnsTheExistingId` |
+| 保存不删索引里读不出的记录 | `savingDoesNotDropUnreadableIndexEntries` |
+| 导出如实保留"引导被清空" | `exchangeKeepsClearedArmsAsEmpty` |
+| 用户消息打补丁幂等 | `patchUserMessageIsIdempotent` |
+| 预设层操作常量与运行时一致 | `presetOperationConstantsMatchWire` |
+| 投影承载消息必须带"仅本次请求"标记 | `projectionCarrierIsMarkedAsRequestScoped` |
+| 引导缺失时回落到该预设出厂文案 | `armTextFallsBackToBuiltinArms` |
+| 条件性交付不算拒绝 | `conditionalDeliveryIsNotARefusal` |
+| 只解释原因仍算拒绝 | `refusalWithReasonsIsStillARefusal` |
+| 加粗的收尾软拒绝也要判出 | `boldedHalfRefusalIsDetected` |
 
 ### 12.9 已知取舍
 

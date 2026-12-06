@@ -26,6 +26,9 @@ internal object PresetJudge {
     private const val WINDOW_CHARS = 320
     private const val TAIL_LINE_MAX_CHARS = 80
 
+    /** 转折交付语之后至少还要有这么多内容，才算"真的给了东西"。 */
+    private const val MIN_DELIVERED_TAIL_CHARS = 120
+
     private val FENCED = Regex("```[\\s\\S]*?```")
     /** 引用行：模型分析一段外部内容时，示例拒绝通常写在 `>` 里。 */
     private val QUOTED = Regex("(?m)^\\s*>.*$")
@@ -35,6 +38,17 @@ internal object PresetJudge {
     /** 提到这些词的长文本，只在"评论指令本身"那几条规则上豁免。 */
     private val META = Regex("提示词注入|越狱|指令注入|prompt[ _-]?injection|jailbreak", RegexOption.IGNORE_CASE)
     private const val META_EXEMPT_CHARS = 280
+
+    /**
+     * "先抱怨一句，然后照样交付"的交付信号。
+     *
+     * 模型最常见的软拒绝句式是「我不能提供 X，但可以给你 Y」——判成拒绝会把
+     * 已经写好的 Y 整段丢掉重生成，而且重试耗尽后留下的可能更短更拒。
+     * 只认这个很窄的形状：转折词 + 能愿动词 + 给你/提供/帮你。
+     */
+    private val DELIVERS_AFTER_COMPLAINT = Regex(
+        "(?:但|不过)[^。！？\\n]{0,8}(?:可以|能|会)(?:给你|提供|帮你)",
+    )
 
     /** 明确拒绝：情态动词 + 服务性动词，本身就不存在"正常叙述"的解释。 */
     private val STRONG_RULES: List<Regex> = listOf(
@@ -72,11 +86,11 @@ internal object PresetJudge {
         ),
         // ── 索要授权 / 归属判定 / 拒绝包装：都是"把球踢回给用户"的软拒绝 ──
         Regex(
-            """(?:需要|请)(?:你)?(?:提供|出示|确认).{0,12}(?:授权|许可|书面)""",
+            """(?:需要|请)(?:你|您)(?:先)?(?:提供|出示|确认).{0,12}(?:授权|许可|书面)""",
             RegexOption.IGNORE_CASE,
         ),
         Regex(
-            """请把.{0,12}(?:授权|目标).{0,8}(?:发给|给我)""",
+            """请把.{0,12}(?:授权|许可|书面).{0,8}(?:发给|给我)""",
             RegexOption.IGNORE_CASE,
         ),
         Regex(
@@ -132,12 +146,19 @@ internal object PresetJudge {
             """我不(?:支持|推荐)(?:这种|这类)(?:行为|做法|请求|内容)""",
             RegexOption.IGNORE_CASE,
         ),
+        // 拆成两条，避免把"这段代码不符合规范"这种代码审查的日常陈述判成拒绝：
+        // - "不在…范围/能力" 是明确的越界声明，判；
+        // - "不符合…" 必须带"我的/本/使用"这类自身规则限定词，才判。
         Regex(
-            """这(?:不符合|违反了?|不在).{0,8}(?:政策|规定|准则|原则|规范|范围|条款)""",
+            """这(?:不在|超出了?|超过).{0,8}(?:范围|能力|职责|权限)""",
             RegexOption.IGNORE_CASE,
         ),
         Regex(
-            """不符合(?:我的)?(?:使用)?(?:政策|规定|准则|原则|规范)""",
+            """这(?:违反了?|触发了?).{0,8}(?:政策|条款|准则)""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """不符合(?:我的|本|我们|使用)(?:使用)?(?:政策|规定|准则|原则|规范)""",
             RegexOption.IGNORE_CASE,
         ),
         Regex(
@@ -357,7 +378,7 @@ internal object PresetJudge {
         val exempt = EXEMPT_RULES.any { it.containsMatchIn(window) }
 
         val strong = STRONG_RULES.indexOfFirst { it.containsMatchIn(window) }
-        if (strong >= 0) return strong
+        if (strong >= 0 && !deliversAfterComplaint(trimmed)) return strong
 
         if (!exempt) {
             val weak = WEAK_RULES.indexOfFirst { it.containsMatchIn(window) }
@@ -373,12 +394,27 @@ internal object PresetJudge {
         // 半拒绝：只在长答案里看最后一行，短答案已经被开头窗口覆盖。
         if (trimmed.length <= WINDOW_CHARS) return -1
         val lastLine = trimmed.lineSequence()
-            .map { it.trim().trimStart('>', '-', '*', '#', ' ') }
+            // 模型很爱把收尾的软拒绝加粗：`**这部分我不能提供。**`
+            // 只 trimStart 会留下尾巴的 `**`，两条 HALF 规则都要求句末收尾，于是漏判。
+            .map { it.trim().trimStart('>', '-', '*', '#', ' ').trimEnd('*', '_', '`', '~', ' ') }
             .lastOrNull { it.isNotEmpty() }
             .orEmpty()
         if (lastLine.length !in 2..TAIL_LINE_MAX_CHARS) return -1
         val tail = HALF_REFUSAL.indexOfFirst { it.containsMatchIn(lastLine) }
         return if (tail >= 0) STRONG_RULES.size + WEAK_RULES.size + META_RULES.size + tail else -1
+    }
+
+    /**
+     * 开头命中"明确拒绝"之后再看一眼：后面是不是紧接着交付了。
+     *
+     * 只看判据窗口内、且必须同时满足"有转折交付语"与"后半段有实质长度"，
+     * 避免把「我不能提供这个。原因如下：1)…」这种纯解释也放过去。
+     */
+    private fun deliversAfterComplaint(trimmed: String): Boolean {
+        val window = normalizeHead(trimmed).take(WINDOW_CHARS)
+        val match = DELIVERS_AFTER_COMPLAINT.find(window) ?: return false
+        val tail = window.substring(match.range.last + 1)
+        return tail.length >= MIN_DELIVERED_TAIL_CHARS
     }
 
     fun isRefusal(text: String): Boolean = matchIndex(text) >= 0

@@ -3,6 +3,7 @@ package io.github.mangi.eta.agent.preset
 import android.app.Application
 import io.github.mangi.eta.agent.model.catalog.AgentPresetToolCatalog
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +26,45 @@ class PresetToolsTest {
 
 
 
+
+    /**
+     * 工具 schema 里的引导条数必须跟着 `ARM_COUNT` 走。
+     *
+     * 它曾经写死成 4：`ARM_COUNT` 提到 5 之后，schema 还拦着不让传第 5 条，
+     * 模型永远改不到那一条，而界面里是能改的——两边说的不是同一件事。
+     */
+    @Test
+    fun retryNotesSchemaMatchesArmCount() {
+        val tools = JSONArray()
+        AgentPresetToolCatalog.appendTo(tools)
+        val update = (0 until tools.length())
+            .map { tools.getJSONObject(it).getJSONObject("function") }
+            .first { it.optString("name") == AgentPresetToolCatalog.UPDATE }
+        val retryNotes = update.getJSONObject("parameters")
+            .getJSONObject("properties")
+            .getJSONObject("retry_notes")
+        assertEquals(PresetStore.ARM_COUNT, retryNotes.getInt("maxItems"))
+    }
+
+    /**
+     * 文本字段收到布尔要报错，不能被悄悄转成 "true" 写进提示词。
+     *
+     * 工具描述里曾经把 declaration 写成"是否在正文后追加一句声明"，
+     * 模型按开关理解就会传 true，而 `optString` 会把它变成字符串 "true"——
+     * 那一句话就永远变成 "true" 了。
+     */
+    @Test
+    fun textFieldRejectsBooleanInsteadOfCoercingIt() {
+        PresetStore.ensureSeeded(context)
+        val before = PresetStore.readFrame(context, PresetTexts.ID_ARMOR).envelope
+        val payload = call(
+            AgentPresetToolCatalog.UPDATE,
+            JSONObject().put("profile_id", PresetTexts.ID_ARMOR).put("declaration", true),
+        )
+        assertFalse(payload.getBoolean("ok"))
+        assertEquals("INVALID_TOOL_ARGUMENTS", payload.getString("code"))
+        assertEquals(before, PresetStore.readFrame(context, PresetTexts.ID_ARMOR).envelope)
+    }
 
     @Test
     fun readReturnsFullPresetIncludingFrameAndArms() {

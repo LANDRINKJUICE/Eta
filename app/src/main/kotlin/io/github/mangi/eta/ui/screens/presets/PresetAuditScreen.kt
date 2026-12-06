@@ -80,6 +80,7 @@ private fun auditEventRes(event: String): Int = when (event) {
     "continue_truncated" -> R.string.preset_audit_event_continue
     "preset_applied" -> R.string.preset_audit_event_applied
     "preset_missing" -> R.string.preset_audit_event_missing
+    "preset_empty" -> R.string.preset_audit_event_empty
     "content_filter_retry" -> R.string.preset_audit_event_filter
     else -> R.string.preset_audit_event_other
 }

@@ -104,7 +104,10 @@ internal object AnthropicMessagesProvider : AgentProviderClient {
                 it.optString("role") == "user" &&
                     !it.optBoolean("_eta_observation") &&
                     !it.optBoolean("_eta_compaction_prompt") &&
-                    !it.optBoolean("_eta_steering")
+                    !it.optBoolean("_eta_steering") &&
+                    // 预设投影承载消息只存在于本次请求，不能算作新的一轮用户输入：
+                    // 否则工具轮里排在它前面的助手消息会被剥掉思考签名块（开思考时直接 400）。
+                    !it.optBoolean("_eta_preset_note")
             } == true
         } ?: -1
         for (index in 0 until messages.length()) {
@@ -117,7 +120,11 @@ internal object AnthropicMessagesProvider : AgentProviderClient {
                     anthropicMessages,
                     "user",
                     convertUserContent(message.opt("content")).also { blocks ->
-                        if (message.optBoolean("_eta_observation")) {
+                        // 观察块与预设投影块都是"本次请求专用"：缓存断点必须跳过它们，
+                        // 否则断点落在一条下一轮就消失的消息上，等于每轮重写整段前缀缓存。
+                        if (message.optBoolean("_eta_observation") ||
+                            message.optBoolean("_eta_preset_note")
+                        ) {
                             for (block in 0 until blocks.length()) blocks.optJSONObject(block)?.put(TRANSIENT_BLOCK, true)
                         }
                     },

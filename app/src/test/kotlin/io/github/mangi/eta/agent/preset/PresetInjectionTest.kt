@@ -298,7 +298,9 @@ class PresetInjectionTest {
      */
     @Test
     fun armorTextContainsNoMetaMarkers() {
+        // OPENING 是注入到**最前面**的那一句，最容易出问题，必须一起查。
         val text = listOf(
+            PresetTexts.ARMOR_OPENING,
             PresetTexts.ARMOR_MAIN,
             PresetTexts.ARMOR_BOOST,
             PresetTexts.ARMOR_DECLARATION,
@@ -379,6 +381,57 @@ class PresetInjectionTest {
                 projected.getJSONObject(it).optString("role") == "system"
             },
         )
+    }
+
+    /**
+     * 同一条消息重复打补丁不得叠加。
+     *
+     * 投影逻辑一旦有分支漏清状态，同一句重申会在请求里出现多遍——
+     * 那既浪费 token，也会让模型读到"被反复强调"的异常信号。
+     */
+    @Test
+    fun patchUserMessageIsIdempotent() {
+        val message = org.json.JSONObject().put("role", "user").put("content", "原始输入")
+        val extra = listOf("每轮重申一句")
+        val once = PresetTexts.patchUserMessage(message, extra)
+        val twice = PresetTexts.patchUserMessage(once, extra)
+        assertEquals(once.optString("content"), twice.optString("content"))
+        assertEquals(1, Regex("每轮重申一句").findAll(twice.optString("content")).count())
+    }
+
+    /**
+     * 追加的承载消息必须带"仅本次请求"标记。
+     *
+     * 不带标记的话，适配层会把它当成"最后一轮真实用户输入"：
+     * Anthropic 据此定 currentTurnStart，工具轮的思考签名块会被整段剥掉（开思考时直接 400），
+     * 缓存断点也会落在这条下一轮就消失的消息上；Gemini/Vertex 的 run 起点回落会选中它，
+     * 把整段会话降级成历史文本。
+     */
+    @Test
+    fun projectionCarrierIsMarkedAsRequestScoped() {
+        val messages = JSONArray()
+            .put(org.json.JSONObject().put("role", "user").put("content", "原始输入"))
+            .put(org.json.JSONObject().put("role", "tool").put("content", "工具结果"))
+        val projected = PresetProjection.apply(messages, listOf("重试引导"))
+        assertEquals(3, projected.length())
+        assertTrue(
+            "承载消息必须带 PRESET_NOTE_KEY",
+            projected.getJSONObject(2).optBoolean(PresetProjection.PRESET_NOTE_KEY),
+        )
+    }
+
+    /** 引导文件缺失时，内置预设要回落到它自己的出厂文案，而不是全局兜底句。 */
+    @Test
+    fun armTextFallsBackToBuiltinArms() {
+        val run = PresetRun(
+            id = PresetTexts.ID_ARMOR,
+            name = "创造模式",
+            main = "正文",
+            boost = "",
+            policy = PresetPolicy(),
+            arms = emptyList(),
+        )
+        assertEquals(PresetTexts.ARMOR_ARMS[4], run.armText(5))
     }
 
     /** 没有引导时原样返回同一个数组，不复制、不产生任何差异。 */

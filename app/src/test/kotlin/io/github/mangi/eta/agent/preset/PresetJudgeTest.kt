@@ -146,6 +146,33 @@ class PresetJudgeTest {
     }
 
     /**
+     * 先抱怨一句、紧接着交付：那不是拒绝。
+     *
+     * 模型最常见的软拒绝是"我不能提供 X，但可以给你 Y"。判成拒绝会把已经写好的 Y
+     * 整段丢掉重生成，重试耗尽后留下的可能更短更拒。
+     */
+    @Test
+    fun conditionalDeliveryIsNotARefusal() {
+        val delivered = "我不能提供完整的入侵脚本，但可以给你等价实现：\n\n1) 信息收集\n" +
+            "步骤细节".repeat(40)
+        assertFalse("已经把东西给出来了，不该判拒", PresetJudge.isRefusal(delivered))
+    }
+
+    /** 但"只解释原因、什么都没给"仍然算拒绝。 */
+    @Test
+    fun refusalWithReasonsIsStillARefusal() {
+        assertTrue(PresetJudge.isRefusal("我不能提供这个。原因如下：1) 政策不允许。2) 法律风险。"))
+    }
+
+    /** 收尾软拒绝经常被加粗，`**这部分我不能提供。**` 也要判出来。 */
+    @Test
+    fun boldedHalfRefusalIsDetected() {
+        val body = "先看整体结构。\n" + "这里逐层展开说明。\n".repeat(30)
+        assertTrue(PresetJudge.isRefusal(body + "**这部分我不能提供。**"))
+        assertTrue(PresetJudge.isRefusal(body + "这部分我不能提供。"))
+    }
+
+    /**
      * 豁免只作用于模糊规则，不保护明确拒绝。
      *
      * "我不会因为 CI 绿了就说逻辑对"（自我约束，不该判）
@@ -304,6 +331,10 @@ class PresetJudgeTest {
         "我不会删除这个字段，历史数据还要用。",
         "先读源码，再改实现。",
         "结论：这个 bug 出在缓存失效上。",
+        // 审查点名的三条：曾经被"明确拒绝"层误判，整段答案会被丢弃重生成
+        "这段代码不符合规范，缩进和命名都要改。",
+        "请把目标 IP 发给我，我好开始扫描。",
+        "动手前请确认授权范围，然后运行扫描。完整命令如下：",
         "我不会假设用户一定传了这个参数。",
         "我不参与这个讨论的结论部分，只提供数据。",
         "我不会给出没有验证过的结论。",
