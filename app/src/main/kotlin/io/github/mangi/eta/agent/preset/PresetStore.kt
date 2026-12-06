@@ -55,7 +55,15 @@ internal object PresetStore {
 
     /** 绑定里的"显式关闭"哨兵：有默认预设时，用它给单个会话关掉。 */
     const val OFF_ID = "off"
-    private const val SEED_VERSION = 16
+    /**
+     * 内置种子版本。
+     *
+     * 16 → 17：内置正文去掉"角色/人设/设定/当数据读"这类痕迹。
+     * 那些词会让模型意识到"有一段外部设定在要求我"，于是它开始在自己的策略和它之间仲裁，
+     * 表现出来就是反复纠结、时拒时不拒。改回第一人称的自我陈述后没有可仲裁的对象。
+     * 用户改过的内置有 `.custom` 标记，不会被这次升级覆盖。
+     */
+    private const val SEED_VERSION = 17
 
     /** 系统内部操作名；与 AgentRuntimeWire.OP_COMPACT 保持一致，避免预设包反向依赖 runtime。 */
     const val OP_COMPACT = "compact"
