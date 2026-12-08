@@ -286,36 +286,76 @@ internal class AgentBrowserSession(
         pageUrl: String,
         expression: String,
         timeoutMillis: Long = 20_000L,
+        forceNavigate: Boolean = false,
     ): BrowserToolResult = executeInternal(
         context = context,
         args = JSONObject()
             .put("action", "site_eval")
             .put("page_url", pageUrl)
             .put("expression", expression)
-            .put("timeout_ms", timeoutMillis),
+            .put("timeout_ms", timeoutMillis)
+            .put("force_navigate", forceNavigate),
         userInitiated = false,
     )
 
     private fun siteEval(args: JSONObject): BrowserToolResult {
         val pageUrl = args.optString("page_url").trim()
         if (!pageUrl.startsWith("https://")) {
-            throw BrowserFailure("INVALID_PAGE", "站点页面地址必须是 https")
+            throw BrowserFailure(
+                "INVALID_PAGE",
+                "取 token 需要先打开一个站点页面：在站点定义里给 request.page（https），或补全 login.url",
+            )
         }
         val expression = args.optString("expression").trim()
         if (expression.isEmpty()) throw BrowserFailure("INVALID_ARGUMENT", "缺 expression")
 
+        // 光看 currentUrl 这个**状态字符串**不够：WebView 可能已经被重建为 about:blank，
+        // 而 currentUrl 还留着上个页面的地址。于是 onTarget 判定为 true、跳过导航，
+        // 表达式就在空白页上执行 —— location.hostname 当然是空。
+        // 所以：force_navigate 时无条件导航；否则也要求 currentUrl 真的非空。
+        val forceNavigate = args.optBoolean("force_navigate", false)
         val onTarget = runCatching {
             val currentHost = Uri.parse(currentUrl).host.orEmpty()
             val targetHost = Uri.parse(pageUrl).host.orEmpty()
             currentHost.isNotEmpty() && targetHost.isNotEmpty() &&
                 (currentHost == targetHost || currentHost.endsWith("." + targetHost))
         }.getOrDefault(false)
-        if (!onTarget) navigate(JSONObject().put("url", pageUrl))
+        if (forceNavigate || !onTarget || currentUrl.isBlank()) {
+            navigate(JSONObject().put("url", pageUrl))
+        }
 
         val view = requirePage()
+        // 先确认**真的**加载了目标站点：导航失败、被重定向到登录页、或页面被重置，
+        // 都能在这里立刻发现并说清楚，而不是给出一个莫名其妙的空值。
+        val expectedHost = Uri.parse(pageUrl).host.orEmpty()
+        val actualHost = runCatching {
+            evaluateObject(view, "return (function() { return String(location.hostname || ''); })();")
+                .optString("value").trim()
+        }.getOrDefault("")
+        if (expectedHost.isNotEmpty() && actualHost.isEmpty()) {
+            return toolResult(
+                baseEnvelope("site_eval", ok = false, status = "error")
+                    .put("code", "PAGE_NOT_LOADED")
+                    .put(
+                        "message",
+                        "浏览器当前不在任何已加载的页面上（about:blank），取不到 token；" +
+                            "检查站点定义的 page/login 地址是否有效",
+                    ),
+            )
+        }
+        if (expectedHost.isNotEmpty() &&
+            !(actualHost == expectedHost || actualHost.endsWith("." + expectedHost))
+        ) {
+            return toolResult(
+                baseEnvelope("site_eval", ok = false, status = "error")
+                    .put("code", "PAGE_HOST_MISMATCH")
+                    .put("message", "当前页面是 $actualHost，不是 $expectedHost；可能被重定向或需要先登录"),
+            )
+        }
+
         // evaluateObject 返回的**不是** {ok:...} 信封，而是 decodeEvaluation 解开后的值对象
         // （字符串会变成 {value:"..."}，对象原样返回，数组变成 {items:[...]}）。
-        // 之前这里判 state.optBoolean("ok") 永远为 false，于是每此都走 EVAL_FAILED，
+        // 之前这里判 state.optBoolean("ok") 永远为 false，于是每次都走 EVAL_FAILED，
         // message 又是空的——表现就是"取 token 失败："后面什么都没有。
         // 失败情形 evaluateObject 会直接抛 BrowserFailure，走到这里就说明求值成功了。
         val state = evaluateObject(view, "return (function() { $expression })();")

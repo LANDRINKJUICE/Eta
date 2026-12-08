@@ -64,7 +64,7 @@ internal class SiteOperationRunner(
                 // 请求照发、站点报个看不懂的错。这种必须当场说清楚。
                 tokenFailure = "定义里用了 \${token}，但没写 token_source，没法从页面取 token"
             } else {
-                resolveToken(operation)?.let { values["token"] = it }
+                resolveToken(operation, values)?.let { values["token"] = it }
             }
         }
 
@@ -470,7 +470,7 @@ internal class SiteOperationRunner(
      * 真正认的是 Authorization 头。这里在站点页面里执行定义给的 JS 表达式，
      * 取到的值按站点缓存，同一次运行内不重复开页面。
      */
-    private fun resolveToken(operation: SiteOperation): String? {
+    private fun resolveToken(operation: SiteOperation, values: Map<String, String>): String? {
         val siteId = operation.siteId
         tokenCache[siteId]?.let { return it.takeIf { value -> value.isNotEmpty() } }
         val expression = operation.request.tokenSource.trim()
@@ -486,11 +486,26 @@ internal class SiteOperationRunner(
             tokenFailure = "浏览器还没准备好，取不到 token"
             return null
         }
+        // 取 token 必须有个真实页面。page 为空时退回 url 的 origin，
+        // 否则会拿着空地址去导航，最后又是一句"取不到"。
+        val pageUrl = operation.request.page.ifBlank {
+            runCatching {
+                val resolved = Template.apply(operation.request.url, values)
+                val uri = java.net.URI(resolved)
+                "${uri.scheme}://${uri.host}"
+            }.getOrNull().orEmpty()
+        }
+        if (!pageUrl.startsWith("https://") && !pageUrl.startsWith("http://")) {
+            tokenFailure = "取 token 需要一个可打开的站点页面：请给站点定义 request.page 或 login.url"
+            return null
+        }
         val result = runCatching {
             session.evaluateInSitePage(
                 context = context,
-                pageUrl = operation.request.page,
+                pageUrl = pageUrl,
                 expression = expression,
+                // 强制导航：不能相信 currentUrl 这个状态字符串，页面可能已经变成 about:blank。
+                forceNavigate = true,
             )
         }.getOrElse { error ->
             tokenFailure = "执行 token 表达式抛异常：${error.message ?: error.javaClass.simpleName}"
@@ -504,9 +519,15 @@ internal class SiteOperationRunner(
             return null
         }
         if (!payload.optBoolean("ok", false)) {
-            tokenFailure = "取 token 失败：${payload.optString("message").take(200)}"
+            val code = payload.optString("code")
+            val message = payload.optString("message").take(200)
+            tokenFailure = if (code.isBlank()) {
+                "取 token 失败：$message"
+            } else {
+                "取 token 失败[$code]：$message"
+            }
             io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_token_failed") {
-                "取 token 失败：$siteId -> ${payload.optString("message").take(120)}"
+                "取 token 失败：$siteId -> $code ${message.take(120)}"
             }
             return null
         }
