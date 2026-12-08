@@ -163,15 +163,40 @@ internal class SiteOperationRunner(
         body: String?,
         extraHeaders: Map<String, String>,
         values: Map<String, String>,
-    ): Result<PagePayload> = runCatching {
-        val response = transport().request(
-            rawUrl = url,
-            method = operation.request.method,
-            headers = headersFor(operation, values) + extraHeaders,
-            body = encodeBody(operation, body, values),
-            contentType = effectiveContentType(operation),
-        )
-        PagePayload(response.status, response.bytes.toString(Charsets.UTF_8))
+    ): Result<PagePayload> {
+        // 网络抖动重试一次：WEB_TIMEOUT / WEB_NETWORK_ERROR 是瞬时的，
+        // 一次失败就报错会让"偶尔打不开"变成"这个站点不能用"。
+        // 只重试这两类，HTTP 4xx/5xx 和参数错误重试没有意义。
+        fun once(): Result<PagePayload> = runCatching {
+            val response = transport().request(
+                rawUrl = url,
+                method = operation.request.method,
+                headers = headersFor(operation, values) + extraHeaders,
+                body = encodeBody(operation, body, values),
+                contentType = effectiveContentType(operation),
+            )
+            PagePayload(response.status, response.bytes.toString(Charsets.UTF_8))
+        }
+        val first = once()
+        val error = first.exceptionOrNull()
+        val retriable = error is WebRequestException &&
+            error.code in setOf("WEB_TIMEOUT", "WEB_NETWORK_ERROR")
+        if (!retriable) return first
+        io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_fetch_retry") {
+            "站点请求失败，重试一次：${operation.siteId}/${operation.name} -> ${error?.code}"
+        }
+        val second = once()
+        if (second.isFailure) {
+            // 两次都失败：把"已重试过"写进错误信息，免得用户以为是单次抖动。
+            val reason = second.exceptionOrNull()?.message ?: "未知原因"
+            return Result.failure(
+                WebRequestException(
+                    (second.exceptionOrNull() as? WebRequestException)?.code ?: "SITE_REQUEST_FAILED",
+                    "$reason（已自动重试 1 次）",
+                ),
+            )
+        }
+        return second
     }
 
     private fun fetchInPage(operation: SiteOperation, url: String, body: String?): Result<PagePayload> = runCatching {
@@ -219,6 +244,32 @@ internal class SiteOperationRunner(
             ?: return failure(operation, "BROWSER_UNAVAILABLE", "浏览器还没准备好，稍后重试")
         val performed = JSONArray()
         var readContent = ""
+
+        // page 自动导航：action 的语义是"在这个页面上操作"，第一步先过去。
+        // 之前要求调用方手写 {do:"navigate"}，但 template 示例里没写，照着配就必失败。
+        val pageUrl = Template.apply(operation.request.page, values).trim()
+        val hasExplicitNavigate = steps.any { it.optString("do").equals("navigate", ignoreCase = true) }
+        if (pageUrl.startsWith("https://") && !hasExplicitNavigate) {
+            val navStep = JSONObject().put("do", "navigate").put("url", pageUrl)
+            val navResult = runCatching { session.runStep(context, navStep, userInitiated = false) }
+                .getOrElse { error ->
+                    return failure(
+                        operation,
+                        "SITE_STEP_FAILED",
+                        "打开页面失败（${pageUrl.take(120)}）：${error.message ?: error.javaClass.simpleName}",
+                    ).put("failed_step", 0)
+                }
+            val navPayload = runCatching { JSONObject(navResult.content) }.getOrNull()
+            if (navPayload != null && !navPayload.optBoolean("ok", true)) {
+                return failure(
+                    operation,
+                    "SITE_STEP_FAILED",
+                    "打开页面失败（${pageUrl.take(120)}）：${navPayload.optString("message")}",
+                ).put("failed_step", 0)
+            }
+            performed.put(JSONObject().put("step", 0).put("do", "navigate").put("ok", true))
+        }
+
         steps.forEachIndexed { index, raw ->
             // 每步的参数都可以引用 ${keyword} 这类模板。
             val step = JSONObject()

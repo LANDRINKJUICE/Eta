@@ -493,6 +493,36 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-08（十一）：站点接口扩展与 token/action/翻页
+
+**新增能力**
+
+| 能力 | 字段 | 说明 |
+|---|---|---|
+| API token 注入 | `token_source` / `token_header` / `token_prefix` | 在站点页面执行 JS 取 token，缓存后注入请求头，`${token}` 可引用 |
+| 声明式页面操作 | `mode: "action"` + `steps` | click / type / wait_for_selector / get_text / get_readable |
+| 自动翻页 | `pagination` | `{param,start,max_pages,until}`，一次调用取满多页 |
+| 自定义请求头 | `headers` | 值支持 `${参数}` |
+| 表单提交 | `body_format: "form"` | JSON 自动转 `a=1&b=2` |
+| 多字段提取 | `extract` 逗号分隔 | 一次取多个路径 |
+| RESTful 路径参数 | url 里的 `{id}` | 与 `${参数}` 并存 |
+| 验证码识别 | `SITE_CAPTCHA` | 命中风控特征时提示走 `present_to_user`，不反复重试 |
+
+**这轮修的几个真问题（都是"CI 绿但功能坏"）**
+
+1. `mode=action` 校验器只认 http/page → 文档写了、Runner 写了，导入却直接被拒。
+2. `site_eval` 判 `state.optBoolean("ok")`，但 `evaluateObject` 返回的是**解开后的值对象**，
+   没有 ok 字段 → 永远走失败分支，message 还为空 → "取 token 失败："后面什么都没有。
+3. `BrowserPayloadLimiter` 的白名单漏了 `value` → 超 12KB 时 token 被整条丢弃。
+4. `JsonPath` 不认 `.length` → `until: "$.data.list.length=0"` 静默失效。
+5. pixiv 接口没有 `bookmarkCount` 字段 → 卡片永远只显示一个 ♥。
+6. `AgentTraceFormatter` 对动态工具名返回 null → 轨迹上只剩一个点。
+
+**网络重试**：`WEB_TIMEOUT` / `WEB_NETWORK_ERROR` 自动重试一次，两次都失败会写明"已重试 1 次"。
+
+**卡片视觉**：图片固定 210dp 高（竖图不再被 16:9 裁掉大半）；页码做成图片右上角胶囊，
+不再在卡片下方单独占一行。
+
 ### 2026-12-08（十）：站点卡正则崩溃与参数链路修复
 
 用户实际使用站点功能踩到的坑，按严重程度：

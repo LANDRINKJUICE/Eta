@@ -106,9 +106,12 @@ internal object SiteCatalog {
         card = JSONObject(
             "{\"kind\":\"gallery\",\"title\":\"pixiv · 搜图\",\"subtitle\":\"\${keyword}\",\"item\":{" +
                 "\"title\":\"\${item.title}\",\"subtitle\":\"\${item.userName}\"," +
-                // 接口给的 url 带 c/250x250 缩略前缀；渲染时会统一剥掉尺寸前缀取原图
-                // （见 SiteOperationRunner.upgradeImageUrl），总量由字节预算兜住。
-                "\"meta\":\"♥ \${item.bookmarkCount}\",\"image\":\"\${item.url}\"}}",
+                // 实测这个接口的 illustManga.data 里**没有 bookmarkCount**，
+                // 原来写 "♥ ${item.bookmarkCount}" 永远只剩一个♥。用 pageCount（稳定存在），
+                // 并补上作品链接，卡片才有"打开原页"按钮。
+                "\"meta\":\"\${item.pageCount} 页\"," +
+                "\"image\":\"\${item.url}\"," +
+                "\"link\":\"https://www.pixiv.net/artworks/\${item.id}\"}}",
         ),
         modelText = "pixiv 搜索「\${keyword}」返回 \${count} 条，图片已展示在会话里。",
     )

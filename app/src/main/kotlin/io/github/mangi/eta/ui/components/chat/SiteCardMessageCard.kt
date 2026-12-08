@@ -12,7 +12,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -34,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -184,11 +184,12 @@ private data class VisualItem(val item: JSONObject, val imagePath: String?)
 /**
  * 多条结果的横向翻页卡片。
  *
- * 设计取舍：
- * - **一屏一张**，宽度占满卡片，右侧留 20dp 让下一张露一条边——不用箭头也知道能滑；
- * - **底部指示点**最多画 8 个，再多就退化成"3 / 20"的计数，避免一排点变成噪音；
- * - **每条自带标题/作者/热度**，压在图片底部渐变里，翻到哪条看哪条，不用上下对照；
- * - 点图开全屏预览，右下角可存图或跳转原页。
+ * 设计取舍（都很具体，不是空话）：
+ * - **页码做成图片右上角的小胶囊**，不再在卡片下方单独占一行。
+ *   之前"7 / 20"孤零零悬在卡片下面，和卡片脱开，看着就是不舒服。
+ * - **图片固定高度**而不是固定 16:9：pixiv 多是竖图，16:9 会把画面裁掉大半。
+ *   固定高度既保证每张卡一样高（翻页不跳），又能多露出画面。
+ * - **非当前页轻微变暗**，翻页时层次清楚，但不至于暗到看不清。
  */
 @Composable
 private fun SiteImagePager(
@@ -199,65 +200,30 @@ private fun SiteImagePager(
     val pagerState = rememberPagerState(pageCount = { imagePaths.size })
     val previewer = LocalChatImagePreviewer.current
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        HorizontalPager(
-            state = pagerState,
-            pageSpacing = 10.dp,
-            // 对称留白：原来只在右侧留 20dp，最后一张会顶到边缘，圆角被裁掉。
-            // 现在左右各留一点，卡片看起来是"浮"在页面上的。
-            contentPadding = PaddingValues(horizontal = 2.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) { page ->
-            val item = visual.getOrNull(page)?.item ?: return@HorizontalPager
-            // 非当前页稍微缩一点、暗一点，翻页时的层次更清楚。
-            val selected = pagerState.currentPage == page
-            SiteImageCard(
-                imagePath = imagePaths[page],
-                item = item,
-                link = item.optString("link").takeIf { it.isNotBlank() },
-                modifier = Modifier.alpha(if (selected) 1f else 0.72f),
-                onClick = {
-                    previewer?.open(
-                        images = imagePaths,
-                        initialIndex = page,
-                        groupKey = messageId,
-                        sourceCornerRadius = 18.dp,
-                    )
-                },
-            )
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (imagePaths.size <= 8) {
-                // 少于一屏能画下的数量：用点表示，当前页的点拉长成短横。
-                repeat(imagePaths.size) { index ->
-                    val active = pagerState.currentPage == index
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 2.dp)
-                            .size(width = if (active) 16.dp else 5.dp, height = 5.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (active) MiuixTheme.colorScheme.primary
-                                else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.32f),
-                            ),
-                    )
-                }
-            } else {
-                // 太多就不画点：一排小点会变成噪音，用计数更清楚。
-                Text(
-                    text = "${pagerState.currentPage + 1} / ${imagePaths.size}",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+    HorizontalPager(
+        state = pagerState,
+        pageSpacing = 10.dp,
+        // 对称留白：原来只留右侧，最后一张顶到边缘、圆角被裁掉。
+        contentPadding = PaddingValues(horizontal = 2.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) { page ->
+        val item = visual.getOrNull(page)?.item ?: return@HorizontalPager
+        val selected = pagerState.currentPage == page
+        SiteImageCard(
+            imagePath = imagePaths[page],
+            item = item,
+            link = item.optString("link").takeIf { it.isNotBlank() },
+            pageLabel = "${page + 1} / ${imagePaths.size}",
+            modifier = Modifier.alpha(if (selected) 1f else 0.66f),
+            onClick = {
+                previewer?.open(
+                    images = imagePaths,
+                    initialIndex = page,
+                    groupKey = messageId,
+                    sourceCornerRadius = 20.dp,
                 )
-            }
-        }
+            },
+        )
     }
 }
 
@@ -267,6 +233,7 @@ private fun SiteImageCard(
     imagePath: String,
     item: JSONObject,
     link: String?,
+    pageLabel: String? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -295,11 +262,12 @@ private fun SiteImageCard(
             )
             .clickable(onClick = onClick),
     ) {
-        // 图区固定 16:9。原来按每张图自己的比例，卡片高矮不一，翻页时整个列表都在跳。
+        // 固定高度而非 16:9：pixiv 多是竖图，16:9 会把画面裁掉大半。
+        // 固定 210dp 既保证每张卡一样高（翻页不跳），又能多露出画面内容。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f)
+                .height(210.dp)
                 .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
         ) {
             if (bitmap != null) {
@@ -318,6 +286,20 @@ private fun SiteImageCard(
                         modifier = Modifier.size(28.dp),
                     )
                 }
+            }
+            // 页码胶囊放图片右上角：不占额外一行，和图片绑在一起，不会再"悬空"。
+            if (pageLabel != null) {
+                Text(
+                    text = pageLabel,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                )
             }
         }
 

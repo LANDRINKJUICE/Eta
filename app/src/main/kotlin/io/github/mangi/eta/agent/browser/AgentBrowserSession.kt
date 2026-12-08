@@ -313,18 +313,27 @@ internal class AgentBrowserSession(
         if (!onTarget) navigate(JSONObject().put("url", pageUrl))
 
         val view = requirePage()
+        // evaluateObject 返回的**不是** {ok:...} 信封，而是 decodeEvaluation 解开后的值对象
+        // （字符串会变成 {value:"..."}，对象原样返回，数组变成 {items:[...]}）。
+        // 之前这里判 state.optBoolean("ok") 永远为 false，于是每此都走 EVAL_FAILED，
+        // message 又是空的——表现就是"取 token 失败："后面什么都没有。
+        // 失败情形 evaluateObject 会直接抛 BrowserFailure，走到这里就说明求值成功了。
         val state = evaluateObject(view, "return (function() { $expression })();")
-        if (!state.optBoolean("ok", false)) {
-            return toolResult(
-                baseEnvelope("site_eval", ok = false, status = "error")
-                    .put("code", "EVAL_FAILED")
-                    .put("message", state.optString("error")),
-            )
+        val value = when {
+            state.has("value") -> state.opt("value")
+            state.has("items") -> state.opt("items")
+            state.length() == 0 -> null
+            else -> state
         }
-        val value = state.opt("value")
+        val text = when (value) {
+            null, JSONObject.NULL -> ""
+            is String -> value
+            else -> value.toString()
+        }
         return toolResult(
             baseEnvelope("site_eval", ok = true, status = "ok")
-                .put("value", if (value == null || value == JSONObject.NULL) "" else value.toString()),
+                .put("value", text)
+                .put("value_chars", text.length),
         )
     }
 
