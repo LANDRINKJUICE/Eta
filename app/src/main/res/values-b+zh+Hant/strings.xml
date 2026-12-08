@@ -1501,6 +1501,8 @@
   <string name="sites_source_builtin_overridden">內建（你改過）</string>
   <string name="sites_source_custom">匯入</string>
   <string name="sites_test">試跑</string>
+  <string name="sites_test_args_hint">填這個操作要用的參數；定義裡的預設值已經預填好了。</string>
+  <string name="sites_test_args_label">參數（JSON）</string>
   <string name="sites_test_running">正在試跑…</string>
   <string name="sites_test_ok">試跑成功</string>
   <string name="sites_test_failed">試跑失敗</string>

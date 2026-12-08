@@ -493,6 +493,54 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-08（十）：站点卡正则崩溃与参数链路修复
+
+用户实际使用站点功能踩到的坑，按严重程度：
+
+**1. card 一加就崩（SITE_INTERNAL_ERROR: Syntax error in regexp pattern near index 19）**
+
+根因：`Regex("\\$\\{item(\\.[^}]*)?}")` 末尾的 `}` **没转义**。
+
+Java 的 `Pattern` 能容忍裸 `}`，**Android 的 ICU 引擎不容忍**，直接抛
+`Syntax error in regexp pattern near index 19`——而那个模式长度正好 19，
+所以报错位置指的就是末尾这个字符。影响所有带 `item` 的 card，包括内置 B站、Pixiv。
+
+这个 bug 本地静态检查发现不了（括号平衡、import 都对），只有真跑正则才暴露。
+修法：`\\}`，并把 `ITEM_MARKER` 抽到 `Template` 里供单测直接断言可编译。
+
+**2. `site_test` 不读参数默认值**
+
+`SiteTester.test` 固定传 `JSONObject()`，而填默认值的逻辑只在 Runner 里
+（且远端 `dc486c6` 里连这段都没有）。定义写着 `default: 0` 的参数，试跑时必然报
+`SITE_ARGS_MISSING`。
+
+修法：抽 `SiteArguments`（`resolve` / `defaults` / `required`），三条路径
+（界面试跑、`site_test`、模型调用）共用同一套解析。`site_test` 现在也直接走
+`SiteTester`，不再自己 `runner.run`。
+
+**3. `limit` 参数纯摆设**
+
+`extract` 只支持 `$.a[*]` 和单下标，没有切片；而且 `extract` 本身不套模板，
+`${limit}` 根本替换不进去。
+
+修法：`JsonPath` 支持 `[0:20]` / `[5:]` / `[:10]`；`extract` 走 `Template.apply`。
+
+**4. `site_add` 没有格式反馈**
+
+只回一句"不合法"，导入站点得翻源码才知道 `operations` 怎么写。
+修法：失败时随错误返回最小可用模板 `SITE_TEMPLATE` + 字段说明。
+
+**5. `site_test` preview 太短**
+
+400 字符，47 条数据只能看到前几条。修法：2000 字符，并额外返回
+`preview_chars`（完整长度）与 `declared_parameters` / `required_parameters`，
+一眼看出是不是参数没给对。
+
+**6. 能力边界（不是 bug）**
+
+抖音搜索要 `a_bogus` 签名，内置签名器只有 md5/sha/hmac；`mode=page` 拿回风控页。
+这是站点侧防护，站点能力天然受限。提示词已说明 `http` / `page` 两种模式的取舍。
+
 ### 2026-12-08（九）：搜图工具与工具图片显示
 
 现象：AI 说"已内嵌显示"，但会话里什么都没有。

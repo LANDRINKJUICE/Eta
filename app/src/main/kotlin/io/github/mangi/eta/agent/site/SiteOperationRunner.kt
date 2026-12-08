@@ -39,16 +39,8 @@ internal class SiteOperationRunner(
             return failure(operation, "SITE_DISABLED", "${operation.siteId} 在站点页被关掉了，先打开开关")
         }
         currentSiteId = operation.siteId
-        val values = mutableMapOf<String, String>()
         // 先填参数默认值，再被实际传参覆盖；否则 `${page}` 这种可选参数会被当成"缺参数"。
-        runCatching {
-            val properties = JSONObject(operation.parametersJson).optJSONObject("properties")
-            properties?.keys()?.forEach { key ->
-                val default = properties.optJSONObject(key)?.opt("default")
-                if (default != null && default != JSONObject.NULL) values[key] = default.toString()
-            }
-        }
-        args.keys().forEach { key -> values[key] = args.optString(key) }
+        val values = SiteArguments.resolve(operation, args)
         // 签名常用到的三个派生量，模板里可用 ${ts} / ${nonce} / ${path}。
         values["ts"] = (System.currentTimeMillis() / 1000).toString()
         values["nonce"] = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
@@ -81,11 +73,19 @@ internal class SiteOperationRunner(
             addAll(Template.unresolved(operation.request.signSource, values))
         }.distinct()
         if (missing.isNotEmpty()) {
-            return failure(
-                operation,
-                "SITE_ARGS_MISSING",
-                "缺少参数：${missing.joinToString("、")}。这个操作需要这些参数才能拼出请求。",
-            )
+            // 明确区分"必填没给"和"定义里就没这个参数"：前者是调用方的问题，后者是定义写错了。
+            val required = SiteArguments.required(operation)
+            val declared = SiteArguments.defaults(operation).keys + required
+            val undeclared = missing.filter { it !in declared && it !in setOf("ts", "nonce", "path") }
+            val detail = buildString {
+                append("缺少参数：").append(missing.joinToString("、")).append("。")
+                if (required.isNotEmpty()) append("必填：").append(required.joinToString("、")).append("。")
+                if (undeclared.isNotEmpty()) {
+                    append("其中 ").append(undeclared.joinToString("、"))
+                        .append(" 没有在 parameters 里声明，检查定义是否漏写。")
+                }
+            }
+            return failure(operation, "SITE_ARGS_MISSING", detail)
         }
 
         val url = buildUrl(operation, values, extraQuery)
@@ -199,12 +199,15 @@ internal class SiteOperationRunner(
                 "站点返回的不是 JSON（可能是登录页、风控页或接口已改版）",
             ).put("http_status", payload.status)
                 .put("body_preview", payload.text.take(400))
-        val items = if (operation.extract.isNotBlank()) JsonPath.select(parsed, operation.extract) else parsed
-        if (operation.extract.isNotBlank() && items == null) {
+        // extract 也套模板：这样 `$.data.list[0:${limit}]` 能真正按参数截断，
+        // 否则定义里声明 limit 只是个摆设。
+        val extractPath = Template.apply(operation.extract, values)
+        val items = if (extractPath.isNotBlank()) JsonPath.select(parsed, extractPath) else parsed
+        if (extractPath.isNotBlank() && items == null) {
             return failure(
                 operation,
                 "SITE_EXTRACT_MISSING",
-                "按 extract「${operation.extract}」在返回里没找到对应字段，接口结构可能变了",
+                "按 extract「$extractPath」在返回里没找到对应字段，接口结构可能变了",
             ).put("http_status", payload.status)
                 .put("body_preview", payload.text.take(400))
         }

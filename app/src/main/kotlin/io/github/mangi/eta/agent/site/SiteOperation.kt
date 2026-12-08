@@ -143,9 +143,15 @@ internal object JsonPath {
                     val close = trimmed.indexOf(']', index)
                     if (close < 0) return null
                     val token = trimmed.substring(index + 1, close)
-                    current = if (token == "*") current else {
-                        val arrayIndex = token.toIntOrNull() ?: return null
-                        (current as? JSONArray)?.opt(arrayIndex)
+                    current = when {
+                        token == "*" -> current
+                        // 切片 [0:20] / [5:] / [:10]：让 `limit` 这类参数真正能截断结果，
+                        // 否则定义里写了 limit 也只是个摆设。
+                        ':' in token -> slice(current, token) ?: return null
+                        else -> {
+                            val arrayIndex = token.toIntOrNull() ?: return null
+                            (current as? JSONArray)?.opt(arrayIndex)
+                        }
                     }
                     index = close + 1
                 }
@@ -153,6 +159,21 @@ internal object JsonPath {
             }
         }
         return current
+    }
+
+    /** `[start:end]` 切片，任一端可省略。start 越界返回空数组而不是 null（调用方当"没有结果"处理）。 */
+    private fun slice(source: Any?, token: String): JSONArray? {
+        val array = source as? JSONArray ?: return null
+        val parts = token.split(':')
+        if (parts.size != 2) return null
+        val start = parts[0].trim().toIntOrNull() ?: 0
+        val end = parts[1].trim().toIntOrNull() ?: array.length()
+        if (start < 0 || end < 0) return null
+        val from = start.coerceAtMost(array.length())
+        val to = end.coerceAtMost(array.length()).coerceAtLeast(from)
+        val result = JSONArray()
+        for (position in from until to) result.put(array.opt(position))
+        return result
     }
 
     private fun String.indexOfFirst(from: Int, predicate: (Char) -> Boolean): Int {
@@ -187,7 +208,7 @@ internal object Template {
     }
 
     /** `${item.x}` 匹配（含内嵌在字符串中间的情况）。 */
-    val ITEM_MARKER = Regex("\\$\\{item((?:\\.[^}]*)?)}")
+    val ITEM_MARKER = Regex("\\$\\{item((?:\\.[^}]*)?)\\}")
 
     fun apply(template: String, values: Map<String, String>): String {
         val marker = '$' + "{"

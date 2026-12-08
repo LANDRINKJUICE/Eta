@@ -40,6 +40,7 @@ import io.github.mangi.eta.agent.tool.device.AppLaunchTools
 import io.github.mangi.eta.agent.tool.device.DeviceContextTool
 import io.github.mangi.eta.agent.tool.device.GuiInteractionTools
 import io.github.mangi.eta.agent.tool.device.InvalidToolArgumentException
+import io.github.mangi.eta.agent.site.SiteArguments
 import io.github.mangi.eta.agent.site.SiteCookieExport
 import io.github.mangi.eta.agent.site.SiteCardEnvelope
 import io.github.mangi.eta.agent.site.SiteCatalog
@@ -47,6 +48,7 @@ import io.github.mangi.eta.agent.site.SiteOperationRunner
 import io.github.mangi.eta.agent.site.toolName
 import io.github.mangi.eta.agent.site.SiteTools
 import io.github.mangi.eta.agent.site.SiteSessions
+import io.github.mangi.eta.agent.site.SiteTester
 import io.github.mangi.eta.agent.web.AgentWebTools
 import io.github.mangi.eta.agent.web.ImageSearchTools
 import io.github.mangi.eta.agent.web.WebHttpTransport
@@ -62,6 +64,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -325,7 +328,8 @@ internal class AgentLocalTools(
                 message = "站点 $siteId 没有操作「$operationName」；先用 site_list 看可用工具",
             )
         val arguments = args.optJSONObject("arguments") ?: JSONObject()
-        val result = siteOperations.run(operation, arguments)
+        // 与界面「试跑」共用 SiteTester：两条路径必须给出同样结果，包括默认值的处理。
+        val result = SiteTester.test(context, siteId, operationName, arguments)
         return JSONObject()
             .put("ok", result.optBoolean("ok", false))
             .put("tool", "site_test")
@@ -335,7 +339,11 @@ internal class AgentLocalTools(
             .put("code", result.optString("code"))
             .put("message", result.optString("message"))
             .put("model_text", result.optString("model_text"))
-            .put("preview", result.optString("data").take(800))
+            // 定义里声明了哪些参数、哪些必填、默认值是什么：试跑失败时一眼看出是不是参数没给对。
+            .put("declared_parameters", JSONObject(SiteArguments.defaults(operation)))
+            .put("required_parameters", JSONArray(SiteArguments.required(operation)))
+            .put("preview", result.optString("data").take(2_000))
+            .put("preview_chars", result.optInt("preview_chars", 0))
             .toString()
     }
 

@@ -73,7 +73,7 @@ internal class SiteTools(private val context: Context) {
                         },
                     )
             },
-            onFailure = { error -> failure("site_update", "INVALID_SITE", error.message ?: "站点定义不合法") },
+            onFailure = { error -> invalidSite("site_update", error.message) },
         )
     }
 
@@ -160,7 +160,7 @@ internal class SiteTools(private val context: Context) {
                         },
                     )
             },
-            onFailure = { error -> failure("site_add", "INVALID_SITE", error.message ?: "站点定义不合法") },
+            onFailure = { error -> invalidSite("site_add", error.message) },
         )
     }
 
@@ -237,6 +237,62 @@ internal class SiteTools(private val context: Context) {
             .put("next", "已还原为内置默认定义「${builtin.name}」。")
     }
 
+    /**
+     * 站点定义不合法：除了指出错在哪，还要给一份能直接改的最小模板。
+     *
+     * 之前只回一句"不合法"，导入站点得去翻源码才知道 operations 长什么样。
+     */
+    private fun invalidSite(tool: String, message: String?): JSONObject = failure(
+        tool,
+        "INVALID_SITE",
+        message ?: "站点定义不合法",
+    ).put("template", SITE_TEMPLATE).put(
+        "template_hint",
+        "把 template 里的字段换成你的站点：domains 只写主域；operations 每条会变成一个工具 site_<id>_<name>；" +
+            "request.mode 用 http 直接请求接口，用 page 在站点页面里发请求（能带 UA/指纹/页面签名函数）；" +
+            "extract 支持 $.a.b、$.a[*]；card 里用 \${item.字段名} 取当前条目的值。",
+    )
+
     private fun failure(tool: String, code: String, message: String): JSONObject =
         JSONObject().put("ok", false).put("tool", tool).put("code", code).put("message", message)
 }
+
+/**
+ * 最小可用站点模板：导入失败时随错误一起返回。
+ *
+ * 放这里而不是文档里，是因为模型/用户出错时只看到工具结果——模板必须就在那条结果里。
+ */
+private val SITE_TEMPLATE = JSONObject(
+    """
+    {
+      "eta_site": 1,
+      "id": "mysite",
+      "name": "我的站点",
+      "domains": ["example.com"],
+      "login": {"url": "https://example.com/login", "cookie": "SESSION"},
+      "http": {"referer": "https://example.com/"},
+      "operations": [
+        {
+          "name": "hot_list",
+          "title": "热搜榜",
+          "description": "取公开热搜榜",
+          "writes": false,
+          "parameters": {"type": "object", "properties": {}, "additionalProperties": false},
+          "request": {
+            "mode": "http",
+            "method": "GET",
+            "url": "https://example.com/api/hot",
+            "query": {}
+          },
+          "extract": "${'$'}.data.list[*]",
+          "card": {
+            "kind": "list",
+            "title": "热搜榜",
+            "item": {"title": "${'$'}{item.word}", "meta": "${'$'}{item.hot}"}
+          },
+          "model_text": "共 ${'$'}{count} 条"
+        }
+      ]
+    }
+    """.trimIndent(),
+)

@@ -1151,6 +1151,8 @@
   <string name="sites_source_builtin_overridden">内置（你改过）</string>
   <string name="sites_source_custom">导入</string>
   <string name="sites_test">试跑</string>
+  <string name="sites_test_args_hint">填这个操作要用的参数；定义里的默认值已经预填好了。</string>
+  <string name="sites_test_args_label">参数（JSON）</string>
   <string name="sites_test_running">正在试跑…</string>
   <string name="sites_test_ok">试跑成功</string>
   <string name="sites_test_failed">试跑失败</string>

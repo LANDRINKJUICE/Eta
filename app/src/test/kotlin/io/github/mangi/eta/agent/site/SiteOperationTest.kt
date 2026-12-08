@@ -3,6 +3,7 @@ package io.github.mangi.eta.agent.site
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -131,6 +132,70 @@ class SiteOperationTest {
         assertEquals(original.operations.first().request.url, op.request.url)
         assertEquals(original.operations.first().extract, op.extract)
         assertEquals(original.operations.first().request.query, op.request.query)
+    }
+
+    @Test
+    fun `item marker compiles on strict regex engines`() {
+        // 真实事故：模式末尾的 } 没转义，Java 能容忍、Android 的 ICU 直接抛
+        // "Syntax error in regexp pattern near index 19"（模式长度正好 19），
+        // 导致所有带 item 的 card 一用就崩。这里断言它至少能编译并正常匹配。
+        val marker = Template.ITEM_MARKER
+        assertTrue(marker.containsMatchIn("\${item.word}"))
+        assertTrue(marker.containsMatchIn("\${item.pic}@480w.webp"))
+        assertEquals(".word", marker.find("\${item.word}")?.groupValues?.get(1))
+        assertFalse("普通变量不该被当成 item", marker.containsMatchIn("\${keyword}"))
+    }
+
+    @Test
+    fun `json path supports slices so limit can actually truncate`() {
+        val root = JSONObject(
+            """{"data":{"list":[{"w":"a"},{"w":"b"},{"w":"c"},{"w":"d"}]}}""",
+        )
+        fun ids(path: String): List<String> {
+            val result = JsonPath.select(root, path) as JSONArray
+            return (0 until result.length()).map { result.optJSONObject(it).optString("w") }
+        }
+        assertEquals(listOf("a", "b"), ids("$.data.list[0:2]"))
+        assertEquals(listOf("c", "d"), ids("$.data.list[2:]"))
+        assertEquals(listOf("a", "b"), ids("$.data.list[:2]"))
+        assertEquals(listOf("a", "b", "c", "d"), ids("$.data.list[*]"))
+        // 越界不崩，按可用长度截断
+        assertEquals(listOf("a", "b", "c", "d"), ids("$.data.list[0:99]"))
+        assertEquals(emptyList<String>(), ids("$.data.list[9:20]"))
+    }
+
+    @Test
+    fun `declared defaults are applied so optional params stop reporting missing`() {
+        val operation = SiteOperation(
+            siteId = "douyin",
+            name = "hot",
+            title = "热搜",
+            description = "热搜榜",
+            writes = false,
+            parametersJson = """{"type":"object","properties":{"offset":{"type":"integer","default":0},"limit":{"type":"integer","default":20}},"required":["keyword"],"additionalProperties":false}""",
+            request = SiteRequest(
+                mode = "http",
+                page = "https://example.com/",
+                method = "GET",
+                url = "https://example.com/api",
+                query = emptyMap(),
+                body = null,
+                contentType = "application/json",
+                sign = "",
+            ),
+            extract = "",
+            card = null,
+            modelText = "",
+        )
+        // site_test 只传 keyword，默认值必须被填上，否则会误报缺 offset/limit
+        val values = SiteArguments.resolve(operation, JSONObject().put("keyword", "x"))
+        assertEquals("0", values["offset"])
+        assertEquals("20", values["limit"])
+        assertEquals("x", values["keyword"])
+        // 显式传参要覆盖默认值
+        val overridden = SiteArguments.resolve(operation, JSONObject().put("limit", 5))
+        assertEquals("5", overridden["limit"])
+        assertEquals(setOf("keyword"), SiteArguments.required(operation))
     }
 
     @Test

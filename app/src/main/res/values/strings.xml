@@ -1169,6 +1169,8 @@
   <string name="sites_source_builtin_overridden">Built-in (edited by you)</string>
   <string name="sites_source_custom">Imported</string>
   <string name="sites_test">Test run</string>
+  <string name="sites_test_args_hint">Fill in the parameters for this operation. Declared defaults are pre-filled.</string>
+  <string name="sites_test_args_label">Parameters (JSON)</string>
   <string name="sites_test_running">Running…</string>
   <string name="sites_test_ok">Test run passed</string>
   <string name="sites_test_failed">Test run failed</string>

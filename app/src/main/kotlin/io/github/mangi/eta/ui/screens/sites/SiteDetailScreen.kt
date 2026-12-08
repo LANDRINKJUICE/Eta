@@ -23,10 +23,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.site.SiteArguments
 import io.github.mangi.eta.agent.site.SiteCatalog
 import io.github.mangi.eta.agent.site.SiteDefinition
 import io.github.mangi.eta.agent.site.SiteJson
 import io.github.mangi.eta.agent.site.SiteSessions
+import io.github.mangi.eta.agent.site.SiteOperation
 import io.github.mangi.eta.agent.site.SiteOverrides
 import io.github.mangi.eta.agent.site.SiteStore
 import io.github.mangi.eta.agent.site.SiteTester
@@ -80,6 +82,10 @@ internal fun SiteDetailScreen(
     var editorError by remember { mutableStateOf<String?>(null) }
     var savingEditor by remember { mutableStateOf(false) }
     var showRestore by remember { mutableStateOf(false) }
+    // 试跑参数：有必填参数的操作需要用户填，否则只能跑无参操作。
+    var testTarget by remember { mutableStateOf<SiteOperation?>(null) }
+    val testArgsState = remember { TextFieldState() }
+    var testArgsError by remember { mutableStateOf<String?>(null) }
 
     suspend fun refresh() {
         val loaded = withContext(Dispatchers.IO) {
@@ -265,6 +271,55 @@ internal fun SiteDetailScreen(
                 )
             }
 
+            // 试跑参数：有必填参数的操作先在这里填，填错也当场说清楚。
+            val target = testTarget
+            GlassDialog(
+                show = target != null,
+                backdrop = backdrop,
+                title = target?.title.orEmpty(),
+                summary = stringResource(R.string.sites_test_args_hint),
+                onDismissRequest = { testTarget = null },
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GlassTextField(
+                        state = testArgsState,
+                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+                        label = stringResource(R.string.sites_test_args_label),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    testArgsError?.let { message ->
+                        Text(
+                            text = message,
+                            color = MiuixTheme.colorScheme.error,
+                            style = MiuixTheme.textStyles.body2,
+                        )
+                    }
+                    DialogActions(
+                        confirmText = stringResource(R.string.sites_test),
+                        confirmEnabled = testing == null,
+                        onCancel = { testTarget = null },
+                        onConfirm = {
+                            val operation = target ?: return@DialogActions
+                            val args = runCatching { JSONObject(testArgsState.text.toString()) }
+                                .getOrElse {
+                                    testArgsError = it.message ?: "参数不是合法 JSON"
+                                    return@DialogActions
+                                }
+                            testArgsError = null
+                            testTarget = null
+                            testing = operation.name
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    SiteTester.test(context, current?.siteKey().orEmpty(), operation.name, args)
+                                }
+                                testing = null
+                                testResult = result
+                            }
+                        },
+                    )
+                }
+            }
+
             val result = testResult
             GlassDialog(
                 show = result != null,
@@ -379,13 +434,27 @@ internal fun SiteDetailScreen(
                             },
                             onClick = {
                                 if (testing != null) return@ArrowPreference
-                                testing = operation.name
-                                scope.launch {
-                                    val result = withContext(Dispatchers.IO) {
-                                        SiteTester.test(context, current.siteKey(), operation.name)
+                                val required = SiteArguments.required(operation)
+                                val defaults = SiteArguments.defaults(operation)
+                                if (required.isEmpty()) {
+                                    // 无必填参数：直接用定义里的默认值跑。
+                                    testing = operation.name
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            SiteTester.test(context, current.siteKey(), operation.name)
+                                        }
+                                        testing = null
+                                        testResult = result
                                     }
-                                    testing = null
-                                    testResult = result
+                                } else {
+                                    // 有必填参数：先让用户填，别直接报 SITE_ARGS_MISSING。
+                                    testArgsError = null
+                                    testArgsState.setTextAndPlaceCursorAtEnd(
+                                        JSONObject().also { json ->
+                                            defaults.forEach { (key, value) -> json.put(key, value) }
+                                        }.toString(),
+                                    )
+                                    testTarget = operation
                                 }
                             },
                         )
