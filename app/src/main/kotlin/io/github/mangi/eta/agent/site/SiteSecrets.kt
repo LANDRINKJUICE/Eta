@@ -7,7 +7,8 @@ package io.github.mangi.eta.agent.site
  * 这里把出现的名字收集起来，详情页据此生成输入框——用户不用记、也不用知道字段叫什么。
  */
 internal object SiteSecrets {
-    private val REFERENCE = Regex("""\$\{secret\.([A-Za-z0-9_]+)}""")
+    // 注意：Android 的 ICU 正则不接受裸 `}`，收尾必须写 `\}`，否则构造就抛 PatternSyntaxException（进详情页闪退）。
+    private val REFERENCE = Regex("""\$\{secret\.([A-Za-z0-9_]+)\}""")
 
     fun requiredKeys(site: SiteDefinition): List<String> {
         val found = linkedSetOf<String>()

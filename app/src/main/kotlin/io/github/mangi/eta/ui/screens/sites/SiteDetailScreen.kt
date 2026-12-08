@@ -134,7 +134,17 @@ internal fun SiteDetailScreen(
     }
 
     val current = site
-    val secretKeys = remember(current?.id) { current?.let { SiteSecrets.requiredKeys(it) }.orEmpty() }
+    // 兜底：密钥推导出任何异常都不能让详情页崩，最多这一块不显示。
+    val secretKeys = remember(current?.id) {
+        current?.let { site ->
+            runCatching { SiteSecrets.requiredKeys(site) }.getOrElse { error ->
+                io.github.mangi.eta.core.AndroidAgentLogger.warn(
+                    "site secrets scan failed: ${site.id} -> ${error.javaClass.simpleName}: ${error.message}",
+                )
+                emptyList()
+            }
+        }.orEmpty()
+    }
     val secretFieldStates = remember(current?.id, secretKeys) {
         val existing = current?.let { SiteRuntimeStore.loadSecrets(context, it.id) }.orEmpty()
         secretKeys.associateWith { TextFieldState(existing[it].orEmpty()) }
