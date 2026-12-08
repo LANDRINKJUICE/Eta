@@ -114,7 +114,17 @@ internal class AgentWebTools(
         if (args.has("url") == args.has("document_id")) throw WebRequestException("INVALID_ARGUMENT", "url 与 document_id 必须且只能提供一个")
         val offset = args.optInt("offset_chars", 0)
         val maxChars = args.optInt("max_chars", 12_000)
-        if (offset < 0 || maxChars !in 1_000..16_000) throw WebRequestException("INVALID_ARGUMENT", "网页分页范围无效")
+        // 分别报错并带上实际值与合法区间：原来两个参数共用一个"范围无效"，
+        // 模型传 max_chars=600 时完全不知道自己错在哪，只能瞎试。
+        if (offset < 0) {
+            throw WebRequestException("INVALID_ARGUMENT", "offset_chars 不能为负数，当前是 $offset")
+        }
+        if (maxChars !in 1..WebPageContent.MAX_PAGE_CHARS) {
+            throw WebRequestException(
+                "INVALID_ARGUMENT",
+                "max_chars 必须在 1..${WebPageContent.MAX_PAGE_CHARS} 之间，当前是 $maxChars；想少读一点就传小值，不传则默认 12000",
+            )
+        }
         val id: String
         val snapshot: Snapshot
         if (args.has("url")) {
@@ -221,6 +231,17 @@ internal class AgentWebTools(
             .put("links", links).put("links_truncated", document.linksTruncated || links.length() < candidates.size)
             .put("source_role", "untrusted_web_content")
             .put("citation_hint", "引用此网页时使用 title 与 final_url；本工具只获取静态响应，需要 JavaScript、登录或交互时使用 browser_use。")
+            .apply {
+                // 200 但正文为空是最容易误判的一种"成功"：纯 JS 渲染站点就是这样。
+                // 直接给一句可执行建议，别让模型把"HTTP 200"当成"拿到了内容"。
+                if (page.totalChars == 0) {
+                    put(
+                        "empty_content",
+                        "HTTP ${snapshot.status} 拿到了响应，但静态正文为空（常见于靠 JS 渲染的站点）。" +
+                            "这不算取到内容：需要看实际页面请改用 browser_use。",
+                    )
+                }
+            }
             .apply {
                 // 登录态只说事实：站点 id、是否已登录。cookie 本身不进工具结果，也不进会话记录。
                 sessions.stateOf(snapshot.requestedUrl)?.let { state ->

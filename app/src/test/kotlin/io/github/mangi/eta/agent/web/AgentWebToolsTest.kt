@@ -41,6 +41,38 @@ class AgentWebToolsTest {
         }
     }
 
+    @Test fun smallMaxCharsIsAcceptedAndEmptyContentIsFlagged() {
+        // 想少读一点不该被拒绝：原来 max_chars 下限是 1000，传 600 会报"网页分页范围无效"。
+        WebFixtureServer { WebFixtureResponse(body = "x".repeat(5_000).toByteArray()) }.use { server ->
+            tools().use { tools ->
+                val small = call(tools, "fetch_url", JSONObject().put("url", server.url()).put("max_chars", 600))
+                assertTrue(small.toString(), small.getBoolean("ok"))
+                assertEquals(600, small.getInt("returned_chars"))
+                assertFalse("有内容时不该出现 empty_content", small.has("empty_content"))
+            }
+        }
+        // 纯 JS 站点：200 但正文为空。必须显式标出来，否则模型会把"HTTP 200"当成拿到内容。
+        WebFixtureServer { WebFixtureResponse(body = ByteArray(0)) }.use { server ->
+            tools().use { tools ->
+                val empty = call(tools, "fetch_url", JSONObject().put("url", server.url()))
+                assertTrue(empty.toString(), empty.getBoolean("ok"))
+                assertEquals(0, empty.getInt("total_chars"))
+                assertTrue("正文为空时必须给提示", empty.has("empty_content"))
+            }
+        }
+    }
+
+    @Test fun maxCharsOutOfRangeReportsTheActualValue() {
+        WebFixtureServer { WebFixtureResponse(body = "text".toByteArray()) }.use { server ->
+            tools().use { tools ->
+                val tooLarge = call(tools, "fetch_url", JSONObject().put("url", server.url()).put("max_chars", 20_000))
+                assertFalse(tooLarge.getBoolean("ok"))
+                // 报错要带实际值，模型才知道怎么改
+                assertTrue(tooLarge.toString(), tooLarge.getString("message").contains("20000"))
+            }
+        }
+    }
+
     @Test fun snapshotIdsExpireAcrossRunsAndAfterEviction() {
         WebFixtureServer { WebFixtureResponse(body = "text".toByteArray()) }.use { server ->
             tools().use { tools ->

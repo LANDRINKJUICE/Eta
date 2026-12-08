@@ -46,7 +46,9 @@ class GeminiToolSchemaTest {
             """{"document_id":7}""" to false,
             """{"url":"https://example.test","unknown":1}""" to false,
             """{"url":"https://example.test","offset_chars":-1}""" to false,
-            """{"url":"https://example.test","max_chars":999}""" to false,
+            // 小值合法：想少读一点不该被拒绝（原来是 1000 下限，600 会报"范围无效"）
+            """{"url":"https://example.test","max_chars":600}""" to true,
+            """{"url":"https://example.test","max_chars":0}""" to false,
         )
         for ((json, expected) in cases) {
             assertEquals("原始合同：$json", expected, acceptsWebSchema(source, JSONObject(json)))

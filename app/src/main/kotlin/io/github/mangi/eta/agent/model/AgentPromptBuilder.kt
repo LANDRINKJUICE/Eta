@@ -192,6 +192,9 @@ internal object AgentPromptBuilder {
                         "site_add 用一份站点 JSON 增加自定义站点；site_set_enabled 开关；site_remove 删除站点（内置站点也能删）；" +
                         "内置站点接口失效时不必让用户等发版：site_read 取出当前定义，改掉 request.url / extract / card，" +
                         "再 site_update 写回覆盖，然后 site_test 验证；改坏了用 site_restore 还原成默认。" +
+                        "站点定义的 request.mode 有 http 与 page 两种：http 直接请求接口；" +
+                        "page 在站点页面里执行请求，能带上 UA、TLS 指纹与页面自带的签名函数——" +
+                        "抖音、小红书这类纯 JS 渲染或有前端签名的站点要用 page，光靠 fetch_url 只能拿到空正文。" +
                         "site_test 用当前登录态试跑一个操作。以 site_<站点>_<操作> 命名的工具是站点自己声明的具体能力，直接调用即可；" +
                         "要搜视频/番剧/商品这类带封面的内容，优先用对应站点的 site_ 工具（例如 site_bilibili_search_video），" +
                         "它返回的封面会直接显示在会话里；不要用 search_images 代替站点内搜索，两者数据源不同。" +
