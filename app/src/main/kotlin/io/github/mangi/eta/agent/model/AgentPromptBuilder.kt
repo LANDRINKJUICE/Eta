@@ -189,7 +189,8 @@ internal object AgentPromptBuilder {
                         "site_add 用一份站点 JSON 增加自定义站点；site_set_enabled 开关；site_remove 删除导入的站点；" +
                         "site_test 用当前登录态试跑一个操作。以 site_<站点>_<操作> 命名的工具是站点自己声明的具体能力，直接调用即可。" +
                         "站点没登录时不要假装能取到数据，提示用户去「设置 → 工具 → 站点」登录一次；" +
-                        "操作返回的 code（如 SITE_LOGIN_REQUIRED / SITE_ARGS_MISSING / SITE_NOT_JSON）要如实转述给用户，不要吞掉。",
+                        "操作失败时返回里有 code、message 和 hint，把这三项如实转述给用户（含 code 原文），" +
+                        "不要改写成「失败了」这种笼统说法，也不要自己编造原因；hint 是可以直接照做的下一步。",
                 )
             )
         }
