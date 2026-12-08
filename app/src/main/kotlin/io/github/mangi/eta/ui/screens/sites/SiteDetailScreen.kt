@@ -1,7 +1,5 @@
 package io.github.mangi.eta.ui.screens.sites
 
-import android.content.Context
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
