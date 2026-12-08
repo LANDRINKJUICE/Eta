@@ -432,9 +432,17 @@ private val TEMPLATE_HINT = """
      {"do":"get_text","max_chars":300}]
   可用 do：navigate / click / type / wait_for_selector / get_text / get_readable。
 
-【页面里的 token（GitHub 这类 cookie 无鉴权）】
-  token_source 写 JS 表达式（如 localStorage.getItem('token')），headers 里用 ${'$'}{token}；
-  token_header 默认 Authorization，token_prefix 如 "Bearer "。
+【固定 token（GitHub PAT / 各种 apiKey）——首选，零 JS】
+  把 token 写进顶层 secrets，然后 headers 直接引用，确定性最高：
+    "secrets": {"gh_token": "ghp_xxx"},
+    "request": {"headers": {"Authorization": "token ${'$'}{secret.gh_token}"}}
+  也可以用 token_source 统一表达（内部同样走 secrets，不碰浏览器）：
+    "token_source": "secret:gh_token", "token_header": "Authorization", "token_prefix": "token "
+
+【页面里的 token（必须从站点页面 JS 取，较少见）】
+  token_source 写 JS 表达式（如 localStorage.getItem('token')），headers 里用 ${'$'}{token} 或 ${'$'}{v.token}。
+  注意：这条路径依赖浏览器加载页面，失败会返回 PAGE_NOT_LOADED / PAGE_HOST_MISMATCH 并带实际地址；
+  能用固定 token 就别用它。
 
 【别名与优先级（避免写错）】
   outputs 与 capture 等价；successCriteria 与 success_criteria 等价（推荐前者）。

@@ -515,7 +515,8 @@ internal class SiteOperationRunner(
 
     private fun resolveHeaders(step: JSONObject, values: Map<String, String>): Map<String, String> {
         val headers = step.optJSONObject("headers") ?: return emptyMap()
-        return buildMap { headers.keys().forEach { key -> put(key, Template.apply(headers.optString(key), values)) } }
+        val templates = buildMap { headers.keys().forEach { key -> put(key, headers.optString(key)) } }
+        return TemplateMap.apply(templates, values)
     }
 
     private fun checkExpectedStatus(step: JSONObject, payload: PagePayload) {
@@ -1043,6 +1044,17 @@ internal class SiteOperationRunner(
         val siteId = operation.siteId
         tokenCache[siteId]?.let { return it.takeIf { value -> value.isNotEmpty() } }
         val expression = operation.request.tokenSource.trim()
+        // 固定 token（GitHub PAT、各种 apiKey）不需要 JS：直接写 secret:名字，从 secrets 取。
+        // 这条路径不碰 WebView，确定性最高，是"固定 token"的首选写法。
+        if (expression.startsWith("secret:")) {
+            val name = expression.removePrefix("secret:").trim()
+            val value = values["secret.$name"].orEmpty()
+            if (value.isEmpty()) {
+                tokenFailure = "token_source 写的是 secret:$name，但站点 secrets 里没有这个键"
+                return null
+            }
+            return value
+        }
         if (expression.isEmpty()) {
             // 走到这里说明调用方已经判定"需要 token"，却没配 token_source——定义写漏了。
             tokenFailure = "站点定义没写 token_source，无法提取 token"
@@ -1145,8 +1157,8 @@ internal class SiteOperationRunner(
         } else {
             mapOf("Referer" to site.referer, "User-Agent" to SiteCatalog.DESKTOP_UA)
         }
-        // 自定义头可以引用参数（${token} 之类），站点自己声明的优先。
-        val custom = operation.request.headers.mapValues { (_, raw) -> Template.apply(raw, values) }
+        // 自定义头可以引用参数/密钥（${p.x} / ${secret.x} / ${v.token}），站点自己声明的优先。
+        val custom = TemplateMap.apply(operation.request.headers, values)
         // 没在 headers 里显式写 token 时，按定义给的位置补一个。
         val extra = buildMap {
             val token = values["token"].orEmpty()

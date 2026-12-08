@@ -424,6 +424,23 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `header templates resolve secrets and params`() {
+        // GitHub 这类固定 token：headers 里写 ${secret.gh_token} 必须真的替换成功，
+        // 否则会带空 token 去请求，表现成 401，远端很难查。
+        val resolved = TemplateMap.apply(
+            mapOf(
+                "Authorization" to "token ${'$'}{secret.gh_token}",
+                "X-Client" to "v${'$'}{p.version}",
+                "X-Plain" to "constant",
+            ),
+            mapOf("secret.gh_token" to "ghp_abc", "p.version" to "1"),
+        )
+        assertEquals("token ghp_abc", resolved["Authorization"])
+        assertEquals("v1", resolved["X-Client"])
+        assertEquals("constant", resolved["X-Plain"])
+    }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",
