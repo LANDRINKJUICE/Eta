@@ -218,8 +218,13 @@ internal class SiteOperationRunner(
     /** 每步重新算派生量：时间戳、随机串、方法、路径、query 串、body。 */
     private fun applyDerived(operation: SiteOperation, step: JSONObject, values: MutableMap<String, String>) {
         val nowMs = System.currentTimeMillis()
-        values["ts"] = (nowMs / 1000).toString()
         values["ts_ms"] = nowMs.toString()
+        // ts 单位可配：多数站点要秒，个别要毫秒。默认秒，显式写 ts_unit=ms 才用毫秒。
+        values["ts"] = if (signOptionsOf(operation, step).optString("ts_unit") == "ms") {
+            nowMs.toString()
+        } else {
+            (nowMs / 1000).toString()
+        }
         values["uuid"] = java.util.UUID.randomUUID().toString()
         val nonceLength = signOptionsOf(operation, step).optInt("nonce_length", 16).coerceIn(6, 128)
         values["nonce"] = randomHex(nonceLength)

@@ -441,6 +441,44 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `picacg style signature is expressible and parses`() {
+        // 验收样例：哔咔的签名 = hmac_sha256(apiSecret, lower(path+ts+nonce+method+apiKey))。
+        // 这里固定"表达式能算出与真实算法一致的值"，防止引擎改坏签名能力。
+        val vars = mapOf(
+            "path" to "auth/sign-in",
+            "ts" to "1699999999",
+            "nonce" to "abc123def456abc123def456abc12345",
+            "method" to "POST",
+            "apiKey" to "KEY123",
+            "apiSecret" to "SECRET",
+        )
+        val expr = "hmac_sha256(apiSecret, lower(path + ts + nonce + method + apiKey))"
+        val raw = ("auth/sign-in" + "1699999999" + "abc123def456abc123def456abc12345" + "POST" + "KEY123")
+            .lowercase()
+        val expected = javax.crypto.Mac.getInstance("HmacSHA256").run {
+            init(javax.crypto.spec.SecretKeySpec("SECRET".toByteArray(), "HmacSHA256"))
+            doFinal(raw.toByteArray()).joinToString("") { "%02x".format(it) }
+        }
+        assertEquals(expected, SignExpression.evaluate(expr, vars))
+    }
+
+    @Test
+    fun `picacg sample definition parses cleanly`() {
+        // docs/samples/picacg.json 是规范里的验收样例；它必须能被解析器接受，
+        // 否则"只靠 JSON 就能描述登录+签名+分页"这个承诺就是假的。
+        val file = java.io.File("../docs/samples/picacg.json")
+        if (!file.isFile) return // CI 的工作目录不含仓库 docs 时跳过，不误报失败
+        val parsed = SiteStore.parse(file.readText())
+        assertEquals("picacg", parsed.id)
+        assertTrue(parsed.auth != null)
+        assertEquals("header:signature", parsed.auth?.optString("sign_target"))
+        val search = parsed.operations.first { it.name == "search" }
+        assertTrue(search.request.signExpr.isNotBlank())
+        assertTrue(search.pagination != null)
+        assertTrue(search.card?.optJSONArray("image_rewrite") != null)
+    }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",
