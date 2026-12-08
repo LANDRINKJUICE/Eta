@@ -41,7 +41,8 @@ internal class SiteTools(private val context: Context) {
         SiteCatalog.all(context).firstOrNull { it.id == id }
             ?: return failure("site_set_secret", "SITE_NOT_FOUND", "没有 id 为 $id 的站点")
         val merged = SiteRuntimeStore.loadSecrets(context, id).toMutableMap()
-        merged[key] = value
+        // 传空值 = 清除这个密钥（备份恢复/换账号时需要；以前只能删站点重建）。
+        if (value.isEmpty()) merged.remove(key) else merged[key] = value
         return runCatching {
             SiteRuntimeStore.saveSecrets(context, id, merged)
             JSONObject()
@@ -49,7 +50,11 @@ internal class SiteTools(private val context: Context) {
                 .put("tool", "site_set_secret")
                 .put("site", id)
                 .put("key", key)
-                .put("next", "已保存。再跑一次对应操作即可；密钥不会出现在站点定义或模型上下文里。")
+                .put(
+                    "next",
+                    if (value.isEmpty()) "已清除该密钥。"
+                    else "已保存。再跑一次对应操作即可；密钥不会出现在站点定义或模型上下文里。",
+                )
         }.getOrElse { error ->
             failure("site_set_secret", "SITE_SECRET_SAVE_FAILED", "保存密钥失败：${error.message ?: error.javaClass.simpleName}")
         }
@@ -65,6 +70,7 @@ internal class SiteTools(private val context: Context) {
         .put("ok", true)
         .put("tool", "site_schema")
         .put("spec_version", SiteSpec.VERSION)
+        .put("engine", SiteSpec.ENGINE)
         // 字段表来自 SiteSpec（唯一真相来源），工具输出与实现不会漂移。
         .put("fields", SiteSpec.fields())
         .put("manual", TEMPLATE_HINT)

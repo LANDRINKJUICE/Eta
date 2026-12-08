@@ -142,6 +142,34 @@ internal class SiteOperationRunner(
         steps.forEach { step -> seed(step.optJSONObject("outputs") ?: step.optJSONObject("capture")) }
 
         val requests = JSONArray()
+        // 先把 auth 也拼一遍：dry_run 不执行登录，但能让调用方看到"登录请求长什么样"，
+        // 以及密钥缺失时到底缺哪个——不用真跑一次才发现卡在 auth。
+        site?.auth?.let { authStep ->
+            prepareStep(operation, site, authStep, values).fold(
+                onSuccess = { prepared ->
+                    requests.put(
+                        JSONObject()
+                            .put("step", 0)
+                            .put("id", authStep.optString("id").ifBlank { "auth" })
+                            .put("auth", true)
+                            .put("method", prepared.method)
+                            .put("url", prepared.url)
+                            .put("content_type", prepared.contentType)
+                            .put("headers", maskHeaders(prepared.headers))
+                            .put("body", prepared.body?.let { maskText(it) } ?: JSONObject.NULL),
+                    )
+                },
+                onFailure = { error ->
+                    requests.put(
+                        JSONObject()
+                            .put("step", 0)
+                            .put("id", authStep.optString("id").ifBlank { "auth" })
+                            .put("auth", true)
+                            .put("error", error.message ?: error.javaClass.simpleName),
+                    )
+                },
+            )
+        }
         steps.forEachIndexed { index, step ->
             val prepared = prepareStep(operation, site, step, values).getOrElse { error ->
                 val code = (error as? SiteOperationException)?.code ?: "SITE_DRY_RUN_FAILED"
@@ -172,6 +200,7 @@ internal class SiteOperationRunner(
             .put(
                 "note",
                 "dry_run 只拼请求、不发网络，也不执行 auth/token；v.* 是占位符。" +
+                    "auth 也会列出来（step=0，auth=true）：拼不出时会带 error，说明缺什么。" +
                     "确认 URL/签名/body 无误后去掉 dry_run 真跑一次。",
             )
     }
@@ -461,33 +490,29 @@ internal class SiteOperationRunner(
         }
         templates += bodyTemplateOf(operation, step)
         templates += step.optString("sign_source").ifBlank { operation.request.signSource }
-        // headers 也要查：以前没查，header 里写错变量会被替换成空串，请求照发。
         step.optJSONObject("headers")?.let { headers ->
             headers.keys().forEach { templates += headers.optString(it) }
         }
-        // sign_inputs 的值可能是 ${secret.x}：不扫的话密钥没配会被当空串，算出错误签名。
+
+        // sign_inputs 的键是"签名表达式里要用的变量名"，不是调用参数——
+        // 以前把它的值当模板扫，会把 `${secret.x}` 误报成"缺参数 x"。这里只把它当作"可用变量"。
         val signInputsObject = step.optJSONObject("sign_inputs")
-        if (signInputsObject != null) {
-            signInputsObject.keys().forEach { templates += signInputsObject.optString(it) }
-        } else {
-            operation.request.signInputs.values.forEach { templates += it }
-        }
+            ?: JSONObject().also { obj -> operation.request.signInputs.forEach { (k, v) -> obj.put(k, v) } }
+        val signInputKeys = signInputsObject.keys().asSequence().toSet()
+
         val templateMissing = templates
             .flatMap { Template.unresolved(it, values) }
-            .filter { it !in DERIVED_KEYS }
-        // sign_expr 里的变量同理：拼错名字会算出一个"看起来对"的签名，必须拦。
-        val signExpr = step.optString("sign_expr").ifBlank { operation.request.signExpr }
-        val exprMissing = if (signExpr.isBlank()) {
-            emptyList()
-        } else {
-            val inputs = step.optJSONObject("sign_inputs")
-                ?: JSONObject().also { obj -> operation.request.signInputs.forEach { (k, v) -> obj.put(k, v) } }
-            val available = values.keys + inputs.keys()
-            SignExpression.referencedNames(signExpr).filter { it !in available && it !in DERIVED_KEYS }
-        }
-        val missing = (templateMissing + exprMissing).distinct()
-        if (missing.isEmpty()) return null
-        val secretMissing = missing.filter { it.startsWith("secret.") }
+            .filter { it !in DERIVED_KEYS && it !in signInputKeys }
+
+        // 密钥：没设 / 设了但为空，都要说清楚——空值会静默发出空 token，表现为 401/400。
+        val secretNames = templates.flatMap { secretRefsIn(it) }.distinct()
+        val secretMissing = secretNames
+            .filter { values["secret.$it"] == null }
+            .map { "secret.$it" }
+        val secretBlank = secretNames.filter { values["secret.$it"].isNullOrEmpty() && values.containsKey("secret.$it") }
+
+        val missing = (templateMissing + secretMissing).distinct()
+        if (missing.isEmpty() && secretBlank.isEmpty()) return null
         val capturedMissing = missing.filter { it.startsWith("v.") }
         val others = missing.filterNot { it.startsWith("secret.") || it.startsWith("v.") }
         val detail = buildString {
@@ -499,9 +524,7 @@ internal class SiteOperationRunner(
                 if (isNotEmpty()) append(" ")
                 val required = SiteArguments.required(operation)
                 val declared = SiteArguments.defaults(operation).keys + required
-                val undeclared = others.filter {
-                    it !in declared && !it.startsWith("v.") && !it.startsWith("p.")
-                }
+                val undeclared = others.filter { it !in declared && !it.startsWith("p.") }
                 append("缺少参数：").append(others.joinToString("、")).append("。")
                 if (required.isNotEmpty()) append("必填：").append(required.joinToString("、")).append("。")
                 if (undeclared.isNotEmpty()) {
@@ -509,14 +532,48 @@ internal class SiteOperationRunner(
                         .append(" 没在 parameters 里声明，检查定义是否漏写。")
                 }
             }
-            if (secretMissing.isNotEmpty()) {
+            if (secretMissing.isNotEmpty() || secretBlank.isNotEmpty()) {
                 if (isNotEmpty()) append(" ")
-                append("缺少密钥：").append(secretMissing.joinToString("、"))
-                    .append("。请先向用户索取这些值，再用 site_set_secret 逐个设置")
-                    .append("（key 用不带 secret. 的名字，例如 secret.api_key → site_set_secret(site=站点id, key=api_key, value=…)），然后重试。")
+                if (secretMissing.isNotEmpty()) {
+                    append("缺少密钥：").append(secretMissing.joinToString("、"))
+                }
+                if (secretBlank.isNotEmpty()) {
+                    if (secretMissing.isNotEmpty()) append("；")
+                    append("密钥为空：").append(secretBlank.joinToString("、") { "secret.$it" })
+                }
+                append("。请向用户索取后调用 site_set_secret 设置（key 用不带 secret. 的名字，例如 secret.api_key → key=api_key）。")
+                // 名字写错（大小写/下划线）是最常见的坑：把"你已有但名字不一样"的键点出来。
+                val available = values.keys.filter { it.startsWith("secret.") }.map { it.removePrefix("secret.") }
+                val nearMiss = (secretMissing + secretBlank.map { it })
+                    .map { it.removePrefix("secret.") }
+                    .mapNotNull { want ->
+                        val normalized = want.lowercase().replace("_", "")
+                        val hit = available.firstOrNull { it.lowercase().replace("_", "") == normalized && it != want }
+                        if (hit == null) null else "定义要「$want」，你设的是「$hit」"
+                    }
+                    .distinct()
+                if (nearMiss.isNotEmpty()) {
+                    append(" 注意：").append(nearMiss.joinToString("；")).append("。")
+                }
             }
         }
         return detail
+    }
+
+    /** 找出文本里所有 `${secret.名字}` 的名字（纯扫描，不用正则，避开 ICU 的坑）。 */
+    private fun secretRefsIn(text: String): List<String> {
+        val prefix = "\${secret."
+        val names = mutableListOf<String>()
+        var index = text.indexOf(prefix)
+        while (index >= 0) {
+            val start = index + prefix.length
+            val end = text.indexOf('}', start)
+            if (end < 0) break
+            val name = text.substring(start, end)
+            if (name.isNotEmpty() && name.all { it.isLetterOrDigit() || it == '_' }) names += name
+            index = text.indexOf(prefix, end)
+        }
+        return names
     }
 
     private fun resolveHeaders(step: JSONObject, values: Map<String, String>): Map<String, String> {
@@ -679,6 +736,13 @@ internal class SiteOperationRunner(
             val inputs = step.optJSONObject("sign_inputs")
                 ?: JSONObject().also { obj -> operation.request.signInputs.forEach { (k, v) -> obj.put(k, v) } }
             inputs.keys().forEach { key -> exprVars[key] = Template.apply(inputs.optString(key), values) }
+            // 表达式里用了没有值的变量：必须拦下，否则会算出一个"看起来对"的签名照发。
+            // 放在求值前检查，且只认"真的没有"——sign_inputs 的键、派生量都算有值。
+            val missingVars = SignExpression.referencedNames(expr).filter { it !in exprVars }
+            if (missingVars.isNotEmpty()) {
+                return "sign_expr 用了没有值的变量：${missingVars.joinToString("、")}；" +
+                    "检查 sign_inputs / secrets / 参数是否提供了它"
+            }
             val value = runCatching { SignExpression.evaluate(expr, exprVars) }.getOrElse { error ->
                 return "sign_expr 求值失败：${error.message ?: error.javaClass.simpleName}"
             }
@@ -1224,6 +1288,21 @@ internal class SiteOperationRunner(
                 ).put("http_status", payload.status)
                     .put("body_preview", payload.text.take(400))
             }
+        // 有些站点把错误放在 HTTP 200 的 body 里（例如 {code:429,error:"1023",message:"too many requests"}）。
+        // 不认出来就会表现成"extract 取不到值"，看不出是限流。
+        if (parsed is JSONObject) {
+            val apiCode = parsed.optInt("code", 200)
+            if (apiCode >= 400) {
+                val apiMessage = parsed.optString("message")
+                    .ifBlank { parsed.optString("error") }
+                    .ifBlank { "站点返回业务错误 code=$apiCode" }
+                val code = if (apiCode == 429) "SITE_RATE_LIMITED" else "SITE_API_ERROR"
+                return failure(operation, code, "站点返回业务错误 code=$apiCode：$apiMessage")
+                    .put("http_status", payload.status)
+                    .put("api_code", apiCode)
+                    .put("body_preview", payload.text.take(400))
+            }
+        }
         // extract 也套模板：这样 `$.data.list[0:${limit}]` 能真正按参数截断，
         // 否则定义里声明 limit 只是个摆设。
         val extractPath = Template.apply(operation.extract, values)
@@ -1509,6 +1588,7 @@ internal class SiteOperationRunner(
         "SITE_ARGS_MISSING" -> "把提示里列出的参数补齐再调用"
         "SITE_ARGS_INVALID" -> "按提示把参数改成合法值；参数的类型与范围写在站点定义的 parameters 里"
         "SITE_NOT_JSON" -> "多半返回了登录页或风控页：先确认已登录，再考虑换接口"
+        "SITE_API_ERROR" -> "站点返回了业务错误（body 里的 code/error）：按 message 改参数，或确认密钥/登录态"
         "SITE_STEP_MISSING" -> "mode=action 要在 request.steps 里写步骤，例如 [{&quot;do&quot;:&quot;click&quot;,&quot;selector&quot;:&quot;#like&quot;}]"
         "SITE_STEP_INVALID" -> "每步都要有 do；可用的动作：click / type / wait_for_selector / get_text / get_readable"
         "SITE_STEP_FAILED" -> "看 failed_step 是第几步；选择器可能变了，或页面还没加载完（加一步 wait_for_selector）"
