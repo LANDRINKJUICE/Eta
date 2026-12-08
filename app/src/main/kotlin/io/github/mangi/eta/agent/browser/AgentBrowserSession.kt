@@ -1120,7 +1120,8 @@ internal class AgentBrowserSession(
                 code.contains("TARGET_DISABLED") -> "目标网页元素当前不可操作"
                 code.contains("TARGET_NOT_EDITABLE") -> "目标网页元素不可输入"
                 code.contains("not a valid selector", ignoreCase = true) -> "CSS selector 无效"
-                else -> "网页元素操作失败"
+                // 未知错误直接透出原文：脚本里 throw 的具体原因比一句笼统文案有用得多。
+                else -> code.ifBlank { "网页元素操作失败" }
             }
             throw BrowserFailure("SCRIPT_FAILED", message)
         }
