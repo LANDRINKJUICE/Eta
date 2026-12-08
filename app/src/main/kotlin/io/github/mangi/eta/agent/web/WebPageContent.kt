@@ -75,18 +75,35 @@ internal object WebPageContent {
     }
 
     fun page(document: WebPageDocument, offsetChars: Int = 0, maxChars: Int = MAX_PAGE_CHARS): WebPageContentPage {
-        if (offsetChars !in 0..document.content.length || maxChars <= 0) {
-            throw WebPageContentException("INVALID_CONTENT_RANGE", "正文分页范围无效")
+        // 报错要带实际值：只写"范围无效"会让调用方完全不知道怎么改。
+        if (offsetChars < 0) {
+            throw WebPageContentException("INVALID_CONTENT_RANGE", "offset_chars 不能为负数，当前是 $offsetChars")
         }
-        if (offsetChars > 0 && offsetChars < document.content.length &&
-            document.content[offsetChars].isLowSurrogate() && document.content[offsetChars - 1].isHighSurrogate()
+        if (maxChars <= 0) {
+            throw WebPageContentException("INVALID_CONTENT_RANGE", "max_chars 必须大于 0，当前是 $maxChars")
+        }
+        val total = document.content.length
+        // 越界不报错：客户端常按上次 next_offset 继续推进，正文变短（比如 JSON 接口）就会越界，
+        // 这时返回空页才是正确语义。原来直接抛"正文分页范围无效"，把 JSON 接口读成了错误。
+        val start = offsetChars.coerceAtMost(total)
+        if (start > 0 && start < total &&
+            document.content[start].isLowSurrogate() && document.content[start - 1].isHighSurrogate()
         ) throw WebPageContentException("INVALID_CONTENT_OFFSET", "正文游标位于 Unicode 字符中间，请使用上次 next_offset_chars")
-        val end = completeCharacterEnd(document.content, (offsetChars.toLong() + maxChars.coerceAtMost(MAX_PAGE_CHARS)).coerceAtMost(document.content.length.toLong()).toInt())
-        if (end == offsetChars && offsetChars < document.content.length) {
+        val end = completeCharacterEnd(
+            document.content,
+            (start.toLong() + maxChars.coerceAtMost(MAX_PAGE_CHARS)).coerceAtMost(total.toLong()).toInt(),
+        )
+        if (end == start && start < total) {
             throw WebPageContentException("CONTENT_PAGE_TOO_SMALL", "分页上限不足以返回一个完整 Unicode 字符")
         }
-        return WebPageContentPage(offsetChars, end, document.content.length, document.content.substring(offsetChars, end),
-            end < document.content.length, document.truncated)
+        return WebPageContentPage(
+            start,
+            end,
+            total,
+            document.content.substring(start, end),
+            end < total,
+            document.truncated,
+        )
     }
 }
 
