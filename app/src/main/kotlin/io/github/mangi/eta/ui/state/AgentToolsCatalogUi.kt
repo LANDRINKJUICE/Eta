@@ -152,8 +152,31 @@ internal fun buildToolsState(context: Context): AgentToolsUiState =
                     ToolItemUi("list_directory", context.getString(R.string.tool_ui_list_directory_96e765), context.getString(R.string.tool_ui_list_directory_contents_feff30)),
                 ),
             ),
-        ) + presetGroups(context),
+        ) + presetGroups(context) + siteGroups(context),
     )
+
+/**
+ * 站点工具分组：跟着「站点」总开关出现。
+ *
+ * 开关关着时请求里没有这些工具，列表里也不出现，避免"单项开关看起来无效"。
+ */
+private fun siteGroups(context: Context): List<ToolGroupUi> {
+    val enabled = runCatching { Prefs.isEnabled(Prefs.Keys.AGENT_SITE_TOOLS) }.getOrDefault(false)
+    if (!enabled) return emptyList()
+    return listOf(
+        ToolGroupUi(
+            id = "site",
+            title = context.getString(R.string.tool_group_sites),
+            tools = listOf(
+                ToolItemUi("site_list", context.getString(R.string.tool_site_list), context.getString(R.string.tool_site_list_desc)),
+                ToolItemUi("site_add", context.getString(R.string.tool_site_add), context.getString(R.string.tool_site_add_desc)),
+                ToolItemUi("site_set_enabled", context.getString(R.string.tool_site_set_enabled), context.getString(R.string.tool_site_set_enabled_desc)),
+                ToolItemUi("site_remove", context.getString(R.string.tool_site_remove), context.getString(R.string.tool_site_remove_desc)),
+                ToolItemUi("site_test", context.getString(R.string.tool_site_test), context.getString(R.string.tool_site_test_desc)),
+            ),
+        ),
+    )
+}
 
 /**
  * 预设工具分组：跟着"允许模型修改预设"这个总开关出现。

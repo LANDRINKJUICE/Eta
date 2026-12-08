@@ -13,7 +13,14 @@ import org.json.JSONObject
 internal object SiteToolCatalog {
     fun appendTo(tools: JSONArray) {
         appendManagement(tools)
-        val context = io.github.mangi.eta.core.AppStrings.contextOrNull ?: return
+        val context = io.github.mangi.eta.core.AppStrings.contextOrNull
+        if (context == null) {
+            // 没有 Context 就读不到站点文件；站点操作工具会整体缺席，必须留痕，不能悄悄少一批工具。
+            io.github.mangi.eta.core.AndroidAgentLogger.warn(
+                "site operation tools skipped: AppStrings context not initialized",
+            )
+            return
+        }
         appendOperations(tools, context)
     }
 

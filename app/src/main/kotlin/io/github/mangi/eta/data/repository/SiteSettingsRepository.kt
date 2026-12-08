@@ -20,11 +20,14 @@ internal object SiteSettingsRepository {
     fun isEnabled(context: Context, siteId: String): Boolean =
         siteId !in disabledSiteIds(context)
 
-    fun setEnabled(context: Context, siteId: String, enabled: Boolean) {
+    /** 写开关；返回是否真的落盘。调用方用它决定要不要提示用户。 */
+    fun setEnabled(context: Context, siteId: String, enabled: Boolean): Boolean {
         val current = disabledSiteIds(context).toMutableSet()
         val changed = if (enabled) current.remove(siteId) else current.add(siteId)
-        if (!changed) return
-        preferences(context).edit().putStringSet(KEY_DISABLED_SITES, current).apply()
+        if (!changed) return true
+        return runCatching {
+            preferences(context).edit().putStringSet(KEY_DISABLED_SITES, current).commit()
+        }.getOrDefault(false)
     }
 
     /** 内置站点的启用状态快照，供一次运行读取。 */

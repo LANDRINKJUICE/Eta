@@ -32,8 +32,12 @@ internal class SiteSessions private constructor(
 ) {
     private val lastFlushAt = java.util.concurrent.atomic.AtomicLong(0L)
 
+    /** 读 cookie 库失败的原始原因；非空时所有站点都只能按"未登录"处理。 */
+    private var cookieReadError: String? = null
+
     /** 判定"已登录"：登记了 cookie 名的看那个字段，没登记的只看有没有 cookie。 */
     fun isLoggedIn(site: SiteDefinition): Boolean {
+        cookieReadError?.let { return false }
         val cookies = cookiesFor(site) ?: return false
         if (site.loginCookie.isBlank()) return cookies.isNotEmpty()
         return cookies.any { it.name == site.loginCookie && it.value.isNotBlank() }
@@ -84,6 +88,9 @@ internal class SiteSessions private constructor(
                 ).joinToString("\t")
             }
         }.filterValues { it.isNotEmpty() }
+
+    /** 读 cookie 库失败时的原因；null 表示读取正常。 */
+    fun readFailure(): String? = cookieReadError
 
     fun contains(host: String): Boolean = match(host) != null
 
@@ -162,24 +169,41 @@ internal class SiteSessions private constructor(
          * 读 WebView 现有的登录态。主域与其 www 子域各读一次再合并：
          * cookie 可能落在 `.bilibili.com` 上，也可能落在 `www.bilibili.com` 上。
          */
-        private fun readSite(site: SiteDefinition): Map<String, List<Cookie>> {
-            val manager = runCatching { CookieManager.getInstance() }.getOrNull() ?: return emptyMap()
-            return site.domains.associateWith { domain ->
+        private fun readSite(site: SiteDefinition): Pair<Map<String, List<Cookie>>, String?> {
+            val manager = runCatching { CookieManager.getInstance() }.getOrElse { failure ->
+                AndroidAgentLogger.warnThrottled("site_cookie_read_unavailable") {
+                    "读取登录态失败：${failure.javaClass.simpleName}: ${failure.message}"
+                }
+                return emptyMap<String, List<Cookie>>() to "${failure.javaClass.simpleName}: ${failure.message}"
+            }
+            val cookies = site.domains.associateWith { domain ->
                 buildList {
-                    addAll(parseCookies(domain, runCatching { manager.getCookie("https://$domain/") }.getOrNull()))
-                    addAll(parseCookies(domain, runCatching { manager.getCookie("https://www.$domain/") }.getOrNull()))
+                    fun read(url: String) {
+                        runCatching { manager.getCookie(url) }.onSuccess { header ->
+                            addAll(parseCookies(domain, header))
+                        }.onFailure { failure ->
+                            AndroidAgentLogger.warnThrottled("site_cookie_read_failed") {
+                                "读取 $url 的 cookie 失败：${failure.javaClass.simpleName}"
+                            }
+                        }
+                    }
+                    read("https://$domain/")
+                    read("https://www.$domain/")
                 }.distinctBy { it.name }
             }
+            return cookies to null
         }
 
-        fun load(enabledSites: List<SiteDefinition>): SiteSessions =
-            SiteSessions(
-                sites = enabledSites,
-                cookiesByDomain = enabledSites.fold(mutableMapOf<String, List<Cookie>>()) { acc, site ->
-                    acc.putAll(readSite(site))
-                    acc
-                },
-            )
+        fun load(enabledSites: List<SiteDefinition>): SiteSessions {
+            val cookies = mutableMapOf<String, List<Cookie>>()
+            var readError: String? = null
+            enabledSites.forEach { site ->
+                val (siteCookies, error) = readSite(site)
+                cookies.putAll(siteCookies)
+                if (error != null && readError == null) readError = error
+            }
+            return SiteSessions(enabledSites, cookies).also { it.cookieReadError = readError }
+        }
 
         /** 关掉登录态复用时使用：任何站点都不带 cookie 与来源页。 */
         fun empty(): SiteSessions = SiteSessions(emptyList(), emptyMap())

@@ -156,8 +156,31 @@ internal object JsonPath {
     }
 }
 
-/** `${name}` 模板替换；找不到的值替换成空串，不抛异常。 */
+/**
+ * `${name}` 模板替换。
+ *
+ * [apply] 找不到的值替换成空串（用于标题这类展示文本，缺了不致命）；
+ * [unresolved] 列出模板里引用了但 values 里没有的键——请求参数用它做前置校验，
+ * 免得把空值悄悄发出去，最后只收到一个看不懂的 400。
+ */
 internal object Template {
+    fun unresolved(template: String, values: Map<String, String>): List<String> {
+        if (template.isBlank()) return emptyList()
+        val marker = '$' + "{"
+        val missing = mutableListOf<String>()
+        var index = 0
+        while (true) {
+            val start = template.indexOf(marker, index)
+            if (start < 0) break
+            val end = template.indexOf('}', start)
+            if (end < 0) break
+            val key = template.substring(start + 2, end).trim()
+            if (key.isNotEmpty() && !values.containsKey(key) && key !in missing) missing += key
+            index = end + 1
+        }
+        return missing
+    }
+
     fun apply(template: String, values: Map<String, String>): String {
         val marker = '$' + "{"
         if (!template.contains(marker)) return template

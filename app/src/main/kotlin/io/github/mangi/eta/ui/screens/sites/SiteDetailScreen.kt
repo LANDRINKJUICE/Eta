@@ -65,17 +65,26 @@ internal fun SiteDetailScreen(
     var showDelete by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf<String?>(null) }
     var testResult by remember { mutableStateOf<JSONObject?>(null) }
+    var loadError by remember { mutableStateOf<String?>(null) }
 
     suspend fun refresh() {
         val loaded = withContext(Dispatchers.IO) {
-            val all = SiteCatalog.all(context)
-            val target = all.firstOrNull { it.id == siteId }
-            val state = target != null && SiteSessions.load(all).isLoggedIn(target)
-            Triple(target, SiteSettingsRepository.isEnabled(context, siteId), state)
+            runCatching {
+                val all = SiteCatalog.all(context)
+                val target = all.firstOrNull { it.id == siteId }
+                val sessions = SiteSessions.load(all)
+                Triple(target, SiteSettingsRepository.isEnabled(context, siteId), target != null && sessions.isLoggedIn(target))
+                    .let { it to sessions.readFailure() }
+            }
         }
-        site = loaded.first
-        enabled = loaded.second
-        loggedIn = loaded.third
+        loaded.onSuccess { (triple, readFailure) ->
+            site = triple.first
+            enabled = triple.second
+            loggedIn = triple.third
+            loadError = readFailure
+        }.onFailure { failure ->
+            loadError = failure.message ?: failure.javaClass.simpleName
+        }
     }
 
     LaunchedEffect(siteId) { refresh() }
@@ -129,8 +138,12 @@ internal fun SiteDetailScreen(
                     onConfirm = {
                         showDelete = false
                         scope.launch {
-                            withContext(Dispatchers.IO) { SiteStore.remove(context, siteId) }
-                            onBack()
+                            val removed = withContext(Dispatchers.IO) { SiteStore.remove(context, siteId) }
+                            if (removed) {
+                                onBack()
+                            } else {
+                                loadError = context.getString(R.string.sites_delete_failed)
+                            }
                         }
                     },
                 )
@@ -177,7 +190,9 @@ internal fun SiteDetailScreen(
                     checked = enabled,
                     onCheckedChange = { value ->
                         enabled = value
-                        SiteSettingsRepository.setEnabled(context, current.id, value)
+                        if (!SiteSettingsRepository.setEnabled(context, current.id, value)) {
+                            loadError = context.getString(R.string.sites_toggle_failed)
+                        }
                         scope.launch { refresh() }
                     },
                 )
@@ -293,6 +308,18 @@ internal fun SiteDetailScreen(
                         ),
                         summary = stringResource(R.string.sites_delete_confirm, current.name),
                         onClick = { showDelete = true },
+                    )
+                }
+            }
+        }
+
+        loadError?.let { message ->
+            item(key = "load_error") {
+                Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+                    BasicComponent(
+                        title = stringResource(R.string.sites_load_failed),
+                        titleColor = BasicComponentDefaults.titleColor(color = MiuixTheme.colorScheme.error),
+                        summary = message,
                     )
                 }
             }

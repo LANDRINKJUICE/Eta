@@ -53,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -80,12 +81,27 @@ internal fun SitesScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf<List<SiteRow>>(emptyList()) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var sessionError by remember { mutableStateOf<String?>(null) }
+    var brokenFiles by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var showImport by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf<String?>(null) }
     val importText = remember { TextFieldState() }
 
     suspend fun refresh() {
-        rows = withContext(Dispatchers.IO) { loadRows(context) }
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                Triple(loadRows(context), SiteSessions.load(SiteCatalog.all(context)).readFailure(), SiteStore.broken(context))
+            }
+        }
+        loaded.onSuccess { (loadedRows, readFailure, broken) ->
+            rows = loadedRows
+            sessionError = readFailure
+            brokenFiles = broken
+            loadError = null
+        }.onFailure { failure ->
+            loadError = failure.message ?: failure.javaClass.simpleName
+        }
     }
 
     LaunchedEffect(Unit) { refresh() }
@@ -172,7 +188,9 @@ internal fun SitesScreen(
                         SiteRowItem(
                             row = row,
                             onToggle = { enabled ->
-                                SiteSettingsRepository.setEnabled(context, row.site.id, enabled)
+                                if (!SiteSettingsRepository.setEnabled(context, row.site.id, enabled)) {
+                                    loadError = context.getString(R.string.sites_toggle_failed)
+                                }
                                 scope.launch { refresh() }
                             },
                             onClick = { onOpenDetail(row.site.id) },
@@ -212,7 +230,9 @@ internal fun SitesScreen(
                         SiteRowItem(
                             row = row,
                             onToggle = { enabled ->
-                                SiteSettingsRepository.setEnabled(context, row.site.id, enabled)
+                                if (!SiteSettingsRepository.setEnabled(context, row.site.id, enabled)) {
+                                    loadError = context.getString(R.string.sites_toggle_failed)
+                                }
                                 scope.launch { refresh() }
                             },
                             onClick = { onOpenDetail(row.site.id) },
@@ -222,6 +242,47 @@ internal fun SitesScreen(
             }
         }
 
+        loadError?.let { message ->
+            item(key = "load_error") {
+                Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+                    BasicComponent(
+                        title = stringResource(R.string.sites_load_failed),
+                        titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(
+                            color = MiuixTheme.colorScheme.error,
+                        ),
+                        summary = message,
+                    )
+                }
+            }
+        }
+        sessionError?.let { message ->
+            item(key = "session_error") {
+                Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+                    BasicComponent(
+                        title = stringResource(R.string.sites_session_read_failed),
+                        titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(
+                            color = MiuixTheme.colorScheme.error,
+                        ),
+                        summary = message,
+                    )
+                }
+            }
+        }
+        if (brokenFiles.isNotEmpty()) {
+            item(key = "broken_files") {
+                Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+                    brokenFiles.forEach { (fileName, reason) ->
+                        BasicComponent(
+                            title = fileName,
+                            titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(
+                                color = MiuixTheme.colorScheme.error,
+                            ),
+                            summary = stringResource(R.string.sites_broken_file, reason),
+                        )
+                    }
+                }
+            }
+        }
         item(key = "sites_hint") {
             FooterHint(stringResource(R.string.sites_hint))
         }
@@ -346,7 +407,19 @@ private fun loadRows(context: Context): List<SiteRow> {
  */
 internal fun openLoginPage(context: Context, site: SiteDefinition) {
     val sessionKey = "site-login-${site.id}"
-    context.startActivity(
-        AgentBrowserActivity.createIntent(context, sessionKey, site.loginUrl),
-    )
+    runCatching {
+        context.startActivity(
+            AgentBrowserActivity.createIntent(context, sessionKey, site.loginUrl),
+        )
+    }.onFailure { error ->
+        // 打不开浏览器（极少见）不能装作点了没反应：留日志并当面告诉用户。
+        io.github.mangi.eta.core.AndroidAgentLogger.warn(
+            "open site login failed: ${site.id} -> ${error.javaClass.simpleName}: ${error.message}",
+        )
+        android.widget.Toast.makeText(
+            context,
+            context.getString(R.string.sites_open_login_failed, error.message ?: ""),
+            android.widget.Toast.LENGTH_SHORT,
+        ).show()
+    }
 }

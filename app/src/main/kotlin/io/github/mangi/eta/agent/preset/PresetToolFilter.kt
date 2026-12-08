@@ -55,5 +55,7 @@ internal object PresetToolFilter {
             (name in SubagentProfile.READ_ONLY_TOOLS ||
                 name in PersonalSearchTools.names ||
                 name in AgentPhoneToolCatalog.reads ||
-                name in AgentPresetToolCatalog.reads)
+                name in AgentPresetToolCatalog.reads ||
+                // 站点工具对只读档位同样放行：站点自己声明 writes，具体能不能写由站点定义决定。
+                name.startsWith("site_"))
 }

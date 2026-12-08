@@ -66,6 +66,8 @@ internal data class SubagentProfile(
         if (toolName in READ_ONLY_TOOLS || toolName in PersonalSearchTools.names || toolName in AgentPhoneToolCatalog.reads) {
             return true
         }
+        // 站点工具对子智能体同样开放：站点自己声明了 writes，是否真写由站点定义决定。
+        if (toolName.startsWith("site_")) return true
         if (!allowWriteFilesAndTerminal) return false
         return toolName in CODER_EXTRA_TOOLS || toolName.startsWith("mcp_")
     }
@@ -144,6 +146,8 @@ internal data class SubagentProfile(
             "app_usage_summary",
             "search_clipboard_history",
             "get_clipboard",
+            "site_list",
+            "site_test",
             "get_flashlight",
             "get_device_state",
             "get_display_state",

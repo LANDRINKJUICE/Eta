@@ -1,6 +1,7 @@
 package io.github.mangi.eta.agent.site
 
 import android.content.Context
+import io.github.mangi.eta.core.AndroidAgentLogger
 import java.io.File
 import org.json.JSONObject
 
@@ -19,7 +20,15 @@ internal object SiteStore {
         if (!dir.isDirectory) return emptyList()
         return dir.listFiles { file -> file.isFile && file.name.endsWith(FILE_SUFFIX) }
             .orEmpty()
-            .mapNotNull { file -> runCatching { parse(file.readText()) }.getOrNull() }
+            .mapNotNull { file ->
+                runCatching { parse(file.readText()) }.getOrElse { error ->
+                    // 坏文件不能悄悄消失：留着文件、记日志，并在站点页/工具里报出来。
+                    AndroidAgentLogger.warn(
+                        "site file unreadable: ${file.name} -> ${error.message ?: error.javaClass.simpleName}",
+                    )
+                    null
+                }
+            }
             .sortedBy { it.name }
     }
 
@@ -37,7 +46,24 @@ internal object SiteStore {
 
     fun remove(context: Context, siteId: String): Boolean {
         val file = File(directory(context), siteId + FILE_SUFFIX)
-        return file.isFile && file.delete()
+        if (!file.isFile) return false
+        return runCatching { file.delete() }.getOrElse { error ->
+            AndroidAgentLogger.warn("site file delete failed: ${file.name} -> ${error.message}")
+            false
+        }
+    }
+
+    /** 读不出来的站点文件（文件名 + 原因），给界面和 site_list 报错用。 */
+    fun broken(context: Context): List<Pair<String, String>> {
+        val dir = directory(context)
+        if (!dir.isDirectory) return emptyList()
+        return dir.listFiles { file -> file.isFile && file.name.endsWith(FILE_SUFFIX) }
+            .orEmpty()
+            .mapNotNull { file ->
+                runCatching { parse(file.readText()) }.exceptionOrNull()?.let { error ->
+                    file.name to (error.message ?: error.javaClass.simpleName)
+                }
+            }
     }
 
     private fun directory(context: Context) = File(context.applicationContext.filesDir, DIRECTORY)

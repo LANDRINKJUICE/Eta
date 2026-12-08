@@ -233,6 +233,11 @@ internal class AgentWebTools(
                             .put("enabled", state.enabled),
                     )
                     when {
+                        sessions.readFailure() != null -> put(
+                            "site_login_hint",
+                            "读取浏览器登录态失败（${sessions.readFailure()}）：这次请求是匿名的，" +
+                                "不要让用户以为已登录。如需登录态，请用户稍后重试。",
+                        )
                         !state.enabled -> put(
                             "site_login_hint",
                             "${state.name} 在 Eta 的站点页被关掉了：要查它得先打开开关。",

@@ -54,6 +54,23 @@ internal class SiteTools(private val context: Context) {
             .put("tool", "site_list")
             .put("count", items.length())
             .put("sites", items)
+            .apply {
+                // 读 cookie 库失败、或磁盘上有坏站点文件，都要让模型知道，别让它以为"没登录"。
+                sessions.readFailure()?.let { failure ->
+                    put("login_state_error", "读取浏览器登录态失败：$failure（下面 logged_in 全是不可信的 false）")
+                }
+                val broken = SiteStore.broken(context)
+                if (broken.isNotEmpty()) {
+                    put(
+                        "broken_files",
+                        JSONArray().also { array ->
+                            broken.forEach { (fileName, reason) ->
+                                array.put(JSONObject().put("file", fileName).put("reason", reason))
+                            }
+                        },
+                    )
+                }
+            }
     }
 
     private fun add(args: JSONObject): JSONObject {
@@ -94,7 +111,9 @@ internal class SiteTools(private val context: Context) {
         val site = SiteCatalog.all(context).firstOrNull { it.id == id }
             ?: return failure("site_set_enabled", "SITE_NOT_FOUND", "没有 id 为 $id 的站点；先用 site_list 看有哪些")
         val enabled = args.optBoolean("enabled", true)
-        SiteSettingsRepository.setEnabled(context, site.id, enabled)
+        if (!SiteSettingsRepository.setEnabled(context, site.id, enabled)) {
+            return failure("site_set_enabled", "SITE_WRITE_FAILED", "开关没写进磁盘，站点状态没变；重试或检查存储权限")
+        }
         return JSONObject()
             .put("ok", true)
             .put("tool", "site_set_enabled")

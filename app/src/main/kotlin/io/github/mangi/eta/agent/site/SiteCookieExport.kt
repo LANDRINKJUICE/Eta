@@ -38,6 +38,10 @@ internal object SiteCookieExport {
                 AndroidAgentLogger.warnThrottled("site_cookie_export_failed") {
                     "站点 cookie 导出失败：${cookies.size} 个站点都没写成功"
                 }
+            } else if (written.size < cookies.size) {
+                AndroidAgentLogger.warnThrottled("site_cookie_export_partial") {
+                    "站点 cookie 只写了 ${written.size}/${cookies.size} 个，剩下的失败"
+                }
             }
         }
     }

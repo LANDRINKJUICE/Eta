@@ -20,7 +20,21 @@ internal class SiteOperationRunner(
     private val browser: () -> AgentBrowserSession?,
     private val transport: () -> WebHttpTransport,
 ) {
-    fun run(operation: SiteOperation, args: JSONObject): JSONObject {
+    fun run(operation: SiteOperation, args: JSONObject): JSONObject = try {
+        runInternal(operation, args)
+    } catch (error: SiteOperationException) {
+        failure(operation, error.code, error.message ?: "站点请求失败")
+    } catch (error: WebRequestException) {
+        failure(operation, error.code, error.message ?: "站点请求失败")
+    } catch (error: Throwable) {
+        // 任何没预料到的异常也要变成结构化错误，不能连栈一起抛给上层变成一句"工具错误"。
+        io.github.mangi.eta.core.AndroidAgentLogger.warn(
+            "site operation failed: ${operation.siteId}/${operation.name} -> ${error.javaClass.simpleName}: ${error.message}",
+        )
+        failure(operation, "SITE_INTERNAL_ERROR", error.message ?: error.javaClass.simpleName)
+    }
+
+    private fun runInternal(operation: SiteOperation, args: JSONObject): JSONObject {
         if (!SiteSettingsRepository.isEnabled(context, operation.siteId)) {
             return failure(operation, "SITE_DISABLED", "${operation.siteId} 在站点页被关掉了，先打开开关")
         }
@@ -49,6 +63,21 @@ internal class SiteOperationRunner(
                     "这个签名需要 sign_target（query:名 或 header:名），站点定义里没给",
                 )
             }
+        }
+
+        // 模板里引用了没传的参数，直接报出来，别把空字符串悄悄发出去。
+        val missing = buildList {
+            addAll(Template.unresolved(operation.request.url, values))
+            operation.request.query.values.forEach { addAll(Template.unresolved(it, values)) }
+            operation.request.body?.let { addAll(Template.unresolved(it, values)) }
+            addAll(Template.unresolved(operation.request.signSource, values))
+        }.distinct()
+        if (missing.isNotEmpty()) {
+            return failure(
+                operation,
+                "SITE_ARGS_MISSING",
+                "缺少参数：${missing.joinToString("、")}。这个操作需要这些参数才能拼出请求。",
+            )
         }
 
         val url = buildUrl(operation, values, extraQuery)
@@ -142,8 +171,6 @@ internal class SiteOperationRunner(
         payload: PagePayload,
         values: Map<String, String>,
     ): JSONObject {
-        val parsed = runCatching { JSONObject(payload.text) }.getOrNull()
-            ?: runCatching { JSONArray(payload.text) }.getOrNull()
         if (payload.status !in 200..299) {
             return failure(
                 operation,
@@ -152,7 +179,27 @@ internal class SiteOperationRunner(
             ).put("http_status", payload.status)
                 .put("body_preview", payload.text.take(400))
         }
+        if (payload.text.isBlank()) {
+            return failure(operation, "SITE_EMPTY_BODY", "站点返回了空内容")
+                .put("http_status", payload.status)
+        }
+        val parsed = runCatching { JSONObject(payload.text) }.getOrNull()
+            ?: runCatching { JSONArray(payload.text) }.getOrNull()
+            ?: return failure(
+                operation,
+                "SITE_NOT_JSON",
+                "站点返回的不是 JSON（可能是登录页、风控页或接口已改版）",
+            ).put("http_status", payload.status)
+                .put("body_preview", payload.text.take(400))
         val items = if (operation.extract.isNotBlank()) JsonPath.select(parsed, operation.extract) else parsed
+        if (operation.extract.isNotBlank() && items == null) {
+            return failure(
+                operation,
+                "SITE_EXTRACT_MISSING",
+                "按 extract「${operation.extract}」在返回里没找到对应字段，接口结构可能变了",
+            ).put("http_status", payload.status)
+                .put("body_preview", payload.text.take(400))
+        }
         val envelope = JSONObject()
             .put("ok", true)
             .put("site", operation.siteId)
@@ -173,6 +220,11 @@ internal class SiteOperationRunner(
         }
         // 给模型看的是原文片段，避免它只看到卡片而不知道字段。
         envelope.put("data", if (items == null) JSONObject.NULL else items.toString().take(6_000))
+        val count = itemCount(items)
+        if (count == 0) {
+            envelope.put("empty_result", true)
+                .put("notice", "调用成功但结果为空——关键词太窄、没有权限，或接口参数不对")
+        }
         return envelope
     }
 
@@ -274,7 +326,12 @@ internal class SiteOperationRunner(
             val file = File(directory, "card_${System.currentTimeMillis()}_${url.hashCode()}.$extension")
             file.writeBytes(response.bytes)
             file.absolutePath
-        }.getOrNull()
+        }.getOrElse { error ->
+            io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_card_image_failed") {
+                "卡片图片下载失败：${url.take(120)} -> ${error.javaClass.simpleName}: ${error.message}"
+            }
+            null
+        }
     }
 
     private fun itemCount(items: Any?): Int = when (items) {
