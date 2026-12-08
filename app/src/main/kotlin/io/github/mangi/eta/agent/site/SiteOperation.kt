@@ -99,7 +99,12 @@ internal object SiteOperationParser {
                         "https://${site.domains.first()}$normalizedPath"
                     },
                     query = query,
-                    body = requestJson.optString("body").takeIf { it.isNotEmpty() },
+                    // 编辑内置站点时 body 可能被写成 JSON null；optString 会得到字符串 "null"，
+                    // 直接发出去就是一句字面量 null，必须显式排掉。
+                    body = requestJson.opt("body")
+                        ?.takeIf { it != JSONObject.NULL }
+                        ?.toString()
+                        ?.takeIf { it.isNotEmpty() && it != "null" },
                     contentType = requestJson.optString("content_type", "application/json"),
                     sign = requestJson.optString("sign", ""),
                     signSource = requestJson.optString("sign_source", ""),

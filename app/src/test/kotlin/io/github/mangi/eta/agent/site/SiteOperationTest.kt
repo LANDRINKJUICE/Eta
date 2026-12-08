@@ -58,6 +58,82 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `override replaces builtin definition wholesale`() {
+        val builtin = listOf(site("bilibili", "哔哩哔哩"), site("pixiv", "pixiv"))
+        // 用户改过的 bilibili：名字换了，说明是整份替换而不是字段合并
+        val overridden = site("bilibili", "我改过的B站")
+        val merged = SiteOverrides.merge(builtin, listOf(overridden), emptySet())
+        assertEquals(listOf("bilibili", "pixiv"), merged.map { it.id })
+        assertEquals("我改过的B站", merged.first { it.id == "bilibili" }.name)
+        assertEquals("pixiv", merged.first { it.id == "pixiv" }.name)
+    }
+
+    @Test
+    fun `removed builtin disappears from merged list`() {
+        val builtin = listOf(site("bilibili", "哔哩哔哩"), site("pixiv", "pixiv"))
+        val merged = SiteOverrides.merge(builtin, emptyList(), setOf("bilibili"))
+        assertEquals(listOf("pixiv"), merged.map { it.id })
+    }
+
+    @Test
+    fun `custom sites are appended and survive removal of builtins`() {
+        val builtin = listOf(site("bilibili", "哔哩哔哩"))
+        val custom = site("mysite", "自定义")
+        val merged = SiteOverrides.merge(builtin, listOf(custom), setOf("bilibili"))
+        // 删掉内置站点不影响自定义站点
+        assertEquals(listOf("mysite"), merged.map { it.id })
+    }
+
+    @Test
+    fun `encode then parse round trips a builtin definition`() {
+        // 编辑内置站点靠这条链路：encode 出 JSON → 用户改 → parse 读回。
+        // 任何一边加了字段另一边没跟上，都会在这里炸，而不是等用户保存时才发现。
+        val original = SiteDefinition(
+            id = "bilibili",
+            name = "哔哩哔哩",
+            domains = listOf("bilibili.com"),
+            loginUrl = "https://passport.bilibili.com/login",
+            loginCookie = "SESSDATA",
+            referer = "https://www.bilibili.com/",
+            operations = listOf(
+                SiteOperation(
+                    siteId = "bilibili",
+                    name = "search_video",
+                    title = "搜视频",
+                    description = "搜索视频",
+                    writes = false,
+                    parametersJson = """{"type":"object","properties":{"keyword":{"type":"string"}}}""",
+                    request = SiteRequest(
+                        mode = "http",
+                        page = "https://www.bilibili.com/",
+                        method = "GET",
+                        url = "https://api.bilibili.com/x/web-interface/wbi/search/type",
+                        query = mapOf("keyword" to "\${keyword}"),
+                        body = null,
+                        contentType = "application/json",
+                        sign = "",
+                    ),
+                    extract = "$.data.result[*]",
+                    card = JSONObject("""{"kind":"gallery"}"""),
+                    modelText = "找到 \${count} 条",
+                ),
+            ),
+        )
+        val parsed = SiteStore.parse(SiteJson.encode(original))
+        assertEquals(original.id, parsed.id)
+        assertEquals(original.name, parsed.name)
+        assertEquals(original.domains, parsed.domains)
+        assertEquals(original.loginCookie, parsed.loginCookie)
+        assertEquals(original.referer, parsed.referer)
+        assertEquals(1, parsed.operations.size)
+        val op = parsed.operations.first()
+        assertEquals("search_video", op.name)
+        assertEquals(original.operations.first().request.url, op.request.url)
+        assertEquals(original.operations.first().extract, op.extract)
+        assertEquals(original.operations.first().request.query, op.request.query)
+    }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",
@@ -69,6 +145,15 @@ class SiteOperationTest {
         assertEquals("a", JsonPath.select(items.opt(0), "$.t"))
         assertNull(JsonPath.select(root, "$.data.missing"))
     }
+
+    private fun site(id: String, name: String) = SiteDefinition(
+        id = id,
+        name = name,
+        domains = listOf("$id.com"),
+        loginUrl = "https://$id.com/login",
+        loginCookie = "sid",
+        referer = "https://$id.com/",
+    )
 
     @Test
     fun `parser rejects unknown signer at import time`() {

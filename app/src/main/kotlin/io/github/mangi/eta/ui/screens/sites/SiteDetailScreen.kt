@@ -1,6 +1,10 @@
 package io.github.mangi.eta.ui.screens.sites
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,7 +25,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.site.SiteCatalog
 import io.github.mangi.eta.agent.site.SiteDefinition
+import io.github.mangi.eta.agent.site.SiteJson
 import io.github.mangi.eta.agent.site.SiteSessions
+import io.github.mangi.eta.agent.site.SiteOverrides
 import io.github.mangi.eta.agent.site.SiteStore
 import io.github.mangi.eta.agent.site.SiteTester
 import io.github.mangi.eta.data.repository.SiteSettingsRepository
@@ -41,6 +47,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassTextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.glass.Refresh
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -66,6 +73,11 @@ internal fun SiteDetailScreen(
     var testing by remember { mutableStateOf<String?>(null) }
     var testResult by remember { mutableStateOf<JSONObject?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    var showEditor by remember { mutableStateOf(false) }
+    val editorState = remember { TextFieldState() }
+    var editorError by remember { mutableStateOf<String?>(null) }
+    var savingEditor by remember { mutableStateOf(false) }
+    var showRestore by remember { mutableStateOf(false) }
 
     suspend fun refresh() {
         val loaded = withContext(Dispatchers.IO) {
@@ -138,7 +150,13 @@ internal fun SiteDetailScreen(
                     onConfirm = {
                         showDelete = false
                         scope.launch {
-                            val removed = withContext(Dispatchers.IO) { SiteStore.remove(context, siteId) }
+                            val removed = withContext(Dispatchers.IO) {
+                                if (current?.builtin == true) {
+                                    SiteOverrides.removeBuiltin(context, siteId)
+                                } else {
+                                    SiteStore.remove(context, siteId)
+                                }
+                            }
                             if (removed) {
                                 onBack()
                             } else {
@@ -152,6 +170,93 @@ internal fun SiteDetailScreen(
                     },
                 )
             }
+            // 编辑定义：内置站点也能改。接口失效时这是唯一不用等发版的自救手段。
+            GlassDialog(
+                show = showEditor,
+                backdrop = backdrop,
+                title = stringResource(R.string.sites_edit_definition),
+                summary = stringResource(R.string.sites_edit_definition_hint),
+                onDismissRequest = { if (!savingEditor) showEditor = false },
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GlassTextField(
+                        state = editorState,
+                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 12),
+                        label = stringResource(R.string.sites_edit_definition_hint),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    editorError?.let { message ->
+                        Text(
+                            text = message,
+                            color = MiuixTheme.colorScheme.error,
+                            style = MiuixTheme.textStyles.body2,
+                        )
+                    }
+                    DialogActions(
+                        confirmText = stringResource(R.string.action_save),
+                        confirmEnabled = !savingEditor,
+                        onCancel = { showEditor = false },
+                        onConfirm = {
+                            savingEditor = true
+                            editorError = null
+                            scope.launch {
+                                val raw = editorState.text.toString()
+                                val builtin = current?.builtin == true
+                                val result = withContext(Dispatchers.IO) {
+                                    // 内置站点走"覆盖"（校验必须是内置），自定义站点走"导入"（允许任意 id）。
+                                    if (builtin) SiteStore.saveOverride(context, raw)
+                                    else SiteStore.import(context, raw)
+                                }
+                                savingEditor = false
+                                result.fold(
+                                    onSuccess = {
+                                        showEditor = false
+                                        refresh()
+                                    },
+                                    onFailure = { failure ->
+                                        // 校验失败必须指出具体哪一项，不能只说"保存失败"。
+                                        editorError = failure.message
+                                            ?: context.getString(R.string.sites_edit_failed)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+
+            GlassDialog(
+                show = showRestore,
+                backdrop = backdrop,
+                title = stringResource(R.string.sites_restore),
+                summary = stringResource(R.string.sites_restore_confirm, current?.name.orEmpty()),
+                onDismissRequest = { showRestore = false },
+            ) {
+                DialogActions(
+                    confirmText = stringResource(R.string.sites_restore),
+                    destructive = true,
+                    onCancel = { showRestore = false },
+                    onConfirm = {
+                        showRestore = false
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                SiteStore.remove(context, siteId) &&
+                                    SiteOverrides.restoreBuiltin(context, siteId)
+                            }
+                            if (ok) {
+                                refresh()
+                            } else {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    context.getString(R.string.sites_restore_failed),
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    },
+                )
+            }
+
             val result = testResult
             GlassDialog(
                 show = result != null,
@@ -302,22 +407,53 @@ internal fun SiteDetailScreen(
             }
         }
 
-        if (!current.builtin) {
-            item(key = "delete") {
-                Card(
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
-                ) {
+        // 编辑定义：内置站点也能改——接口失效时这是唯一不用等发版的自救手段。
+        item(key = "edit") {
+            Card(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp),
+            ) {
+                BasicComponent(
+                    title = stringResource(R.string.sites_edit_definition),
+                    summary = stringResource(
+                        if (current.builtin) R.string.sites_edit_definition_builtin
+                        else R.string.sites_edit_definition_custom,
+                    ),
+                    onClick = {
+                        editorState.setTextAndPlaceCursorAtEnd(SiteJson.encode(current))
+                        editorError = null
+                        showEditor = true
+                    },
+                )
+                if (current.builtin) {
                     BasicComponent(
-                        title = stringResource(R.string.sites_delete),
-                        titleColor = BasicComponentDefaults.titleColor(
-                            color = MiuixTheme.colorScheme.error,
-                        ),
-                        summary = stringResource(R.string.sites_delete_confirm, current.name),
-                        onClick = { showDelete = true },
+                        title = stringResource(R.string.sites_restore),
+                        summary = stringResource(R.string.sites_restore_summary),
+                        onClick = { showRestore = true },
                     )
                 }
+            }
+        }
+
+        item(key = "delete") {
+            Card(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp),
+            ) {
+                BasicComponent(
+                    title = stringResource(R.string.sites_delete),
+                    titleColor = BasicComponentDefaults.titleColor(
+                        color = MiuixTheme.colorScheme.error,
+                    ),
+                    summary = stringResource(
+                        if (current.builtin) R.string.sites_delete_confirm_builtin
+                        else R.string.sites_delete_confirm,
+                        current.name,
+                    ),
+                    onClick = { showDelete = true },
+                )
             }
         }
 

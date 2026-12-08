@@ -403,7 +403,7 @@ internal class SiteOperationRunner(
         "PAGE_FETCH_TIMEOUT" -> "页面内请求超时：确认页面能正常打开，或改用 mode=http"
         "BROWSER_UNAVAILABLE" -> "浏览器还没准备好，稍后重试"
         "SITE_WRITE_FAILED" -> "开关没落盘；检查存储权限后重试"
-        "SITE_BUILTIN" -> "内置站点不能删除，用 site_set_enabled 停用它"
+        "SITE_NOT_BUILTIN" -> "这不是内置站点，没有可还原的默认定义"
         else -> null
     }
 

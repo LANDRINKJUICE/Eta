@@ -32,17 +32,39 @@ internal object SiteStore {
             .sortedBy { it.name }
     }
 
-    /** 导入一份站点 JSON；格式不对时把原因说清楚，不静默失败。 */
+    /**
+     * 导入一份自定义站点；格式不对时把原因说清楚，不静默失败。
+     *
+     * id 与内置站点重名时**视为覆盖**（用户改内置站点走这条路），并把删除标记清掉——
+     * 否则会出现"文件写了但站点被 removed 标记挡住"的诡异状态。
+     */
     fun import(context: Context, raw: String): Result<SiteDefinition> = runCatching {
         val site = parse(raw)
-        if (SiteCatalog.byId(site.id) != null) {
-            throw SiteImportException("站点 id「${site.id}」与内置站点重名，换一个 id")
+        write(context, raw, site)
+        site
+    }
+
+    /** 保存一份对内置站点的覆盖；与导入同一套校验。 */
+    fun saveOverride(context: Context, raw: String): Result<SiteDefinition> = runCatching {
+        val site = parse(raw)
+        if (SiteCatalog.byId(site.id) == null) {
+            throw SiteImportException("「${site.id}」不是内置站点；自定义站点请用导入")
         }
+        write(context, raw, site)
+        site
+    }
+
+    private fun write(context: Context, raw: String, site: SiteDefinition) {
         val dir = directory(context)
         if (!dir.isDirectory && !dir.mkdirs()) throw SiteImportException("无法创建站点目录")
         File(dir, site.id + FILE_SUFFIX).writeText(raw.trim())
-        site
+        // 覆盖一个曾被删除的内置站点时，必须把删除标记清掉。
+        File(dir, site.id + ".removed").takeIf { it.isFile }?.delete()
     }
+
+    /** 这个站点是否有一份用户覆盖文件（内置站点被改过时成立）。 */
+    fun isOverridden(context: Context, siteId: String): Boolean =
+        File(directory(context), siteId + FILE_SUFFIX).isFile
 
     fun remove(context: Context, siteId: String): Boolean {
         val file = File(directory(context), siteId + FILE_SUFFIX)
@@ -68,8 +90,8 @@ internal object SiteStore {
 
     private fun directory(context: Context) = File(context.applicationContext.filesDir, DIRECTORY)
 
-    /** 校验并解析；所有失败都带一句人话，直接显示给用户。 */
-    private fun parse(raw: String): SiteDefinition {
+    /** 校验并解析；所有失败都带一句人话，直接显示给用户。公开给测试与 SiteJson 往返校验。 */
+    internal fun parse(raw: String): SiteDefinition {
         val json = runCatching { JSONObject(raw) }.getOrElse {
             throw SiteImportException("不是合法的 JSON")
         }

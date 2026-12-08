@@ -46,6 +46,7 @@ internal object AgentToolRequirements {
             "generate_image",
             "profile_list", "profile_read", "profile_update", "profile_create", "profile_apply",
             "site_list", "site_add", "site_set_enabled", "site_remove",
+            "site_read", "site_update", "site_restore",
         )
         register(
             RootRequirement.PARTIAL,

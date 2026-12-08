@@ -1,0 +1,59 @@
+package io.github.mangi.eta.agent.site
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * 站点定义 ↔ JSON 文本。
+ *
+ * 编辑内置站点时要把代码里的定义变成一份可改的 JSON，[encode] 负责这一步；
+ * 写回时仍走 [SiteStore] 的校验，保证"导入"和"覆盖"是同一种格式、同一套规则。
+ */
+internal object SiteJson {
+    fun encode(site: SiteDefinition): String = JSONObject()
+        .put("eta_site", 1)
+        .put("id", site.id)
+        .put("name", site.name)
+        .put("domains", JSONArray(site.domains))
+        .put(
+            "login",
+            JSONObject()
+                .put("url", site.loginUrl)
+                .put("cookie", site.loginCookie),
+        )
+        .put("http", JSONObject().put("referer", site.referer))
+        .put(
+            "operations",
+            JSONArray().also { array ->
+                site.operations.forEach { operation -> array.put(encodeOperation(operation)) }
+            },
+        )
+        .toString(2)
+
+    private fun encodeOperation(operation: SiteOperation): JSONObject = JSONObject()
+        .put("name", operation.name)
+        .put("title", operation.title)
+        .put("description", operation.description)
+        .put("writes", operation.writes)
+        .put("parameters", JSONObject(operation.parametersJson))
+        .put(
+            "request",
+            JSONObject()
+                .put("mode", operation.request.mode)
+                .put("page", operation.request.page)
+                .put("method", operation.request.method)
+                .put("url", operation.request.url)
+                .put("query", JSONObject().also { query ->
+                    operation.request.query.forEach { (key, value) -> query.put(key, value) }
+                })
+                .put("body", operation.request.body ?: JSONObject.NULL)
+                .put("content_type", operation.request.contentType)
+                .put("sign", operation.request.sign)
+                .put("sign_source", operation.request.signSource)
+                .put("sign_target", operation.request.signTarget)
+                .put("sign_secret", operation.request.signSecret),
+        )
+        .put("extract", operation.extract)
+        .put("card", operation.card ?: JSONObject.NULL)
+        .put("model_text", operation.modelText)
+}

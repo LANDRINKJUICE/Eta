@@ -149,6 +149,7 @@ internal data class SubagentProfile(
             "get_clipboard",
             "site_list",
             "site_test",
+            "site_read",
             "get_flashlight",
             "get_device_state",
             "get_display_state",

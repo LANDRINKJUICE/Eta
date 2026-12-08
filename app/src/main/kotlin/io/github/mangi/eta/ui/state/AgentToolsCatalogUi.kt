@@ -174,6 +174,9 @@ private fun siteGroups(context: Context): List<ToolGroupUi> {
                 ToolItemUi("site_set_enabled", context.getString(R.string.tool_site_set_enabled), context.getString(R.string.tool_site_set_enabled_desc)),
                 ToolItemUi("site_remove", context.getString(R.string.tool_site_remove), context.getString(R.string.tool_site_remove_desc)),
                 ToolItemUi("site_test", context.getString(R.string.tool_site_test), context.getString(R.string.tool_site_test_desc)),
+                ToolItemUi("site_read", context.getString(R.string.tool_site_read), context.getString(R.string.tool_site_read_desc)),
+                ToolItemUi("site_update", context.getString(R.string.tool_site_update), context.getString(R.string.tool_site_update_desc)),
+                ToolItemUi("site_restore", context.getString(R.string.tool_site_restore), context.getString(R.string.tool_site_restore_desc)),
             ),
         ),
     )

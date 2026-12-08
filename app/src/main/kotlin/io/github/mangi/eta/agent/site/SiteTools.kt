@@ -17,7 +17,64 @@ internal class SiteTools(private val context: Context) {
         "site_add" -> add(args)
         "site_set_enabled" -> setEnabled(args)
         "site_remove" -> remove(args)
+        "site_read" -> read(args)
+        "site_update" -> update(args)
+        "site_restore" -> restore(args)
         else -> failure(name, "UNKNOWN_SITE_TOOL", "未知的站点工具")
+    }
+
+    /** 把一个站点导出成可编辑的 JSON，内置站点也能读——这是"改内置接口"的起点。 */
+    private fun read(args: JSONObject): JSONObject {
+        val id = args.optString("id").trim()
+        if (id.isEmpty()) return failure("site_read", "INVALID_ARGUMENT", "缺少 id")
+        val site = SiteCatalog.all(context).firstOrNull { it.id == id }
+            ?: return failure("site_read", "SITE_NOT_FOUND", "没有 id 为 $id 的站点；先用 site_list 看有哪些")
+        return JSONObject()
+            .put("ok", true)
+            .put("tool", "site_read")
+            .put("id", site.id)
+            .put("builtin", site.builtin)
+            .put("overridden", SiteStore.isOverridden(context, site.id))
+            .put("json", SiteJson.encode(site))
+            .put(
+                "next",
+                "改完把整份 JSON 交给 site_update 写回。内置站点会被这份定义覆盖；" +
+                    "想还原用 site_restore。",
+            )
+    }
+
+    /** 写回一份站点定义：内置站点走覆盖，自定义站点走更新，都是同一套校验。 */
+    private fun update(args: JSONObject): JSONObject {
+        val raw = args.optString("json").trim()
+        if (raw.isEmpty()) return failure("site_update", "INVALID_ARGUMENT", "缺少 json")
+        return SiteStore.import(context, raw).fold(
+            onSuccess = { site ->
+                val builtin = SiteCatalog.byId(site.id) != null
+                JSONObject()
+                    .put("ok", true)
+                    .put("tool", "site_update")
+                    .put("id", site.id)
+                    .put("name", site.name)
+                    .put("builtin", builtin)
+                    .put("overridden", builtin)
+                    .put(
+                        "tools",
+                        JSONArray().also { list ->
+                            site.operations.forEach { op -> list.put(op.toolName()) }
+                        },
+                    )
+                    .put(
+                        "next",
+                        if (builtin) {
+                            "已用这份定义覆盖内置站点「${site.name}」。站点工具已按新定义重新生成，" +
+                                "建议先 site_test 试跑一次确认能取到数据。"
+                        } else {
+                            "已更新自定义站点「${site.name}」。建议先 site_test 试跑一次。"
+                        },
+                    )
+            },
+            onFailure = { error -> failure("site_update", "INVALID_SITE", error.message ?: "站点定义不合法") },
+        )
     }
 
     private fun list(): JSONObject {
@@ -33,6 +90,8 @@ internal class SiteTools(private val context: Context) {
                     .put("enabled", SiteSettingsRepository.isEnabled(context, site.id))
                     .put("logged_in", sessions.isLoggedIn(site))
                     .put("builtin", site.builtin)
+                    // 内置站点被用户改过：模型据此知道"这份定义不是代码里那份"。
+                    .put("overridden", site.builtin && SiteStore.isOverridden(context, site.id))
                     .put("login_url", site.loginUrl)
                     .put(
                         "tools",
@@ -126,13 +185,56 @@ internal class SiteTools(private val context: Context) {
         if (id.isEmpty()) return failure("site_remove", "INVALID_ARGUMENT", "缺少 id")
         val site = SiteCatalog.all(context).firstOrNull { it.id == id }
             ?: return failure("site_remove", "SITE_NOT_FOUND", "没有 id 为 $id 的站点")
-        if (site.builtin) {
-            return failure("site_remove", "SITE_BUILTIN", "内置站点不能删除；要停用它请用 site_set_enabled")
+        val removed = if (site.builtin) {
+            // 内置站点删的是"出现权"：写一条删除标记，下次启动不会再冒出来。
+            SiteOverrides.removeBuiltin(context, site.id)
+        } else {
+            SiteStore.remove(context, site.id)
         }
-        if (!SiteStore.remove(context, site.id)) {
-            return failure("site_remove", "SITE_REMOVE_FAILED", "删除站点文件失败，请检查存储权限")
+        if (!removed) {
+            return failure("site_remove", "SITE_REMOVE_FAILED", "删除失败，站点还在；检查存储权限后重试")
         }
-        return JSONObject().put("ok", true).put("tool", "site_remove").put("id", site.id)
+        return JSONObject()
+            .put("ok", true)
+            .put("tool", "site_remove")
+            .put("id", site.id)
+            .put("builtin", site.builtin)
+            .put(
+                "next",
+                if (site.builtin) {
+                    "已删除内置站点「${site.name}」，重启也不会再出现。想恢复用 site_restore。"
+                } else {
+                    "已删除自定义站点「${site.name}」。"
+                },
+            )
+    }
+
+    /**
+     * 还原一个内置站点：清掉删除标记与覆盖文件，回到代码里那份定义。
+     *
+     * 这是"改坏了怎么办"的退路——没有它，用户改错一份 JSON 就只能清数据。
+     */
+    private fun restore(args: JSONObject): JSONObject {
+        val id = args.optString("id").trim()
+        if (id.isEmpty()) return failure("site_restore", "INVALID_ARGUMENT", "缺少 id")
+        val builtin = SiteCatalog.byId(id)
+            ?: return failure("site_restore", "SITE_NOT_BUILTIN", "「$id」不是内置站点，没有可还原的默认定义")
+        // 覆盖文件先删（否则恢复出来仍是改过的那份），再删删除标记。
+        if (SiteStore.isOverridden(context, id)) {
+            if (!SiteStore.remove(context, id)) {
+                return failure("site_restore", "SITE_RESTORE_FAILED", "删除覆盖文件失败，请检查存储权限")
+            }
+        }
+        if (!SiteOverrides.restoreBuiltin(context, id)) {
+            return failure("site_restore", "SITE_RESTORE_FAILED", "清除删除标记失败，请检查存储权限")
+        }
+        return JSONObject()
+            .put("ok", true)
+            .put("tool", "site_restore")
+            .put("id", id)
+            .put("name", builtin.name)
+            .put("tools", JSONArray().also { list -> builtin.operations.forEach { list.put(it.toolName()) } })
+            .put("next", "已还原为内置默认定义「${builtin.name}」。")
     }
 
     private fun failure(tool: String, code: String, message: String): JSONObject =

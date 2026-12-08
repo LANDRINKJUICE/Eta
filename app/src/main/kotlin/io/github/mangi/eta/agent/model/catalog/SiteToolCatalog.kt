@@ -98,8 +98,44 @@ internal object SiteToolCatalog {
         )
         tools.put(
             AgentToolSchema.function(
+                name = "site_read",
+                description = "把一个站点导出成可编辑的 JSON（内置站点也能读）。" +
+                    "内置接口失效时：先 site_read 拿到当前定义，改掉 request.url / extract 等字段，" +
+                    "再 site_update 写回覆盖，不用等 App 发版。",
+                parameters = objectSchema(
+                    JSONObject().put("id", JSONObject().put("type", "string").put("description", "站点 id。")),
+                ).put("required", JSONArray().put("id")),
+            ),
+        )
+        tools.put(
+            AgentToolSchema.function(
+                name = "site_update",
+                description = "写回一份站点定义。id 与内置站点相同时**覆盖内置定义**（改内置接口就走这里）；" +
+                    "否则更新对应的自定义站点。校验规则与导入完全一致，格式不对会指出具体哪一项。",
+                parameters = objectSchema(
+                    JSONObject().put(
+                        "json",
+                        JSONObject().put("type", "string")
+                            .put("description", "完整站点定义 JSON（一般由 site_read 取出后修改）。"),
+                    ),
+                ).put("required", JSONArray().put("json")),
+            ),
+        )
+        tools.put(
+            AgentToolSchema.function(
+                name = "site_restore",
+                description = "把一个内置站点还原成代码里的默认定义：清掉覆盖文件与删除标记。" +
+                    "改坏了、或想撤销删除时用它。",
+                parameters = objectSchema(
+                    JSONObject().put("id", JSONObject().put("type", "string").put("description", "站点 id。")),
+                ).put("required", JSONArray().put("id")),
+            ),
+        )
+        tools.put(
+            AgentToolSchema.function(
                 name = "site_remove",
-                description = "删除一个导入的站点。内置站点不能删除，会明确拒绝。",
+                description = "删除一个站点。内置站点也能删（写一条删除标记，重启不会再出现），" +
+                    "想恢复用 site_restore。删掉只是不再出现在列表里，浏览器登录态不受影响。",
                 parameters = objectSchema(
                     JSONObject().put("id", JSONObject().put("type", "string").put("description", "站点 id。")),
                 ).put("required", JSONArray().put("id")),

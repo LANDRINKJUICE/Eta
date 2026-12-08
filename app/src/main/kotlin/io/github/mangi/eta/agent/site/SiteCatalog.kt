@@ -157,8 +157,13 @@ internal object SiteCatalog {
 
     fun byId(id: String): SiteDefinition? = builtin.firstOrNull { it.id == id }
 
-    /** 内置 + 导入的站点合成一张表；调用方不必区分来源。 */
+    /**
+     * 内置 + 导入的站点合成一张表；调用方不必区分来源。
+     *
+     * 覆盖规则：同 id 的导入定义替换内置定义；被删除的内置站点整条剔除
+     * （见 [SiteOverrides]）。这样内置接口失效时，用户改一份 JSON 就能救，不用等发版。
+     */
     fun all(context: android.content.Context): List<SiteDefinition> =
-        builtin + SiteStore.load(context)
+        SiteOverrides.apply(context, builtin, SiteStore.load(context))
 
 }
