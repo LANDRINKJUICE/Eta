@@ -515,7 +515,11 @@ res/values*/strings.xml                         +14×3   三语文案
 - `site_list` 现在会带出每个站点可用的 `tools`（名字 + 是否写操作），模型知道能干什么。
 - 卡片经 `SiteCardEnvelope`（`kind=site_card`）走 `ToolResult.command`，和生图卡片同一条通道。
 
-**没做**：卡片在聊天里的渲染组件（数据已就位）、导入时的「试跑」按钮、内置签名器的具体实现（先留白名单位）。
+**会话渲染**：`SiteCardMessageCard` 按 `site_card` 信封渲染列表（标题/副标题/元信息），
+`ChatMessageItem` 按 `command.kind` 分发，`AgentChatBody` 不把站点卡片折进"工作过程"。
+
+**没做**：导入时的「试跑」按钮、内置签名器实现（现在遇到非 page: 的 sign 会明确报 SIGNER_UNSUPPORTED）、
+卡片里的远程图片加载（目前显示占位块，图片下载器后续接）。
 
 ### 2026-12-08（三）：站点管理放开给模型
 
