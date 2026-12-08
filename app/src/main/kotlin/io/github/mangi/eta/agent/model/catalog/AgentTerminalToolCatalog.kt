@@ -14,8 +14,8 @@ internal object AgentTerminalToolCatalog {
                     "需要保留 cd、环境变量等 Shell 状态时，先 action=open，再通过 session_id 执行命令，最后 action=close。" +
                     "单次命令结束后进程会回收，勿用 & 挂后台；耗时或后台命令使用 terminal_job，跨运行的后台服务使用 terminal_daemon。" +
                     "已知文件的读写、编辑和搜索优先使用对应文件工具。" +
-                    "浏览器里已登录站点的 cookie 已导出到 /root/.eta/cookies/<站点>.txt（Netscape 格式），" +
-                    "curl 用 -b 指定该文件即可带上登录态；没有该目录说明 Linux 环境未安装或没有已登录站点。",
+                    "浏览器里已登录站点的 cookie 已导出到 /workspace/.eta-cookies/<站点>.txt（Netscape 格式），" +
+                    "curl 用 -b 指定该文件即可带上登录态；文件在每次进入终端前刷新，目录不存在说明没有已登录站点或 root 不可用。",
                 parameters = parameters(
                     commandProperties()
                         .put("action", action("exec", "open", "close", "check_root")

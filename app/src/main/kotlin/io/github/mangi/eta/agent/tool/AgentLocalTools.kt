@@ -126,11 +126,6 @@ internal class AgentLocalTools(
     )
     private val imageTools = AgentImageTools(context, rootCommandExecutor, rootAvailable, imageBudgetProvider)
     private val siteSessions = SiteSessions.current(context)
-
-    init {
-        // 终端与 WebView 不共享 cookie：每次运行把已登录站点落成 curl 能直接用的文件。
-        runCatching { SiteCookieExport.export(context, siteSessions) }
-    }
     private val webTools = AgentWebTools(
         transport = WebHttpTransport(AgentHttpClient.client, siteSessions.cookieJar()),
         sessions = siteSessions,
@@ -212,6 +207,24 @@ internal class AgentLocalTools(
         }
     }
 
+    /**
+     * 终端看不到 WebView 的 cookie：进终端前把已登录站点落成 Netscape 文件。
+     *
+     * 走 root 写 `/data/local/tmp/eta/.eta-cookies/`，Linux 侧同一份文件在 `/workspace/.eta-cookies/`；
+     * 写失败只记日志，不谎报成功。
+     */
+    private fun refreshSiteCookies() {
+        SiteCookieExport.export(siteSessions) { path, content ->
+            val directory = path.substringBeforeLast('/')
+            rootCommandExecutor.execute(
+                command = "mkdir -p '$directory' && cat > '$path'",
+                timeoutMillis = SITE_COOKIE_EXPORT_TIMEOUT_MS,
+                maxOutputBytes = 4 * 1024,
+                input = content,
+            ).ok
+        }
+    }
+
     private fun executeLocal(
         toolCall: AgentModelClient.ToolCall,
         guiGeneration: Long?,
@@ -219,6 +232,7 @@ internal class AgentLocalTools(
         runCatching {
             if (closed.get()) throw AgentRunCancelledException()
             val args = JSONObject(toolCall.argumentsJson.ifBlank { "{}" })
+            if (toolCall.name in TERMINAL_TOOL_NAMES) refreshSiteCookies()
             if (AgentToolRequirements.find(toolCall.name) != null &&
                 AgentToolRequirements.rootDenied(toolCall.name, args, rootAvailable())
             ) {
@@ -547,6 +561,10 @@ internal class AgentLocalTools(
         AgentModelClient.ToolResult(content)
 
     private companion object {
+        const val SITE_COOKIE_EXPORT_TIMEOUT_MS = 5_000L
+
+        val TERMINAL_TOOL_NAMES = setOf("terminal", "terminal_job", "terminal_daemon")
+
         val DEVICE_DIRECT_TOOL_NAMES = AgentPhoneToolCatalog.direct + setOf(
             "set_alarm",
             "set_timer",
