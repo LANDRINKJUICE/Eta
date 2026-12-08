@@ -26,18 +26,20 @@ import io.github.mangi.eta.data.repository.SiteSettingsRepository
 import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.screens.browser.AgentBrowserActivity
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.basic.Switch
 
 /**
- * 站点页：一行一站——开不开、有没有登录、点一下去登录。
+ * 站点页：一行一站。
  *
- * 登录态在 IO 线程读一次并缓存；开关变化、页面回到前台都重新读，避免显示与真实状态不一致。
+ * 点行 → 打开该站点的登录页；右侧开关 → 允不允许 agent 用这个站点的登录态。
+ * 登录态在 IO 线程读，开关变化与回到前台都重读，避免显示与真实状态不一致。
  */
 @Composable
 internal fun SitesScreen(onBack: () -> Unit) {
@@ -72,19 +74,20 @@ internal fun SitesScreen(onBack: () -> Unit) {
                     .padding(bottom = 12.dp),
             ) {
                 rows.forEach { row ->
-                    SwitchPreference(
+                    BasicComponent(
                         title = row.site.name,
                         summary = stringResource(
                             if (row.loggedIn) R.string.sites_login_state else R.string.sites_logout_state,
                         ),
-                        checked = row.enabled,
-                        onCheckedChange = { enabled ->
-                            SiteSettingsRepository.setEnabled(context, row.site.id, enabled)
-                            scope.launch { refresh() }
+                        endActions = {
+                            Switch(
+                                checked = row.enabled,
+                                onCheckedChange = { enabled ->
+                                    SiteSettingsRepository.setEnabled(context, row.site.id, enabled)
+                                    scope.launch { refresh() }
+                                },
+                            )
                         },
-                    )
-                    ArrowPreference(
-                        title = stringResource(R.string.sites_login),
                         onClick = { openLoginPage(context, row.site, scope) },
                     )
                 }
@@ -116,14 +119,10 @@ private fun loadRows(context: Context): List<SiteRow> {
 /**
  * 打开该站点的登录页。
  *
- * 用独立的会话 key：登录时不会打断 agent 正在用的那个页面，登录完 cookie 也落在同一份 WebView 库里。
- * 导航在 IO 线程发起，失败只记状态不抛——页面已经打开，用户能自己点。
+ * 用独立会话 key：登录时不打断 agent 正在用的页面，登录完 cookie 仍落在同一份 WebView 库里。
+ * 导航在 IO 线程发起；失败不抛——页面已经打开，用户能自己点。
  */
-private fun openLoginPage(
-    context: Context,
-    site: SiteDefinition,
-    scope: kotlinx.coroutines.CoroutineScope,
-) {
+private fun openLoginPage(context: Context, site: SiteDefinition, scope: CoroutineScope) {
     val sessionKey = "site-login-${site.id}"
     val session = BrowserSessionRegistry.get(sessionKey)
     context.startActivity(AgentBrowserActivity.createIntent(context, sessionKey))

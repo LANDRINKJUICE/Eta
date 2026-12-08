@@ -63,6 +63,27 @@ internal class SiteSessions private constructor(
         )
     }
 
+    /**
+     * 给终端用的 Netscape cookie 行：`域名 \t TRUE \t / \t FALSE \t 0 \t 名 \t 值`。
+     *
+     * 只导出已启用站点的 cookie；没有 cookie 的站点不出现在结果里。
+     */
+    fun netscapeCookies(): Map<String, List<String>> =
+        sites.associate { site ->
+            val domain = site.domains.first()
+            site.id to cookiesByDomain[domain].orEmpty().map { cookie ->
+                listOf(
+                    ".$domain",
+                    "TRUE",
+                    "/",
+                    "FALSE",
+                    "0",
+                    cookie.name,
+                    cookie.value,
+                ).joinToString("\t")
+            }
+        }.filterValues { it.isNotEmpty() }
+
     fun contains(host: String): Boolean {
         val site = SiteCatalog.byHost(host) ?: return false
         return site in sites

@@ -40,6 +40,7 @@ import io.github.mangi.eta.agent.tool.device.AppLaunchTools
 import io.github.mangi.eta.agent.tool.device.DeviceContextTool
 import io.github.mangi.eta.agent.tool.device.GuiInteractionTools
 import io.github.mangi.eta.agent.tool.device.InvalidToolArgumentException
+import io.github.mangi.eta.agent.site.SiteCookieExport
 import io.github.mangi.eta.agent.site.SiteSessions
 import io.github.mangi.eta.agent.web.AgentWebTools
 import io.github.mangi.eta.agent.web.WebHttpTransport
@@ -125,6 +126,11 @@ internal class AgentLocalTools(
     )
     private val imageTools = AgentImageTools(context, rootCommandExecutor, rootAvailable, imageBudgetProvider)
     private val siteSessions = SiteSessions.current(context)
+
+    init {
+        // 终端与 WebView 不共享 cookie：每次运行把已登录站点落成 curl 能直接用的文件。
+        runCatching { SiteCookieExport.export(context, siteSessions) }
+    }
     private val webTools = AgentWebTools(
         transport = WebHttpTransport(AgentHttpClient.client, siteSessions.cookieJar()),
         sessions = siteSessions,
