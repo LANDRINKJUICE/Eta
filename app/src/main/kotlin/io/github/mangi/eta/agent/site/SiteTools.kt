@@ -301,17 +301,23 @@ private val SITE_TEMPLATE = JSONObject(
     """.trimIndent(),
 )
 
-/** 模板字段说明：导入失败与"没有 operations"时共用同一份。 */
-private const val TEMPLATE_HINT =
-    "把 template 里的字段换成你的站点：domains 只写主域；operations 每条会变成一个工具 site_<id>_<name>。\n" +
-        "request 支持：\n" +
-        "  mode=http 直接请求接口 / mode=page 在站点页面里发请求（自动带 UA、TLS 指纹、页面签名函数）\n" +
-        "  method 任意 GET/POST/PUT/PATCH/DELETE；body 写 JSON，body_format=form 时自动转表单\n" +
-        "  url 里可用 ${参数} 或 RESTful 的 {id} 占位\n" +
-        "  headers 自定义请求头（鉴权 token、版本号、设备标识都放这里，值支持 ${参数}）\n" +
-        "  query 查询参数；sign/sign_source/sign_target 用于签名接口\n" +
-        "extract 支持 $.a.b、$.a[*]、$.a[0:20]（切片），逗号分隔可一次取多个字段\n" +
-        "card 里用 \${item.字段名} 或 $.字段名 取当前条目（可嵌在中文里，如 \"热度 $.hot_value\"）\n" +
-        "parameters 里写 type/minimum/maximum/enum，调用时会真的校验\n" +
-        "writes=true 标记写操作（点赞、发帖、改设置），只读档位下会被拦。\n" +
-        "cookies 由浏览器登录态自动带上，不需要在定义里写。"
+/**
+ * 模板字段说明：导入失败与"没有 operations"时共用同一份。
+ *
+ * 用 `val` 而不是 `const val`：文本里要出现 `${参数}` 这种字面量，
+ * const 只接受编译期常量，无法容纳转义后的模板语法。
+ */
+private val TEMPLATE_HINT = """
+    把 template 里的字段换成你的站点：domains 只写主域；operations 每条会变成一个工具 site_<id>_<name>。
+    request 支持：
+      mode=http 直接请求接口 / mode=page 在站点页面里发请求（自动带 UA、TLS 指纹、页面签名函数）
+      method 任意 GET/POST/PUT/PATCH/DELETE；body 写 JSON，body_format=form 时自动转表单
+      url 里可用 \${参数} 或 RESTful 的 {id} 占位
+      headers 自定义请求头（鉴权 token、版本号、设备标识都放这里，值支持 \${参数}）
+      query 查询参数；sign / sign_source / sign_target 用于签名接口
+    extract 支持 $.a.b、$.a[*]、$.a[0:20]（切片），逗号分隔可一次取多个字段
+    card 里用 \${item.字段名} 或 $.字段名 取当前条目（可嵌在中文里，如 "热度 $.hot_value"）
+    parameters 里写 type / minimum / maximum / enum，调用时会真的校验
+    writes=true 标记写操作（点赞、发帖、改设置），只读档位下会被拦。
+    cookies 由浏览器登录态自动带上，不需要在定义里写。
+""".trimIndent()
