@@ -328,8 +328,11 @@ internal class AgentLocalTools(
                 message = "站点 $siteId 没有操作「$operationName」；先用 site_list 看可用工具",
             )
         val arguments = args.optJSONObject("arguments") ?: JSONObject()
+        // dry_run 只拼请求不发；trace 真跑但逐步记录。两者都能在不反复改代码的前提下把定义调对。
+        val dryRun = args.optBoolean("dry_run", false)
+        val trace = args.optBoolean("trace", false)
         // 与界面「试跑」共用 SiteTester：两条路径必须给出同样结果，包括默认值的处理。
-        val result = SiteTester.test(context, siteId, operationName, arguments)
+        val result = SiteTester.test(context, siteId, operationName, arguments, dryRun = dryRun, trace = trace)
         return JSONObject()
             .put("ok", result.optBoolean("ok", false))
             .put("tool", "site_test")
@@ -352,6 +355,10 @@ internal class AgentLocalTools(
                 listOf("token_missing", "token_note", "pagination_stop", "until_warning")
                     .forEach { key -> if (result.has(key)) put(key, result.opt(key)) }
                 if (result.has("pages_fetched")) put("pages_fetched", result.optInt("pages_fetched", 0))
+                if (result.has("dry_run")) put("dry_run", result.optBoolean("dry_run", false))
+                if (result.has("requests")) put("requests", result.optJSONArray("requests"))
+                if (result.has("trace")) put("trace", result.optJSONArray("trace"))
+                if (result.has("note")) put("note", result.optString("note"))
             }
             .toString()
     }

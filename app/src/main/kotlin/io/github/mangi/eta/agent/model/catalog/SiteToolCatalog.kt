@@ -91,7 +91,9 @@ internal object SiteToolCatalog {
         tools.put(
             AgentToolSchema.function(
                 name = "site_test",
-                description = "试跑一个站点操作：用当前登录态真打一次，返回 HTTP 状态、结果条数与预览。导入站点后先用它验证能不能取到数据。",
+                description = "试跑一个站点操作。默认真打一次，返回状态/条数/预览。" +
+                    "dry_run=true 只拼请求不发（看最终 URL/头/签名对不对）；" +
+                    "trace=true 真跑并逐步记录每一步的请求与捕获变量。调定义时先用 dry_run 再真跑。",
                 parameters = objectSchema(
                     JSONObject()
                         .put("site", JSONObject().put("type", "string").put("description", "站点 id。"))
@@ -101,6 +103,16 @@ internal object SiteToolCatalog {
                             JSONObject().put("type", "object")
                                 .put("description", "传给这个操作的参数，和工具参数一致。")
                                 .put("additionalProperties", true),
+                        )
+                        .put(
+                            "dry_run",
+                            JSONObject().put("type", "boolean")
+                                .put("description", "只拼请求不发网络，返回每一步最终会发出去的 URL/头/body。调签名时用。"),
+                        )
+                        .put(
+                            "trace",
+                            JSONObject().put("type", "boolean")
+                                .put("description", "真跑并逐步记录：每步的请求摘要、状态码、捕获到的变量（密钥脱敏）。"),
                         ),
                 ).put("required", JSONArray().put("site").put("operation")),
             ),

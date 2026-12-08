@@ -17,6 +17,8 @@ internal object SiteTester {
         siteId: String,
         operationName: String,
         arguments: JSONObject = JSONObject(),
+        dryRun: Boolean = false,
+        trace: Boolean = false,
     ): JSONObject {
         val site = SiteCatalog.all(context).firstOrNull { it.id == siteId }
             ?: return failure("SITE_NOT_FOUND", "站点不存在：$siteId")
@@ -35,7 +37,7 @@ internal object SiteTester {
             )
             // 参数与模型调用走同一条解析：定义里的 default 会先填上，再被 arguments 覆盖。
             // 之前这里固定传空对象，导致"定义写着可选、试跑却报必填"。
-            val result = runner.run(operation, arguments)
+            val result = runner.run(operation, arguments, dryRun = dryRun, trace = trace)
             JSONObject()
                 .put("ok", result.optBoolean("ok", false))
                 .put("http_status", result.optInt("http_status", 0))
@@ -56,6 +58,10 @@ internal object SiteTester {
                     if (result.has("pages_fetched")) {
                         put("pages_fetched", result.optInt("pages_fetched", 0))
                     }
+                    if (result.has("dry_run")) put("dry_run", result.optBoolean("dry_run", false))
+                    if (result.has("requests")) put("requests", result.optJSONArray("requests"))
+                    if (result.has("trace")) put("trace", result.optJSONArray("trace"))
+                    if (result.has("note")) put("note", result.optString("note"))
                 }
         } catch (error: Throwable) {
             failure("TEST_FAILED", error.message ?: "试跑失败")

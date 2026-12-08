@@ -20,8 +20,13 @@ internal class SiteOperationRunner(
     private val browser: () -> AgentBrowserSession?,
     private val transport: () -> WebHttpTransport,
 ) {
-    fun run(operation: SiteOperation, args: JSONObject): JSONObject = try {
-        runInternal(operation, args)
+    fun run(
+        operation: SiteOperation,
+        args: JSONObject,
+        dryRun: Boolean = false,
+        trace: Boolean = false,
+    ): JSONObject = try {
+        if (dryRun) runDryInternal(operation, args) else runInternal(operation, args, trace)
     } catch (error: SiteOperationException) {
         failure(operation, error.code, error.message ?: "站点请求失败")
     } catch (error: WebRequestException) {
@@ -34,7 +39,7 @@ internal class SiteOperationRunner(
         failure(operation, "SITE_INTERNAL_ERROR", error.message ?: error.javaClass.simpleName)
     }
 
-    private fun runInternal(operation: SiteOperation, args: JSONObject): JSONObject {
+    private fun runInternal(operation: SiteOperation, args: JSONObject, trace: Boolean = false): JSONObject {
         if (!SiteSettingsRepository.isEnabled(context, operation.siteId)) {
             return failure(operation, "SITE_DISABLED", "${operation.siteId} 在站点页被关掉了，先打开开关")
         }
@@ -80,13 +85,25 @@ internal class SiteOperationRunner(
             return runActionSteps(operation, values)
         }
 
+        val traceSink: MutableList<JSONObject>? = if (trace) mutableListOf() else null
         val executed: kotlin.Result<PagePayload> = if (operation.request.flow.isNotEmpty()) {
-            runFlow(operation, site, values)
+            runFlow(operation, site, values, traceSink)
         } else {
-            performStep(operation, site, stepFromRequest(operation.request), values, operation.request.mode)
+            performStep(
+                operation,
+                site,
+                stepFromRequest(operation.request),
+                values,
+                operation.request.mode,
+                trace = traceSink,
+            )
         }
         return executed.fold(
-            onSuccess = { payload -> mapResult(operation, payload, values) },
+            onSuccess = { payload ->
+                mapResult(operation, payload, values).apply {
+                    traceSink?.let { put("trace", JSONArray(it)) }
+                }
+            },
             onFailure = { error ->
                 val code = when (error) {
                     is SiteOperationException -> error.code
@@ -96,6 +113,67 @@ internal class SiteOperationRunner(
                 failure(operation, code, error.message ?: "站点请求失败")
             },
         )
+    }
+
+    /**
+     * dry_run：只拼请求、不发网络，把每一步"最终会发出去的 URL / 头 / body"摊给调用方看。
+     *
+     * 用途：调签名、调路径、调模板时不用真跑一次。不发请求 → 也不需要站点开启、不执行 auth/token，
+     * 所以 ${v.x}（要靠上一步响应或登录态）用一个占位符代替，并在 note 里说明。
+     */
+    private fun runDryInternal(operation: SiteOperation, args: JSONObject): JSONObject {
+        SiteArguments.validate(operation, args)?.let { problem ->
+            return failure(operation, "SITE_ARGS_INVALID", problem)
+        }
+        val site = SiteCatalog.all(context).firstOrNull { it.id == operation.siteId }
+        val values = buildScope(operation, args, site)
+        val steps = operation.request.flow.ifEmpty { listOf(stepFromRequest(operation.request)) }
+
+        // 预置占位：outputs/auth 的变量在 dry-run 里拿不到真实值，但不能因此误报"缺变量"。
+        val placeholder = "<dry-run 未执行>"
+        fun seed(obj: JSONObject?) {
+            obj?.keys()?.forEach { key ->
+                if (!values.containsKey(key)) values[key] = placeholder
+                values["v.$key"] = placeholder
+            }
+        }
+        seed(site?.auth?.optJSONObject("outputs"))
+        seed(site?.auth?.optJSONObject("capture"))
+        steps.forEach { step -> seed(step.optJSONObject("outputs") ?: step.optJSONObject("capture")) }
+
+        val requests = JSONArray()
+        steps.forEachIndexed { index, step ->
+            val prepared = prepareStep(operation, site, step, values).getOrElse { error ->
+                val code = (error as? SiteOperationException)?.code ?: "SITE_DRY_RUN_FAILED"
+                return failure(
+                    operation,
+                    code,
+                    "第 ${index + 1} 步拼请求失败：${error.message ?: error.javaClass.simpleName}",
+                )
+            }
+            requests.put(
+                JSONObject()
+                    .put("step", index + 1)
+                    .put("id", step.optString("id"))
+                    .put("method", prepared.method)
+                    .put("url", prepared.url)
+                    .put("content_type", prepared.contentType)
+                    .put("headers", maskHeaders(prepared.headers))
+                    .put("body", prepared.body?.let { maskText(it) } ?: JSONObject.NULL),
+            )
+        }
+        return JSONObject()
+            .put("ok", true)
+            .put("tool", "site_test")
+            .put("dry_run", true)
+            .put("site", operation.siteId)
+            .put("operation", operation.name)
+            .put("requests", requests)
+            .put(
+                "note",
+                "dry_run 只拼请求、不发网络，也不执行 auth/token；v.* 是占位符。" +
+                    "确认 URL/签名/body 无误后去掉 dry_run 真跑一次。",
+            )
     }
 
     // ---- 通用执行器 ----
@@ -220,27 +298,37 @@ internal class SiteOperationRunner(
     }
 
     /** 执行一步：拼请求 → 签名 → 发 → 状态/断言/捕获。失败一定带得出原因。 */
-    private fun performStep(
+    /** 一步要发出去的东西。拼请求与发请求分开，dry_run 才能"只拼不发"。 */
+    private data class PreparedRequest(
+        val method: String,
+        val url: String,
+        val headers: Map<String, String>,
+        val body: String?,
+        val contentType: String,
+        val bodyFormat: String,
+    )
+
+    /**
+     * 只拼请求、不发网络：派生量 → 缺变量检查 → 签名 → URL/body/headers。
+     *
+     * 失败一定返回具体原因（缺什么、哪个占位没替换、签名为什么算不出）。
+     */
+    private fun prepareStep(
         operation: SiteOperation,
         site: SiteDefinition?,
         step: JSONObject,
         values: MutableMap<String, String>,
-        mode: String,
-        allowAuthRetry: Boolean = true,
-    ): kotlin.Result<PagePayload> {
+    ): kotlin.Result<PreparedRequest> {
         applyDerived(operation, step, values)
-        // 模板里引用了没给的值：直接报出来，绝不把空串悄悄发出去。
         checkUnresolved(operation, step, values)?.let { problem ->
             return kotlin.Result.failure(SiteOperationException("SITE_ARGS_MISSING", problem))
         }
         val extraQuery = mutableMapOf<String, String>()
         val extraHeaders = mutableMapOf<String, String>()
-        val signProblem = applySignature(operation, step, values, extraQuery, extraHeaders)
-        if (signProblem != null) {
-            return kotlin.Result.failure(SiteOperationException("SIGN_FAILED", signProblem))
+        applySignature(operation, step, values, extraQuery, extraHeaders)?.let { problem ->
+            return kotlin.Result.failure(SiteOperationException("SIGN_FAILED", problem))
         }
         val url = buildStepUrl(operation, step, values, extraQuery)
-        // RESTful 占位符没被替换：直接报错，别把 "https://x/{id}" 原样发出去。
         Regex("\\{[A-Za-z0-9_]{1,32}\\}").find(url)?.let { leftover ->
             return kotlin.Result.failure(
                 SiteOperationException(
@@ -250,41 +338,108 @@ internal class SiteOperationRunner(
                 ),
             )
         }
-        val body = resolveStepBody(operation, step, values)
-        val stepHeaders = resolveHeaders(step, values)
-        // 每步可以覆盖动词/请求体格式/Content-Type：flow 里"先 POST 登录再 GET 取数"要靠这个。
         val stepMethod = step.optString("method").ifBlank { operation.request.method }
         val stepBodyFormat = step.optString("body_format").ifBlank { operation.request.bodyFormat }
         val stepContentType = step.optString("content_type").ifBlank { operation.request.contentType }
+        // 最终头 = 站点公共头（Referer/UA/token/自定义）+ 步骤头 + 签名头
+        val headers = headersFor(operation, values) + resolveHeaders(step, values) + extraHeaders
+        return kotlin.Result.success(
+            PreparedRequest(
+                method = stepMethod,
+                url = url,
+                headers = headers,
+                body = resolveStepBody(operation, step, values),
+                contentType = stepContentType,
+                bodyFormat = stepBodyFormat,
+            ),
+        )
+    }
+
+    /** 真正执行一步：拼请求 → 发 → 状态/断言/捕获；trace 非空时记录每一步。 */
+    private fun performStep(
+        operation: SiteOperation,
+        site: SiteDefinition?,
+        step: JSONObject,
+        values: MutableMap<String, String>,
+        mode: String,
+        allowAuthRetry: Boolean = true,
+        trace: MutableList<JSONObject>? = null,
+    ): kotlin.Result<PagePayload> {
+        val prepared = prepareStep(operation, site, step, values).getOrElse { return kotlin.Result.failure(it) }
         val response = when (mode) {
-            "page" -> fetchInPage(operation, url, body, stepMethod, stepContentType)
+            "page" -> fetchInPage(operation, prepared.url, prepared.body, prepared.method, prepared.contentType)
             else -> fetchDirect(
                 operation,
-                url,
-                body,
-                stepHeaders + extraHeaders,
-                values,
-                method = stepMethod,
-                bodyFormat = stepBodyFormat,
-                contentType = stepContentType,
+                prepared.url,
+                prepared.body,
+                prepared.headers,
+                prepared.method,
+                prepared.bodyFormat,
+                prepared.contentType,
             )
         }
-        val payload = response.getOrElse { return kotlin.Result.failure(it) }
+        val payload = response.getOrElse { error ->
+            trace?.add(traceRecord(step, prepared, null, error.message))
+            return kotlin.Result.failure(error)
+        }
 
         // 401/403 且站点有 auth：清掉旧登录态重登一次再试，别让用户手动重来。
         if (allowAuthRetry && site?.auth != null && payload.status in setOf(401, 403)) {
             SiteRuntimeStore.clearState(context, operation.siteId)
             ensureAuth(operation, site, values)
-            return performStep(operation, site, step, values, mode, allowAuthRetry = false)
+            return performStep(operation, site, step, values, mode, allowAuthRetry = false, trace = trace)
         }
 
         return runCatching {
             checkExpectedStatus(step, payload)
             checkSuccessCriteria(step, payload)
             applyOutputs(step, payload, values)
+            trace?.add(traceRecord(step, prepared, payload.status, null))
             payload
         }
     }
+
+    /** 一条 trace：请求摘要 + 状态 + 捕获到的变量名（值脱敏）。 */
+    private fun traceRecord(
+        step: JSONObject,
+        prepared: PreparedRequest,
+        status: Int?,
+        error: String?,
+    ): JSONObject = JSONObject()
+        .put("id", step.optString("id"))
+        .put("method", prepared.method)
+        .put("url", prepared.url)
+        .put("headers", maskHeaders(prepared.headers))
+        .put("body", prepared.body?.let { maskText(it) } ?: JSONObject.NULL)
+        .put("status", status ?: JSONObject.NULL)
+        .apply { error?.let { put("error", it) } }
+        .apply {
+            val outputs = step.optJSONObject("outputs") ?: step.optJSONObject("capture")
+            if (outputs != null) {
+                put("captured", JSONArray().also { arr -> outputs.keys().forEach { arr.put(it) } })
+            }
+        }
+
+    /** 头里可能有 cookie/token/签名，trace 里只给"看得出来是什么、看不出值"的形态。 */
+    private fun maskHeaders(headers: Map<String, String>): JSONObject =
+        JSONObject().also { obj ->
+            headers.forEach { (key, value) ->
+                obj.put(key, if (isSensitiveHeader(key)) maskText(value) else value)
+            }
+        }
+
+    private fun isSensitiveHeader(key: String): Boolean {
+        val k = key.lowercase()
+        return listOf("authorization", "cookie", "token", "sign", "csrf", "secret", "api-key", "apikey")
+            .any { k.contains(it) }
+    }
+
+    private fun maskText(value: String): String =
+        when {
+            value.isEmpty() -> ""
+            value.length <= 8 -> "***"
+            else -> value.take(4) + "…(" + value.length + " 字符)"
+        }
 
     private fun checkUnresolved(
         operation: SiteOperation,
@@ -438,11 +593,12 @@ internal class SiteOperationRunner(
         operation: SiteOperation,
         site: SiteDefinition?,
         values: MutableMap<String, String>,
+        trace: MutableList<JSONObject>? = null,
     ): kotlin.Result<PagePayload> {
         var last: PagePayload? = null
         operation.request.flow.forEachIndexed { index, step ->
             val mode = step.optString("mode").ifBlank { operation.request.mode }
-            val result = performStep(operation, site, step, values, mode)
+            val result = performStep(operation, site, step, values, mode, trace = trace)
             val payload = result.getOrElse { error ->
                 val id = step.optString("id").ifBlank { "#${index + 1}" }
                 val message = "第 ${index + 1} 步（$id）失败：${error.message ?: error.javaClass.simpleName}"
@@ -564,8 +720,7 @@ internal class SiteOperationRunner(
         operation: SiteOperation,
         url: String,
         body: String?,
-        extraHeaders: Map<String, String>,
-        values: Map<String, String>,
+        headers: Map<String, String>,
         method: String = operation.request.method,
         bodyFormat: String = operation.request.bodyFormat,
         contentType: String = operation.request.contentType,
@@ -577,7 +732,7 @@ internal class SiteOperationRunner(
             val response = transport().request(
                 rawUrl = url,
                 method = method,
-                headers = headersFor(operation, values) + extraHeaders,
+                headers = headers,
                 body = encodeBody(body, bodyFormat),
                 contentType = effectiveContentType(bodyFormat, contentType),
             )
@@ -791,7 +946,7 @@ internal class SiteOperationRunner(
             val body = operation.request.body?.let { Template.apply(it, pageValues) }
             val response = when (operation.request.mode) {
                 "page" -> fetchInPage(operation, url, body)
-                else -> fetchDirect(operation, url, body, emptyMap(), pageValues)
+                else -> fetchDirect(operation, url, body, headersFor(operation, pageValues))
             }
             // 每个 break 都要留下原因：静默停止会让"怎么只有 20 条"变成无解之谜。
             // break 不能写在 lambda 里，先判 Result 再跳出循环。

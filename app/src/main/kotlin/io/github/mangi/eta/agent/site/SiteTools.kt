@@ -445,6 +445,13 @@ private val TEMPLATE_HINT = """
   parameters 写 type/minimum/maximum/enum，调用时真的校验；writes=true 标记写操作。
   cookies 由浏览器登录态按域名自动带上，不用在定义里写。
   所有失败都会带 code + 具体原因（哪一步、哪个字段、当前值），不会静默。
+
+【怎么调式（重要，省得反复改）】
+  1) site_test {dry_run:true}：不发网络，只返回每步最终 URL/头/body/签名 → 先确认拼对了；
+  2) site_test {}：真跑一次，看状态码/条数/preview；
+  3) site_test {trace:true}：真跑并逐步记录，最后看哪一步、捕获到了什么。
+  失败信息里有 code（SITE_ARGS_MISSING / SITE_OUTPUTS_MISSING / SIGN_FAILED / SITE_STATUS_UNEXPECTED…），
+  对着 site_schema 的 error_fixes 改对应字段即可，不需要改代码。
 """.trimIndent()
 
 /** 常见错误码 → 怎么改。和手册一样，是给模型看的"排错索引"。 */
