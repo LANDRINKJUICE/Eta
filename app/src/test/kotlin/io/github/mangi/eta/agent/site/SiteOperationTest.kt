@@ -491,6 +491,14 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `picacg requires its four secrets to be discoverable`() {
+        // 详情页据此生成输入框：用户填了就能用，不用记字段名。
+        val picacg = SiteCatalog.builtin.first { it.id == "picacg" }
+        val keys = SiteSecrets.requiredKeys(picacg)
+        assertTrue(keys.containsAll(listOf("api_key", "api_secret", "email", "password")))
+    }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",

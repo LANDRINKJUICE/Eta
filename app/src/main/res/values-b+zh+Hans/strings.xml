@@ -1816,4 +1816,9 @@
     <string name="tool_preset_create_desc">从零、从内置模板，或复制现有预设来创建。</string>
     <string name="tool_preset_bind">绑定预设</string>
     <string name="tool_preset_bind_desc">把预设绑定到当前会话，或设为全局默认。</string>
+    <string name="sites_secrets_title">站点密钥</string>
+    <string name="sites_secrets_summary">配置 api_key / 账号密码等（填了就能用）</string>
+    <string name="sites_secrets_hint">填写后点保存。密钥只存本机，不写进定义、不上传。</string>
+    <string name="sites_secrets_saved">已保存</string>
+    <string name="sites_secrets_save_failed">保存失败</string>
 </resources>

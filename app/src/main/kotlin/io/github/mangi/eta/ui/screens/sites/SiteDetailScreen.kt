@@ -34,6 +34,8 @@ import io.github.mangi.eta.agent.site.SiteOperation
 import io.github.mangi.eta.agent.site.SiteOverrides
 import io.github.mangi.eta.agent.site.SiteStore
 import io.github.mangi.eta.agent.site.SiteTester
+import io.github.mangi.eta.agent.site.SiteRuntimeStore
+import io.github.mangi.eta.agent.site.SiteSecrets
 import io.github.mangi.eta.data.repository.SiteSettingsRepository
 import io.github.mangi.eta.ui.components.DialogActions
 import io.github.mangi.eta.ui.components.ListEmptyState
@@ -89,6 +91,8 @@ internal fun SiteDetailScreen(
     var testTarget by remember { mutableStateOf<SiteOperation?>(null) }
     val testArgsState = remember { TextFieldState() }
     var testArgsError by remember { mutableStateOf<String?>(null) }
+    // 密钥编辑：缺哪个就列哪个，填了就能用；模型和用户都不用记字段名。
+    var showSecrets by remember { mutableStateOf(false) }
 
     suspend fun refresh() {
         val loaded = withContext(Dispatchers.IO) {
@@ -130,6 +134,11 @@ internal fun SiteDetailScreen(
     }
 
     val current = site
+    val secretKeys = remember(current?.id) { current?.let { SiteSecrets.requiredKeys(it) }.orEmpty() }
+    val secretFieldStates = remember(current?.id, secretKeys) {
+        val existing = current?.let { SiteRuntimeStore.loadSecrets(context, it.id) }.orEmpty()
+        secretKeys.associateWith { TextFieldState(existing[it].orEmpty()) }
+    }
     ScaffoldPage(
         title = current?.name ?: stringResource(R.string.route_site_detail),
         onBack = onBack,
@@ -155,6 +164,49 @@ internal fun SiteDetailScreen(
         },
         overlay = {
             val backdrop = currentGlassOverlayBackdrop()
+            // 密钥弹窗：每个需要的密钥一个输入框，保存后即生效。
+            GlassDialog(
+                show = showSecrets,
+                backdrop = backdrop,
+                title = stringResource(R.string.sites_secrets_title),
+                summary = stringResource(R.string.sites_secrets_hint),
+                onDismissRequest = { showSecrets = false },
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    secretKeys.forEach { key ->
+                        GlassTextField(
+                            state = secretFieldStates.getValue(key),
+                            lineLimits = TextFieldLineLimits.SingleLine,
+                            label = key,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    DialogActions(
+                        confirmText = stringResource(R.string.action_save),
+                        onCancel = { showSecrets = false },
+                        onConfirm = {
+                            val target = current
+                            val values = secretKeys.associateWith { secretFieldStates.getValue(it).text.toString() }
+                            showSecrets = false
+                            if (target != null) {
+                                scope.launch {
+                                    val ok = withContext(Dispatchers.IO) {
+                                        runCatching { SiteRuntimeStore.saveSecrets(context, target.id, values) }.isSuccess
+                                    }
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        context.getString(
+                                            if (ok) R.string.sites_secrets_saved else R.string.sites_secrets_save_failed,
+                                        ),
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                    refresh()
+                                }
+                            }
+                        },
+                    )
+                }
+            }
             GlassDialog(
                 show = showDelete,
                 backdrop = backdrop,
@@ -400,6 +452,14 @@ internal fun SiteDetailScreen(
                     BasicComponent(
                         title = stringResource(R.string.sites_login_hint_title),
                         summary = hint,
+                    )
+                }
+                // 需要密钥的站点（如哔咔）这里给入口，填了就能用。
+                if (secretKeys.isNotEmpty()) {
+                    ArrowPreference(
+                        title = stringResource(R.string.sites_secrets_title),
+                        summary = stringResource(R.string.sites_secrets_summary),
+                        onClick = { showSecrets = true },
                     )
                 }
             }

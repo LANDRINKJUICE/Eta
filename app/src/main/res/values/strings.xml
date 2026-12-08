@@ -1835,4 +1835,9 @@
     <string name="tool_preset_create_desc">Create a preset from scratch, from a built-in template, or by copying an existing one.</string>
     <string name="tool_preset_bind">Bind preset</string>
     <string name="tool_preset_bind_desc">Bind a preset to this conversation, or set it as the global default.</string>
+    <string name="sites_secrets_title">Site secrets</string>
+    <string name="sites_secrets_summary">Fill api_key / account credentials (fill to enable)</string>
+    <string name="sites_secrets_hint">Saved locally only. Not written into the definition, not uploaded.</string>
+    <string name="sites_secrets_saved">Saved</string>
+    <string name="sites_secrets_save_failed">Save failed</string>
 </resources>

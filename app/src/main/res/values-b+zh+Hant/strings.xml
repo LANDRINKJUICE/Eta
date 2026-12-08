@@ -1551,4 +1551,9 @@
   <string name="tool_site_update_desc">寫回站點定義；id 與內建站點相同時覆蓋內建那份。</string>
   <string name="tool_site_restore">還原內建站點</string>
   <string name="tool_site_restore_desc">清掉覆蓋與刪除標記，回到內建定義。</string>
+    <string name="sites_secrets_title">站點密鑰</string>
+    <string name="sites_secrets_summary">設定 api_key / 帳號密碼等（填了就能用）</string>
+    <string name="sites_secrets_hint">填寫後點儲存。密鑰只存本機，不寫進定義、不上傳。</string>
+    <string name="sites_secrets_saved">已儲存</string>
+    <string name="sites_secrets_save_failed">儲存失敗</string>
 </resources>
