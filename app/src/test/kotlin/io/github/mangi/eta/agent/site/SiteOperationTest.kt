@@ -463,19 +463,17 @@ class SiteOperationTest {
     }
 
     @Test
-    fun `picacg sample definition parses cleanly`() {
-        // docs/samples/picacg.json 是规范里的验收样例；它必须能被解析器接受，
-        // 否则"只靠 JSON 就能描述登录+签名+分页"这个承诺就是假的。
-        val file = java.io.File("../docs/samples/picacg.json")
-        if (!file.isFile) return // CI 的工作目录不含仓库 docs 时跳过，不误报失败
-        val parsed = SiteStore.parse(file.readText())
-        assertEquals("picacg", parsed.id)
-        assertTrue(parsed.auth != null)
-        assertEquals("header:signature", parsed.auth?.optString("sign_target"))
-        val search = parsed.operations.first { it.name == "search" }
+    fun `picacg builtin is registered with auth and paging`() {
+        // 哔咔是内置站点，必须真的出现在目录里（曾经只写在 docs、App 里不显示）。
+        val picacg = SiteCatalog.builtin.firstOrNull { it.id == "picacg" }
+        assertTrue("picacg 必须是内置站点", picacg != null)
+        assertTrue(picacg!!.auth != null)
+        assertEquals("header:signature", picacg.auth?.optString("sign_target"))
+        val search = picacg.operations.first { it.name == "search" }
         assertTrue(search.request.signExpr.isNotBlank())
         assertTrue(search.pagination != null)
         assertTrue(search.card?.optJSONArray("image_rewrite") != null)
+        assertTrue(picacg.operations.any { it.name == "punch_in" })
     }
 
     @Test

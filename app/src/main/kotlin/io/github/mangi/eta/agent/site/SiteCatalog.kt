@@ -135,6 +135,107 @@ internal object SiteCatalog {
         modelText = "pixiv 搜索「\${keyword}」返回 \${count} 条，图片已展示在会话里。",
     )
 
+
+    // ---- 哔咔（PicACG）----
+    // 签名 = hmac_sha256(apiSecret, lower(path + ts + nonce + method + apiKey))。
+    // api_key / api_secret 是客户端公开常量、email / password 是账号——
+    // 全部走 secrets，不写进源码。首次使用需用 site_update 提交一次 secrets（见 README 的站点说明）。
+    private const val PICACG_SIGN_EXPR =
+        "hmac_sha256(apiSecret, lower(path + ts + nonce + method + apiKey))"
+
+    private fun picacgHeaders(withAuth: Boolean): Map<String, String> = buildMap {
+        put("api-key", "\${secret.api_key}")
+        put("nonce", "\${v.nonce}")
+        put("time", "\${v.ts}")
+        put("app-platform", "android")
+        put("app-version", "2.2.1.3.3.4")
+        put("app-build-Version", "45")
+        put("app-channel", "3")
+        put("app-uuid", "defaultUuid")
+        put("image-quality", "original")
+        put("accept", "application/vnd.picacomic.com.v1+json")
+        if (withAuth) put("authorization", "\${v.token}")
+    }
+
+    private fun picacgSignInputs(): Map<String, String> = mapOf(
+        "apiKey" to "\${secret.api_key}",
+        "apiSecret" to "\${secret.api_secret}",
+    )
+
+    private val PICACG_AUTH = JSONObject().apply {
+        put("id", "sign_in")
+        put("method", "POST")
+        put("url", "https://picaapi.picacomic.com/auth/sign-in")
+        put("body", JSONObject().put("email", "\${secret.email}").put("password", "\${secret.password}"))
+        put("headers", JSONObject().also { obj -> picacgHeaders(withAuth = false).forEach { (k, v) -> obj.put(k, v) } })
+        put("sign_expr", PICACG_SIGN_EXPR)
+        put("sign_inputs", JSONObject().also { obj -> picacgSignInputs().forEach { (k, v) -> obj.put(k, v) } })
+        put("sign_target", "header:signature")
+        put("outputs", JSONObject().put("token", "$.data.token"))
+        put("ttl_minutes", 1440)
+    }
+
+    private val PICACG_SEARCH = SiteOperation(
+        siteId = "picacg",
+        name = "search",
+        title = "搜漫画",
+        description = "按关键词搜索哔咔漫画，返回标题/作者/喜欢数/封面，支持自动翻页（需登录）。",
+        writes = false,
+        parametersJson = "{\"type\":\"object\",\"properties\":{\"keyword\":{\"type\":\"string\",\"description\":\"搜索关键词\"},\"page\":{\"type\":\"integer\",\"description\":\"页码，从 1 开始\",\"default\":1}},\"required\":[\"keyword\"],\"additionalProperties\":false}",
+        request = SiteRequest(
+            mode = "http",
+            page = "https://picaapi.picacomic.com/",
+            method = "GET",
+            url = "https://picaapi.picacomic.com/comics/search",
+            query = mapOf("keyword" to "\${keyword}", "page" to "\${page}"),
+            body = null,
+            contentType = "application/json",
+            sign = "",
+            headers = picacgHeaders(withAuth = true),
+            signExpr = PICACG_SIGN_EXPR,
+            signInputs = picacgSignInputs(),
+            signTarget = "header:signature",
+            signOptions = JSONObject().put("nonce_length", 32),
+        ),
+        extract = "$.data.comics.docs[*]",
+        card = JSONObject(
+            "{\"kind\":\"gallery\",\"title\":\"哔咔 · 搜索\",\"subtitle\":\"\${keyword}\",\"item\":{" +
+                "\"title\":\"\${item.title}\",\"subtitle\":\"\${item.author}\"," +
+                "\"meta\":\"♥ \${item.likesCount}\"," +
+                "\"image\":\"\${item.thumb.path}\"," +
+                "\"link\":\"https://picacomic.com/comic/\${item._id}\"}," +
+                "\"image_rewrite\":[{\"from\":\"^//\",\"to\":\"https://\"}]}",
+        ),
+        pagination = JSONObject("{\"param\":\"page\",\"start\":1,\"max_pages\":5,\"until\":\"$.data.comics.docs.length=0\"}"),
+        modelText = "哔咔搜索「\${keyword}」返回 \${count} 条，封面已展示。",
+    )
+
+    private val PICACG_PUNCH = SiteOperation(
+        siteId = "picacg",
+        name = "punch_in",
+        title = "打卡",
+        description = "每日签到打卡（写操作，需登录）。",
+        writes = true,
+        parametersJson = "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}",
+        request = SiteRequest(
+            mode = "http",
+            page = "https://picaapi.picacomic.com/",
+            method = "POST",
+            url = "https://picaapi.picacomic.com/users/punch-in",
+            query = emptyMap(),
+            body = null,
+            contentType = "application/json",
+            sign = "",
+            headers = picacgHeaders(withAuth = true),
+            signExpr = PICACG_SIGN_EXPR,
+            signInputs = picacgSignInputs(),
+            signTarget = "header:signature",
+            signOptions = JSONObject().put("nonce_length", 32),
+        ),
+        extract = "$.data.res",
+        modelText = "打卡结果：\${status}",
+    )
+
     val builtin: List<SiteDefinition> = listOf(
         SiteDefinition(
             id = "bilibili",
@@ -153,6 +254,16 @@ internal object SiteCatalog {
             loginCookie = "PHPSESSID",
             referer = "https://www.pixiv.net/",
             operations = listOf(PIXIV_SEARCH),
+        ),
+        SiteDefinition(
+            id = "picacg",
+            name = "哔咔漫画",
+            domains = listOf("picacomic.com"),
+            loginUrl = "https://picaapi.picacomic.com/",
+            loginCookie = "",
+            referer = "https://picaapi.picacomic.com/",
+            auth = PICACG_AUTH,
+            operations = listOf(PICACG_SEARCH, PICACG_PUNCH),
         ),
         SiteDefinition(
             id = "github",
