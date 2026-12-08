@@ -366,6 +366,28 @@ internal class SiteOperationRunner(
             .put("operation", operation.name)
             .put("code", code)
             .put("message", message)
+            .apply {
+                // hint 是"下一步该做什么"，让模型能直接把可执行建议转述给用户。
+                hintFor(code)?.let { put("hint", it) }
+            }
+
+    private fun hintFor(code: String): String? = when (code) {
+        "SITE_DISABLED" -> "到「设置 → 工具 → 站点」打开这个站点的开关"
+        "SITE_LOGIN_REQUIRED", "SITE_FORBIDDEN" ->
+            "到「设置 → 工具 → 站点」点这一行重新登录；移动版登录不了时先在浏览器「···」开桌面版网站"
+        "SITE_RATE_LIMITED" -> "站点限流了，等一会儿再试，或减少调用频率"
+        "SITE_NOT_FOUND" -> "接口路径可能变了；检查站点 JSON 里的 request.url/path"
+        "SITE_ARGS_MISSING" -> "把提示里列出的参数补齐再调用"
+        "SITE_NOT_JSON" -> "多半返回了登录页或风控页：先确认已登录，再考虑换接口"
+        "SITE_EXTRACT_MISSING" -> "接口结构可能改了；用 site_test 看预览，再修 extract 路径"
+        "SITE_EMPTY_BODY" -> "站点返回空内容；稍后重试或换接口"
+        "SIGN_FN_NOT_FOUND" -> "页面里没有这个签名函数：站点改版了，改用内置签名器或换接口"
+        "PAGE_FETCH_TIMEOUT" -> "页面内请求超时：确认页面能正常打开，或改用 mode=http"
+        "BROWSER_UNAVAILABLE" -> "浏览器还没准备好，稍后重试"
+        "SITE_WRITE_FAILED" -> "开关没落盘；检查存储权限后重试"
+        "SITE_BUILTIN" -> "内置站点不能删除，用 site_set_enabled 停用它"
+        else -> null
+    }
 
     private data class PagePayload(val status: Int, val text: String)
 
