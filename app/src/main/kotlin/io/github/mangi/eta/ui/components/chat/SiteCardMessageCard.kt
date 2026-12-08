@@ -41,8 +41,27 @@ internal fun SiteCardMessageCard(
     message: ToolActivityMessageUi,
     modifier: Modifier = Modifier,
 ) {
-    val envelope = remember(message.command) { decode(message.command) } ?: return
-    val card = envelope.optJSONObject("card") ?: return
+    val envelope = remember(message.command) { decode(message.command) }
+    val card = envelope?.optJSONObject("card")
+    if (card == null) {
+        // 信封坏了不能什么都不画；把结果摘要显示出来，至少用户知道这里有一次站点调用。
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+        ) {
+            Text(
+                text = message.resultSummary ?: message.argumentsSummary.ifBlank { "站点结果" },
+                style = MiuixTheme.textStyles.body2,
+                color = if (message.status == ToolActivityStatusUi.Failed) {
+                    MiuixTheme.colorScheme.error
+                } else {
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                },
+            )
+        }
+        return
+    }
     val items = card.optJSONArray("items")
     val title = card.optString("title")
     val subtitle = card.optString("subtitle").takeIf { it.isNotBlank() }
