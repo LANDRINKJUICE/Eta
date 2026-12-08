@@ -189,7 +189,11 @@ internal fun SitesScreen(
                             row = row,
                             onToggle = { enabled ->
                                 if (!SiteSettingsRepository.setEnabled(context, row.site.id, enabled)) {
-                                    loadError = context.getString(R.string.sites_toggle_failed)
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        context.getString(R.string.sites_toggle_failed),
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
                                 }
                                 scope.launch { refresh() }
                             },
@@ -231,7 +235,11 @@ internal fun SitesScreen(
                             row = row,
                             onToggle = { enabled ->
                                 if (!SiteSettingsRepository.setEnabled(context, row.site.id, enabled)) {
-                                    loadError = context.getString(R.string.sites_toggle_failed)
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        context.getString(R.string.sites_toggle_failed),
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
                                 }
                                 scope.launch { refresh() }
                             },

@@ -191,7 +191,11 @@ internal fun SiteDetailScreen(
                     onCheckedChange = { value ->
                         enabled = value
                         if (!SiteSettingsRepository.setEnabled(context, current.id, value)) {
-                            loadError = context.getString(R.string.sites_toggle_failed)
+                            android.widget.Toast.makeText(
+                                context,
+                                context.getString(R.string.sites_toggle_failed),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
                         }
                         scope.launch { refresh() }
                     },
