@@ -22,6 +22,9 @@ sealed interface AppRoute : NavKey {
     data object Sites : AppRoute
 
     @Serializable
+    data class SiteDetail(val siteId: String) : AppRoute
+
+    @Serializable
     data object WebToolsSettings : AppRoute
 
     @Serializable

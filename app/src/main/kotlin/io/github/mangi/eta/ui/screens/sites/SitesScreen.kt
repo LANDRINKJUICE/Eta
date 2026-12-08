@@ -1,10 +1,19 @@
 package io.github.mangi.eta.ui.screens.sites
 
 import android.content.Context
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -16,9 +25,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -31,6 +44,7 @@ import io.github.mangi.eta.agent.site.SiteStore
 import io.github.mangi.eta.data.repository.SiteSettingsRepository
 import io.github.mangi.eta.ui.components.DialogActions
 import io.github.mangi.eta.ui.components.FooterHint
+import io.github.mangi.eta.ui.components.ListEmptyState
 import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.components.TopBarActionButton
 import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
@@ -40,23 +54,29 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassTextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.glass.Add
+import top.yukonga.miuix.kmp.icon.glass.ChevronForward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 站点页：一行一站。
+ * 站点页：分「内置」「导入」两组，一行一站。
  *
- * 点行 → 打开该站点的登录页；右侧开关 → 允不允许 agent 用这个站点的登录态。
+ * 行内：图标 + 名字 + 登录状态/能力数 + 开关；点行进入详情，点开关启停。
  * 登录态在 IO 线程读，开关变化与回到前台都重读，避免显示与真实状态不一致。
  */
 @Composable
-internal fun SitesScreen(onBack: () -> Unit) {
+internal fun SitesScreen(
+    onBack: () -> Unit,
+    onOpenDetail: (String) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf<List<SiteRow>>(emptyList()) }
@@ -70,7 +90,7 @@ internal fun SitesScreen(onBack: () -> Unit) {
 
     LaunchedEffect(Unit) { refresh() }
 
-    // 登录窗是另一个页面；回到站点页就重新读一次，避免显示的还是登录前的状态。
+    // 登录窗与详情页都是另外的页面；回到这里就重读一次，避免显示的还是旧状态。
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -126,7 +146,8 @@ internal fun SitesScreen(onBack: () -> Unit) {
                                     scope.launch { refresh() }
                                 }
                                 .onFailure { failure ->
-                                    importError = failure.message ?: context.getString(R.string.sites_import_failed, "")
+                                    importError = failure.message
+                                        ?: context.getString(R.string.sites_import_failed, "")
                                 }
                         },
                     )
@@ -134,42 +155,171 @@ internal fun SitesScreen(onBack: () -> Unit) {
             }
         },
     ) {
-        item(key = "sites_title") {
-            SmallTitle(stringResource(R.string.route_sites))
+        val builtin = rows.filter { it.site.builtin }
+        val custom = rows.filter { !it.site.builtin }
+
+        if (builtin.isNotEmpty()) {
+            item(key = "builtin_title") {
+                SmallTitle(stringResource(R.string.sites_section_builtin))
+            }
+            item(key = "builtin_list") {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                ) {
+                    builtin.forEach { row ->
+                        SiteRowItem(
+                            row = row,
+                            onToggle = { enabled ->
+                                SiteSettingsRepository.setEnabled(context, row.site.id, enabled)
+                                scope.launch { refresh() }
+                            },
+                            onClick = { onOpenDetail(row.site.id) },
+                        )
+                    }
+                }
+            }
         }
-        item(key = "sites_list") {
+
+        item(key = "custom_title") {
+            SmallTitle(stringResource(R.string.sites_section_custom))
+        }
+        item(key = "custom_list") {
             Card(
                 modifier = Modifier
                     .padding(horizontal = 12.dp)
                     .padding(bottom = 12.dp),
             ) {
-                rows.forEach { row ->
-                    BasicComponent(
-                        title = row.site.name,
-                        summary = stringResource(
-                            if (row.loggedIn) R.string.sites_login_state else R.string.sites_logout_state,
-                        ),
-                        endActions = {
-                            Switch(
-                                checked = row.enabled,
-                                onCheckedChange = { enabled ->
-                                    SiteSettingsRepository.setEnabled(context, row.site.id, enabled)
-                                    scope.launch { refresh() }
+                if (custom.isEmpty()) {
+                    ListEmptyState(
+                        title = stringResource(R.string.sites_empty_title),
+                        summary = stringResource(R.string.sites_empty_summary),
+                        icon = Icons.Rounded.Language,
+                        action = {
+                            TextButton(
+                                text = stringResource(R.string.sites_import),
+                                onClick = {
+                                    importError = null
+                                    importText.setTextAndPlaceCursorAtEnd("")
+                                    showImport = true
                                 },
                             )
                         },
-                        onClick = { openLoginPage(context, row.site) },
                     )
+                } else {
+                    custom.forEach { row ->
+                        SiteRowItem(
+                            row = row,
+                            onToggle = { enabled ->
+                                SiteSettingsRepository.setEnabled(context, row.site.id, enabled)
+                                scope.launch { refresh() }
+                            },
+                            onClick = { onOpenDetail(row.site.id) },
+                        )
+                    }
                 }
             }
         }
+
         item(key = "sites_hint") {
             FooterHint(stringResource(R.string.sites_hint))
         }
     }
 }
 
-private data class SiteRow(
+/** 一行：站点图标 + 名字 + 状态摘要 + 开关 + 右箭头。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SiteRowItem(
+    row: SiteRow,
+    onToggle: (Boolean) -> Unit,
+    onClick: () -> Unit,
+) {
+    BasicComponent(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick),
+        startAction = { SiteAvatar(row.site) },
+        endActions = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = row.enabled, onCheckedChange = onToggle)
+                Icon(
+                    imageVector = MiuixIcons.Glass.ChevronForward,
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier
+                        .padding(start = 4.dp)
+                        .size(16.dp),
+                )
+            }
+        },
+    ) {
+        Column {
+            Text(
+                text = row.site.name,
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(
+                        if (row.loggedIn) R.string.sites_login_state else R.string.sites_logout_state,
+                    ),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = if (row.loggedIn) {
+                        MiuixTheme.colorScheme.primary
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    },
+                )
+                if (row.site.operations.isNotEmpty()) {
+                    Text(
+                        text = "·",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    Text(
+                        text = stringResource(R.string.sites_capabilities_count, row.site.operations.size),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 站点头像：用域名首字母，颜色由 id 稳定散列，不依赖外部图片。 */
+@Composable
+internal fun SiteAvatar(site: SiteDefinition) {
+    val palette = listOf(
+        Color(0xFF5B8DEF),
+        Color(0xFFEF6C77),
+        Color(0xFF2FB6A6),
+        Color(0xFFF2A83B),
+        Color(0xFF8E7CF0),
+    )
+    val color = palette[(site.id.hashCode() and 0x7FFFFFFF) % palette.size]
+    Box(
+        modifier = Modifier
+            .padding(end = 10.dp)
+            .size(40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(color.copy(alpha = 0.16f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = site.name.take(1).uppercase(),
+            style = MiuixTheme.textStyles.title4,
+            color = color,
+        )
+    }
+}
+
+internal data class SiteRow(
     val site: SiteDefinition,
     val enabled: Boolean,
     val loggedIn: Boolean,
@@ -194,7 +344,7 @@ private fun loadRows(context: Context): List<SiteRow> {
  * 地址随 Intent 一起交给浏览器窗口，由它在挂界面之前发起导航——不在这里抢跑，
  * 否则会和界面接管页面相互打断，表现就是"点了没反应、要再点一次"。
  */
-private fun openLoginPage(context: Context, site: SiteDefinition) {
+internal fun openLoginPage(context: Context, site: SiteDefinition) {
     val sessionKey = "site-login-${site.id}"
     context.startActivity(
         AgentBrowserActivity.createIntent(context, sessionKey, site.loginUrl),

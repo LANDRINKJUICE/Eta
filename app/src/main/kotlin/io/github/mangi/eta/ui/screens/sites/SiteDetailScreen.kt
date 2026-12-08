@@ -1,0 +1,323 @@
+package io.github.mangi.eta.ui.screens.sites
+
+import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.site.SiteCatalog
+import io.github.mangi.eta.agent.site.SiteDefinition
+import io.github.mangi.eta.agent.site.SiteSessions
+import io.github.mangi.eta.agent.site.SiteStore
+import io.github.mangi.eta.agent.site.SiteTester
+import io.github.mangi.eta.data.repository.SiteSettingsRepository
+import io.github.mangi.eta.ui.components.DialogActions
+import io.github.mangi.eta.ui.components.FooterHint
+import io.github.mangi.eta.ui.components.ListEmptyState
+import io.github.mangi.eta.ui.components.ScaffoldPage
+import io.github.mangi.eta.ui.components.TopBarActionButton
+import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.glass.Refresh
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/**
+ * 站点详情：启停、登录、能力清单、试跑、网络信息、删除（仅导入站点）。
+ *
+ * 数据每次回到前台都重读；试跑直接调模型那条执行器，保证界面与模型行为一致。
+ */
+@Composable
+internal fun SiteDetailScreen(
+    siteId: String,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var site by remember { mutableStateOf<SiteDefinition?>(null) }
+    var enabled by remember { mutableStateOf(true) }
+    var loggedIn by remember { mutableStateOf(false) }
+    var showDelete by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf<String?>(null) }
+    var testResult by remember { mutableStateOf<JSONObject?>(null) }
+
+    suspend fun refresh() {
+        val loaded = withContext(Dispatchers.IO) {
+            val all = SiteCatalog.all(context)
+            val target = all.firstOrNull { it.id == siteId }
+            val state = target != null && SiteSessions.load(all).isLoggedIn(target)
+            Triple(target, SiteSettingsRepository.isEnabled(context, siteId), state)
+        }
+        site = loaded.first
+        enabled = loaded.second
+        loggedIn = loaded.third
+    }
+
+    LaunchedEffect(siteId) { refresh() }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) scope.launch { refresh() }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val current = site
+    ScaffoldPage(
+        title = current?.name ?: stringResource(R.string.route_site_detail),
+        onBack = onBack,
+        actions = {
+            if (current != null && current.operations.isNotEmpty()) {
+                TopBarActionButton(
+                    icon = MiuixIcons.Glass.Refresh,
+                    contentDescription = stringResource(R.string.sites_test),
+                    enabled = testing == null,
+                    onClick = {
+                        val first = current.operations.first()
+                        testing = first.name
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                SiteTester.test(context, current.siteKey(), first.name)
+                            }
+                            testing = null
+                            testResult = result
+                        }
+                    },
+                )
+            }
+        },
+        overlay = {
+            val backdrop = currentGlassOverlayBackdrop()
+            GlassDialog(
+                show = showDelete,
+                backdrop = backdrop,
+                title = stringResource(R.string.sites_delete),
+                summary = stringResource(R.string.sites_delete_confirm, current?.name.orEmpty()),
+                onDismissRequest = { showDelete = false },
+            ) {
+                DialogActions(
+                    confirmText = stringResource(R.string.sites_delete),
+                    destructive = true,
+                    onCancel = { showDelete = false },
+                    onConfirm = {
+                        showDelete = false
+                        scope.launch {
+                            withContext(Dispatchers.IO) { SiteStore.remove(context, siteId) }
+                            onBack()
+                        }
+                    },
+                )
+            }
+            val result = testResult
+            GlassDialog(
+                show = result != null,
+                backdrop = backdrop,
+                title = stringResource(
+                    if (result?.optBoolean("ok", false) == true) {
+                        R.string.sites_test_ok
+                    } else {
+                        R.string.sites_test_failed
+                    },
+                ),
+                summary = testSummary(result),
+                onDismissRequest = { testResult = null },
+            ) {
+                DialogActions(
+                    confirmText = stringResource(R.string.action_save),
+                    onCancel = { testResult = null },
+                    onConfirm = { testResult = null },
+                )
+            }
+        },
+    ) {
+        if (current == null) {
+            item(key = "missing") {
+                ListEmptyState(title = stringResource(R.string.sites_missing))
+            }
+            return@ScaffoldPage
+        }
+
+        item(key = "overview") {
+            SmallTitle(current.domains.joinToString("、"))
+            Card(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp),
+            ) {
+                SwitchPreference(
+                    title = stringResource(R.string.sites_enable),
+                    summary = stringResource(R.string.sites_enable_summary),
+                    checked = enabled,
+                    onCheckedChange = { value ->
+                        enabled = value
+                        SiteSettingsRepository.setEnabled(context, current.id, value)
+                        scope.launch { refresh() }
+                    },
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.sites_login),
+                    summary = stringResource(
+                        if (loggedIn) R.string.sites_login_state else R.string.sites_logout_state,
+                    ),
+                    onClick = { openLoginPage(context, current) },
+                )
+            }
+        }
+
+        item(key = "capabilities_title") {
+            SmallTitle(stringResource(R.string.sites_capabilities))
+        }
+        item(key = "capabilities") {
+            Card(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp),
+            ) {
+                if (current.operations.isEmpty()) {
+                    BasicComponent(
+                        title = stringResource(R.string.sites_capabilities),
+                        summary = stringResource(R.string.sites_no_capabilities),
+                    )
+                } else {
+                    current.operations.forEach { operation ->
+                        ArrowPreference(
+                            title = operation.title,
+                            summary = operation.description,
+                            endActions = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (operation.writes) {
+                                        Text(
+                                            text = stringResource(R.string.sites_writes_badge),
+                                            style = MiuixTheme.textStyles.footnote2,
+                                            color = MiuixTheme.colorScheme.error,
+                                            modifier = Modifier.padding(end = 8.dp),
+                                        )
+                                    }
+                                    if (testing == operation.name) {
+                                        Text(
+                                            text = stringResource(R.string.sites_test_running),
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        )
+                                    } else {
+                                        Text(
+                                            text = stringResource(R.string.sites_test),
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = MiuixTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 4.dp),
+                                        )
+                                    }
+                                }
+                            },
+                            onClick = {
+                                if (testing != null) return@ArrowPreference
+                                testing = operation.name
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        SiteTester.test(context, current.siteKey(), operation.name)
+                                    }
+                                    testing = null
+                                    testResult = result
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "network_title") {
+            SmallTitle(stringResource(R.string.sites_network))
+        }
+        item(key = "network") {
+            Card(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp),
+            ) {
+                BasicComponent(
+                    title = stringResource(R.string.sites_domains),
+                    summary = current.domains.joinToString("、"),
+                )
+                BasicComponent(
+                    title = stringResource(R.string.sites_referer),
+                    summary = current.referer,
+                )
+                BasicComponent(
+                    title = stringResource(R.string.sites_source),
+                    summary = stringResource(
+                        if (current.builtin) R.string.sites_source_builtin else R.string.sites_source_custom,
+                    ),
+                )
+            }
+        }
+
+        if (!current.builtin) {
+            item(key = "delete") {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                ) {
+                    BasicComponent(
+                        title = stringResource(R.string.sites_delete),
+                        titleColor = BasicComponentDefaults.titleColor(
+                            color = MiuixTheme.colorScheme.error,
+                        ),
+                        summary = stringResource(R.string.sites_delete_confirm, current.name),
+                        onClick = { showDelete = true },
+                    )
+                }
+            }
+        }
+
+        item(key = "hint") {
+            FooterHint(stringResource(R.string.sites_hint))
+        }
+    }
+}
+
+/** SiteDefinition 需要稳定可传给测试器的 id；这里包一层，避免把整个对象塞进 Intent 路由。 */
+private fun SiteDefinition.siteKey(): String = id
+
+private fun testSummary(result: JSONObject?): String {
+    if (result == null) return ""
+    val parts = mutableListOf<String>()
+    result.optString("model_text").takeIf { it.isNotBlank() }?.let(parts::add)
+    val status = result.optInt("http_status", 0)
+    if (status > 0) parts.add("HTTP $status")
+    result.optString("code").takeIf { it.isNotBlank() }?.let(parts::add)
+    result.optString("message").takeIf { it.isNotBlank() }?.let(parts::add)
+    val preview = result.optString("preview").takeIf { it.isNotBlank() }
+    if (preview != null) parts.add(preview)
+    return parts.joinToString("\n").ifBlank { "—" }
+}

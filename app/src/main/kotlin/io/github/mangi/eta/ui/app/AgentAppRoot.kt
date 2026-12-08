@@ -57,6 +57,7 @@ import io.github.mangi.eta.agent.terminal.linux.MagpieGatewayManager
 import io.github.mangi.eta.data.datastore.SettingsDataStore
 import io.github.mangi.eta.data.repository.LinuxEnvironmentSettingsRepository
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
+import io.github.mangi.eta.ui.screens.sites.SiteDetailScreen
 import io.github.mangi.eta.ui.screens.sites.SitesScreen
 import io.github.mangi.eta.ui.screens.settings.AppearanceSettingsScreen
 import io.github.mangi.eta.ui.IncomingShareRequest
@@ -1117,7 +1118,13 @@ fun AgentAppRoot(
                         )
                     }
                     entry<AppRoute.Sites>(swipeDismiss = activeSwipeDismiss) {
-                        SitesScreen(onBack = ::popRoute)
+                        SitesScreen(
+                            onBack = ::popRoute,
+                            onOpenDetail = { siteId -> pushRoute(AppRoute.SiteDetail(siteId)) },
+                        )
+                    }
+                    entry<AppRoute.SiteDetail>(swipeDismiss = activeSwipeDismiss) { route ->
+                        SiteDetailScreen(siteId = route.siteId, onBack = ::popRoute)
                     }
                     entry<AppRoute.McpServers>(swipeDismiss = activeSwipeDismiss) {
                         McpServersScreen(
