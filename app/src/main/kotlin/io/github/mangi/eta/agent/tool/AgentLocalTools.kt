@@ -41,6 +41,7 @@ import io.github.mangi.eta.agent.tool.device.DeviceContextTool
 import io.github.mangi.eta.agent.tool.device.GuiInteractionTools
 import io.github.mangi.eta.agent.tool.device.InvalidToolArgumentException
 import io.github.mangi.eta.agent.site.SiteCookieExport
+import io.github.mangi.eta.agent.site.SiteTools
 import io.github.mangi.eta.agent.site.SiteSessions
 import io.github.mangi.eta.agent.web.AgentWebTools
 import io.github.mangi.eta.agent.web.WebHttpTransport
@@ -126,6 +127,7 @@ internal class AgentLocalTools(
     )
     private val imageTools = AgentImageTools(context, rootCommandExecutor, rootAvailable, imageBudgetProvider)
     private val siteSessions = SiteSessions.current(context)
+    private val siteTools = SiteTools(context)
     private val webTools = AgentWebTools(
         transport = WebHttpTransport(AgentHttpClient.client, siteSessions.cookieJar()),
         sessions = siteSessions,
@@ -283,6 +285,8 @@ internal class AgentLocalTools(
                 }
             }
             when (toolCall.name) {
+                "site_list", "site_add", "site_set_enabled", "site_remove" ->
+                    textResult(siteTools.execute(toolCall.name, args).toString())
                 "get_current_context" -> textResult(DeviceContextTool.current(context))
                 "search_apps" -> textResult(appLaunchTools.searchApps(args))
                 "launch_app" -> {

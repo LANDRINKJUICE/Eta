@@ -493,6 +493,19 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-08（三）：站点管理放开给模型
+
+以前站点只能在设置页手动加、手动开关。现在模型有四个工具，能自己管：`site_list / site_add /
+site_set_enabled / site_remove`。执行器在 `agent/site/SiteTools.kt`，schema 在
+`agent/model/catalog/SiteToolCatalog.kt`，受 `Prefs.Keys.AGENT_SITE_TOOLS` 控制（默认开，关掉一个字节都不出现）。
+
+- `site_list`：id / 名称 / 域名 / 是否启用 / 是否登录 / 来源 / 登录页
+- `site_add`：传站点 JSON，校验失败会返回具体哪一项不合格；导入后默认启用
+- `site_set_enabled`：内置与导入都能开关
+- `site_remove`：内置站点明确拒绝，导入的删文件
+
+模型全程不碰数据库与 cookie 库，只走这四个工具。
+
 ### 2026-12-08（二）：浏览器补齐登录相关回调，内置站点扩到五个
 
 登录经常失败的根因不是 UA，是 WebView 该有的回调一个都没实现：第三方登录弹窗、上传头像、

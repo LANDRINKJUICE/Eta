@@ -61,6 +61,9 @@ internal object Prefs {
         /** 浏览器用桌面 UA 与桌面排版。移动版页面登录不了时打开它。 */
         const val AGENT_BROWSER_DESKTOP_MODE = "agent_browser_desktop_mode"
 
+        /** 让模型自己管理站点（列出/导入/开关/删除）。关掉时这些工具一个字节都不出现。 */
+        const val AGENT_SITE_TOOLS = "agent_site_tools"
+
         /** 全部布尔开关及其默认值。 */
         val BOOLEAN_DEFAULTS: Map<String, Boolean> = mapOf(
             POWER_KEY_TAKEOVER to false,
@@ -80,6 +83,7 @@ internal object Prefs {
             AGENT_KEEP_SCREEN_ON_ENABLED to true,
             AGENT_SITE_SESSIONS to true,
             AGENT_BROWSER_DESKTOP_MODE to false,
+            AGENT_SITE_TOOLS to true,
         )
 
         /** 由 Eta Runtime 最终裁决、不要求 Xposed 框架在线的开关。 */
@@ -97,6 +101,7 @@ internal object Prefs {
             AGENT_KEEP_SCREEN_ON_ENABLED,
             AGENT_SITE_SESSIONS,
             AGENT_BROWSER_DESKTOP_MODE,
+            AGENT_SITE_TOOLS,
         )
     }
 
