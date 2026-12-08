@@ -1,6 +1,7 @@
 package io.github.mangi.eta.agent.model
 
 import io.github.mangi.eta.agent.memory.AgentMemoryContext
+import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.agent.skill.SkillContext
 import io.github.mangi.eta.agent.roleplay.RoleplayRunContext
 import io.github.mangi.eta.agent.terminal.TerminalExecutionContext
@@ -178,6 +179,17 @@ internal object AgentPromptBuilder {
                         "每次调用只执行一个 action。通常先 navigate，再用 get_readable 提取正文，或用 find_elements 找到可交互元素后操作。" +
                         "用户进入当前会话的浏览器页面接管时，等待用户离开再继续。" +
                         "只有需要把 URI 交给外部应用时才使用 open_uri；open_uri 不用于读取网页。"
+                )
+            )
+        }
+        if (Prefs.isEnabled(Prefs.Keys.AGENT_SITE_TOOLS)) {
+            messages.put(
+                systemMessage(
+                    "站点是「带用户登录态访问某个网站」的通道：site_list 查看有哪些站点、是否已登录、能做什么；" +
+                        "site_add 用一份站点 JSON 增加自定义站点；site_set_enabled 开关；site_remove 删除导入的站点；" +
+                        "site_test 用当前登录态试跑一个操作。以 site_<站点>_<操作> 命名的工具是站点自己声明的具体能力，直接调用即可。" +
+                        "站点没登录时不要假装能取到数据，提示用户去「设置 → 工具 → 站点」登录一次；" +
+                        "操作返回的 code（如 SITE_LOGIN_REQUIRED / SITE_ARGS_MISSING / SITE_NOT_JSON）要如实转述给用户，不要吞掉。",
                 )
             )
         }
