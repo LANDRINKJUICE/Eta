@@ -44,14 +44,6 @@ internal object SiteCatalog {
             loginCookie = "PHPSESSID",
             referer = "https://www.pixiv.net/",
         ),
-        SiteDefinition(
-            id = "v2ex",
-            name = "V2EX",
-            domains = listOf("v2ex.com"),
-            loginUrl = "https://www.v2ex.com/signin",
-            loginCookie = "",
-            referer = "https://www.v2ex.com/",
-        ),
     )
 
     fun byId(id: String): SiteDefinition? = builtin.firstOrNull { it.id == id }
