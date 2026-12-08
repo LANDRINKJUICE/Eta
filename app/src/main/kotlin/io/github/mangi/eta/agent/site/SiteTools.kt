@@ -33,8 +33,11 @@ internal class SiteTools(private val context: Context) {
     private fun schema(): JSONObject = JSONObject()
         .put("ok", true)
         .put("tool", "site_schema")
+        .put("spec_version", SiteSpec.VERSION)
+        // 字段表来自 SiteSpec（唯一真相来源），工具输出与实现不会漂移。
+        .put("fields", SiteSpec.fields())
         .put("manual", TEMPLATE_HINT)
-        .put("error_fixes", ERROR_FIX_HINT)
+        .put("error_fixes", SiteSpec.errorCodes())
         .put("template", SITE_TEMPLATE)
 
     /** 把一个站点导出成可编辑的 JSON，内置站点也能读——这是"改内置接口"的起点。 */
@@ -462,17 +465,4 @@ private val TEMPLATE_HINT = """
   对着 site_schema 的 error_fixes 改对应字段即可，不需要改代码。
 """.trimIndent()
 
-/** 常见错误码 → 怎么改。和手册一样，是给模型看的"排错索引"。 */
-private val ERROR_FIX_HINT = """
-SITE_ARGS_MISSING     缺参数或密钥：按提示补 p.x / secret.x；密钥写在站点顶层 secrets。
-SITE_ARGS_INVALID     参数类型/范围不对：按提示改，范围来自 parameters 的 type/minimum/maximum。
-SITE_OUTPUTS_MISSING  outputs 的路径在当前响应里取不到：先用 site_test 看真实结构，再改路径。
-SITE_ASSERT_FAILED    successCriteria 没通过：多半是接口返回了错误结构（风控/未登录）。
-SITE_STATUS_UNEXPECTED 状态码不在 expected_status 里：确认接口是否改版或被拦。
-SITE_AUTH_FAILED      auth 登录失败：检查 auth 的地址、账号密码（secret.email/password）、字段名。
-SIGN_EXPR_INVALID     sign_expr 语法或函数名写错：可用函数见手册【签名】一节。
-SIGN_FAILED           签名没算出来：检查 sign_source/sign_inputs 引用的变量是否给了值。
-SITE_CAPTCHA          撞到验证码/风控：不要重试，调 present_to_user 把画面交给用户过验证。
-SITE_NOT_JSON         返回的不是 JSON：多半是登录页或风控页；先确认登录态。
-INVALID_SITE          定义格式不对：按 message 指出的字段改，template 里有完整可用样例。
-""".trimIndent()
+

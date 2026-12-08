@@ -29,18 +29,17 @@ class WebPageContentTest {
     @Test
     fun `negative offset reports the actual value`() {
         val error = runCatching { WebPageContent.page(textDoc("hello"), offsetChars = -1) }
-            .exceptionOrNull()
-        assertTrue(error is WebPageContentException)
-        assertEquals("INVALID_CONTENT_RANGE", (error as WebPageContentException).code)
-        assertTrue(error.message.orEmpty().contains("-1"))
+            .exceptionOrNull() as? WebPageContentException
+        assertEquals("INVALID_CONTENT_RANGE", error?.code)
+        assertTrue(error?.message.orEmpty().contains("-1"))
     }
 
     @Test
     fun `max chars not positive reports the actual value`() {
         val error = runCatching { WebPageContent.page(textDoc("hello"), offsetChars = 0, maxChars = 0) }
-            .exceptionOrNull()
-        assertTrue(error is WebPageContentException)
-        assertTrue(error.message.orEmpty().contains("0"))
+            .exceptionOrNull() as? WebPageContentException
+        assertEquals("INVALID_CONTENT_RANGE", error?.code)
+        assertTrue(error?.message.orEmpty().contains("0"))
     }
 
     @Test
