@@ -18,7 +18,10 @@ internal data class SiteDefinition(
     val loginCookie: String,
     /** 站点校验 Referer 时必须带上，例如 pixiv 的图片服务器。 */
     val referer: String,
-    /** 部分站点对移动端 UA 返回另一套结构，这里统一用桌面 UA。 */
+    /**
+     * 是否用桌面 UA。目前**不从 JSON 解析、也不开放配置**，恒为 true；
+     * 只有 SiteSessions.headersFor 读它。要支持站点自定义 UA 需要先补解析与使用方。
+     */
     val desktopUa: Boolean = true,
     /** 内置站点写在代码里；导入的站点写在文件里。界面据此决定能不能删。 */
     val builtin: Boolean = true,

@@ -110,8 +110,6 @@ internal class SiteSessions private constructor(
     /** 读 cookie 库失败时的原因；null 表示读取正常。 */
     fun readFailure(): String? = cookieReadError
 
-    fun contains(host: String): Boolean = match(host) != null
-
     /** 按主机名找站点：`api.bilibili.com` 命中 `bilibili.com`。 */
     private fun match(host: String): SiteDefinition? {
         val normalized = host.lowercase().trimEnd('.')

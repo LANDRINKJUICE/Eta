@@ -6,10 +6,11 @@ import org.json.JSONObject
 /**
  * 站点自己声明的能力：一个 operation 变成一个模型可调用的工具。
  *
- * 三种取数方式：
- * - `mode=http`（默认）：带站点 cookie 直接请求接口；
- * - `mode=page`：在该站点页面里发请求，自动获得 UA、TLS 指纹与页面自带的签名函数；
- * - `sign`：`none` / 内置签名器名 / `page:<JS 表达式>`。
+ * 执行方式（`mode`）：
+ * - `http`（默认）：带站点 cookie 直接请求接口；
+ * - `page`：在该站点页面里发请求，自动获得 UA、TLS 指纹与页面自带的签名函数；
+ * - `action`：不取数据，而是在页面里按 `steps` 点击/输入/读取（点赞、发帖这类写操作用它）。
+ * 签名方式：`sign_expr`（表达式，推荐）或 `sign`（内置算法名）/ `page:<JS 表达式>`。
  */
 internal data class SiteOperation(
     val siteId: String,
@@ -69,8 +70,9 @@ internal data class SiteRequest(
     /**
      * `mode=action` 时要执行的页面操作步骤。
      *
-     * 每步是一个 `{"do":"click|type|wait|read", ...}` 对象，参数与 browser_use 同名：
-     * `selector` / `text` / `timeout_ms` / `max_chars`。`writes` 的站点操作靠它实现。
+     * 每步是一个 `{"do":"navigate|click|type|wait_for_selector|get_text|get_readable", ...}` 对象，
+     * 参数与 browser_use 同名：`url` / `selector` / `text` / `timeout_ms` / `max_chars`。
+     * `writes` 的站点操作靠它实现；`request.page` 会自动先打开，不用手写 navigate。
      */
     val steps: List<JSONObject> = emptyList(),
     /**

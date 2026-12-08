@@ -217,6 +217,9 @@ internal class SiteTools(private val context: Context) {
         if (!removed) {
             return failure("site_remove", "SITE_REMOVE_FAILED", "删除失败，站点还在；检查存储权限后重试")
         }
+        // 删站点时把它的登录态与密钥一起清掉：否则同名站点再建回来会"继承"旧 token / 旧密码。
+        SiteRuntimeStore.clearState(context, site.id)
+        SiteRuntimeStore.clearSecrets(context, site.id)
         return JSONObject()
             .put("ok", true)
             .put("tool", "site_remove")
@@ -431,6 +434,11 @@ private val TEMPLATE_HINT = """
 【页面里的 token（GitHub 这类 cookie 无鉴权）】
   token_source 写 JS 表达式（如 localStorage.getItem('token')），headers 里用 ${'$'}{token}；
   token_header 默认 Authorization，token_prefix 如 "Bearer "。
+
+【别名与优先级（避免写错）】
+  outputs 与 capture 等价；successCriteria 与 success_criteria 等价（推荐前者）。
+  同时写了 sign_expr 和 sign 时，sign_expr 生效。
+  步骤里的 method / body_format / content_type 会覆盖整条 request 的同名字段。
 
 【其它】
   parameters 写 type/minimum/maximum/enum，调用时真的校验；writes=true 标记写操作。

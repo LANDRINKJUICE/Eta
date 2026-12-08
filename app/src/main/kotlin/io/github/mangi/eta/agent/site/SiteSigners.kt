@@ -1,6 +1,5 @@
 package io.github.mangi.eta.agent.site
 
-import java.net.URLEncoder
 import java.security.MessageDigest
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -40,9 +39,6 @@ internal object SiteSigners {
             "不认识的签名算法「$name」；可用：${knownNames.joinToString("、")}，或写 page:<JS 表达式> 交给页面",
         )
     }
-
-    /** URL 编码，签名用的 query 值默认按这个规则转义。 */
-    fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     private fun digest(algorithm: String, source: String): String =
         MessageDigest.getInstance(algorithm)

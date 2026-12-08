@@ -53,7 +53,13 @@ internal object SiteJson {
                 .put("sign", operation.request.sign)
                 .put("sign_source", operation.request.signSource)
                 .put("sign_target", operation.request.signTarget)
-                .put("sign_secret", operation.request.signSecret)
+                // sign_secret 不导出：它会被 site_read 直接回给模型，等于明文泄密。
+                // 需要密钥的签名请用 sign_expr + ${'$'}{secret.x}（密钥存在独立文件里）。
+                .apply {
+                    if (operation.request.signSecret.isNotEmpty()) {
+                        put("sign_secret_configured", true)
+                    }
+                }
                 .put("headers", JSONObject().also { headers ->
                     operation.request.headers.forEach { (key, value) -> headers.put(key, value) }
                 })

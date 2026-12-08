@@ -181,6 +181,15 @@ internal fun SiteCardMessageCard(
                 )
             }
         }
+
+        // 图片预算/缺失原因：让人知道为什么有些条目只有文字，不是静默少图。
+        card.optString("image_note").takeIf { it.isNotBlank() }?.let { note ->
+            Text(
+                text = note,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
     }
 }
 
@@ -189,12 +198,11 @@ private data class VisualItem(val item: JSONObject, val imagePath: String?)
 /**
  * 多条结果的横向翻页卡片。
  *
- * 设计取舍（都很具体，不是空话）：
- * - **页码做成图片右上角的小胶囊**，不再在卡片下方单独占一行。
- *   之前"7 / 20"孤零零悬在卡片下面，和卡片脱开，看着就是不舒服。
- * - **图片固定高度**而不是固定 16:9：pixiv 多是竖图，16:9 会把画面裁掉大半。
- *   固定高度既保证每张卡一样高（翻页不跳），又能多露出画面。
- * - **非当前页轻微变暗**，翻页时层次清楚，但不至于暗到看不清。
+ * 设计取舍：
+ * - 页码做成图片右上角的小胶囊，不在卡片下方单独占一行（曾经"7/20"悬空看着很散）。
+ * - 卡片内部用固定画框（SiteImageCard 里 260dp），图片按原比例 Fit 完整显示；
+ *   所以每张卡等高、翻页不跳，也不会裁掉画面。
+ * - 非当前页轻微变暗，翻页层次清楚。
  */
 @Composable
 private fun SiteImagePager(

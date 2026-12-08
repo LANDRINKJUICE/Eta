@@ -88,19 +88,5 @@ internal object SiteOverrides {
         }
     }
 
-    /**
-     * 保存一份对内置站点的修改。
-     *
-     * 用与导入完全相同的校验（[SiteStore.saveOverride]），格式不对会把原因说清楚。
-     */
-    fun saveOverride(context: Context, raw: String): Result<SiteDefinition> =
-        SiteStore.saveOverride(context, raw)
-
-    /** 内置站点的当前定义（未被覆盖时是代码里那份）；用于界面展示"恢复默认"。 */
-    fun builtinById(siteId: String): SiteDefinition? = SiteCatalog.builtin.firstOrNull { it.id == siteId }
-
-    /** 把内置站点序列化成可编辑的 JSON 文本，供"编辑"入口预填。 */
-    fun toJson(site: SiteDefinition): String = SiteJson.encode(site)
-
     private fun directory(context: Context) = File(context.applicationContext.filesDir, "sites")
 }

@@ -60,7 +60,7 @@ internal class SiteOperationRunner(
             operation.request.signSource,
             operation.request.signExpr,
             operation.request.headers.values.joinToString(" "),
-        ).any { it.contains("\${token}") }
+        ).any { it.contains("\${token}") || it.contains("\${v.token}") }
         if (referencesToken) {
             if (operation.request.tokenSource.isBlank()) {
                 // 引用了 ${token} 却没配 token_source：模板会替换成空串，必须当场说清。
@@ -120,8 +120,6 @@ internal class SiteOperationRunner(
 
     /** 把 request 拍平成"步骤"，单请求与 flow 步骤共用同一套执行逻辑。 */
     private fun stepFromRequest(request: SiteRequest): JSONObject = JSONObject().apply {
-        put("mode", request.mode)
-        put("page", request.page)
         put("method", request.method)
         put("url", request.url)
         put("query", JSONObject().also { obj -> request.query.forEach { (k, v) -> obj.put(k, v) } })
@@ -244,9 +242,22 @@ internal class SiteOperationRunner(
         val url = buildStepUrl(operation, step, values, extraQuery)
         val body = resolveStepBody(operation, step, values)
         val stepHeaders = resolveHeaders(step, values)
+        // 每步可以覆盖动词/请求体格式/Content-Type：flow 里"先 POST 登录再 GET 取数"要靠这个。
+        val stepMethod = step.optString("method").ifBlank { operation.request.method }
+        val stepBodyFormat = step.optString("body_format").ifBlank { operation.request.bodyFormat }
+        val stepContentType = step.optString("content_type").ifBlank { operation.request.contentType }
         val response = when (mode) {
-            "page" -> fetchInPage(operation, url, body)
-            else -> fetchDirect(operation, url, body, stepHeaders + extraHeaders, values)
+            "page" -> fetchInPage(operation, url, body, stepMethod, stepContentType)
+            else -> fetchDirect(
+                operation,
+                url,
+                body,
+                stepHeaders + extraHeaders,
+                values,
+                method = stepMethod,
+                bodyFormat = stepBodyFormat,
+                contentType = stepContentType,
+            )
         }
         val payload = response.getOrElse { return kotlin.Result.failure(it) }
 
@@ -280,10 +291,24 @@ internal class SiteOperationRunner(
         }
         templates += bodyTemplateOf(operation, step)
         templates += step.optString("sign_source").ifBlank { operation.request.signSource }
-        val missing = templates
+        // headers 也要查：以前没查，header 里写错变量会被替换成空串，请求照发。
+        step.optJSONObject("headers")?.let { headers ->
+            headers.keys().forEach { templates += headers.optString(it) }
+        }
+        val templateMissing = templates
             .flatMap { Template.unresolved(it, values) }
             .filter { it !in DERIVED_KEYS }
-            .distinct()
+        // sign_expr 里的变量同理：拼错名字会算出一个"看起来对"的签名，必须拦。
+        val signExpr = step.optString("sign_expr").ifBlank { operation.request.signExpr }
+        val exprMissing = if (signExpr.isBlank()) {
+            emptyList()
+        } else {
+            val inputs = step.optJSONObject("sign_inputs")
+                ?: JSONObject().also { obj -> operation.request.signInputs.forEach { (k, v) -> obj.put(k, v) } }
+            val available = values.keys + inputs.keys()
+            SignExpression.referencedNames(signExpr).filter { it !in available && it !in DERIVED_KEYS }
+        }
+        val missing = (templateMissing + exprMissing).distinct()
         if (missing.isEmpty()) return null
         val secretMissing = missing.filter { it.startsWith("secret.") }
         val capturedMissing = missing.filter { it.startsWith("v.") }
@@ -448,8 +473,9 @@ internal class SiteOperationRunner(
                     "站点登录失败：${error.message ?: error.javaClass.simpleName}；检查 auth 里的地址/账号/密码",
                 )
             }
+        val authOutputs = auth.optJSONObject("outputs") ?: auth.optJSONObject("capture")
         val captured = buildMap {
-            auth.optJSONObject("outputs")?.keys()?.forEach { key ->
+            authOutputs?.keys()?.forEach { key ->
                 values["v.$key"]?.let { put(key, it) }
             }
         }
@@ -517,37 +543,15 @@ internal class SiteOperationRunner(
         else -> "这个签名需要 sign_target（query:名 或 header:名），站点定义里没给"
     }
 
-    private fun buildUrl(
-        operation: SiteOperation,
-        values: Map<String, String>,
-        extraQuery: Map<String, String>,
-    ): String {
-        // 先套 ${x} 模板，再处理 RESTful 的 {id} 写法（很多接口路径里直接带参数）。
-        var base = Template.apply(operation.request.url, values)
-        if (base.contains('{')) {
-            values.forEach { (key, value) ->
-                base = base.replace("{$key}", android.net.Uri.encode(value))
-            }
-        }
-        val pairs = buildList {
-            operation.request.query.entries.forEach { (key, raw) ->
-                add("$key=" + android.net.Uri.encode(Template.apply(raw, values)))
-            }
-            extraQuery.entries.forEach { (key, value) ->
-                add("$key=" + android.net.Uri.encode(value))
-            }
-        }
-        if (pairs.isEmpty()) return base
-        val separator = if (base.contains('?')) '&' else '?'
-        return base + separator + pairs.joinToString("&")
-    }
-
     private fun fetchDirect(
         operation: SiteOperation,
         url: String,
         body: String?,
         extraHeaders: Map<String, String>,
         values: Map<String, String>,
+        method: String = operation.request.method,
+        bodyFormat: String = operation.request.bodyFormat,
+        contentType: String = operation.request.contentType,
     ): Result<PagePayload> {
         // 网络抖动重试一次：WEB_TIMEOUT / WEB_NETWORK_ERROR 是瞬时的，
         // 一次失败就报错会让"偶尔打不开"变成"这个站点不能用"。
@@ -555,10 +559,10 @@ internal class SiteOperationRunner(
         fun once(): Result<PagePayload> = runCatching {
             val response = transport().request(
                 rawUrl = url,
-                method = operation.request.method,
+                method = method,
                 headers = headersFor(operation, values) + extraHeaders,
-                body = encodeBody(operation, body, values),
-                contentType = effectiveContentType(operation),
+                body = encodeBody(body, bodyFormat),
+                contentType = effectiveContentType(bodyFormat, contentType),
             )
             PagePayload(response.status, response.bytes.toString(Charsets.UTF_8))
         }
@@ -584,7 +588,13 @@ internal class SiteOperationRunner(
         return second
     }
 
-    private fun fetchInPage(operation: SiteOperation, url: String, body: String?): Result<PagePayload> = runCatching {
+    private fun fetchInPage(
+        operation: SiteOperation,
+        url: String,
+        body: String?,
+        method: String = operation.request.method,
+        contentType: String = operation.request.contentType,
+    ): Result<PagePayload> = runCatching {
         val session = browser() ?: throw SiteOperationException("BROWSER_UNAVAILABLE", "浏览器还没准备好，稍后重试")
         val signExpression = operation.request.sign
             .takeIf { it.startsWith("page:") }
@@ -593,9 +603,9 @@ internal class SiteOperationRunner(
             context = context,
             pageUrl = operation.request.page,
             requestUrl = url,
-            method = operation.request.method,
+            method = method,
             body = body,
-            contentType = operation.request.contentType,
+            contentType = contentType,
             signExpression = signExpression,
         )
         val json = runCatching { JSONObject(result.content) }.getOrElse {
@@ -610,7 +620,6 @@ internal class SiteOperationRunner(
         PagePayload(json.optInt("status", 0), json.optString("text"))
     }
 
-    /** 直连时按站点补 Referer 与桌面 UA；页面内请求由页面自己决定，不用这些。 */
     /**
      * `mode=action`：按 steps 顺序在站点页面里点、填、等、读。
      *
@@ -758,7 +767,10 @@ internal class SiteOperationRunner(
         var fetched = 1
         while (fetched < maxPages) {
             val pageValues = values + mapOf(param to page.toString())
-            val url = buildUrl(operation, pageValues, emptyMap())
+            // 翻页要对"当前真正取数的那个步骤"再发一次：flow 的取数在最后一步，
+            // 用主 request 拼会翻到错的端点。
+            val resultStep = operation.request.flow.lastOrNull() ?: stepFromRequest(operation.request)
+            val url = buildStepUrl(operation, resultStep, pageValues, emptyMap())
             val body = operation.request.body?.let { Template.apply(it, pageValues) }
             val response = when (operation.request.mode) {
                 "page" -> fetchInPage(operation, url, body)
@@ -932,9 +944,9 @@ internal class SiteOperationRunner(
      * 很多站点（尤其是登录、点赞、收藏这类写操作）只认表单提交，
      * 之前只能发 JSON，写操作基本覆盖不了。
      */
-    private fun encodeBody(operation: SiteOperation, body: String?, values: Map<String, String>): ByteArray? {
+    private fun encodeBody(body: String?, bodyFormat: String): ByteArray? {
         if (body == null) return null
-        if (operation.request.bodyFormat != "form") return body.toByteArray()
+        if (bodyFormat != "form") return body.toByteArray()
         val json = runCatching { JSONObject(body) }.getOrElse { error ->
             // 声明了 form 但 body 不是 JSON：原样发出去，但必须说一声，
             // 否则用户只会看到站点报"格式错误"而不知道为什么。
@@ -950,13 +962,10 @@ internal class SiteOperationRunner(
     }
 
     /** form 提交要换成表单的 Content-Type，否则服务端不认。 */
-    private fun effectiveContentType(operation: SiteOperation): String =
-        if (operation.request.bodyFormat == "form") {
-            "application/x-www-form-urlencoded"
-        } else {
-            operation.request.contentType
-        }
+    private fun effectiveContentType(bodyFormat: String, contentType: String): String =
+        if (bodyFormat == "form") "application/x-www-form-urlencoded" else contentType
 
+    /** 直连请求的公共头：站点 Referer、桌面 UA、token、自定义头。页面内请求由页面自己决定。 */
     private fun headersFor(operation: SiteOperation, values: Map<String, String>): Map<String, String> {
         val site = SiteCatalog.all(context).firstOrNull { it.id == operation.siteId }
         val base = if (site == null) {
@@ -1208,21 +1217,6 @@ internal class SiteOperationRunner(
     }
 
     /**
-     * 卡片里的远程图片下载到应用缓存，UI 直接读本地文件。
-     *
-     * 走站点通道（带 cookie 与 Referer），pixiv / 小红书这类防盗链的图才拿得下来。
-     * 单张失败只影响那一张，返回 null 由上层显示占位。
-     */
-    /**
-     * 把缩略图地址升级成更高清的版本。
-     *
-     * 站点接口普遍只给低清缩略图，卡片一放大就糊。这里按已知图床的规律改写：
-     * - pixiv：`/c/250x250_80_a2/` 这类尺寸前缀去掉就是原图；
-     * - bilibili：`@480w_270h_1c.webp` 提到 `@1280w_720h_1c.webp`。
-     *
-     * 只改自己认识的形式，其它 URL 原样返回——猜错会 404，比糊更糟。
-     */
-    /**
      * 按卡片里声明的 `image_rewrite` 改写图片地址。
      *
      * **站点知识不进源码**：pixiv 的 `_square1200 → _master1200`、去 `/c/.../` 前缀这类规则，
@@ -1247,6 +1241,12 @@ internal class SiteOperationRunner(
         return result
     }
 
+    /**
+     * 把图片下载到应用私有目录，UI 直接读本地文件。
+     *
+     * 走站点通道（带 cookie 与 Referer），pixiv / 小红书这类防盗链的图才拿得下来。
+     * 单张失败只影响那一张，返回 null 由上层按"没有图"处理（不是整次失败）。
+     */
     private fun downloadImage(url: String, budgetLeft: Long): Pair<String, Long>? {
         if (!url.startsWith("http://") && !url.startsWith("https://")) return null
         return runCatching {
