@@ -55,7 +55,13 @@ internal object SiteJson {
                 .put("headers", JSONObject().also { headers ->
                     operation.request.headers.forEach { (key, value) -> headers.put(key, value) }
                 })
-                .put("body_format", operation.request.bodyFormat),
+                .put("body_format", operation.request.bodyFormat)
+                .put("token_source", operation.request.tokenSource)
+                .put("token_header", operation.request.tokenHeader)
+                .put("token_prefix", operation.request.tokenPrefix)
+                .put("steps", JSONArray().also { steps ->
+                    operation.request.steps.forEach { step -> steps.put(step) }
+                })
         )
         .put("extract", operation.extract)
         .put("card", operation.card ?: JSONObject.NULL)

@@ -320,4 +320,14 @@ private val TEMPLATE_HINT = """
     parameters 里写 type / minimum / maximum / enum，调用时会真的校验
     writes=true 标记写操作（点赞、发帖、改设置），只读档位下会被拦。
     cookies 由浏览器登录态自动带上，不需要在定义里写。
+
+    需要 API token 时（GitHub、Twitter 这类 cookie 里没有鉴权的站点）：
+      token_source 写 JS 表达式，如 localStorage.getItem('token')
+      token_header 默认 Authorization；token_prefix 如 "Bearer "（注意末尾空格）
+      然后 headers 里写 ${'$'}{token} 就能引用
+    一次取多页：pagination {"param":"page","start":1,"max_pages":5,"until":"${'$'}.data.has_more=false"}
+    写操作（点赞/关注/发帖）用 mode=action + steps：
+      [{"do":"click","selector":"#like"},
+       {"do":"wait_for_selector","selector":".toast","timeout_ms":5000},
+       {"do":"get_text","max_chars":400}]
 """.trimIndent()

@@ -22,6 +22,14 @@ internal data class SiteOperation(
     val extract: String,
     val card: JSONObject?,
     val modelText: String,
+    /**
+     * 自动翻页：声明页码参数与停止条件，一次调用就能取满 N 条。
+     *
+     * 没有这项时每页都得调用方手动传 page，"取前 50 条热搜"这种需求写不出来。
+     * 格式：`{"param":"page","start":1,"max_pages":5,"until":"$.data.has_more=false"}`
+     * 或 `"until": "$.data.list[0]"`（取到空数组即停）。
+     */
+    val pagination: JSONObject? = null,
 )
 
 internal data class SiteRequest(
@@ -47,6 +55,24 @@ internal data class SiteRequest(
     val headers: Map<String, String> = emptyMap(),
     /** 请求体格式：`json`（默认）或 `form`（application/x-www-form-urlencoded）。 */
     val bodyFormat: String = "json",
+    /**
+     * 从页面提取 token 的 JS 表达式，例如 `localStorage.getItem('token')`。
+     *
+     * 很多站点（GitHub、Twitter、各类后台）浏览器 cookie 里没有鉴权 token，
+     * 真正认的是 `Authorization` 头。有了这个字段，headers 里就能写 `${token}`。
+     */
+    val tokenSource: String = "",
+    /** token 放到哪个请求头；留空则尝试 `Authorization`。 */
+    val tokenHeader: String = "",
+    /** token 前缀，例如 `Bearer `（注意末尾空格）。 */
+    val tokenPrefix: String = "",
+    /**
+     * `mode=action` 时要执行的页面操作步骤。
+     *
+     * 每步是一个 `{"do":"click|type|wait|read", ...}` 对象，参数与 browser_use 同名：
+     * `selector` / `text` / `timeout_ms` / `max_chars`。`writes` 的站点操作靠它实现。
+     */
+    val steps: List<JSONObject> = emptyList(),
 )
 
 /** 工具名：`site_<站点>_<操作>`，只保留安全字符。 */
@@ -127,10 +153,17 @@ internal object SiteOperationParser {
                         }
                     }.orEmpty(),
                     bodyFormat = requestJson.optString("body_format", "json").lowercase(),
+                    tokenSource = requestJson.optString("token_source", ""),
+                    tokenHeader = requestJson.optString("token_header", ""),
+                    tokenPrefix = requestJson.optString("token_prefix", ""),
+                    steps = requestJson.optJSONArray("steps")?.let { array ->
+                        (0 until array.length()).mapNotNull { index -> array.optJSONObject(index) }
+                    }.orEmpty(),
                 ),
                 extract = item.optString("extract", ""),
                 card = item.optJSONObject("card"),
                 modelText = item.optString("model_text", ""),
+                pagination = item.optJSONObject("pagination")?.takeIf { it.length() > 0 },
             )
         }
         return result

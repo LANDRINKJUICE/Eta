@@ -51,6 +51,19 @@ internal class SiteOperationRunner(
         values["nonce"] = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
         values["path"] = android.net.Uri.parse(Template.apply(operation.request.url, values)).encodedPath.orEmpty()
 
+        // 需要 token 的站点：从页面取一次并缓存。headers/url/body 里的 ${token} 都靠它。
+        val needsToken = operation.request.tokenSource.isNotBlank() && listOf(
+            operation.request.url,
+            operation.request.body.orEmpty(),
+            operation.request.headers.values.joinToString(" "),
+        ).any { it.contains("\${token}") }
+        if (needsToken) {
+            when (val token = resolveToken(operation)) {
+                null -> {}  // 取不到就不注入，让站点自己决定报 401 还是 403
+                else -> values["token"] = token
+            }
+        }
+
         val sign = operation.request.sign.trim()
         val extraQuery = mutableMapOf<String, String>()
         val extraHeaders = mutableMapOf<String, String>()
@@ -95,6 +108,9 @@ internal class SiteOperationRunner(
 
         val url = buildUrl(operation, values, extraQuery)
         val body = operation.request.body?.let { Template.apply(it, values) }
+        if (operation.request.mode == "action") {
+            return runActionSteps(operation, values)
+        }
         val response = when (operation.request.mode) {
             "page" -> fetchInPage(operation, url, body)
             else -> fetchDirect(operation, url, body, extraHeaders, values)
@@ -182,6 +198,191 @@ internal class SiteOperationRunner(
 
     /** 直连时按站点补 Referer 与桌面 UA；页面内请求由页面自己决定，不用这些。 */
     /**
+     * `mode=action`：按 steps 顺序在站点页面里点、填、等、读。
+     *
+     * 返回每一步的结果，任何一步失败就停下并说清是第几步——写操作最怕"点了一半不知道到哪了"。
+     * `read` 步的正文会作为 data/preview 给模型看，方便确认操作结果。
+     */
+    private fun runActionSteps(
+        operation: SiteOperation,
+        values: Map<String, String>,
+    ): JSONObject {
+        val steps = operation.request.steps
+        if (steps.isEmpty()) {
+            return failure(operation, "SITE_STEP_MISSING", "mode=action 需要在 request.steps 里写操作步骤")
+        }
+        val session = runCatching { browser() }.getOrNull()
+            ?: return failure(operation, "BROWSER_UNAVAILABLE", "浏览器还没准备好，稍后重试")
+        val performed = JSONArray()
+        var readContent = ""
+        steps.forEachIndexed { index, raw ->
+            // 每步的参数都可以引用 ${keyword} 这类模板。
+            val step = JSONObject()
+            raw.keys().forEach { key ->
+                step.put(key, Template.apply(raw.optString(key), values))
+            }
+            val action = step.optString("do").ifBlank {
+                return failure(operation, "SITE_STEP_INVALID", "第 ${index + 1} 步缺 do")
+            }
+            val result = runCatching { session.runStep(context, step, operation.writes) }
+                .getOrElse { error ->
+                    return failure(
+                        operation,
+                        "SITE_STEP_FAILED",
+                        "第 ${index + 1} 步（$action）失败：${error.message ?: error.javaClass.simpleName}",
+                    ).put("failed_step", index + 1)
+                }
+            val payload = runCatching { JSONObject(result.content) }.getOrNull()
+            if (payload != null && !payload.optBoolean("ok", true)) {
+                return failure(
+                    operation,
+                    "SITE_STEP_FAILED",
+                    "第 ${index + 1} 步（$action）失败：${payload.optString("message")}",
+                ).put("failed_step", index + 1)
+                    .put("step_code", payload.optString("code"))
+            }
+            if (action == "read" || action == "get_text" || action == "get_readable") {
+                readContent = payload?.optString("content").orEmpty()
+            }
+            performed.put(JSONObject().put("step", index + 1).put("do", action).put("ok", true))
+        }
+        val envelope = JSONObject()
+            .put("ok", true)
+            .put("site", operation.siteId)
+            .put("operation", operation.name)
+            .put("mode", "action")
+            .put("steps_done", performed.length())
+            .put("steps", performed)
+            .put(
+                "model_text",
+                resolveValue(operation.modelText, null, values + mapOf("count" to "0", "status" to "ok")),
+            )
+        envelope.put("data", if (readContent.isEmpty()) JSONObject.NULL else readContent.take(6_000))
+        envelope.put("preview", readContent.take(PREVIEW_CHARS))
+        envelope.put("preview_chars", readContent.length)
+        return envelope
+    }
+
+    /**
+     * 自动翻页：按 `pagination` 声明的页码参数与停止条件连续取若干页，合并成一个数组。
+     *
+     * 没有这项时调用方只能手动传 page，"一次取满 50 条"写不出来。
+     * 取到的页数与是否提前停止都会体现在返回的 `pages_fetched` 里，不静默。
+     */
+    private fun collectPages(
+        operation: SiteOperation,
+        values: Map<String, String>,
+        firstItems: Any?,
+        firstParsed: Any?,
+        pagination: JSONObject,
+        extractPath: String,
+    ): Any? {
+        if (firstItems !is JSONArray) return firstItems
+        val param = pagination.optString("param", "page").ifBlank { "page" }
+        val start = pagination.optInt("start", 1)
+        val maxPages = pagination.optInt("max_pages", 5).coerceIn(1, 20)
+        val until = pagination.optString("until", "")
+
+        val merged = JSONArray()
+        for (index in 0 until firstItems.length()) merged.put(firstItems.opt(index))
+        paginationPages = 1
+        if (shouldStopPaging(firstItems, firstParsed, until)) return merged
+
+        var page = start + 1
+        var fetched = 1
+        while (fetched < maxPages) {
+            val pageValues = values + mapOf(param to page.toString())
+            val url = buildUrl(operation, pageValues, emptyMap())
+            val body = operation.request.body?.let { Template.apply(it, pageValues) }
+            val response = when (operation.request.mode) {
+                "page" -> fetchInPage(operation, url, body)
+                else -> fetchDirect(operation, url, body, emptyMap(), pageValues)
+            }
+            val payload = response.getOrNull() ?: break
+            if (payload.status !in 200..299 || payload.text.isBlank()) break
+            val parsed = runCatching { JSONObject(payload.text) }.getOrNull()
+                ?: runCatching { JSONArray(payload.text) }.getOrNull()
+                ?: break
+            val pageItems = if (extractPath.isNotBlank()) JsonPath.select(parsed, extractPath) else parsed
+            if (pageItems !is JSONArray || pageItems.length() == 0) break
+            for (index in 0 until pageItems.length()) merged.put(pageItems.opt(index))
+            fetched += 1
+            paginationPages = fetched
+            if (shouldStopPaging(pageItems, parsed, until)) break
+            page += 1
+        }
+        return merged
+    }
+
+    /**
+     * 停止条件。
+     *
+     * 三种写法：
+     * - 不写 until：当前页为空就停；
+     * - `$.data.has_more=false`：在整条响应上取字段，等于右侧值就停；
+     * - `$.data.end`：取到空 / false / 0 就停。
+     *
+     * 条件作用在**整条响应**上，因为 `has_more` 这类字段通常和列表平级。
+     */
+    private fun shouldStopPaging(items: JSONArray, parsed: Any?, until: String): Boolean {
+        if (items.length() == 0) return true
+        if (until.isBlank()) return false
+        val parts = until.split('=', limit = 2)
+        val path = parts[0].trim()
+        val value = JsonPath.select(parsed, path) ?: return false
+        val actual = scalarToString(value)
+        return if (parts.size == 2) {
+            actual.equals(parts[1].trim(), ignoreCase = true)
+        } else {
+            actual.isEmpty() || actual.equals("false", ignoreCase = true) || actual == "0"
+        }
+    }
+
+    /**
+     * 风控/验证码特征。命中就把画面交给用户，而不是让 agent 反复撞。
+     *
+     * 只认足够具体的词，避免把正常页面里出现"验证"二字误判成验证码。
+     */
+    private fun captchaMarker(text: String): String? {
+        if (text.isBlank()) return null
+        val lower = text.lowercase()
+        return CAPTCHA_MARKERS.firstOrNull { lower.contains(it) }
+    }
+
+    /**
+     * 从站点页面提取 token 并缓存。
+     *
+     * 浏览器 cookie 里往往没有鉴权 token（GitHub、Twitter 都是这样），
+     * 真正认的是 Authorization 头。这里在站点页面里执行定义给的 JS 表达式，
+     * 取到的值按站点缓存，同一次运行内不重复开页面。
+     */
+    private fun resolveToken(operation: SiteOperation): String? {
+        val siteId = operation.siteId
+        tokenCache[siteId]?.let { return it.takeIf { value -> value.isNotEmpty() } }
+        val expression = operation.request.tokenSource.trim()
+        if (expression.isEmpty()) return null
+        val session = runCatching { browser() }.getOrNull() ?: return null
+        val result = runCatching {
+            session.evaluateInSitePage(
+                context = context,
+                pageUrl = operation.request.page,
+                expression = expression,
+            )
+        }.getOrNull() ?: return null
+        val payload = runCatching { JSONObject(result.content) }.getOrNull() ?: return null
+        if (!payload.optBoolean("ok", false)) {
+            io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_token_failed") {
+                "取 token 失败：$siteId -> ${payload.optString("message").take(120)}"
+            }
+            return null
+        }
+        val token = payload.optString("value").trim()
+        if (token.isEmpty()) return null
+        tokenCache[siteId] = token
+        return token
+    }
+
+    /**
      * 请求体编码。`body_format: form` 时把 JSON 对象转成 `a=1&b=2`。
      *
      * 很多站点（尤其是登录、点赞、收藏这类写操作）只认表单提交，
@@ -214,7 +415,17 @@ internal class SiteOperationRunner(
         }
         // 自定义头可以引用参数（${token} 之类），站点自己声明的优先。
         val custom = operation.request.headers.mapValues { (_, raw) -> Template.apply(raw, values) }
-        return base + custom
+        // 没在 headers 里显式写 token 时，按定义给的位置补一个。
+        val extra = buildMap {
+            val token = values["token"].orEmpty()
+            if (token.isNotEmpty()) {
+                val header = operation.request.tokenHeader.ifBlank { "Authorization" }
+                if (custom.keys.none { it.equals(header, ignoreCase = true) }) {
+                    put(header, operation.request.tokenPrefix + token)
+                }
+            }
+        }
+        return base + extra + custom
     }
 
     private fun mapResult(
@@ -223,6 +434,16 @@ internal class SiteOperationRunner(
         values: Map<String, String>,
     ): JSONObject {
         if (payload.status !in 200..299) {
+            // 先认风控页：这类页面直接交给用户过验证，比让 agent 反复重试有用得多。
+            captchaMarker(payload.text)?.let { marker ->
+                return failure(
+                    operation,
+                    "SITE_CAPTCHA",
+                    "站点返回了验证/风控页面（命中「$marker」），不是接口数据",
+                ).put("http_status", payload.status)
+                    .put("body_preview", payload.text.take(400))
+                    .put("needs_user", true)
+            }
             return failure(
                 operation,
                 statusCode(payload.status),
@@ -236,17 +457,28 @@ internal class SiteOperationRunner(
         }
         val parsed = runCatching { JSONObject(payload.text) }.getOrNull()
             ?: runCatching { JSONArray(payload.text) }.getOrNull()
-            ?: return failure(
-                operation,
-                "SITE_NOT_JSON",
-                "站点返回的不是 JSON（可能是登录页、风控页或接口已改版）",
-            ).put("http_status", payload.status)
-                .put("body_preview", payload.text.take(400))
+            ?: run {
+                captchaMarker(payload.text)?.let { marker ->
+                    return failure(
+                        operation,
+                        "SITE_CAPTCHA",
+                        "站点返回了验证/风控页面（命中「$marker」），不是接口数据",
+                    ).put("http_status", payload.status)
+                        .put("body_preview", payload.text.take(400))
+                        .put("needs_user", true)
+                }
+                return failure(
+                    operation,
+                    "SITE_NOT_JSON",
+                    "站点返回的不是 JSON（可能是登录页、风控页或接口已改版）",
+                ).put("http_status", payload.status)
+                    .put("body_preview", payload.text.take(400))
+            }
         // extract 也套模板：这样 `$.data.list[0:${limit}]` 能真正按参数截断，
         // 否则定义里声明 limit 只是个摆设。
         val extractPath = Template.apply(operation.extract, values)
         // extract 支持多个路径（逗号分隔）：一次取多个字段拼成对象，比只取一个数组灵活。
-        val items = if (extractPath.isNotBlank()) {
+        var items = if (extractPath.isNotBlank()) {
             if (extractPath.contains(',') && !extractPath.contains("[")) {
                 val combined = JSONObject()
                 extractPath.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { path ->
@@ -259,6 +491,10 @@ internal class SiteOperationRunner(
             }
         } else {
             parsed
+        }
+        // 配了 pagination 就自动翻页，把后续页的结果并进来。
+        operation.pagination?.let { pagination ->
+            items = collectPages(operation, values, items, parsed, pagination, extractPath)
         }
         if (extractPath.isNotBlank() && items == null) {
             return failure(
@@ -275,8 +511,11 @@ internal class SiteOperationRunner(
             .put("http_status", payload.status)
             .put(
                 "model_text",
-                Template.apply(
+                // model_text 也要能引用返回字段：`共 ${count} 条，第一个是 $.data.list[0].title`。
+                // 只引用参数的话，摘要里永远看不到具体数据，只能靠 card。
+                resolveValue(
                     operation.modelText,
+                    items,
                     values + mapOf(
                         "count" to itemCount(items).toString(),
                         "status" to payload.status.toString(),
@@ -293,6 +532,9 @@ internal class SiteOperationRunner(
         // 之前 SiteTester 读 data、runSiteTest 又读 preview，中间断过一次，试跑看不到数据。
         envelope.put("preview", rawData.take(PREVIEW_CHARS))
         envelope.put("preview_chars", rawData.length)
+        if (paginationPages > 1) {
+            envelope.put("pages_fetched", paginationPages)
+        }
         val count = itemCount(items)
         if (count == 0) {
             envelope.put("empty_result", true)
@@ -312,7 +554,14 @@ internal class SiteOperationRunner(
         if (itemTemplate != null && items is JSONArray) {
             val rendered = JSONArray()
             var downloadedImages = 0
-            var budgetLeft = IMAGE_BUDGET_BYTES
+            // 卡片可声明 image_budget_mb；不写就用默认的 24MB。
+            val budgetMb = card.optDouble("image_budget_mb", 0.0)
+            val budgetTotal = if (budgetMb > 0.0) {
+                (budgetMb * 1024 * 1024).toLong()
+            } else {
+                IMAGE_BUDGET_BYTES
+            }
+            var budgetLeft = budgetTotal
             for (index in 0 until minOf(items.length(), MAX_CARD_ITEMS)) {
                 val element = items.opt(index)
                 val scoped = values + mapOf(
@@ -343,10 +592,14 @@ internal class SiteOperationRunner(
             // 把"为什么有的条目没图"说清楚：不然用户只看到一堆文字，不知道是策略还是失败。
             val missingImage = rendered.length() - downloadedImages
             if (missingImage > 0) {
+                // 用本次实际预算算，而不是常量：卡片可以覆盖 image_budget_mb。
+                val usedMb = (budgetTotal - budgetLeft) / (1024 * 1024.0)
                 output.put(
                     "image_note",
-                    "共 ${rendered.length()} 条，${downloadedImages} 条带本地图片；" +
-                        "其余 $missingImage 条没有图（接口未提供，或超出 6MB 预算）。",
+                    "共 ${rendered.length()} 条，${downloadedImages} 条带本地高清图；" +
+                        "其余 $missingImage 条没有图（接口未提供，或超出预算）。" +
+                        "预算按原分辨率计，已用 ${"%.1f".format(usedMb)}MB；" +
+                        "需要更多可以在 card 里设 image_budget_mb。",
                 )
             }
         }
@@ -525,6 +778,12 @@ internal class SiteOperationRunner(
         "SITE_ARGS_MISSING" -> "把提示里列出的参数补齐再调用"
         "SITE_ARGS_INVALID" -> "按提示把参数改成合法值；参数的类型与范围写在站点定义的 parameters 里"
         "SITE_NOT_JSON" -> "多半返回了登录页或风控页：先确认已登录，再考虑换接口"
+        "SITE_STEP_MISSING" -> "mode=action 要在 request.steps 里写步骤，例如 [{&quot;do&quot;:&quot;click&quot;,&quot;selector&quot;:&quot;#like&quot;}]"
+        "SITE_STEP_INVALID" -> "每步都要有 do；可用的动作：click / type / wait_for_selector / get_text / get_readable"
+        "SITE_STEP_FAILED" -> "看 failed_step 是第几步；选择器可能变了，或页面还没加载完（加一步 wait_for_selector）"
+        "SITE_CAPTCHA" ->
+            "这是验证/风控页，不是接口数据。调用 present_to_user 把当前浏览器画面交给用户，" +
+                "等用户过完验证再重试；不要反复重试，会加重风控"
         "SITE_EXTRACT_MISSING" -> "接口结构可能改了；用 site_test 看预览，再修 extract 路径"
         "SITE_EMPTY_BODY" -> "站点返回空内容；稍后重试或换接口"
         "SIGN_FN_NOT_FOUND" -> "页面里没有这个签名函数：站点改版了，改用内置签名器或换接口"
@@ -540,6 +799,13 @@ internal class SiteOperationRunner(
     @Volatile
     private var currentSiteId: String = ""
 
+    /** 本次运行实际翻了几页；写进返回结果，不静默。 */
+    @Volatile
+    private var paginationPages: Int = 0
+
+    /** 每个站点的 token 缓存；同一次运行内复用，避免每发一个请求就开一次页面。 */
+    private val tokenCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     private companion object {
         /**
          * 嵌在文本里的 JSON 路径：`$.a.b`、`$.a[0]`、`$.a[*]`。
@@ -549,6 +815,22 @@ internal class SiteOperationRunner(
         val PATH_MARKER = Regex("""\$\.[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+|\[[^\]]{1,20}\])*""")
 
         const val PREVIEW_CHARS = 2_000
+
+        /** 风控/验证码页的强特征；命中即判定"需要用户本人接管"。 */
+        val CAPTCHA_MARKERS = listOf(
+            "captcha",
+            "verify-center",
+            "verify_center",
+            "geetest",
+            "slider",
+            "challenge-platform",
+            "cf-challenge",
+            "安全验证",
+            "验证码",
+            "人机验证",
+            "滑块验证",
+            "请完成验证",
+        )
 
         const val MAX_CARD_ITEMS = 20
 
@@ -560,7 +842,15 @@ internal class SiteOperationRunner(
          * 缩略图（B站 @480w 约 12KB）能下很多张，原图（几百 KB）会早早触顶。
          */
         const val MAX_DOWNLOADED_IMAGES = MAX_CARD_ITEMS
-        const val IMAGE_BUDGET_BYTES = 6L * 1024 * 1024
+
+        /**
+         * 默认图片总预算。
+         *
+         * 宁可多占一点存储，也不降画质：pixiv 原图约 187KB~800KB，
+         * 20 条约 4~16MB，6MB 会砍掉一半。24MB 让整页条目基本都能带原图。
+         * 卡片里可以用 `image_budget_mb` 单独调，说明里也会写清楚实际值。
+         */
+        const val IMAGE_BUDGET_BYTES = 24L * 1024 * 1024
     }
 }
 

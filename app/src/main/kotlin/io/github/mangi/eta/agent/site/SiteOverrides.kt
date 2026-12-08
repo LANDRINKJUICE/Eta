@@ -38,7 +38,9 @@ internal object SiteOverrides {
         val overridden = imported.associateBy { it.id }
         val merged = builtin.mapNotNull { base ->
             if (base.id in removed) return@mapNotNull null
-            overridden[base.id] ?: base
+            // 覆盖定义来自用户粘贴的 JSON，里面通常没有 builtin 字段，解析出来是 false。
+            // 直接用它会让界面上"内置站点被改过"变成"自定义站点"——身份要跟着 id 走。
+            overridden[base.id]?.copy(builtin = true) ?: base
         }
         val builtinIds = builtin.map { it.id }.toSet()
         return merged + imported.filter { it.id !in builtinIds }

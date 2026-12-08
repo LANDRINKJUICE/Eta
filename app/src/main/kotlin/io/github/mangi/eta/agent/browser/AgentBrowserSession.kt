@@ -259,6 +259,76 @@ internal class AgentBrowserSession(
     )
 
     /**
+     * 按站点定义执行一步页面操作（click / type / wait / read）。
+     *
+     * 站点 operation 的 `mode=action` 靠它把"点这个按钮、填这个框、等这个元素"
+     * 变成可配置的步骤；否则点赞、关注、发帖这类写操作永远写不出来。
+     */
+    fun runStep(context: Context, step: JSONObject, userInitiated: Boolean): BrowserToolResult {
+        val action = step.optString("do", "").lowercase()
+        val args = JSONObject(step.toString()).apply { remove("do") }
+        return executeInternal(
+            context = context,
+            args = args.put("action", action),
+            userInitiated = userInitiated,
+        )
+    }
+
+    /**
+     * 在站点页面里执行一段 JS 并取回字符串结果。
+     *
+     * 用途：从页面上拿 API token（localStorage / 全局变量 / meta 标签）。
+     * 很多站点浏览器 cookie 里没有鉴权 token，只认 Authorization 头，
+     * 没有这个通道就只能眼睁睁看着 401。
+     */
+    fun evaluateInSitePage(
+        context: Context,
+        pageUrl: String,
+        expression: String,
+        timeoutMillis: Long = 20_000L,
+    ): BrowserToolResult = executeInternal(
+        context = context,
+        args = JSONObject()
+            .put("action", "site_eval")
+            .put("page_url", pageUrl)
+            .put("expression", expression)
+            .put("timeout_ms", timeoutMillis),
+        userInitiated = false,
+    )
+
+    private fun siteEval(args: JSONObject): BrowserToolResult {
+        val pageUrl = args.optString("page_url").trim()
+        if (!pageUrl.startsWith("https://")) {
+            throw BrowserFailure("INVALID_PAGE", "站点页面地址必须是 https")
+        }
+        val expression = args.optString("expression").trim()
+        if (expression.isEmpty()) throw BrowserFailure("INVALID_ARGUMENT", "缺 expression")
+
+        val onTarget = runCatching {
+            val currentHost = Uri.parse(currentUrl).host.orEmpty()
+            val targetHost = Uri.parse(pageUrl).host.orEmpty()
+            currentHost.isNotEmpty() && targetHost.isNotEmpty() &&
+                (currentHost == targetHost || currentHost.endsWith("." + targetHost))
+        }.getOrDefault(false)
+        if (!onTarget) navigate(JSONObject().put("url", pageUrl))
+
+        val view = requirePage()
+        val state = evaluateObject(view, "return (function() { $expression })();")
+        if (!state.optBoolean("ok", false)) {
+            return toolResult(
+                baseEnvelope("site_eval", ok = false, status = "error")
+                    .put("code", "EVAL_FAILED")
+                    .put("message", state.optString("error")),
+            )
+        }
+        val value = state.opt("value")
+        return toolResult(
+            baseEnvelope("site_eval", ok = true, status = "ok")
+                .put("value", if (value == null || value == JSONObject.NULL) "" else value.toString()),
+        )
+    }
+
+    /**
      * 站点取数：必要时先切到目标页面，再在页面里发起请求并轮询结果。
      *
      * 整个过程在串行操作锁与本次 operation epoch 内完成，和点击/读取一样可被取消。
@@ -510,6 +580,7 @@ internal class AgentBrowserSession(
                     when (action) {
                         "navigate" -> navigate(args)
                         "site_fetch" -> siteFetch(args)
+                        "site_eval" -> siteEval(args)
                         "get_readable" -> readPage(args, readable = true)
                         "get_text" -> readPage(args, readable = false)
                         "find_elements" -> findElements(args)
@@ -1412,6 +1483,7 @@ internal class AgentBrowserSession(
         private val SUPPORTED_ACTIONS = setOf(
             "navigate",
             "site_fetch",
+            "site_eval",
             "get_readable",
             "get_text",
             "find_elements",
