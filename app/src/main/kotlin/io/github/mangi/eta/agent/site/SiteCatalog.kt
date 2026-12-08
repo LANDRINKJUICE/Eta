@@ -233,6 +233,7 @@ internal object SiteCatalog {
             signOptions = JSONObject().put("nonce_length", 32),
         ),
         extract = "$.data.res",
+        card = null,
         modelText = "打卡结果：\${status}",
     )
 
