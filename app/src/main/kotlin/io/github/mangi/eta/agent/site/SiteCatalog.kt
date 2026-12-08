@@ -260,7 +260,8 @@ internal object SiteCatalog {
             id = "picacg",
             name = "哔咔漫画",
             domains = listOf("picacomic.com"),
-            loginUrl = "https://picaapi.picacomic.com/",
+            // 哔咔没有网页登录页（邮箱/密码走 API auth），loginUrl 留空，避免点"登录"打开 API 根报 accept 错。
+            loginUrl = "",
             loginCookie = "",
             referer = "https://picaapi.picacomic.com/",
             auth = PICACG_AUTH,

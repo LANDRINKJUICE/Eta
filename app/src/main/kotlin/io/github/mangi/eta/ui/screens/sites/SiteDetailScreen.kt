@@ -386,13 +386,16 @@ internal fun SiteDetailScreen(
                         scope.launch { refresh() }
                     },
                 )
-                ArrowPreference(
-                    title = stringResource(R.string.sites_login),
-                    summary = stringResource(
-                        if (loggedIn) R.string.sites_login_state else R.string.sites_logout_state,
-                    ),
-                    onClick = { openLoginPage(context, current) },
-                )
+                // 只有配了网页登录地址的站点才显示"登录"入口；哔咔这类纯 API 鉴权的站点没有网页登录页。
+                if (current.loginUrl.isNotBlank()) {
+                    ArrowPreference(
+                        title = stringResource(R.string.sites_login),
+                        summary = stringResource(
+                            if (loggedIn) R.string.sites_login_state else R.string.sites_logout_state,
+                        ),
+                        onClick = { openLoginPage(context, current) },
+                    )
+                }
                 loginHint?.let { hint ->
                     BasicComponent(
                         title = stringResource(R.string.sites_login_hint_title),

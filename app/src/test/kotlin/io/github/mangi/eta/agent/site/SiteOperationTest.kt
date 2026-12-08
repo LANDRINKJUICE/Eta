@@ -477,6 +477,20 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `sign_inputs resolve secret then feed the expression`() {
+        // 文档里反复挂着的 sign_inputs 问题：${secret.x} 必须先按密钥解析，再作为变量喂给签名表达式。
+        // 这条把"解析 + 求值"整条链路固定住，防止再退化成"把 secret.x 当普通参数/空串"。
+        val values = mapOf("path" to "/comics", "secret.apiKey" to "KEY123")
+        val resolvedInputs = TemplateMap.apply(mapOf("apiKey" to "${'$'}{secret.apiKey}"), values)
+        assertEquals("KEY123", resolvedInputs["apiKey"])
+        val signature = SignExpression.evaluate("md5(path + apiKey)", values + resolvedInputs)
+        val expected = java.security.MessageDigest.getInstance("MD5")
+            .digest("/comicsKEY123".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        assertEquals(expected, signature)
+    }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",
