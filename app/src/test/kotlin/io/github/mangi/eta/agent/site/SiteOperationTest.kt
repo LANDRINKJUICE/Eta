@@ -399,6 +399,31 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `top level steps with nested request is parsed as flow`() {
+        // Eta 实测踩过的点：文档让把 steps 写在 operation 顶层、步骤里嵌 request，
+        // 旧实现只认 request.flow，导致"顶层 steps 完全不执行"。这条防回归。
+        val site = site("demo", "演示")
+        val json = JSONObject(
+            """{"operations":[{"name":"detail",
+               "steps":[
+                 {"id":"list","request":{"method":"GET","url":"https://e.com/list"},
+                  "outputs":{"firstId":"${'$'}.items[0].id"}},
+                 {"id":"detail","request":{"method":"GET","url":"https://e.com/item/${'$'}{v.firstId}"}}
+               ],
+               "extract":"${'$'}"}]}""",
+        )
+        val errors = mutableListOf<String>()
+        val parsed = SiteOperationParser.parse(site, json, errors)
+        assertEquals(emptyList<String>(), errors)
+        val op = parsed.first()
+        assertEquals(2, op.request.flow.size)
+        // 内嵌 request 已被拍平：url/method 直接在步骤上
+        assertEquals("https://e.com/list", op.request.flow[0].optString("url"))
+        assertEquals("GET", op.request.flow[0].optString("method"))
+        assertEquals("${'$'}.items[0].id", op.request.flow[0].optJSONObject("outputs")?.optString("firstId"))
+    }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",

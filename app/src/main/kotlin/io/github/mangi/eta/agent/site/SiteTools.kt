@@ -398,6 +398,7 @@ private val TEMPLATE_HINT = """
   token 过期或请求 401 会自动重登一次。
 
 【多步流程（列表→详情、先查 id 再取）】
+  steps 写在 operation 顶层（推荐；也可写 request.flow），步骤里可再嵌一层 request：
   "steps":[
     {"id":"list","request":{"method":"GET","url":"...","query":{"page":"${'$'}{p.page}"}},
      "outputs":{"firstId":"${'$'}.data.list[0].id"},

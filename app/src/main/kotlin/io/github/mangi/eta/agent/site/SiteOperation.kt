@@ -123,21 +123,35 @@ internal object SiteOperationParser {
                 errors += "operations[$index].request.mode 只能是 http、page 或 action"
                 continue
             }
+            // action 的 steps 是"页面动作"；其余模式的 steps 是"多步请求流程"。
+            val actionSteps = if (mode == "action") requestJson.optJSONArray("steps") else null
+            // 多步流程的取法：operation 顶层 steps（文档写法）> request.flow > request.steps。
+            // 步骤里允许再嵌一层 request：{"id":"x","request":{"url":...},"outputs":{...}}。
+            val rawFlow = if (mode == "action") null else (
+                item.optJSONArray("steps")
+                    ?: requestJson.optJSONArray("flow")
+                    ?: requestJson.optJSONArray("steps")
+                )
+            val flow = rawFlow
+                ?.let { array -> (0 until array.length()).mapNotNull { normalizeStep(array.optJSONObject(it)) } }
+                .orEmpty()
+
             val url = requestJson.optString("url").trim()
             val path = requestJson.optString("path").trim()
-            // action 模式靠 steps 干活，不需要 url；http/page 必须给地址。
-            if (mode != "action" && url.isEmpty() && path.isEmpty()) {
-                errors += "operations[$index] 缺少 request.url 或 request.path"
+            // action 靠 steps 干活；多步流程靠 flow 干活——这两种都不需要顶层 url。
+            val needsUrl = mode != "action" && flow.isEmpty()
+            if (needsUrl && url.isEmpty() && path.isEmpty()) {
+                errors += "operations[$index] 缺少 request.url 或 request.path" +
+                    "（多步流程请把 steps 写在 operation 顶层，或写在 request.flow）"
                 continue
             }
             if (mode == "action") {
-                val steps = requestJson.optJSONArray("steps")
-                if (steps == null || steps.length() == 0) {
+                if (actionSteps == null || actionSteps.length() == 0) {
                     errors += "operations[$index] mode=action 必须在 request.steps 里写操作步骤"
                     continue
                 }
-                val badStep = (0 until steps.length()).firstOrNull { position ->
-                    val step = steps.optJSONObject(position)
+                val badStep = (0 until actionSteps.length()).firstOrNull { position ->
+                    val step = actionSteps.optJSONObject(position)
                     step == null || step.optString("do").isBlank()
                 }
                 if (badStep != null) {
@@ -145,18 +159,15 @@ internal object SiteOperationParser {
                     continue
                 }
             }
-            val flowSteps = requestJson.optJSONArray("flow")
-            if (flowSteps != null) {
-                if (flowSteps.length() == 0) {
-                    errors += "operations[$index].request.flow 不能是空数组"
-                    continue
-                }
-                val badFlow = (0 until flowSteps.length()).firstOrNull { position ->
-                    val step = flowSteps.optJSONObject(position)
-                    step == null || step.optString("url").isBlank()
-                }
-                if (badFlow != null) {
-                    errors += "operations[$index].request.flow[$badFlow] 缺少 url"
+            if (rawFlow != null && flow.isEmpty()) {
+                errors += "operations[$index] 的 steps 不能是空数组"
+                continue
+            }
+            if (flow.isNotEmpty()) {
+                val badFlow = flow.indexOfFirst { step -> step.optString("url").isBlank() }
+                if (badFlow >= 0) {
+                    errors += "operations[$index] 第 ${badFlow + 1} 步缺少 url" +
+                        "（写在步骤里，或步骤的 request.url 里）"
                     continue
                 }
             }
@@ -230,12 +241,10 @@ internal object SiteOperationParser {
                     tokenSource = requestJson.optString("token_source", ""),
                     tokenHeader = requestJson.optString("token_header", ""),
                     tokenPrefix = requestJson.optString("token_prefix", ""),
-                    steps = requestJson.optJSONArray("steps")?.let { array ->
+                    steps = actionSteps?.let { array ->
                         (0 until array.length()).mapNotNull { index -> array.optJSONObject(index) }
                     }.orEmpty(),
-                    flow = requestJson.optJSONArray("flow")?.let { array ->
-                        (0 until array.length()).mapNotNull { index -> array.optJSONObject(index) }
-                    }.orEmpty(),
+                    flow = flow,
                     signExpr = requestJson.optString("sign_expr", ""),
                     signInputs = requestJson.optJSONObject("sign_inputs")?.let { obj ->
                         buildMap {
@@ -253,6 +262,19 @@ internal object SiteOperationParser {
             )
         }
         return result
+    }
+
+    /** 把"步骤里嵌 request"的写法拍平，Runner 只认扁平字段。 */
+    private fun normalizeStep(step: JSONObject?): JSONObject? {
+        if (step == null) return null
+        val flat = JSONObject()
+        step.optJSONObject("request")?.let { inner ->
+            inner.keys().forEach { key -> flat.put(key, inner.opt(key)) }
+        }
+        step.keys().forEach { key ->
+            if (key != "request") flat.put(key, step.opt(key))
+        }
+        return flat
     }
 
     private fun emptyObject(): JSONObject =

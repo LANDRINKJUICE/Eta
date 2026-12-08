@@ -240,6 +240,16 @@ internal class SiteOperationRunner(
             return kotlin.Result.failure(SiteOperationException("SIGN_FAILED", signProblem))
         }
         val url = buildStepUrl(operation, step, values, extraQuery)
+        // RESTful 占位符没被替换：直接报错，别把 "https://x/{id}" 原样发出去。
+        Regex("\\{[A-Za-z0-9_]{1,32}\\}").find(url)?.let { leftover ->
+            return kotlin.Result.failure(
+                SiteOperationException(
+                    "SITE_URL_PLACEHOLDER",
+                    "URL 里还有未替换的占位 ${leftover.value}；把 ${leftover.value} 对应的参数写进 parameters 并传值，" +
+                        "或改用 \${p.名字} 的模板写法",
+                ),
+            )
+        }
         val body = resolveStepBody(operation, step, values)
         val stepHeaders = resolveHeaders(step, values)
         // 每步可以覆盖动词/请求体格式/Content-Type：flow 里"先 POST 登录再 GET 取数"要靠这个。
@@ -294,6 +304,13 @@ internal class SiteOperationRunner(
         // headers 也要查：以前没查，header 里写错变量会被替换成空串，请求照发。
         step.optJSONObject("headers")?.let { headers ->
             headers.keys().forEach { templates += headers.optString(it) }
+        }
+        // sign_inputs 的值可能是 ${secret.x}：不扫的话密钥没配会被当空串，算出错误签名。
+        val signInputsObject = step.optJSONObject("sign_inputs")
+        if (signInputsObject != null) {
+            signInputsObject.keys().forEach { templates += signInputsObject.optString(it) }
+        } else {
+            operation.request.signInputs.values.forEach { templates += it }
         }
         val templateMissing = templates
             .flatMap { Template.unresolved(it, values) }
@@ -581,7 +598,7 @@ internal class SiteOperationRunner(
             return Result.failure(
                 WebRequestException(
                     (second.exceptionOrNull() as? WebRequestException)?.code ?: "SITE_REQUEST_FAILED",
-                    "$reason（已自动重试 1 次）",
+                    "$reason（已自动重试 1 次；持续失败多为网络或站点暂时不可达）",
                 ),
             )
         }
