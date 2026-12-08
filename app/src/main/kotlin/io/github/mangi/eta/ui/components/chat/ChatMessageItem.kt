@@ -359,6 +359,8 @@ internal fun ChatMessageItem(
                 onEditImage = onEditGeneratedImage,
                 modifier = modifier,
             )
+        } else if (message.isSiteCard()) {
+            SiteCardMessageCard(message = message, modifier = modifier)
         } else {
             ToolActivityInline(
                 message = message,
@@ -1406,6 +1408,13 @@ private fun ToolSummaryInline(
     }
 }
 
+/** 站点结果卡片：command 里带 `kind=site_card` 信封的才走卡片渲染。 */
+private fun ToolActivityMessageUi.isSiteCard(): Boolean {
+    val command = command ?: return false
+    return runCatching { org.json.JSONObject(command).optString("kind") }
+        .getOrNull() == io.github.mangi.eta.agent.site.SiteCardEnvelope.KIND
+}
+
 // ── 建议语 ────────────────────────────────────────────────────────────
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1452,3 +1461,4 @@ private fun SuggestionChipsRow(
         }
     }
 }
+

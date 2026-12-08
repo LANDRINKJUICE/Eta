@@ -1012,7 +1012,14 @@ private fun AgentTimelineEntry.contentType(): Any = when (this) {
 private fun AgentChatMessageUi.isWorkProcessMessage(): Boolean =
     this is ThinkingMessageUi ||
         this is ToolSummaryMessageUi ||
-        (this is ToolActivityMessageUi && toolName != ImageGenToolCatalog.TOOL_NAME)
+        (this is ToolActivityMessageUi && toolName != ImageGenToolCatalog.TOOL_NAME && !isSiteCardMessage())
+
+/** 站点结果卡片不折进"工作过程"，直接显示在正文里。 */
+private fun ToolActivityMessageUi.isSiteCardMessage(): Boolean {
+    val raw = command ?: return false
+    return runCatching { org.json.JSONObject(raw).optString("kind") }
+        .getOrNull() == io.github.mangi.eta.agent.site.SiteCardEnvelope.KIND
+}
 
 /**
  * 一轮对话（两条用户消息之间）里最后一条 Agent 正文视为最终结果，其余为中间步骤。
