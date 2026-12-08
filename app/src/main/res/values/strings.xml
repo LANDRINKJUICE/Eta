@@ -1180,7 +1180,7 @@
   <string name="sites_delete_confirm">Delete “%1$s”? The site file is removed; sign-in state stays.</string>
   <string name="sites_edit_definition">Edit definition</string>
   <string name="sites_edit_definition_builtin">Built-in. Change the URL or extract path here if the API changes; no app update needed.</string>
-  <string name="sites_edit_definition_custom">Edit this site's JSON definition.</string>
+  <string name="sites_edit_definition_custom">Edit this site\'s JSON definition.</string>
   <string name="sites_edit_definition_hint">Paste the site JSON</string>
   <string name="sites_edit_failed">Could not save</string>
   <string name="sites_restore">Restore default</string>
