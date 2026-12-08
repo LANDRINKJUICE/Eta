@@ -493,6 +493,29 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-08（七）：站点全链路去静默失败 + 对 AI 全量开放
+
+**去静默失败（逐条对应可测功能）**
+
+| 场景 | 之前 | 现在 |
+|---|---|---|
+| 操作缺参数 | 空串拼进请求，收到莫名 400 | `SITE_ARGS_MISSING` 列出缺哪些参数 |
+| 返回非 JSON（登录页/风控页） | 空结果当成功 | `SITE_NOT_JSON` + body 预览 |
+| extract 找不到字段 | 静默空 | `SITE_EXTRACT_MISSING` + 路径 |
+| 空响应 / 空数组 | 静默 | `SITE_EMPTY_BODY` / `empty_result` + notice |
+| 意外异常 | 冒泡成"工具错误" | `SITE_INTERNAL_ERROR` + 记日志 |
+| cookie 库读不到 | 当作"未登录" | fetch_url 的 site_login_hint / site_list 的 login_state_error 明说 |
+| cookie 解析丢弃 / 刷盘失败 | 静默 | 节流日志 |
+| 站点文件坏了 | 悄悄消失 | 保留文件、记日志、site_list 的 broken_files、站点页显示 |
+| 开关没写进磁盘 | 当作成功 | `SITE_WRITE_FAILED` / 界面错误行 |
+| 删除失败 | 直接返回 | 留在页面并提示 |
+| 打不开登录页 | 无反应 | Toast + 日志 |
+| 卡片图片失败 | 静默占位 | 记日志 |
+
+**对 AI 全量开放**：`AGENT_SITE_TOOLS`（默认开）下，`site_list/add/set_enabled/remove/test` +
+每个站点操作工具 `site_<站点>_<操作>` 全部进工具目录；子智能体与只读预设档位放行 `site_` 前缀；
+工具列表新增「站点」分组；系统提示新增一段说明站点工具用法、以及错误码要如实转述。
+
 ### 2026-12-08（六）：站点界面补全
 
 沿用 Eta 的 `ScaffoldPage + Card + BasicComponent/ArrowPreference/SwitchPreference` 组合，不引入新控件。
