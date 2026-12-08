@@ -142,7 +142,11 @@ internal fun SiteDetailScreen(
                             if (removed) {
                                 onBack()
                             } else {
-                                loadError = context.getString(R.string.sites_delete_failed)
+                                android.widget.Toast.makeText(
+                                    context,
+                                    context.getString(R.string.sites_delete_failed),
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
                             }
                         }
                     },
