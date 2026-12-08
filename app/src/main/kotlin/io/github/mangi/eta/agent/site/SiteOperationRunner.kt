@@ -838,10 +838,17 @@ internal class SiteOperationRunner(
      * 只改自己认识的形式，其它 URL 原样返回——猜错会 404，比糊更糟。
      */
     private fun upgradeImageUrl(url: String): String {
-        // pixiv：/c/<尺寸>_<质量>_<模式>/ 前缀
-        val pixivThumb = Regex("/c/\\d+x\\d+_\\d+_[a-z0-9]+/")
-        if ("pximg.net" in url && pixivThumb.containsMatchIn(url)) {
-            return url.replace(pixivThumb, "/")
+        // pixiv 有两层缩略：
+        // 1) `/c/250x250_80_a2/` 这段路径前缀 —— 去掉即可；
+        // 2) 文件名结尾 `_square1200.jpg` / `_custom1200.jpg` —— 这是居中裁成正方形的版本，
+        //    光去前缀拿到的仍是 1:1 裁切图（实测 1200x1200），必须换成 `_master1200`
+        //    才是完整比例（实测 818x1200）。
+        if ("pximg.net" in url) {
+            val stripped = url.replace(Regex("/c/\\d+x\\d+_\\d+_[a-z0-9]+/"), "/")
+            return stripped.replace(
+                Regex("_(?:square|custom)\\d+\\.(jpg|jpeg|png|webp)$", RegexOption.IGNORE_CASE),
+                "_master1200.$1",
+            )
         }
         // bilibili 图床：@<宽>w_<高>h_<模式>，统一提到 1280w
         if ("hdslb.com" in url) {
