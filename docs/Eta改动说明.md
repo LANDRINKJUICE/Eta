@@ -493,6 +493,38 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-08（九）：搜图工具与工具图片显示
+
+现象：AI 说"已内嵌显示"，但会话里什么都没有。
+
+根因两层：
+
+1. **ETA 里没有任何一个工具返回的图片会被渲染进会话**。`ToolFinished.imageCount` 一路存进了
+   `ToolActivityMessageUi.imageCount` 与数据库，但 UI 从头到尾没读过它。图片只有两条路能显示：
+   生图卡片（`ImageGenToolCatalog.TOOL_NAME`）和站点卡片。`read_image`、`observe_screen`
+   的图只喂给模型，用户看不见。
+2. **没有搜图工具**。`web_search` 只返回标题/链接/摘要，模型拿不到图；`read_image` 只能读已有文件。
+   "搜几张图给我看"这件事没有任何一条路能走通。
+
+改法：
+
+- 新增 `search_images`（`agent/web/ImageSearchTools.kt`）：Bing 图片异步结果页（无需 API key）
+  → 正则抓 `m="{...}"` 属性 → `murl` 原图地址 → 逐张下载到 `filesDir/image-search/`
+  → 以 `gallery` 卡片显示（大图、点开全屏、右下角存相册）。
+  失败码：`IMAGE_SEARCH_FAILED` / `IMAGE_SEARCH_EMPTY` / `IMAGE_DOWNLOAD_FAILED`，
+  下载失败的图跳过并如实反映在 `count` 里。
+- `read_image` 现在也产卡片：原图可读就直接引用原路径，否则把编码后的图落一份到
+  `filesDir/tool-images/`，通过 `ToolResult.command` 交给会话渲染。
+- `SiteCardMessageCard` 重做成大图卡片：图片按真实比例、底部渐变里的标题/作者/热度、
+  点图全屏预览、右下角一键存相册；无图条目退化成文字行；单图卡片（`item`）与
+  多图卡片（`items`）都支持。
+- 卡片图片落点从 `cacheDir` 改到 `filesDir`：cacheDir 会被系统清理，卡片会变空白。
+- 内置 pixiv 搜图操作 `site_pixiv_search`：热门优先，返回标题/作者/收藏数/缩略图。
+- 运行参数先套用 JSON schema 的 `default`，可选参数不再误报 `SITE_ARGS_MISSING`。
+
+顺带修的编译级问题：`SiteCardMessageCard.kt` 同时 import `foundation.Image`（Composable）
+与 `icons.rounded.Image`（图标）会撞名，改用 `PhotoLibrary`；全仓扫过没有其它同类冲突。
+
 ### 2026-12-08（八）：修终端 cookie 约定路径不生效
 
 现象：文件确实写到了 `/data/local/tmp/eta/.eta-cookies/`，`curl -b` 显式指定能通，
