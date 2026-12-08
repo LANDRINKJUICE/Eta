@@ -493,6 +493,23 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-08（六）：站点界面补全
+
+沿用 Eta 的 `ScaffoldPage + Card + BasicComponent/ArrowPreference/SwitchPreference` 组合，不引入新控件。
+
+**列表 `SitesScreen`**：分「内置 / 导入」两组；每行 40dp 圆角彩色首字母头像（颜色按 id 稳定散列）、
+站名、登录状态（已登录用主色）、能力数、右侧开关与箭头。导入站点为空时给 `ListEmptyState`
+并把「导入」做成按钮。点行 → 详情，点开关启停；`ON_RESUME` 重读登录态。
+
+**详情 `SiteDetailScreen`**：启用开关 + 打开登录页；能力清单（每条显示 title/description，
+写操作标红，点击即试跑，运行中显示「正在试跑…」）；网络信息（域名 / 来源页 / 来源：内置或导入）；
+删除仅对导入站点出现。顶部刷新按钮试跑第一个操作。
+
+**`SiteTester`**：界面试跑直接复用 `SiteOperationRunner`（和模型同一条路径），
+返回状态、条数与预览，弹窗展示——「界面能跑通 = 模型能跑通」。
+
+路由：新增 `AppRoute.SiteDetail`，入口仍是「设置 → 工具 → 站点」。
+
 ### 2026-12-08（五）：补全——内置签名器、卡片图片、试跑
 
 **内置签名器（`SiteSigners`）**：md5 / md5_upper / sha1 / sha256 / sha256_upper /
