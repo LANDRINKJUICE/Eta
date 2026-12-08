@@ -1136,6 +1136,7 @@
   <string name="sites_empty_summary">粘贴一份站点 JSON，agent 就能带着你的登录态使用这个站点。</string>
   <string name="sites_enable">启用</string>
   <string name="sites_enable_summary">关掉后，agent 不能用这个站点。</string>
+  <string name="sites_login_hint_title">登录态检查</string>
   <string name="sites_login_section">登录</string>
   <string name="sites_capabilities">能力</string>
   <string name="sites_capabilities_count">%1$d 个能力</string>

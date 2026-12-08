@@ -43,6 +43,24 @@ internal class SiteSessions private constructor(
         return cookies.any { it.name == site.loginCookie && it.value.isNotBlank() }
     }
 
+    /**
+     * 登录态判定的补充说明：只在"看起来该登录却没登录"时给一句可执行的提示。
+     *
+     * 场景：站点定义里的 loginCookie 名字写错了（例如抖音写成 `session` 而实际叫 `sessionid`），
+     * 界面上就一直显示未登录，用户完全不知道是自己填错了。
+     * 这里不去猜哪个才是对的，只把"有这个站点 cookie 但匹配不上你填的名字"这件事说出来。
+     */
+    fun loginHint(site: SiteDefinition): String? {
+        cookieReadError?.let { return "读取浏览器登录态失败：$it" }
+        if (site.loginCookie.isBlank()) return null
+        if (isLoggedIn(site)) return null
+        val cookies = cookiesFor(site).orEmpty()
+        if (cookies.isEmpty()) return null
+        return "这个站点有 ${cookies.size} 个 cookie，但没有名为「${site.loginCookie}」的。" +
+            "如果你确实登录过，多半是站点定义里的 login.cookie 写错了；" +
+            "可以编辑定义改成真实存在的 cookie 名，或留空表示任意非空 cookie 即视为已登录。"
+    }
+
     /** 只有登记过的站点才带 Referer 与桌面 UA；其它站点保持原样，不做任何身份提示。 */
     fun headersFor(url: String): Map<String, String> {
         val site = match(hostOf(url) ?: return emptyMap()) ?: return emptyMap()

@@ -199,6 +199,45 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `schema constraints are actually enforced`() {
+        val operation = SiteOperation(
+            siteId = "douyin",
+            name = "hot",
+            title = "热搜",
+            description = "热搜榜",
+            writes = false,
+            parametersJson = """{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":50},"mode":{"type":"string","enum":["a","b"]}},"additionalProperties":false}""",
+            request = SiteRequest(
+                mode = "http",
+                page = "https://example.com/",
+                method = "GET",
+                url = "https://example.com/api",
+                query = emptyMap(),
+                body = null,
+                contentType = "application/json",
+                sign = "",
+            ),
+            extract = "",
+            card = null,
+            modelText = "",
+        )
+        // 类型不对：之前 limit:"abc" 会直接放行
+        assertTrue(SiteArguments.validate(operation, JSONObject().put("limit", "abc")) != null)
+        // 超上限：之前 limit:100 也不拦
+        assertTrue(SiteArguments.validate(operation, JSONObject().put("limit", 100)) != null)
+        // 低于下限
+        assertTrue(SiteArguments.validate(operation, JSONObject().put("limit", 0)) != null)
+        // 非整数
+        assertTrue(SiteArguments.validate(operation, JSONObject().put("limit", 1.5)) != null)
+        // enum 之外
+        assertTrue(SiteArguments.validate(operation, JSONObject().put("mode", "z")) != null)
+        // 合法值通过
+        assertNull(SiteArguments.validate(operation, JSONObject().put("limit", 20)))
+        assertNull(SiteArguments.validate(operation, JSONObject().put("limit", "20")))
+        assertNull(SiteArguments.validate(operation, JSONObject().put("mode", "a")))
+    }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",

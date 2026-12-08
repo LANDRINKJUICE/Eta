@@ -74,6 +74,8 @@ internal fun SiteDetailScreen(
     var loggedIn by remember { mutableStateOf(false) }
     // 内置站点是否被用户改过：改过就必须显示出来，否则看不出当前用的是哪份定义。
     var overridden by remember { mutableStateOf(false) }
+    // cookie 名写错时的提示：不显示的话界面只说"未登录"，用户不知道是自己填错了。
+    var loginHint by remember { mutableStateOf<String?>(null) }
     var showDelete by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf<String?>(null) }
     var testResult by remember { mutableStateOf<JSONObject?>(null) }
@@ -100,6 +102,7 @@ internal fun SiteDetailScreen(
                     loggedIn = target != null && sessions.isLoggedIn(target),
                     overridden = SiteStore.isOverridden(context, siteId),
                     readFailure = sessions.readFailure(),
+                    loginHint = target?.let { sessions.loginHint(it) },
                 )
             }
         }
@@ -109,6 +112,7 @@ internal fun SiteDetailScreen(
             loggedIn = snapshot.loggedIn
             overridden = snapshot.overridden
             loadError = snapshot.readFailure
+            loginHint = snapshot.loginHint
         }.onFailure { failure ->
             loadError = failure.message ?: failure.javaClass.simpleName
         }
@@ -389,6 +393,12 @@ internal fun SiteDetailScreen(
                     ),
                     onClick = { openLoginPage(context, current) },
                 )
+                loginHint?.let { hint ->
+                    BasicComponent(
+                        title = stringResource(R.string.sites_login_hint_title),
+                        summary = hint,
+                    )
+                }
             }
         }
 
@@ -587,4 +597,5 @@ private data class SiteSnapshot(
     val loggedIn: Boolean,
     val overridden: Boolean,
     val readFailure: String?,
+    val loginHint: String?,
 )

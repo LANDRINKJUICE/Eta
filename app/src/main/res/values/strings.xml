@@ -1154,6 +1154,7 @@
   <string name="sites_empty_summary">Paste a site JSON to teach the agent how to use that site with your login.</string>
   <string name="sites_enable">Enabled</string>
   <string name="sites_enable_summary">Turned off, the agent cannot use this site.</string>
+  <string name="sites_login_hint_title">Sign-in check</string>
   <string name="sites_login_section">Sign-in</string>
   <string name="sites_capabilities">Capabilities</string>
   <string name="sites_capabilities_count">%1$d capabilities</string>

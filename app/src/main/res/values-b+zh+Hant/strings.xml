@@ -1486,6 +1486,7 @@
   <string name="sites_empty_summary">貼上一份站點 JSON，agent 就能帶著你的登入狀態使用這個站點。</string>
   <string name="sites_enable">啟用</string>
   <string name="sites_enable_summary">關掉後，agent 不能用這個站點。</string>
+  <string name="sites_login_hint_title">登入狀態檢查</string>
   <string name="sites_login_section">登入</string>
   <string name="sites_capabilities">能力</string>
   <string name="sites_capabilities_count">%1$d 個能力</string>

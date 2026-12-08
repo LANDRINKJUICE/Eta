@@ -93,6 +93,8 @@ internal class SiteTools(private val context: Context) {
                     // 内置站点被用户改过：模型据此知道"这份定义不是代码里那份"。
                     .put("overridden", site.builtin && SiteStore.isOverridden(context, site.id))
                     .put("login_url", site.loginUrl)
+                    // cookie 名写错时给一句提示，否则界面只显示未登录，用户不知道是自己填错了。
+                    .apply { sessions.loginHint(site)?.let { put("login_hint", it) } }
                     .put(
                         "tools",
                         JSONArray().also { list ->
@@ -153,12 +155,20 @@ internal class SiteTools(private val context: Context) {
                         "next",
                         if (site.operations.isEmpty()) {
                             "已导入并启用，但这份定义没有 operations，只有登录态可用于 fetch_url。" +
-                                "要让 agent 能做具体操作，在 JSON 里加 operations 再重新导入。"
+                                "要让 agent 能做具体操作，在 JSON 里加 operations 再重新导入；" +
+                                "template 字段给了可直接改的完整示例（含 request/extract/card 的写法）。"
                         } else {
                             "已导入并启用，可用工具：${site.operations.joinToString { it.toolName() }}。" +
                                 "登录态从浏览器读：让用户到站点页点这一行登录一次再调用。"
                         },
                     )
+                    .apply {
+                        // 没有 operations 时最需要示例；给了就直接照着改，不用去翻源码。
+                        if (site.operations.isEmpty()) {
+                            put("template", SITE_TEMPLATE)
+                            put("template_hint", TEMPLATE_HINT)
+                        }
+                    }
             },
             onFailure = { error -> invalidSite("site_add", error.message) },
         )
@@ -246,12 +256,7 @@ internal class SiteTools(private val context: Context) {
         tool,
         "INVALID_SITE",
         message ?: "站点定义不合法",
-    ).put("template", SITE_TEMPLATE).put(
-        "template_hint",
-        "把 template 里的字段换成你的站点：domains 只写主域；operations 每条会变成一个工具 site_<id>_<name>；" +
-            "request.mode 用 http 直接请求接口，用 page 在站点页面里发请求（能带 UA/指纹/页面签名函数）；" +
-            "extract 支持 $.a.b、$.a[*]；card 里用 \${item.字段名} 取当前条目的值。",
-    )
+    ).put("template", SITE_TEMPLATE).put("template_hint", TEMPLATE_HINT)
 
     private fun failure(tool: String, code: String, message: String): JSONObject =
         JSONObject().put("ok", false).put("tool", tool).put("code", code).put("message", message)
@@ -296,3 +301,10 @@ private val SITE_TEMPLATE = JSONObject(
     }
     """.trimIndent(),
 )
+
+/** 模板字段说明：导入失败与"没有 operations"时共用同一份。 */
+private const val TEMPLATE_HINT =
+    "把 template 里的字段换成你的站点：domains 只写主域；operations 每条会变成一个工具 site_<id>_<name>；" +
+        "request.mode 用 http 直接请求接口，用 page 在站点页面里发请求（能带 UA/指纹/页面签名函数）；" +
+        "extract 支持 $.a.b、$.a[*]、$.a[0:20]（切片）；card 里用 \${item.字段名} 取当前条目的值；" +
+        "parameters 里写 type/minimum/maximum，调用时会真的校验。"

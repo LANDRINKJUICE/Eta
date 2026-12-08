@@ -342,7 +342,10 @@ internal class AgentLocalTools(
             // 定义里声明了哪些参数、哪些必填、默认值是什么：试跑失败时一眼看出是不是参数没给对。
             .put("declared_parameters", JSONObject(SiteArguments.defaults(operation)))
             .put("required_parameters", JSONArray(SiteArguments.required(operation)))
-            .put("preview", result.optString("data").take(2_000))
+            // SiteTester 返回的字段名是 preview / preview_chars，不是 data。
+            // 原来这里读 data，所以 preview 永远是空串、preview_chars 却因为
+            // SiteTester 内部算过而有值——两个字段自相矛盾。
+            .put("preview", result.optString("preview"))
             .put("preview_chars", result.optInt("preview_chars", 0))
             .toString()
     }

@@ -39,6 +39,11 @@ internal class SiteOperationRunner(
             return failure(operation, "SITE_DISABLED", "${operation.siteId} 在站点页被关掉了，先打开开关")
         }
         currentSiteId = operation.siteId
+        // 先按 schema 校验：声明了 type/minimum/maximum 就要真的执行，
+        // 否则 limit:"abc" 或超上限都能发出去，站点那边只会给个看不懂的错。
+        SiteArguments.validate(operation, args)?.let { problem ->
+            return failure(operation, "SITE_ARGS_INVALID", problem)
+        }
         // 先填参数默认值，再被实际传参覆盖；否则 `${page}` 这种可选参数会被当成"缺参数"。
         val values = SiteArguments.resolve(operation, args)
         // 签名常用到的三个派生量，模板里可用 ${ts} / ${nonce} / ${path}。
@@ -250,6 +255,7 @@ internal class SiteOperationRunner(
         if (itemTemplate != null && items is JSONArray) {
             val rendered = JSONArray()
             var downloadedImages = 0
+            var budgetLeft = IMAGE_BUDGET_BYTES
             for (index in 0 until minOf(items.length(), MAX_CARD_ITEMS)) {
                 val element = items.opt(index)
                 val scoped = values + mapOf(
@@ -258,11 +264,12 @@ internal class SiteOperationRunner(
                 )
                 val item = renderItem(itemTemplate, element, scoped)
                 val image = item.optString("image")
-                if (image.isNotBlank() && downloadedImages < MAX_DOWNLOADED_IMAGES) {
-                    val local = downloadImage(image) ?: ""
-                    if (local.isNotEmpty()) {
-                        item.put("image", local)
+                if (image.isNotBlank() && downloadedImages < MAX_DOWNLOADED_IMAGES && budgetLeft > 0) {
+                    val downloaded = downloadImage(image, budgetLeft)
+                    if (downloaded != null) {
+                        item.put("image", downloaded.first)
                         downloadedImages += 1
+                        budgetLeft -= downloaded.second
                     } else {
                         item.remove("image")
                     }
@@ -315,7 +322,7 @@ internal class SiteOperationRunner(
      * 走站点通道（带 cookie 与 Referer），pixiv / 小红书这类防盗链的图才拿得下来。
      * 单张失败只影响那一张，返回 null 由上层显示占位。
      */
-    private fun downloadImage(url: String): String? {
+    private fun downloadImage(url: String, budgetLeft: Long): Pair<String, Long>? {
         if (!url.startsWith("http://") && !url.startsWith("https://")) return null
         return runCatching {
             val site = SiteCatalog.all(context).firstOrNull { it.id == currentSiteId }
@@ -336,6 +343,13 @@ internal class SiteOperationRunner(
                 return null
             }
             if (response.status !in 200..299 || response.bytes.isEmpty()) return null
+            // 超出剩余字节预算就不下：宁可少几张图，也不要把几十 MB 写进用户存储。
+            if (response.bytes.size > budgetLeft) {
+                io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_card_image_budget") {
+                    "卡片图片超出预算跳过：${url.take(120)}（${response.bytes.size}B）"
+                }
+                return null
+            }
             // 落 filesDir 而不是 cacheDir：卡片 JSON 会持久化到会话，图片被系统清缓存后就会变空白。
             val directory = File(context.filesDir, "site-cards").apply { mkdirs() }
             val extension = when (response.contentType?.substringBefore(';')?.trim()?.lowercase()) {
@@ -346,7 +360,7 @@ internal class SiteOperationRunner(
             }
             val file = File(directory, "card_${System.currentTimeMillis()}_${url.hashCode()}.$extension")
             file.writeBytes(response.bytes)
-            file.absolutePath
+            file.absolutePath to response.bytes.size.toLong()
         }.getOrElse { error ->
             io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_card_image_failed") {
                 "卡片图片下载失败：${url.take(120)} -> ${error.javaClass.simpleName}: ${error.message}"
@@ -399,6 +413,7 @@ internal class SiteOperationRunner(
         "SITE_RATE_LIMITED" -> "站点限流了，等一会儿再试，或减少调用频率"
         "SITE_NOT_FOUND" -> "接口路径可能变了；检查站点 JSON 里的 request.url/path"
         "SITE_ARGS_MISSING" -> "把提示里列出的参数补齐再调用"
+        "SITE_ARGS_INVALID" -> "按提示把参数改成合法值；参数的类型与范围写在站点定义的 parameters 里"
         "SITE_NOT_JSON" -> "多半返回了登录页或风控页：先确认已登录，再考虑换接口"
         "SITE_EXTRACT_MISSING" -> "接口结构可能改了；用 site_test 看预览，再修 extract 路径"
         "SITE_EMPTY_BODY" -> "站点返回空内容；稍后重试或换接口"
@@ -417,7 +432,16 @@ internal class SiteOperationRunner(
 
     private companion object {
         const val MAX_CARD_ITEMS = 20
-        const val MAX_DOWNLOADED_IMAGES = 8
+
+        /**
+         * 卡片图片下载额度。
+         *
+         * 原来固定 8 张：B站返回 20 条、Pixiv 60 条，第 9 条起全是 image_remote_only，
+         * 会话不渲染外链图，卡片里大半没图。改成按"总字节预算"控制而不是按张数——
+         * 缩略图（B站 @480w 约 12KB）能下很多张，原图（几百 KB）会早早触顶。
+         */
+        const val MAX_DOWNLOADED_IMAGES = MAX_CARD_ITEMS
+        const val IMAGE_BUDGET_BYTES = 6L * 1024 * 1024
     }
 }
 
