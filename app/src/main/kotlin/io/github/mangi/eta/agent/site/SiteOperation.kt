@@ -181,6 +181,9 @@ internal object Template {
         return missing
     }
 
+    /** `${item.x}` 匹配（含内嵌在字符串中间的情况）。 */
+    val ITEM_MARKER = Regex("\\$\\{item((?:\\.[^}]*)?)}")
+
     fun apply(template: String, values: Map<String, String>): String {
         val marker = '$' + "{"
         if (!template.contains(marker)) return template
@@ -203,5 +206,32 @@ internal object Template {
             index = end + 1
         }
         return builder.toString()
+    }
+}
+
+/**
+ * 卡片文本清洗。接口返回的字符串有三种常见污染，都必须在这里处理掉：
+ * - 搜索结果标题带 `<em class="keyword">` 高亮标签；
+ * - 封面是协议相对写法 `//i0.hdslb.com/...`，不补协议下载不了；
+ * - `&amp;` / `&quot;` 之类的转义实体会原样显示给用户。
+ */
+internal object CardText {
+    private val TAG = Regex("<[^>]{1,200}>")
+
+    fun clean(value: String): String {
+        if (value.isEmpty()) return value
+        var text = value
+        if (text.startsWith("//")) text = "https:$text"
+        // 先解实体再剥标签：&lt;em&gt; 解完才该被当标签处理；&amp; 放最后，避免二次解码。
+        if ('&' in text) {
+            text = text.replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&nbsp;", " ")
+                .replace("&amp;", "&")
+        }
+        if ('<' in text && '>' in text) text = text.replace(TAG, "")
+        return text.trim()
     }
 }

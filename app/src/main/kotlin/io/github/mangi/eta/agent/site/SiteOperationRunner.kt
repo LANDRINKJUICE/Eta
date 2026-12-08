@@ -286,21 +286,24 @@ internal class SiteOperationRunner(
     private fun renderItem(template: JSONObject, element: Any?, scoped: Map<String, String>): JSONObject {
         val item = JSONObject()
         template.keys().forEach { key ->
-            item.put(key, resolveValue(template.optString(key), element, scoped))
+            item.put(key, CardText.clean(resolveValue(template.optString(key), element, scoped)))
         }
         return item
     }
 
+    /**
+     * 模板取值。`${item.x}` 支持**嵌在字符串中间**：`"${item.pic}@480w_270h_1c.webp"`
+     * 这种拼后缀的写法很常见（bilibili 图床靠后缀出缩略图），只匹配整串会让它静默变空。
+     */
     private fun resolveValue(raw: String, element: Any?, scoped: Map<String, String>): String {
         if (raw.startsWith("$.") || raw == "$") {
             return scalarToString(JsonPath.select(element, raw))
         }
-        val itemPattern = Regex("\\$\\{item(\\.[^}]*)?}")
-        if (itemPattern.matches(raw)) {
-            val suffix = itemPattern.matchEntire(raw)?.groupValues?.get(1).orEmpty()
-            return scalarToString(JsonPath.select(element, "$" + suffix))
+        if (!raw.contains(Template.ITEM_MARKER)) return Template.apply(raw, scoped)
+        return Template.ITEM_MARKER.replace(raw) { match ->
+            val suffix = match.groupValues[1]
+            scalarToString(JsonPath.select(element, "$" + suffix))
         }
-        return Template.apply(raw, scoped)
     }
 
     /**
@@ -323,6 +326,12 @@ internal class SiteOperationRunner(
                 // 传输层上限 2MB；图片超限时截断会解码失败，这里沿用上限即可。
                 maxBytes = WebHttpTransport.MAX_RESPONSE_BYTES,
             )
+            if (response.truncated) {
+                io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_card_image_too_large") {
+                    "卡片图片超过 2MB 被截断，跳过：${url.take(120)}"
+                }
+                return null
+            }
             if (response.status !in 200..299 || response.bytes.isEmpty()) return null
             // 落 filesDir 而不是 cacheDir：卡片 JSON 会持久化到会话，图片被系统清缓存后就会变空白。
             val directory = File(context.filesDir, "site-cards").apply { mkdirs() }

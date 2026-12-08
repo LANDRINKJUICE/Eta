@@ -23,6 +23,41 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `card text strips highlight tags and decodes entities`() {
+        assertEquals(
+            "12月8日 光遇 季蜡位置",
+            CardText.clean("""12月8日 <em class="keyword">光遇</em> 季蜡位置"""),
+        )
+        assertEquals("A & B", CardText.clean("A &amp; B"))
+        // 先解实体再剥标签：否则 &lt;em&gt; 会被原样显示
+        assertEquals("标题", CardText.clean("&lt;em&gt;标题&lt;/em&gt;"))
+        assertEquals("说 \"引号\"", CardText.clean("说 &quot;引号&quot;"))
+    }
+
+    @Test
+    fun `card text turns protocol relative image urls into https`() {
+        // bilibili 封面就是这种写法，不补协议下载会直接失败
+        assertEquals(
+            "https://i0.hdslb.com/bfs/archive/a.jpg",
+            CardText.clean("//i0.hdslb.com/bfs/archive/a.jpg"),
+        )
+        assertEquals("https://x.com/a.jpg", CardText.clean("https://x.com/a.jpg"))
+        assertEquals("", CardText.clean(""))
+    }
+
+    @Test
+    fun `item marker matches inline interpolation not only whole string`() {
+        // bilibili 图床靠后缀出缩略图：{item.pic} 后面直接拼 @480w_270h_1c.webp
+        val inline = "\${item.pic}@480w_270h_1c.webp"
+        val match = Template.ITEM_MARKER.find(inline)
+        assertTrue(match != null)
+        assertEquals(".pic", match?.groupValues?.get(1))
+        // 后缀必须留在匹配之外，否则会被当成路径的一部分
+        assertEquals("@480w_270h_1c.webp", inline.removeRange(match!!.range))
+        assertEquals(".title", Template.ITEM_MARKER.find("\${item.title}")?.groupValues?.get(1))
+    }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",

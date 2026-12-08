@@ -32,6 +32,44 @@ internal object SiteCatalog {
             "Chrome/131.0.0.0 Safari/537.36"
 
     /**
+     * bilibili 视频搜索：WBI 搜索接口免登录可用，返回标题/UP主/播放量/时长/封面。
+     *
+     * 封面 `pic` 是协议相对写法（`//i0.hdslb.com/...`），渲染时补 https 后再下载。
+     * 结果标题带 `<em class="keyword">` 高亮标签，渲染时会剥掉。
+     */
+    private val BILIBILI_SEARCH_VIDEO = SiteOperation(
+        siteId = "bilibili",
+        name = "search_video",
+        title = "搜视频",
+        description = "按关键词搜索 bilibili 视频，返回标题、UP主、播放量、时长与封面。默认按综合排序。",
+        writes = false,
+        parametersJson = "{\"type\":\"object\",\"properties\":{\"keyword\":{\"type\":\"string\",\"description\":\"搜索关键词\"},\"page\":{\"type\":\"integer\",\"description\":\"页码，从 1 开始\",\"default\":1}},\"required\":[\"keyword\"],\"additionalProperties\":false}",
+        request = SiteRequest(
+            mode = "http",
+            page = "https://www.bilibili.com/",
+            method = "GET",
+            url = "https://api.bilibili.com/x/web-interface/wbi/search/type",
+            query = mapOf(
+                "search_type" to "video",
+                "keyword" to "\${keyword}",
+                "page" to "\${page}",
+            ),
+            body = null,
+            contentType = "application/json",
+            sign = "",
+        ),
+        extract = "$.data.result[*]",
+        card = JSONObject(
+            "{\"kind\":\"gallery\",\"title\":\"bilibili · 搜视频\",\"subtitle\":\"\${keyword}\",\"item\":{" +
+                "\"title\":\"\${item.title}\",\"subtitle\":\"\${item.author}\"," +
+                "\"meta\":\"▶ \${item.play} · \${item.duration}\"," +
+                // 图床缩略后缀：原图 340KB~850KB，480w 只有 12KB，一张卡片 8 张图省下好几 MB 流量。
+                "\"image\":\"\${item.pic}@480w_270h_1c.webp\"}}",
+        ),
+        modelText = "bilibili 搜索「\${keyword}」返回 \${count} 条，封面已展示在会话里。",
+    )
+
+    /**
      * pixiv 搜索插画：热门优先，返回标题/作者/收藏数 + 缩略图。
      *
      * 用 `ajax/search/artworks/{keyword}`；图片走 `pximg.net`，下载时靠站点 Referer 过防盗链。
@@ -78,6 +116,7 @@ internal object SiteCatalog {
             loginUrl = "https://passport.bilibili.com/login",
             loginCookie = "SESSDATA",
             referer = "https://www.bilibili.com/",
+            operations = listOf(BILIBILI_SEARCH_VIDEO),
         ),
         SiteDefinition(
             id = "pixiv",

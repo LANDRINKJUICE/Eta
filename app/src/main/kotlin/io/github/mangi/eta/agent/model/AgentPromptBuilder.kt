@@ -190,7 +190,9 @@ internal object AgentPromptBuilder {
                 systemMessage(
                     "站点是「带用户登录态访问某个网站」的通道：site_list 查看有哪些站点、是否已登录、能做什么；" +
                         "site_add 用一份站点 JSON 增加自定义站点；site_set_enabled 开关；site_remove 删除导入的站点；" +
-                        "site_test 用当前登录态试跑一个操作。以 site_<站点>_<操作> 命名的工具是站点自己声明的具体能力，直接调用即可。" +
+                        "site_test 用当前登录态试跑一个操作。以 site_<站点>_<操作> 命名的工具是站点自己声明的具体能力，直接调用即可；" +
+                        "要搜视频/番剧/商品这类带封面的内容，优先用对应站点的 site_ 工具（例如 site_bilibili_search_video），" +
+                        "它返回的封面会直接显示在会话里；不要用 search_images 代替站点内搜索，两者数据源不同。" +
                         "站点没登录时不要假装能取到数据，提示用户去「设置 → 工具 → 站点」登录一次；" +
                         "操作失败时返回里有 code、message 和 hint，把这三项如实转述给用户（含 code 原文），" +
                         "不要改写成「失败了」这种笼统说法，也不要自己编造原因；hint 是可以直接照做的下一步。",
