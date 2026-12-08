@@ -71,11 +71,13 @@ internal class SiteSessions private constructor(
         sites.associate { site ->
             val domain = site.domains.first()
             site.id to cookiesByDomain[domain].orEmpty().map { cookie ->
+                // WebView 只给值，不给 HttpOnly 标记；统一加 #HttpOnly_ 前缀，
+                // curl 会照常发送，而不会当成注释行丢掉（SESSDATA 这类关键 cookie 就是 HttpOnly）。
                 listOf(
-                    ".$domain",
+                    "#HttpOnly_.$domain",
                     "TRUE",
                     "/",
-                    "FALSE",
+                    "TRUE",
                     "0",
                     cookie.name,
                     cookie.value,

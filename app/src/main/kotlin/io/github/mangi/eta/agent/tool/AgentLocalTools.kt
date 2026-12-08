@@ -210,14 +210,22 @@ internal class AgentLocalTools(
     /**
      * 终端看不到 WebView 的 cookie：进终端前把已登录站点落成 Netscape 文件。
      *
-     * 走 root 写 `/data/local/tmp/eta/.eta-cookies/`，Linux 侧同一份文件在 `/workspace/.eta-cookies/`；
-     * 写失败只记日志，不谎报成功。
+     * 每次进终端前**重新读一遍** WebView 的 cookie（而不是用本次 run 开始时的快照）：
+     * 页面刷新会让 cookie 续期，静态文件迟早过期。写失败只记日志，不谎报成功。
      */
     private fun refreshSiteCookies() {
-        SiteCookieExport.export(siteSessions) { path, content ->
-            val directory = path.substringBeforeLast('/')
+        val fresh = SiteSessions.current(context)
+        SiteCookieExport.export(fresh) { path, content ->
             rootCommandExecutor.execute(
-                command = "mkdir -p '$directory' && cat > '$path'",
+                command = buildString {
+                    append("mkdir -p '").append(SiteCookieExport.ANDROID_DIR).append("' && ")
+                    append("cat > '").append(path).append("' && ")
+                    append("chmod 600 '").append(path).append("' && ")
+                    // 约定路径用软链指到物理目录：Android 侧与 Linux 侧读同一份文件。
+                    append("mkdir -p /root/.eta && ")
+                    append("ln -sfn '").append(SiteCookieExport.ANDROID_DIR).append("' ")
+                    append("'").append(SiteCookieExport.CANONICAL_DIR).append("'")
+                },
                 timeoutMillis = SITE_COOKIE_EXPORT_TIMEOUT_MS,
                 maxOutputBytes = 4 * 1024,
                 input = content,
