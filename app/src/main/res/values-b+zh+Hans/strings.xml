@@ -1094,6 +1094,10 @@
   <string name="browser_desktop_mode_on">桌面版网站 · 已开</string>
   <string name="route_sites">站点</string>
   <string name="sites_hint">开着，agent 就能用你在浏览器里登录过的这个站点。</string>
+  <string name="sites_import">导入站点</string>
+  <string name="sites_import_hint">粘贴站点 JSON</string>
+  <string name="sites_import_confirm">导入</string>
+  <string name="sites_import_failed">导入失败：%1$s</string>
   <string name="sites_login">打开登录页</string>
   <string name="sites_login_state">已登录</string>
   <string name="sites_logout_state">未登录</string>

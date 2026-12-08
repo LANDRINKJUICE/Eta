@@ -1,7 +1,13 @@
 package io.github.mangi.eta.ui.screens.sites
 
 import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,15 +24,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
-import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
 import io.github.mangi.eta.agent.site.SiteCatalog
 import io.github.mangi.eta.agent.site.SiteDefinition
 import io.github.mangi.eta.agent.site.SiteSessions
+import io.github.mangi.eta.agent.site.SiteStore
 import io.github.mangi.eta.data.repository.SiteSettingsRepository
+import io.github.mangi.eta.ui.components.DialogActions
 import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.ScaffoldPage
+import io.github.mangi.eta.ui.components.TopBarActionButton
+import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
 import io.github.mangi.eta.ui.screens.browser.AgentBrowserActivity
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,6 +42,12 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassTextField
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.glass.Add
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 站点页：一行一站。
@@ -46,6 +60,9 @@ internal fun SitesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf<List<SiteRow>>(emptyList()) }
+    var showImport by remember { mutableStateOf(false) }
+    var importError by remember { mutableStateOf<String?>(null) }
+    val importText = remember { TextFieldState() }
 
     suspend fun refresh() {
         rows = withContext(Dispatchers.IO) { loadRows(context) }
@@ -63,7 +80,60 @@ internal fun SitesScreen(onBack: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    ScaffoldPage(title = stringResource(R.string.route_sites), onBack = onBack) {
+    ScaffoldPage(
+        title = stringResource(R.string.route_sites),
+        onBack = onBack,
+        actions = {
+            TopBarActionButton(
+                icon = MiuixIcons.Glass.Add,
+                contentDescription = stringResource(R.string.sites_import),
+                onClick = {
+                    importError = null
+                    importText.setTextAndPlaceCursorAtEnd("")
+                    showImport = true
+                },
+            )
+        },
+        overlay = {
+            GlassDialog(
+                show = showImport,
+                backdrop = currentGlassOverlayBackdrop(),
+                title = stringResource(R.string.sites_import),
+                summary = stringResource(R.string.sites_import_hint),
+                onDismissRequest = { showImport = false },
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GlassTextField(
+                        state = importText,
+                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
+                        label = stringResource(R.string.sites_import_hint),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    importError?.let { message ->
+                        Text(
+                            text = stringResource(R.string.sites_import_failed, message),
+                            color = MiuixTheme.colorScheme.error,
+                            style = MiuixTheme.textStyles.body2,
+                        )
+                    }
+                    DialogActions(
+                        confirmText = stringResource(R.string.sites_import_confirm),
+                        onCancel = { showImport = false },
+                        onConfirm = {
+                            SiteStore.import(context, importText.text.toString())
+                                .onSuccess {
+                                    showImport = false
+                                    scope.launch { refresh() }
+                                }
+                                .onFailure { failure ->
+                                    importError = failure.message ?: context.getString(R.string.sites_import_failed, "")
+                                }
+                        },
+                    )
+                }
+            }
+        },
+    ) {
         item(key = "sites_title") {
             SmallTitle(stringResource(R.string.route_sites))
         }
@@ -88,7 +158,7 @@ internal fun SitesScreen(onBack: () -> Unit) {
                                 },
                             )
                         },
-                        onClick = { openLoginPage(context, row.site, scope) },
+                        onClick = { openLoginPage(context, row.site) },
                     )
                 }
             }
@@ -106,8 +176,9 @@ private data class SiteRow(
 )
 
 private fun loadRows(context: Context): List<SiteRow> {
-    val sessions = SiteSessions.load(SiteCatalog.builtin)
-    return SiteCatalog.builtin.map { site ->
+    val all = SiteCatalog.all(context)
+    val sessions = SiteSessions.load(all)
+    return all.map { site ->
         SiteRow(
             site = site,
             enabled = SiteSettingsRepository.isEnabled(context, site.id),
@@ -120,13 +191,12 @@ private fun loadRows(context: Context): List<SiteRow> {
  * 打开该站点的登录页。
  *
  * 用独立会话 key：登录时不打断 agent 正在用的页面，登录完 cookie 仍落在同一份 WebView 库里。
- * 导航在 IO 线程发起；失败不抛——页面已经打开，用户能自己点。
+ * 地址随 Intent 一起交给浏览器窗口，由它在挂界面之前发起导航——不在这里抢跑，
+ * 否则会和界面接管页面相互打断，表现就是"点了没反应、要再点一次"。
  */
-private fun openLoginPage(context: Context, site: SiteDefinition, scope: CoroutineScope) {
+private fun openLoginPage(context: Context, site: SiteDefinition) {
     val sessionKey = "site-login-${site.id}"
-    val session = BrowserSessionRegistry.get(sessionKey)
-    context.startActivity(AgentBrowserActivity.createIntent(context, sessionKey))
-    scope.launch(Dispatchers.IO) {
-        runCatching { session.navigateFromUser(context.applicationContext, site.loginUrl) }
-    }
+    context.startActivity(
+        AgentBrowserActivity.createIntent(context, sessionKey, site.loginUrl),
+    )
 }

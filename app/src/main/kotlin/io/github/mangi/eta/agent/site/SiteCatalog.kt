@@ -18,6 +18,8 @@ internal data class SiteDefinition(
     val referer: String,
     /** 部分站点对移动端 UA 返回另一套结构，这里统一用桌面 UA。 */
     val desktopUa: Boolean = true,
+    /** 内置站点写在代码里；导入的站点写在文件里。界面据此决定能不能删。 */
+    val builtin: Boolean = true,
 )
 
 internal object SiteCatalog {
@@ -54,12 +56,8 @@ internal object SiteCatalog {
 
     fun byId(id: String): SiteDefinition? = builtin.firstOrNull { it.id == id }
 
-    /** 按主机名匹配站点：`api.bilibili.com` 命中 `bilibili.com`，未知主机返回 null。 */
-    fun byHost(host: String): SiteDefinition? {
-        val normalized = host.lowercase().trimEnd('.')
-        if (normalized.isEmpty()) return null
-        return builtin.firstOrNull { site ->
-            site.domains.any { domain -> normalized == domain || normalized.endsWith(".$domain") }
-        }
-    }
+    /** 内置 + 导入的站点合成一张表；调用方不必区分来源。 */
+    fun all(context: android.content.Context): List<SiteDefinition> =
+        builtin + SiteStore.load(context)
+
 }

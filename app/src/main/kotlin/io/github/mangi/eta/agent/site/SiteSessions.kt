@@ -41,8 +41,7 @@ internal class SiteSessions private constructor(
 
     /** 只有登记过的站点才带 Referer 与桌面 UA；其它站点保持原样，不做任何身份提示。 */
     fun headersFor(url: String): Map<String, String> {
-        val site = SiteCatalog.byHost(hostOf(url) ?: return emptyMap()) ?: return emptyMap()
-        if (site !in sites) return emptyMap()
+        val site = match(hostOf(url) ?: return emptyMap()) ?: return emptyMap()
         return buildMap {
             put("Referer", site.referer)
             if (site.desktopUa) put("User-Agent", SiteCatalog.DESKTOP_UA)
@@ -52,7 +51,7 @@ internal class SiteSessions private constructor(
     /** 按 URL 取站点登录态；不是登记站点时返回 null。 */
     fun stateOf(url: String): SiteLoginState? {
         val host = hostOf(url) ?: return null
-        val site = SiteCatalog.byHost(host) ?: return null
+        val site = match(host) ?: return null
         val enabled = site in sites
         return SiteLoginState(
             siteId = site.id,
@@ -84,16 +83,21 @@ internal class SiteSessions private constructor(
             }
         }.filterValues { it.isNotEmpty() }
 
-    fun contains(host: String): Boolean {
-        val site = SiteCatalog.byHost(host) ?: return false
-        return site in sites
+    fun contains(host: String): Boolean = match(host) != null
+
+    /** 按主机名找站点：`api.bilibili.com` 命中 `bilibili.com`。 */
+    private fun match(host: String): SiteDefinition? {
+        val normalized = host.lowercase().trimEnd('.')
+        if (normalized.isEmpty()) return null
+        return sites.firstOrNull { site ->
+            site.domains.any { domain -> normalized == domain || normalized.endsWith(".$domain") }
+        }
     }
 
     /** 交给 OkHttp 的 cookie 来源；服务器下发的续期 cookie 会写回 WebView。 */
     fun cookieJar(): CookieJar = object : CookieJar {
         override fun loadForRequest(url: HttpUrl): List<Cookie> {
-            val site = SiteCatalog.byHost(url.host) ?: return emptyList()
-            if (site !in sites) return emptyList()
+            val site = match(url.host) ?: return emptyList()
             return cookiesByDomain[site.domains.first()].orEmpty()
                 .filter { cookie -> url.host == cookie.domain.trimStart('.') || url.host.endsWith("." + cookie.domain.trimStart('.')) }
         }

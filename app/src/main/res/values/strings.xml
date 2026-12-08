@@ -1112,6 +1112,10 @@
   <string name="browser_desktop_mode_on">Desktop site · on</string>
   <string name="route_sites">Sites</string>
   <string name="sites_hint">Turned on, the agent can use this site with your browser login.</string>
+  <string name="sites_import">Import site</string>
+  <string name="sites_import_hint">Paste site JSON</string>
+  <string name="sites_import_confirm">Import</string>
+  <string name="sites_import_failed">Import failed: %1$s</string>
   <string name="sites_login">Open login page</string>
   <string name="sites_login_state">Signed in</string>
   <string name="sites_logout_state">Not signed in</string>

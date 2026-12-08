@@ -292,7 +292,8 @@ internal class AgentBrowserSession(
         initialize(hostContext)
         val wasAlreadyControlling = userControlActive
         userControlActive = true
-        if (!wasAlreadyControlling) interruptCurrentAction(force = true)
+        // 只打断 agent 的动作；用户自己刚发起的导航要留着，否则打开登录页会白屏一次。
+        if (!wasAlreadyControlling) interruptCurrentAction(force = false)
         runOnMain {
             attachedContainer?.takeIf { it !== container }?.removeAllViews()
             attachedContainer = container

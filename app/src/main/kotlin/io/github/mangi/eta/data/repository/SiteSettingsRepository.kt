@@ -30,7 +30,7 @@ internal object SiteSettingsRepository {
     /** 内置站点的启用状态快照，供一次运行读取。 */
     fun enabledSites(context: Context): List<SiteDefinition> {
         val disabled = disabledSiteIds(context)
-        return SiteCatalog.builtin.filter { it.id !in disabled }
+        return SiteCatalog.all(context).filter { it.id !in disabled }
     }
 
     private fun preferences(context: Context) =

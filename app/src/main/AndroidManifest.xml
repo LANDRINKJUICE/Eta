@@ -92,6 +92,7 @@
         <activity
             android:name=".ui.screens.browser.AgentBrowserActivity"
             android:exported="false"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.Eta"
             android:windowSoftInputMode="adjustResize" />
 
