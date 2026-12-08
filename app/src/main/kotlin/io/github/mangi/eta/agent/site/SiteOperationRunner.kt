@@ -52,15 +52,19 @@ internal class SiteOperationRunner(
         values["path"] = android.net.Uri.parse(Template.apply(operation.request.url, values)).encodedPath.orEmpty()
 
         // 需要 token 的站点：从页面取一次并缓存。headers/url/body 里的 ${token} 都靠它。
-        val needsToken = operation.request.tokenSource.isNotBlank() && listOf(
+        val referencesToken = listOf(
             operation.request.url,
             operation.request.body.orEmpty(),
+            operation.request.signSource,
             operation.request.headers.values.joinToString(" "),
         ).any { it.contains("\${token}") }
-        if (needsToken) {
-            when (val token = resolveToken(operation)) {
-                null -> {}  // 取不到就不注入，让站点自己决定报 401 还是 403
-                else -> values["token"] = token
+        if (referencesToken) {
+            if (operation.request.tokenSource.isBlank()) {
+                // 引用了 ${token} 却没配 token_source：模板会把它替换成空串，
+                // 请求照发、站点报个看不懂的错。这种必须当场说清楚。
+                tokenFailure = "定义里用了 \${token}，但没写 token_source，没法从页面取 token"
+            } else {
+                resolveToken(operation)?.let { values["token"] = it }
             }
         }
 
@@ -224,7 +228,10 @@ internal class SiteOperationRunner(
             val action = step.optString("do").ifBlank {
                 return failure(operation, "SITE_STEP_INVALID", "第 ${index + 1} 步缺 do")
             }
-            val result = runCatching { session.runStep(context, step, operation.writes) }
+            // userInitiated 的意思是"用户亲自点的"，和 writes 无关。
+            // 站点操作永远是 agent 发起的，所以传 false：用户正在接管浏览器时就应该让路，
+            // 而不是因为它是写操作反而获得更高权限。
+            val result = runCatching { session.runStep(context, step, userInitiated = false) }
                 .getOrElse { error ->
                     return failure(
                         operation,
@@ -251,7 +258,10 @@ internal class SiteOperationRunner(
                     .put("step_code", payload.optString("code"))
             }
             if (action == "read" || action == "get_text" || action == "get_readable") {
-                readContent = payload?.optString("content").orEmpty()
+                // 浏览器 get_text / get_readable 返回的字段名是 text，不是 content。
+                // 读错名字不会报错，只会静默拿到空串——这一步差点又踩同一个坑。
+                readContent = payload.optString("text")
+                    .ifEmpty { payload.optString("content") }
             }
             performed.put(JSONObject().put("step", index + 1).put("do", action).put("ok", true))
         }
@@ -291,6 +301,17 @@ internal class SiteOperationRunner(
         val start = pagination.optInt("start", 1)
         val maxPages = pagination.optInt("max_pages", 5).coerceIn(1, 20)
         val until = pagination.optString("until", "")
+
+        // 页码参数必须真的被用到，否则每页请求完全相同，翻页只会重复同一批数据。
+        val paramUsed = operation.request.url.contains("{$param}") ||
+            operation.request.url.contains("\${$param}") ||
+            operation.request.query.values.any { it.contains("\${$param}") } ||
+            operation.request.body.orEmpty().contains("\${$param}")
+        if (!paramUsed) {
+            paginationStop = "pagination.param「$param」没在 url/query/body 里被引用，" +
+                "每页会请求同一份数据，已只取第 1 页；请把 query 里写成 \"${'$'}{$param}\""
+            return firstItems
+        }
 
         val merged = JSONArray()
         for (index in 0 until firstItems.length()) merged.put(firstItems.opt(index))
