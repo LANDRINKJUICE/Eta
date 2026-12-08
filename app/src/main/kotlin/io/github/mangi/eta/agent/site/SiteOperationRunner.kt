@@ -260,7 +260,8 @@ internal class SiteOperationRunner(
                 rawUrl = url,
                 method = "GET",
                 headers = headers,
-                maxBytes = 4 * 1024 * 1024,
+                // 传输层上限 2MB；图片超限时截断会解码失败，这里沿用上限即可。
+                maxBytes = WebHttpTransport.MAX_RESPONSE_BYTES,
             )
             if (response.status !in 200..299 || response.bytes.isEmpty()) return null
             val directory = File(context.cacheDir, "site-cards").apply { mkdirs() }
