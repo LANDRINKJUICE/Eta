@@ -132,7 +132,11 @@ internal class SiteSessions private constructor(
             val now = System.currentTimeMillis()
             val previous = lastFlushAt.get()
             if (now - previous >= FLUSH_INTERVAL_MS && lastFlushAt.compareAndSet(previous, now)) {
-                runCatching { manager.flush() }
+                runCatching { manager.flush() }.onFailure { failure ->
+                    AndroidAgentLogger.warnThrottled("site_cookie_flush_failed") {
+                        "登录态刷盘失败：${failure.javaClass.simpleName}"
+                    }
+                }
             }
         }
     }
@@ -150,7 +154,8 @@ internal class SiteSessions private constructor(
         /** WebView 只给 "a=1; b=2" 这种串，没有属性；这里补成最小可用 cookie。 */
         private fun parseCookies(domain: String, header: String?): List<Cookie> {
             if (header.isNullOrBlank()) return emptyList()
-            return header.split(';').mapNotNull { part ->
+            var dropped = 0
+            val cookies = header.split(';').mapNotNull { part ->
                 val name = part.substringBefore('=', "").trim()
                 val value = part.substringAfter('=', "").trim()
                 if (name.isEmpty()) return@mapNotNull null
@@ -161,8 +166,18 @@ internal class SiteSessions private constructor(
                         .name(name)
                         .value(value)
                         .build()
-                }.getOrNull()
+                }.getOrElse {
+                    dropped += 1
+                    null
+                }
             }
+            if (dropped > 0) {
+                // 个别 cookie 名字/值不合法会被 Cookie.Builder 拒掉；不静默，留一条可查的记录。
+                AndroidAgentLogger.warnThrottled("site_cookie_parse_dropped") {
+                    "$domain 有 $dropped 条 cookie 无法解析，已跳过"
+                }
+            }
+            return cookies
         }
 
         /**
