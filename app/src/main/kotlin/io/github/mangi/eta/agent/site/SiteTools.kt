@@ -163,11 +163,10 @@ internal class SiteTools(private val context: Context) {
                         },
                     )
                     .apply {
-                        // 没有 operations 时最需要示例；给了就直接照着改，不用去翻源码。
-                        if (site.operations.isEmpty()) {
-                            put("template", SITE_TEMPLATE)
-                            put("template_hint", TEMPLATE_HINT)
-                        }
+                        // 无论成功还是失败都给模板：自定义站点最常见的下一步就是
+                        // "再补一个 operation"，手边有现成写法就不用去翻源码。
+                        put("template", SITE_TEMPLATE)
+                        put("template_hint", TEMPLATE_HINT)
                     }
             },
             onFailure = { error -> invalidSite("site_add", error.message) },

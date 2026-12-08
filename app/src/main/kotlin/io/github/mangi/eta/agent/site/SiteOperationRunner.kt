@@ -235,7 +235,12 @@ internal class SiteOperationRunner(
             envelope.put("card", buildCard(card, items, values))
         }
         // 给模型看的是原文片段，避免它只看到卡片而不知道字段。
-        envelope.put("data", if (items == null) JSONObject.NULL else items.toString().take(6_000))
+        val rawData = if (items == null) "" else items.toString()
+        envelope.put("data", if (rawData.isEmpty()) JSONObject.NULL else rawData.take(6_000))
+        // 直接给一份 preview 与完整长度：调用方（site_test / 界面）不必再去猜字段名。
+        // 之前 SiteTester 读 data、runSiteTest 又读 preview，中间断过一次，试跑看不到数据。
+        envelope.put("preview", rawData.take(PREVIEW_CHARS))
+        envelope.put("preview_chars", rawData.length)
         val count = itemCount(items)
         if (count == 0) {
             envelope.put("empty_result", true)
@@ -283,6 +288,15 @@ internal class SiteOperationRunner(
             if (items.length() > MAX_CARD_ITEMS) {
                 output.put("truncated", true).put("total", items.length())
             }
+            // 把"为什么有的条目没图"说清楚：不然用户只看到一堆文字，不知道是策略还是失败。
+            val missingImage = rendered.length() - downloadedImages
+            if (missingImage > 0) {
+                output.put(
+                    "image_note",
+                    "共 ${rendered.length()} 条，${downloadedImages} 条带本地图片；" +
+                        "其余 $missingImage 条没有图（接口未提供，或超出 6MB 预算）。",
+                )
+            }
         }
         return output
     }
@@ -306,14 +320,27 @@ internal class SiteOperationRunner(
      * 这种拼后缀的写法很常见（bilibili 图床靠后缀出缩略图），只匹配整串会让它静默变空。
      */
     private fun resolveValue(raw: String, element: Any?, scoped: Map<String, String>): String {
-        if (raw.startsWith("$.") || raw == "$") {
+        if (raw.isEmpty()) return raw
+        // 整串就是一个路径：直接取值，不做任何文本处理（保持数字/布尔的原样）。
+        if (raw == "$" || (raw.startsWith("$.") && !raw.contains(' '))) {
             return scalarToString(JsonPath.select(element, raw))
         }
-        if (!raw.contains(Template.ITEM_MARKER)) return Template.apply(raw, scoped)
-        return Template.ITEM_MARKER.replace(raw) { match ->
-            val suffix = match.groupValues[1]
-            scalarToString(JsonPath.select(element, "$" + suffix))
+        // 嵌在文本里的路径也要替换。`"热度 $.hot_value"`、`"排名 $.position · 标签 $.label"`
+        // 是最常见的自定义卡片写法；原来只认整串，这些会原样显示成字面量。
+        var text = raw
+        if (text.contains("$.")) {
+            text = PATH_MARKER.replace(text) { match ->
+                // 整个匹配就是路径本身，没有捕获组。
+                scalarToString(JsonPath.select(element, match.value))
+            }
         }
+        // `${item.x}` 与 `${参数}` 继续由模板处理。
+        if (text.contains(Template.ITEM_MARKER)) {
+            text = Template.ITEM_MARKER.replace(text) { match ->
+                scalarToString(JsonPath.select(element, "$" + match.groupValues[1]))
+            }
+        }
+        return if (text.contains('$')) Template.apply(text, scoped) else text
     }
 
     /**
@@ -431,6 +458,10 @@ internal class SiteOperationRunner(
             .apply {
                 // hint 是"下一步该做什么"，让模型能直接把可执行建议转述给用户。
                 hintFor(code)?.let { put("hint", it) }
+                // 失败时也给空的 preview 字段：调用方不用判断"有没有这个键"，
+                // 语义上就是"这次没有可看的数据"。
+                put("preview", "")
+                put("preview_chars", 0)
             }
 
     private fun hintFor(code: String): String? = when (code) {
@@ -458,6 +489,15 @@ internal class SiteOperationRunner(
     private var currentSiteId: String = ""
 
     private companion object {
+        /**
+         * 嵌在文本里的 JSON 路径：`$.a.b`、`$.a[0]`、`$.a[*]`。
+         *
+         * 用"点号开头、到空白或标点为止"的宽松匹配，因为卡片模板里它常和中文混排。
+         */
+        val PATH_MARKER = Regex("""\$\.[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+|\[[^\]]{1,20}\])*""")
+
+        const val PREVIEW_CHARS = 2_000
+
         const val MAX_CARD_ITEMS = 20
 
         /**

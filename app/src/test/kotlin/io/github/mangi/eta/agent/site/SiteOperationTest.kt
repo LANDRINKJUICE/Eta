@@ -238,6 +238,21 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `inline json path inside text is substituted`() {
+        // 自定义卡片最常见的写法："热度 $.hot_value"、"排名 $.position · 标签 $.label"。
+        // 原来只认整串 $.xxx，这些会原样显示成字面量。
+        val marker = Regex("""\$\.[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+|\[[^\]]{1,20}\])*""")
+        fun paths(text: String) = marker.findAll(text).map { it.value }.toList()
+        assertEquals(listOf("$.hot_value"), paths("热度 $.hot_value"))
+        assertEquals(listOf("$.position", "$.label"), paths("排名 $.position · 标签 $.label"))
+        assertEquals(listOf("$.author.name"), paths("$.author.name"))
+        assertEquals(listOf("$.a[0]"), paths("$.a[0]"))
+        assertEquals(listOf("$.a[0:5]"), paths("$.a[0:5]"))
+        // 不完整的不算
+        assertEquals(emptyList<String>(), paths("$."))
+    }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",

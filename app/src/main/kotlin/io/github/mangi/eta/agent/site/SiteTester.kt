@@ -12,9 +12,6 @@ import org.json.JSONObject
  * 和模型调用同一个执行器，保证"界面能跑通 = 模型也能跑通"，不搞两套逻辑。
  */
 internal object SiteTester {
-    /** 试跑预览长度：400 太短，47 条热搜只能看到前几条，字段结构都认不全。 */
-    private const val PREVIEW_CHARS = 2_000
-
     fun test(
         context: Context,
         siteId: String,
@@ -45,9 +42,10 @@ internal object SiteTester {
                 .put("code", result.optString("code"))
                 .put("message", result.optString("message"))
                 .put("model_text", result.optString("model_text"))
-                // 完整数据长度：让调用方知道被截掉多少，而不是只看到开头。
-                .put("preview_chars", result.optString("data").length)
-                .put("preview", result.optString("data").take(PREVIEW_CHARS))
+                // Runner 已经给出 preview / preview_chars，直接透传。
+                // 之前这里读 data 自己截，而 runSiteTest 又读 preview，字段名断了两次。
+                .put("preview_chars", result.optInt("preview_chars", 0))
+                .put("preview", result.optString("preview"))
         } catch (error: Throwable) {
             failure("TEST_FAILED", error.message ?: "试跑失败")
         } finally {
