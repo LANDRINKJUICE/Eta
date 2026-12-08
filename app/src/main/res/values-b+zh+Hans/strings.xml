@@ -1152,6 +1152,8 @@
   <string name="sites_load_failed">站点加载失败</string>
   <string name="sites_session_read_failed">登录态读取失败</string>
   <string name="sites_broken_file">文件有问题：%1$s</string>
+  <string name="sites_image_saved">图片已保存到相册</string>
+  <string name="sites_image_save_failed">保存图片失败</string>
   <string name="sites_toggle_failed">开关没保存成功，站点状态没变</string>
   <string name="sites_delete_failed">删除失败，站点还在</string>
   <string name="sites_open_login_failed">打不开登录页：%1$s</string>

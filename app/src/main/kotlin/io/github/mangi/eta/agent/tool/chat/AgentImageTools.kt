@@ -89,7 +89,43 @@ internal class AgentImageTools(
             .put("image_attached", true)
             .toString(),
         images = listOf(image),
-    )
+    ).let { result ->
+        // 顺手给会话留一份可显示的副本：模型看图走 images，用户看图走 command 卡片。
+        val display = persistForDisplay(image)
+        if (display != null) result.copy(command = display) else result
+    }
+
+    /**
+     * 把编码后的图写到 filesDir 下一份，供会话卡片显示。
+     *
+     * 只在 `reference` 是 data URI（即这张图确实被编码过）时才落盘；写失败就放弃显示，
+     * 不影响模型看到图。文件名用时间戳，避免同名覆盖。
+     */
+    private fun persistForDisplay(image: AgentModelClient.ModelImage): String? {
+        val reference = image.reference
+        if (!reference.startsWith("data:", ignoreCase = true)) return null
+        val base64 = reference.substringAfter("base64,", "")
+        if (base64.isBlank()) return null
+        return runCatching {
+            val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+            val directory = java.io.File(context.filesDir, "tool-images").apply { mkdirs() }
+            val file = java.io.File(directory, "read_${System.currentTimeMillis()}.jpg")
+            file.writeBytes(bytes)
+            val card = JSONObject()
+                .put("kind", "gallery")
+                .put("title", "查看图片")
+                .put(
+                    "item",
+                    JSONObject().put("image", file.absolutePath),
+                )
+            io.github.mangi.eta.agent.site.SiteCardEnvelope.encode("read_image", card)
+        }.getOrElse { error ->
+            io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("read_image_display_failed") {
+                "read_image 落盘显示副本失败：${error.javaClass.simpleName}"
+            }
+            null
+        }
+    }
 
     private fun copyAsApp(
         source: String,

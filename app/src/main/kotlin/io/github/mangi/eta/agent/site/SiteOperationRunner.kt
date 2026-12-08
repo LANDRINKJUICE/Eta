@@ -40,6 +40,14 @@ internal class SiteOperationRunner(
         }
         currentSiteId = operation.siteId
         val values = mutableMapOf<String, String>()
+        // 先填参数默认值，再被实际传参覆盖；否则 `${page}` 这种可选参数会被当成"缺参数"。
+        runCatching {
+            val properties = JSONObject(operation.parametersJson).optJSONObject("properties")
+            properties?.keys()?.forEach { key ->
+                val default = properties.optJSONObject(key)?.opt("default")
+                if (default != null && default != JSONObject.NULL) values[key] = default.toString()
+            }
+        }
         args.keys().forEach { key -> values[key] = args.optString(key) }
         // 签名常用到的三个派生量，模板里可用 ${ts} / ${nonce} / ${path}。
         values["ts"] = (System.currentTimeMillis() / 1000).toString()
@@ -316,7 +324,8 @@ internal class SiteOperationRunner(
                 maxBytes = WebHttpTransport.MAX_RESPONSE_BYTES,
             )
             if (response.status !in 200..299 || response.bytes.isEmpty()) return null
-            val directory = File(context.cacheDir, "site-cards").apply { mkdirs() }
+            // 落 filesDir 而不是 cacheDir：卡片 JSON 会持久化到会话，图片被系统清缓存后就会变空白。
+            val directory = File(context.filesDir, "site-cards").apply { mkdirs() }
             val extension = when (response.contentType?.substringBefore(';')?.trim()?.lowercase()) {
                 "image/png" -> "png"
                 "image/webp" -> "webp"

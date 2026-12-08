@@ -1170,6 +1170,8 @@
   <string name="sites_load_failed">Sites failed to load</string>
   <string name="sites_session_read_failed">Sign-in state unavailable</string>
   <string name="sites_broken_file">File is invalid: %1$s</string>
+  <string name="sites_image_saved">Image saved to gallery</string>
+  <string name="sites_image_save_failed">Could not save the image</string>
   <string name="sites_toggle_failed">Could not save the switch — site state did not change</string>
   <string name="sites_delete_failed">Delete failed — the site is still there</string>
   <string name="sites_open_login_failed">Could not open the login page: %1$s</string>

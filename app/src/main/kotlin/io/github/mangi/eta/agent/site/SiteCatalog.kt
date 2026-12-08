@@ -1,5 +1,7 @@
 package io.github.mangi.eta.agent.site
 
+import org.json.JSONObject
+
 /**
  * 一个站点：它允许访问的域名、登录页、判定登录用的 cookie、发请求时要带上的来源页。
  *
@@ -20,7 +22,7 @@ internal data class SiteDefinition(
     val desktopUa: Boolean = true,
     /** 内置站点写在代码里；导入的站点写在文件里。界面据此决定能不能删。 */
     val builtin: Boolean = true,
-    /** 站点自己声明的能力；内置站点暂不提供，导入站点从 JSON 里读。 */
+    /** 站点自己声明的能力；内置站点也可以带，导入站点从 JSON 里读。 */
     val operations: List<SiteOperation> = emptyList(),
 )
 
@@ -28,6 +30,45 @@ internal object SiteCatalog {
     const val DESKTOP_UA: String =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/131.0.0.0 Safari/537.36"
+
+    /**
+     * pixiv 搜索插画：热门优先，返回标题/作者/收藏数 + 缩略图。
+     *
+     * 用 `ajax/search/artworks/{keyword}`；图片走 `pximg.net`，下载时靠站点 Referer 过防盗链。
+     */
+    private val PIXIV_SEARCH = SiteOperation(
+        siteId = "pixiv",
+        name = "search",
+        title = "搜插画",
+        description = "按关键词搜索 pixiv 插画，默认按热门排序，返回标题、作者、收藏数与缩略图。",
+        writes = false,
+        parametersJson = "{\"type\":\"object\",\"properties\":{\"keyword\":{\"type\":\"string\",\"description\":\"搜索关键词\"},\"page\":{\"type\":\"integer\",\"description\":\"页码，从 1 开始\",\"default\":1}},\"required\":[\"keyword\"],\"additionalProperties\":false}",
+        request = SiteRequest(
+            mode = "http",
+            page = "https://www.pixiv.net/",
+            method = "GET",
+            url = "https://www.pixiv.net/ajax/search/artworks/\${keyword}",
+            query = mapOf(
+                "word" to "\${keyword}",
+                "order" to "popular_d",
+                "mode" to "all",
+                "p" to "\${page}",
+                "s_mode" to "s_tag",
+                "type" to "all",
+                "lang" to "zh",
+            ),
+            body = null,
+            contentType = "application/json",
+            sign = "",
+        ),
+        extract = "$.body.illustManga.data[*]",
+        card = JSONObject(
+            "{\"kind\":\"gallery\",\"title\":\"pixiv · 搜图\",\"subtitle\":\"\${keyword}\",\"item\":{" +
+                "\"title\":\"\${item.title}\",\"subtitle\":\"\${item.userName}\"," +
+                "\"meta\":\"♥ \${item.bookmarkCount}\",\"image\":\"\${item.url}\"}}",
+        ),
+        modelText = "pixiv 搜索「\${keyword}」返回 \${count} 条，图片已展示在会话里。",
+    )
 
     val builtin: List<SiteDefinition> = listOf(
         SiteDefinition(
@@ -45,6 +86,7 @@ internal object SiteCatalog {
             loginUrl = "https://accounts.pixiv.net/login",
             loginCookie = "PHPSESSID",
             referer = "https://www.pixiv.net/",
+            operations = listOf(PIXIV_SEARCH),
         ),
         SiteDefinition(
             id = "github",
