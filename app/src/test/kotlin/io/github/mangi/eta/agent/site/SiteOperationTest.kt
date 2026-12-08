@@ -362,6 +362,43 @@ class SiteOperationTest {
             .joinToString("") { "%02x".format(it) }
 
     @Test
+    fun `card image rewrite comes from site json not code`() {
+        // 站点知识写在 JSON 里；这条测试保证"pixiv 方形裁切"不会再回归。
+        val rules = JSONArray(
+            """[{"from":"/c/\\d+x\\d+_\\d+_[a-z0-9]+/","to":"/"},{"from":"_square1200","to":"_master1200"}]""",
+        )
+        val url = "https://i.pximg.net/c/250x250_80_a2/img-master/x_p0_square1200.jpg"
+        assertEquals(
+            "https://i.pximg.net/img-master/x_p0_master1200.jpg",
+            CardImageRewrite.apply(rules, url),
+        )
+        // 没有规则、规则为空、正则写错，都必须原样返回而不是抛异常。
+        assertEquals(url, CardImageRewrite.apply(null, url))
+        assertEquals(url, CardImageRewrite.apply(JSONArray(), url))
+        assertEquals(url, CardImageRewrite.apply(JSONArray("""[{"from":"([","to":"x"}]"""), url))
+    }
+
+    @Test
+    fun `site json keeps auth pagination and flow through encode and parse`() {
+        val raw = """
+            {"eta_site":1,"id":"demo","name":"演示","domains":["example.com"],
+             "auth":{"method":"POST","url":"https://example.com/login","outputs":{"token":"${'$'}.data.token"}},
+             "operations":[{"name":"list","request":{"mode":"http","url":"https://example.com/a",
+               "flow":[{"id":"one","request":{"method":"GET","url":"https://example.com/a"}}]},
+               "pagination":{"param":"page","start":1,"max_pages":3}}]}
+        """.trimIndent()
+        val parsed = SiteStore.parse(raw)
+        assertTrue(parsed.auth != null)
+        assertEquals("POST", parsed.auth?.optString("method"))
+
+        // 导出再导入，auth / pagination / flow 不能丢（否则编辑一次就悄悄降级）。
+        val roundTrip = SiteStore.parse(SiteJson.encode(parsed))
+        assertTrue(roundTrip.auth != null)
+        assertEquals(1, roundTrip.operations.first().request.flow.size)
+        assertTrue(roundTrip.operations.first().pagination != null)
+    }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",

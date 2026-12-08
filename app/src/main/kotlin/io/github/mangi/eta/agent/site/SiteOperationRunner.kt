@@ -1139,7 +1139,7 @@ internal class SiteOperationRunner(
                 val item = renderItem(itemTemplate, element, scoped)
                 val image = item.optString("image")
                 if (image.isNotBlank() && downloadedImages < MAX_DOWNLOADED_IMAGES && budgetLeft > 0) {
-                    val downloaded = downloadImage(applyImageRewrite(card, image), budgetLeft)
+                    val downloaded = downloadImage(CardImageRewrite.apply(card.optJSONArray("image_rewrite"), image), budgetLeft)
                     if (downloaded != null) {
                         item.put("image", downloaded.first)
                         downloadedImages += 1
@@ -1214,31 +1214,6 @@ internal class SiteOperationRunner(
             }
         }
         return if (text.contains('$')) Template.apply(text, scoped) else text
-    }
-
-    /**
-     * 按卡片里声明的 `image_rewrite` 改写图片地址。
-     *
-     * **站点知识不进源码**：pixiv 的 `_square1200 → _master1200`、去 `/c/.../` 前缀这类规则，
-     * 写在站点 JSON 的 `card.image_rewrite` 里，引擎只负责按正则替换。
-     * 以后遇到别的图床，改 JSON 即可，不用发版。
-     */
-    private fun applyImageRewrite(card: JSONObject, url: String): String {
-        val rules = card.optJSONArray("image_rewrite") ?: return url
-        var result = url
-        for (index in 0 until rules.length()) {
-            val rule = rules.optJSONObject(index) ?: continue
-            val from = rule.optString("from")
-            if (from.isEmpty()) continue
-            val to = rule.optString("to")
-            result = runCatching { result.replace(Regex(from), to) }.getOrElse { error ->
-                io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_image_rewrite") {
-                    "image_rewrite 第 ${index + 1} 条正则无效：$from -> ${error.message}"
-                }
-                result
-            }
-        }
-        return result
     }
 
     /**
