@@ -12,6 +12,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -264,6 +265,15 @@ private fun SiteImageCard(
         meta.takeIf { it.isNotBlank() },
     ).joinToString("  ·  ")
 
+    // 按**原图比例**显示，不裁切。之前固定 220dp + ContentScale.Crop，
+    // 竖图会被裁掉上下大半，用户看到的不是完整的画。
+    // 仅对极端比例做兜底（超长条/超宽图），避免一张图占满整屏。
+    val imageRatio = remember(bitmap) {
+        val w = bitmap?.width ?: 0
+        val h = bitmap?.height ?: 0
+        if (w > 0 && h > 0) (w.toFloat() / h.toFloat()).coerceIn(0.55f, 3f) else 16f / 9f
+    }
+
     val surfaceBg = MiuixTheme.colorScheme.surfaceContainerHigh
     val outline = MiuixTheme.colorScheme.outline.copy(alpha = 0.10f)
     val titleColor = MiuixTheme.colorScheme.onSurface
@@ -281,14 +291,17 @@ private fun SiteImageCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(220.dp)
-                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
+                .aspectRatio(imageRatio)
+                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(MiuixTheme.colorScheme.surfaceContainer),
         ) {
             if (bitmap != null) {
                 Image(
                     bitmap = bitmap,
                     contentDescription = title.ifBlank { null },
-                    contentScale = ContentScale.Crop,
+                    // Fit 而不是 Crop：比例已按原图算好，正常情况下正好铺满；
+                    // 只有极端比例被兜底压缩时会出现留白，也绝不裁掉画面。
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier.matchParentSize(),
                 )
             } else {
