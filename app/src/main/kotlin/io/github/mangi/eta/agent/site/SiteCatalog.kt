@@ -24,6 +24,15 @@ internal data class SiteDefinition(
     val builtin: Boolean = true,
     /** 站点自己声明的能力；内置站点也可以带，导入站点从 JSON 里读。 */
     val operations: List<SiteOperation> = emptyList(),
+    /**
+     * 站点级登录：一份"请求步骤"描述（字段同 flow 的单步）。
+     *
+     * 有它的话，调用任何 operation 之前会先跑一次登录并把 capture 到的变量缓存起来，
+     * 过期才重登。没有它就只能靠浏览器 cookie。
+     */
+    val auth: JSONObject? = null,
+    /** 账号密码/密钥；单独存文件，不导出、不进模型上下文，只能通过 `${secret.x}` 引用。 */
+    val secrets: Map<String, String> = emptyMap(),
 )
 
 internal object SiteCatalog {
@@ -111,7 +120,14 @@ internal object SiteCatalog {
                 // 并补上作品链接，卡片才有"打开原页"按钮。
                 "\"meta\":\"\${item.pageCount} 页\"," +
                 "\"image\":\"\${item.url}\"," +
-                "\"link\":\"https://www.pixiv.net/artworks/\${item.id}\"}}",
+                "\"link\":\"https://www.pixiv.net/artworks/\${item.id}\"}," +
+                // 站点知识写在这里，不写进 Kotlin：pixiv 的缩略图有两层裁切，
+                // 路径前缀 /c/250x250_80_a2/ + 文件名 _square1200/_custom1200（居中裁方）。
+                // 实测 _master1200 才是完整比例。以后别的图床也照这个结构加规则。
+                "\"image_rewrite\":[" +
+                "{\"from\":\"/c/\\\\d+x\\\\d+_\\\\d+_[a-z0-9]+/\",\"to\":\"/\"}," +
+                "{\"from\":\"_square1200\",\"to\":\"_master1200\"}," +
+                "{\"from\":\"_custom1200\",\"to\":\"_master1200\"}]}",
         ),
         modelText = "pixiv 搜索「\${keyword}」返回 \${count} 条，图片已展示在会话里。",
     )

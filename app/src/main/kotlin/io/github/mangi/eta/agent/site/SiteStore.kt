@@ -21,7 +21,11 @@ internal object SiteStore {
         return dir.listFiles { file -> file.isFile && file.name.endsWith(FILE_SUFFIX) }
             .orEmpty()
             .mapNotNull { file ->
-                runCatching { parse(file.readText()) }.getOrElse { error ->
+                runCatching {
+                    val site = parse(file.readText())
+                    // 密钥单独存，读定义时贴回来；导出定义时永远不带。
+                    site.copy(secrets = SiteRuntimeStore.loadSecrets(context, site.id))
+                }.getOrElse { error ->
                     // 坏文件不能悄悄消失：留着文件、记日志，并在站点页/工具里报出来。
                     AndroidAgentLogger.warn(
                         "site file unreadable: ${file.name} -> ${error.message ?: error.javaClass.simpleName}",
@@ -40,9 +44,25 @@ internal object SiteStore {
      */
     fun import(context: Context, raw: String): Result<SiteDefinition> = runCatching {
         val site = parse(raw)
-        write(context, raw, site)
-        site
+        // secrets 只在导入时读取并落到独立文件，定义本体不保存明文。
+        readSecrets(context, raw, site.id)
+        write(context, stripSecrets(raw), site)
+        site.copy(secrets = SiteRuntimeStore.loadSecrets(context, site.id))
     }
+
+    /** 把 JSON 里的 `secrets` 抽出来单独存，并从写盘的定义里删掉。 */
+    private fun readSecrets(context: Context, raw: String, siteId: String) {
+        val secrets = runCatching { JSONObject(raw).optJSONObject("secrets") }.getOrNull() ?: return
+        val map = buildMap { secrets.keys().forEach { key -> put(key, secrets.optString(key)) } }
+        if (map.isNotEmpty()) SiteRuntimeStore.saveSecrets(context, siteId, map)
+    }
+
+    private fun stripSecrets(raw: String): String = runCatching {
+        val json = JSONObject(raw)
+        if (!json.has("secrets")) return@runCatching raw
+        json.remove("secrets")
+        json.toString()
+    }.getOrDefault(raw)
 
     /** 保存一份对内置站点的覆盖；与导入同一套校验。 */
     fun saveOverride(context: Context, raw: String): Result<SiteDefinition> = runCatching {
@@ -50,8 +70,9 @@ internal object SiteStore {
         if (SiteCatalog.byId(site.id) == null) {
             throw SiteImportException("「${site.id}」不是内置站点；自定义站点请用导入")
         }
-        write(context, raw, site)
-        site
+        readSecrets(context, raw, site.id)
+        write(context, stripSecrets(raw), site)
+        site.copy(secrets = SiteRuntimeStore.loadSecrets(context, site.id))
     }
 
     private fun write(context: Context, raw: String, site: SiteDefinition) {
@@ -125,6 +146,7 @@ internal object SiteStore {
             loginCookie = login.optString("cookie").trim(),
             referer = referer.ifEmpty { "https://${domains.first()}/" },
             builtin = false,
+            auth = json.optJSONObject("auth")?.takeIf { it.length() > 0 },
         )
         val errors = mutableListOf<String>()
         val operations = SiteOperationParser.parse(base, json, errors)

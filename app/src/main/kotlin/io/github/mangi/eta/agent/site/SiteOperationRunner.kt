@@ -39,87 +39,53 @@ internal class SiteOperationRunner(
             return failure(operation, "SITE_DISABLED", "${operation.siteId} 在站点页被关掉了，先打开开关")
         }
         currentSiteId = operation.siteId
+        // 这些是"本次调用"的诊断量，实例可能被复用，先清空，避免上一次的残留串到这一次。
+        tokenFailure = null
+        paginationStop = null
+        untilWarning = null
+        paginationPages = 0
         // 先按 schema 校验：声明了 type/minimum/maximum 就要真的执行，
         // 否则 limit:"abc" 或超上限都能发出去，站点那边只会给个看不懂的错。
         SiteArguments.validate(operation, args)?.let { problem ->
             return failure(operation, "SITE_ARGS_INVALID", problem)
         }
-        // 先填参数默认值，再被实际传参覆盖；否则 `${page}` 这种可选参数会被当成"缺参数"。
-        val values = SiteArguments.resolve(operation, args)
-        // 签名常用到的三个派生量，模板里可用 ${ts} / ${nonce} / ${path}。
-        values["ts"] = (System.currentTimeMillis() / 1000).toString()
-        values["nonce"] = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
-        values["path"] = android.net.Uri.parse(Template.apply(operation.request.url, values)).encodedPath.orEmpty()
+        // 作用域一次性铺平：参数 + 参数别名 + 密钥 + 已捕获/登录态。
+        val site = SiteCatalog.all(context).firstOrNull { it.id == operation.siteId }
+        val values = buildScope(operation, args, site)
 
-        // 需要 token 的站点：从页面取一次并缓存。headers/url/body 里的 ${token} 都靠它。
+        // 需要页面 token 的站点（GitHub 这类）：先取一次并缓存。
         val referencesToken = listOf(
             operation.request.url,
             operation.request.body.orEmpty(),
             operation.request.signSource,
+            operation.request.signExpr,
             operation.request.headers.values.joinToString(" "),
         ).any { it.contains("\${token}") }
         if (referencesToken) {
             if (operation.request.tokenSource.isBlank()) {
-                // 引用了 ${token} 却没配 token_source：模板会把它替换成空串，
-                // 请求照发、站点报个看不懂的错。这种必须当场说清楚。
+                // 引用了 ${token} 却没配 token_source：模板会替换成空串，必须当场说清。
                 tokenFailure = "定义里用了 \${token}，但没写 token_source，没法从页面取 token"
             } else {
-                resolveToken(operation, values)?.let { values["token"] = it }
-            }
-        }
-
-        val sign = operation.request.sign.trim()
-        val extraQuery = mutableMapOf<String, String>()
-        val extraHeaders = mutableMapOf<String, String>()
-        if (sign.isNotEmpty() && !sign.startsWith("page:")) {
-            val source = Template.apply(operation.request.signSource, values)
-                .ifEmpty { throw SiteOperationException("SIGN_SOURCE_MISSING", "这个签名需要 sign_source 模板，站点定义里没给") }
-            val value = SiteSigners.sign(sign, source, operation.request.signSecret)
-            when {
-                operation.request.signTarget.startsWith("query:") ->
-                    extraQuery[operation.request.signTarget.removePrefix("query:")] = value
-                operation.request.signTarget.startsWith("header:") ->
-                    extraHeaders[operation.request.signTarget.removePrefix("header:")] = value
-                else -> throw SiteOperationException(
-                    "SIGN_TARGET_MISSING",
-                    "这个签名需要 sign_target（query:名 或 header:名），站点定义里没给",
-                )
-            }
-        }
-
-        // 模板里引用了没传的参数，直接报出来，别把空字符串悄悄发出去。
-        val missing = buildList {
-            addAll(Template.unresolved(operation.request.url, values))
-            operation.request.query.values.forEach { addAll(Template.unresolved(it, values)) }
-            operation.request.body?.let { addAll(Template.unresolved(it, values)) }
-            addAll(Template.unresolved(operation.request.signSource, values))
-        }.distinct()
-        if (missing.isNotEmpty()) {
-            // 明确区分"必填没给"和"定义里就没这个参数"：前者是调用方的问题，后者是定义写错了。
-            val required = SiteArguments.required(operation)
-            val declared = SiteArguments.defaults(operation).keys + required
-            val undeclared = missing.filter { it !in declared && it !in setOf("ts", "nonce", "path") }
-            val detail = buildString {
-                append("缺少参数：").append(missing.joinToString("、")).append("。")
-                if (required.isNotEmpty()) append("必填：").append(required.joinToString("、")).append("。")
-                if (undeclared.isNotEmpty()) {
-                    append("其中 ").append(undeclared.joinToString("、"))
-                        .append(" 没有在 parameters 里声明，检查定义是否漏写。")
+                resolveToken(operation, values)?.let {
+                    values["token"] = it
+                    values["v.token"] = it
                 }
             }
-            return failure(operation, "SITE_ARGS_MISSING", detail)
         }
 
-        val url = buildUrl(operation, values, extraQuery)
-        val body = operation.request.body?.let { Template.apply(it, values) }
+        // 站点级登录：没有有效缓存就先登录一次，后续请求直接用捕获到的 token。
+        ensureAuth(operation, site, values)
+
         if (operation.request.mode == "action") {
             return runActionSteps(operation, values)
         }
-        val response = when (operation.request.mode) {
-            "page" -> fetchInPage(operation, url, body)
-            else -> fetchDirect(operation, url, body, extraHeaders, values)
+
+        val executed: kotlin.Result<PagePayload> = if (operation.request.flow.isNotEmpty()) {
+            runFlow(operation, site, values)
+        } else {
+            performStep(operation, site, stepFromRequest(operation.request), values, operation.request.mode)
         }
-        return response.fold(
+        return executed.fold(
             onSuccess = { payload -> mapResult(operation, payload, values) },
             onFailure = { error ->
                 val code = when (error) {
@@ -130,6 +96,425 @@ internal class SiteOperationRunner(
                 failure(operation, code, error.message ?: "站点请求失败")
             },
         )
+    }
+
+    // ---- 通用执行器 ----
+
+    /** 把所有可用变量铺平成一张表。命名空间：`${p.x}` 参数、`${secret.x}` 密钥、`${v.x}` 捕获/派生。 */
+    private fun buildScope(
+        operation: SiteOperation,
+        args: JSONObject,
+        site: SiteDefinition?,
+    ): MutableMap<String, String> {
+        val values = SiteArguments.resolve(operation, args)
+        values.keys.toList().forEach { key -> values["p.$key"] = values[key].orEmpty() }
+        site?.secrets?.forEach { (key, value) -> values["secret.$key"] = value }
+        val (captured, _) = SiteRuntimeStore.loadState(context, operation.siteId)
+        captured.forEach { (key, value) ->
+            // 裸名只在调用方没同名参数时才用，避免把参数悄悄顶掉。
+            if (!values.containsKey(key)) values[key] = value
+            values["v.$key"] = value
+        }
+        return values
+    }
+
+    /** 把 request 拍平成"步骤"，单请求与 flow 步骤共用同一套执行逻辑。 */
+    private fun stepFromRequest(request: SiteRequest): JSONObject = JSONObject().apply {
+        put("mode", request.mode)
+        put("page", request.page)
+        put("method", request.method)
+        put("url", request.url)
+        put("query", JSONObject().also { obj -> request.query.forEach { (k, v) -> obj.put(k, v) } })
+        request.body?.let { put("body", it) }
+        put("content_type", request.contentType)
+        put("body_format", request.bodyFormat)
+        put("sign", request.sign)
+        put("sign_source", request.signSource)
+        put("sign_target", request.signTarget)
+        put("sign_secret", request.signSecret)
+        put("sign_expr", request.signExpr)
+        put("sign_inputs", JSONObject().also { obj -> request.signInputs.forEach { (k, v) -> obj.put(k, v) } })
+        request.signOptions?.let { put("sign_options", it) }
+        put("headers", JSONObject().also { obj -> request.headers.forEach { (k, v) -> obj.put(k, v) } })
+        request.capture?.let { put("outputs", it) }
+    }
+
+    /** 每步重新算派生量：时间戳、随机串、方法、路径、query 串、body。 */
+    private fun applyDerived(operation: SiteOperation, step: JSONObject, values: MutableMap<String, String>) {
+        val nowMs = System.currentTimeMillis()
+        values["ts"] = (nowMs / 1000).toString()
+        values["ts_ms"] = nowMs.toString()
+        values["uuid"] = java.util.UUID.randomUUID().toString()
+        val nonceLength = signOptionsOf(operation, step).optInt("nonce_length", 16).coerceIn(6, 128)
+        values["nonce"] = randomHex(nonceLength)
+        val method = step.optString("method").ifBlank { operation.request.method }
+        values["method"] = method.uppercase()
+        val urlTemplate = step.optString("url").ifBlank { operation.request.url }
+        val resolvedUrl = Template.apply(urlTemplate, values)
+        val uri = runCatching { java.net.URI(resolvedUrl) }.getOrNull()
+        values["path"] = uri?.rawPath?.ifBlank { "/" } ?: ""
+        values["origin"] = if (uri?.scheme != null && !uri.host.isNullOrEmpty()) "${uri.scheme}://${uri.host}" else ""
+        values["host"] = uri?.host.orEmpty()
+        values["query_string"] = queryPairsOf(operation, step, values).joinToString("&")
+        values["body"] = bodyTemplateOf(operation, step).let { Template.apply(it, values) }
+    }
+
+    private fun signOptionsOf(operation: SiteOperation, step: JSONObject): JSONObject =
+        step.optJSONObject("sign_options") ?: operation.request.signOptions ?: JSONObject()
+
+    private fun randomHex(length: Int): String {
+        val raw = java.util.UUID.randomUUID().toString().replace("-", "")
+        val builder = StringBuilder(length)
+        while (builder.length < length) builder.append(raw)
+        return builder.substring(0, length)
+    }
+
+    /** 查询参数（已模板替换并编码）；步骤自己有 query 就用步骤的。 */
+    private fun queryPairsOf(
+        operation: SiteOperation,
+        step: JSONObject,
+        values: Map<String, String>,
+    ): List<String> {
+        val pairs = mutableListOf<String>()
+        val stepQuery = step.optJSONObject("query")
+        if (stepQuery != null) {
+            stepQuery.keys().forEach { key ->
+                pairs += key + "=" + android.net.Uri.encode(Template.apply(stepQuery.optString(key), values))
+            }
+        } else {
+            operation.request.query.forEach { (key, raw) ->
+                pairs += key + "=" + android.net.Uri.encode(Template.apply(raw, values))
+            }
+        }
+        return pairs
+    }
+
+    private fun bodyTemplateOf(operation: SiteOperation, step: JSONObject): String {
+        val stepBody = step.opt("body")?.takeIf { it != JSONObject.NULL }?.toString()
+        return stepBody?.takeIf { it.isNotEmpty() && it != "null" } ?: operation.request.body.orEmpty()
+    }
+
+    private fun resolveStepBody(
+        operation: SiteOperation,
+        step: JSONObject,
+        values: MutableMap<String, String>,
+    ): String? {
+        val template = bodyTemplateOf(operation, step)
+        if (template.isEmpty()) return null
+        return Template.apply(template, values)
+    }
+
+    private fun buildStepUrl(
+        operation: SiteOperation,
+        step: JSONObject,
+        values: Map<String, String>,
+        extraQuery: Map<String, String>,
+    ): String {
+        var base = Template.apply(step.optString("url").ifBlank { operation.request.url }, values)
+        if (base.contains('{')) {
+            values.forEach { (key, value) -> base = base.replace("{$key}", android.net.Uri.encode(value)) }
+        }
+        val pairs = queryPairsOf(operation, step, values).toMutableList()
+        extraQuery.forEach { (key, value) -> pairs += key + "=" + android.net.Uri.encode(value) }
+        if (pairs.isEmpty()) return base
+        val separator = if (base.contains('?')) '&' else '?'
+        return base + separator + pairs.joinToString("&")
+    }
+
+    /** 执行一步：拼请求 → 签名 → 发 → 状态/断言/捕获。失败一定带得出原因。 */
+    private fun performStep(
+        operation: SiteOperation,
+        site: SiteDefinition?,
+        step: JSONObject,
+        values: MutableMap<String, String>,
+        mode: String,
+        allowAuthRetry: Boolean = true,
+    ): kotlin.Result<PagePayload> {
+        applyDerived(operation, step, values)
+        // 模板里引用了没给的值：直接报出来，绝不把空串悄悄发出去。
+        checkUnresolved(operation, step, values)?.let { problem ->
+            return kotlin.Result.failure(SiteOperationException("SITE_ARGS_MISSING", problem))
+        }
+        val extraQuery = mutableMapOf<String, String>()
+        val extraHeaders = mutableMapOf<String, String>()
+        val signProblem = applySignature(operation, step, values, extraQuery, extraHeaders)
+        if (signProblem != null) {
+            return kotlin.Result.failure(SiteOperationException("SIGN_FAILED", signProblem))
+        }
+        val url = buildStepUrl(operation, step, values, extraQuery)
+        val body = resolveStepBody(operation, step, values)
+        val stepHeaders = resolveHeaders(step, values)
+        val response = when (mode) {
+            "page" -> fetchInPage(operation, url, body)
+            else -> fetchDirect(operation, url, body, stepHeaders + extraHeaders, values)
+        }
+        val payload = response.getOrElse { return kotlin.Result.failure(it) }
+
+        // 401/403 且站点有 auth：清掉旧登录态重登一次再试，别让用户手动重来。
+        if (allowAuthRetry && site?.auth != null && payload.status in setOf(401, 403)) {
+            SiteRuntimeStore.clearState(context, operation.siteId)
+            ensureAuth(operation, site, values)
+            return performStep(operation, site, step, values, mode, allowAuthRetry = false)
+        }
+
+        return runCatching {
+            checkExpectedStatus(step, payload)
+            checkSuccessCriteria(step, payload)
+            applyOutputs(step, payload, values)
+            payload
+        }
+    }
+
+    private fun checkUnresolved(
+        operation: SiteOperation,
+        step: JSONObject,
+        values: Map<String, String>,
+    ): String? {
+        val templates = mutableListOf<String>()
+        templates += step.optString("url").ifBlank { operation.request.url }
+        val query = step.optJSONObject("query")
+        if (query != null) {
+            query.keys().forEach { templates += query.optString(it) }
+        } else {
+            operation.request.query.values.forEach { templates += it }
+        }
+        templates += bodyTemplateOf(operation, step)
+        templates += step.optString("sign_source").ifBlank { operation.request.signSource }
+        val missing = templates
+            .flatMap { Template.unresolved(it, values) }
+            .filter { it !in DERIVED_KEYS }
+            .distinct()
+        if (missing.isEmpty()) return null
+        val secretMissing = missing.filter { it.startsWith("secret.") }
+        val capturedMissing = missing.filter { it.startsWith("v.") }
+        val others = missing.filterNot { it.startsWith("secret.") || it.startsWith("v.") }
+        val detail = buildString {
+            if (capturedMissing.isNotEmpty()) {
+                append("缺少上一步捕获的变量：").append(capturedMissing.joinToString("、"))
+                    .append("；检查前面步骤的 outputs 是否提供了它。")
+            }
+            if (others.isNotEmpty()) {
+                if (isNotEmpty()) append(" ")
+                val required = SiteArguments.required(operation)
+                val declared = SiteArguments.defaults(operation).keys + required
+                val undeclared = others.filter {
+                    it !in declared && !it.startsWith("v.") && !it.startsWith("p.")
+                }
+                append("缺少参数：").append(others.joinToString("、")).append("。")
+                if (required.isNotEmpty()) append("必填：").append(required.joinToString("、")).append("。")
+                if (undeclared.isNotEmpty()) {
+                    append("其中 ").append(undeclared.joinToString("、"))
+                        .append(" 没在 parameters 里声明，检查定义是否漏写。")
+                }
+            }
+            if (secretMissing.isNotEmpty()) {
+                if (isNotEmpty()) append(" ")
+                append("缺少密钥：").append(secretMissing.joinToString("、"))
+                    .append("；在站点定义的 secrets 里配置（不会进模型上下文）。")
+            }
+        }
+        return detail
+    }
+
+    private fun resolveHeaders(step: JSONObject, values: Map<String, String>): Map<String, String> {
+        val headers = step.optJSONObject("headers") ?: return emptyMap()
+        return buildMap { headers.keys().forEach { key -> put(key, Template.apply(headers.optString(key), values)) } }
+    }
+
+    private fun checkExpectedStatus(step: JSONObject, payload: PagePayload) {
+        val expected = step.optJSONArray("expected_status") ?: return
+        val allowed = (0 until expected.length()).map { expected.optInt(it) }
+        if (allowed.isNotEmpty() && payload.status !in allowed) {
+            throw SiteOperationException(
+                "SITE_STATUS_UNEXPECTED",
+                "状态码 ${payload.status} 不在期望的 ${allowed.joinToString("/")} 之内；返回片段：${payload.text.take(200)}",
+            )
+        }
+    }
+
+    /** successCriteria：支持 `status: [...]` 与 `json: {"$.path": {"not_empty": true | "equals": "x"}}`。 */
+    private fun checkSuccessCriteria(step: JSONObject, payload: PagePayload) {
+        val criteria = step.optJSONObject("successCriteria")
+            ?: step.optJSONObject("success_criteria")
+            ?: return
+        criteria.optJSONArray("status")?.let { array ->
+            val allowed = (0 until array.length()).map { array.optInt(it) }
+            if (allowed.isNotEmpty() && payload.status !in allowed) {
+                throw SiteOperationException(
+                    "SITE_ASSERT_FAILED",
+                    "successCriteria 要求状态码 ${allowed.joinToString("/")}，实际 ${payload.status}",
+                )
+            }
+        }
+        val json = criteria.optJSONObject("json") ?: return
+        val parsed = runCatching { JSONObject(payload.text) }.getOrNull()
+            ?: runCatching { JSONArray(payload.text) }.getOrNull()
+            ?: throw SiteOperationException("SITE_ASSERT_FAILED", "successCriteria 要求 JSON，但响应不是 JSON")
+        json.keys().forEach { path ->
+            val rule = json.optJSONObject(path) ?: return@forEach
+            val value = JsonPath.select(parsed, path)
+            if (rule.optBoolean("not_empty", false)) {
+                val text = scalarToString(value)
+                val empty = value == null || text.isBlank() || (value is JSONArray && value.length() == 0)
+                if (empty) throw SiteOperationException("SITE_ASSERT_FAILED", "断言失败：$path 为空")
+            }
+            if (rule.has("equals")) {
+                val expected = rule.optString("equals")
+                val actual = scalarToString(value)
+                if (actual != expected) {
+                    throw SiteOperationException(
+                        "SITE_ASSERT_FAILED",
+                        "断言失败：$path 期望「$expected」，实际「$actual」",
+                    )
+                }
+            }
+        }
+    }
+
+    /** 把 outputs（别名 capture）里的变量写进作用域，供后续步骤引用。 */
+    private fun applyOutputs(step: JSONObject, payload: PagePayload, values: MutableMap<String, String>) {
+        val outputs = step.optJSONObject("outputs") ?: step.optJSONObject("capture") ?: return
+        if (outputs.length() == 0) return
+        val parsed = runCatching { JSONObject(payload.text) }.getOrNull()
+            ?: runCatching { JSONArray(payload.text) }.getOrNull()
+            ?: throw SiteOperationException("SITE_OUTPUTS_INVALID", "响应不是 JSON，无法按 outputs 取值")
+        outputs.keys().forEach { key ->
+            val path = outputs.optString(key)
+            val value = JsonPath.select(parsed, path)
+                ?: throw SiteOperationException(
+                    "SITE_OUTPUTS_MISSING",
+                    "outputs「$key」按「$path」在响应里没取到值（响应可能是错误结构）",
+                )
+            val text = scalarToString(value)
+            values[key] = text
+            values["v.$key"] = text
+        }
+    }
+
+    /** 按步骤顺序跑完整个 flow，最后一步的响应作为结果。 */
+    private fun runFlow(
+        operation: SiteOperation,
+        site: SiteDefinition?,
+        values: MutableMap<String, String>,
+    ): kotlin.Result<PagePayload> {
+        var last: PagePayload? = null
+        operation.request.flow.forEachIndexed { index, step ->
+            val mode = step.optString("mode").ifBlank { operation.request.mode }
+            val result = performStep(operation, site, step, values, mode)
+            val payload = result.getOrElse { error ->
+                val id = step.optString("id").ifBlank { "#${index + 1}" }
+                val message = "第 ${index + 1} 步（$id）失败：${error.message ?: error.javaClass.simpleName}"
+                return kotlin.Result.failure(
+                    if (error is SiteOperationException) SiteOperationException(error.code, message)
+                    else SiteOperationException("SITE_STEP_FAILED", message),
+                )
+            }
+            last = payload
+        }
+        return last?.let { kotlin.Result.success(it) }
+            ?: kotlin.Result.failure(SiteOperationException("SITE_FLOW_EMPTY", "flow 里没有任何步骤"))
+    }
+
+    /** 站点级登录：有缓存且未过期就直接用，否则跑一次 auth 并把 outputs 持久化。 */
+    private fun ensureAuth(
+        operation: SiteOperation,
+        site: SiteDefinition?,
+        values: MutableMap<String, String>,
+    ) {
+        val auth = site?.auth ?: return
+        val (state, savedAt) = SiteRuntimeStore.loadState(context, operation.siteId)
+        val ttlMinutes = auth.optLong("ttl_minutes", 0)
+        val fresh = state.isNotEmpty() &&
+            (ttlMinutes <= 0 || System.currentTimeMillis() - savedAt < ttlMinutes * 60_000)
+        if (fresh) {
+            state.forEach { (key, value) ->
+                if (!values.containsKey(key)) values[key] = value
+                values["v.$key"] = value
+            }
+            return
+        }
+        // 登录步骤本身不能走"401 就重登"的逻辑，否则会无限递归。
+        performStep(
+            operation,
+            site,
+            auth,
+            values,
+            auth.optString("mode").ifBlank { "http" },
+            allowAuthRetry = false,
+        )
+            .getOrElse { error ->
+                throw SiteOperationException(
+                    "SITE_AUTH_FAILED",
+                    "站点登录失败：${error.message ?: error.javaClass.simpleName}；检查 auth 里的地址/账号/密码",
+                )
+            }
+        val captured = buildMap {
+            auth.optJSONObject("outputs")?.keys()?.forEach { key ->
+                values["v.$key"]?.let { put(key, it) }
+            }
+        }
+        if (captured.isNotEmpty()) {
+            SiteRuntimeStore.saveState(context, operation.siteId, captured)
+            captured.forEach { (key, value) -> values[key] = value }
+        }
+    }
+
+    /** 计算签名：sign_expr 优先，其次 sign（内置算法名）。page: 交给 fetchInPage。 */
+    private fun applySignature(
+        operation: SiteOperation,
+        step: JSONObject,
+        values: Map<String, String>,
+        extraQuery: MutableMap<String, String>,
+        extraHeaders: MutableMap<String, String>,
+    ): String? {
+        val expr = step.optString("sign_expr").ifBlank { operation.request.signExpr }.trim()
+        if (expr.isNotEmpty()) {
+            val exprVars = values.toMutableMap()
+            val inputs = step.optJSONObject("sign_inputs")
+                ?: JSONObject().also { obj -> operation.request.signInputs.forEach { (k, v) -> obj.put(k, v) } }
+            inputs.keys().forEach { key -> exprVars[key] = Template.apply(inputs.optString(key), values) }
+            val value = runCatching { SignExpression.evaluate(expr, exprVars) }.getOrElse { error ->
+                return "sign_expr 求值失败：${error.message ?: error.javaClass.simpleName}"
+            }
+            return placeSignature(
+                value,
+                step.optString("sign_target").ifBlank { operation.request.signTarget },
+                extraQuery,
+                extraHeaders,
+            )
+        }
+        val sign = step.optString("sign").ifBlank { operation.request.sign }.trim()
+        if (sign.isEmpty() || sign.startsWith("page:")) return null
+        val sourceTemplate = step.optString("sign_source").ifBlank { operation.request.signSource }
+        if (sourceTemplate.isEmpty()) return "这个签名需要 sign_source 模板，站点定义里没给"
+        val source = Template.apply(sourceTemplate, values)
+        val secret = step.optString("sign_secret").ifBlank { operation.request.signSecret }
+        val value = runCatching { SiteSigners.sign(sign, source, secret) }.getOrElse { error ->
+            return "签名计算失败：${error.message ?: error.javaClass.simpleName}"
+        }
+        return placeSignature(
+            value,
+            step.optString("sign_target").ifBlank { operation.request.signTarget },
+            extraQuery,
+            extraHeaders,
+        )
+    }
+
+    private fun placeSignature(
+        value: String,
+        target: String,
+        extraQuery: MutableMap<String, String>,
+        extraHeaders: MutableMap<String, String>,
+    ): String? = when {
+        target.startsWith("query:") -> {
+            extraQuery[target.removePrefix("query:")] = value
+            null
+        }
+        target.startsWith("header:") -> {
+            extraHeaders[target.removePrefix("header:")] = value
+            null
+        }
+        else -> "这个签名需要 sign_target（query:名 或 header:名），站点定义里没给"
     }
 
     private fun buildUrl(
@@ -745,7 +1130,7 @@ internal class SiteOperationRunner(
                 val item = renderItem(itemTemplate, element, scoped)
                 val image = item.optString("image")
                 if (image.isNotBlank() && downloadedImages < MAX_DOWNLOADED_IMAGES && budgetLeft > 0) {
-                    val downloaded = downloadImage(image, budgetLeft)
+                    val downloaded = downloadImage(applyImageRewrite(card, image), budgetLeft)
                     if (downloaded != null) {
                         item.put("image", downloaded.first)
                         downloadedImages += 1
@@ -837,33 +1222,33 @@ internal class SiteOperationRunner(
      *
      * 只改自己认识的形式，其它 URL 原样返回——猜错会 404，比糊更糟。
      */
-    private fun upgradeImageUrl(url: String): String {
-        // pixiv 有两层缩略：
-        // 1) `/c/250x250_80_a2/` 这段路径前缀 —— 去掉即可；
-        // 2) 文件名结尾 `_square1200.jpg` / `_custom1200.jpg` —— 这是居中裁成正方形的版本，
-        //    光去前缀拿到的仍是 1:1 裁切图（实测 1200x1200），必须换成 `_master1200`
-        //    才是完整比例（实测 818x1200）。
-        if ("pximg.net" in url) {
-            val stripped = url.replace(Regex("/c/\\d+x\\d+_\\d+_[a-z0-9]+/"), "/")
-            return stripped.replace(
-                Regex("_(?:square|custom)\\d+\\.(jpg|jpeg|png|webp)$", RegexOption.IGNORE_CASE),
-                "_master1200.$1",
-            )
-        }
-        // bilibili 图床：@<宽>w_<高>h_<模式>，统一提到 1280w
-        if ("hdslb.com" in url) {
-            val biliThumb = Regex("@\\d+w_\\d+h_\\d+c(\\.webp)?$")
-            if (biliThumb.containsMatchIn(url)) {
-                val suffix = if (url.endsWith(".webp")) ".webp" else ""
-                return url.replace(biliThumb, "@1280w_720h_1c$suffix")
+    /**
+     * 按卡片里声明的 `image_rewrite` 改写图片地址。
+     *
+     * **站点知识不进源码**：pixiv 的 `_square1200 → _master1200`、去 `/c/.../` 前缀这类规则，
+     * 写在站点 JSON 的 `card.image_rewrite` 里，引擎只负责按正则替换。
+     * 以后遇到别的图床，改 JSON 即可，不用发版。
+     */
+    private fun applyImageRewrite(card: JSONObject, url: String): String {
+        val rules = card.optJSONArray("image_rewrite") ?: return url
+        var result = url
+        for (index in 0 until rules.length()) {
+            val rule = rules.optJSONObject(index) ?: continue
+            val from = rule.optString("from")
+            if (from.isEmpty()) continue
+            val to = rule.optString("to")
+            result = runCatching { result.replace(Regex(from), to) }.getOrElse { error ->
+                io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_image_rewrite") {
+                    "image_rewrite 第 ${index + 1} 条正则无效：$from -> ${error.message}"
+                }
+                result
             }
         }
-        return url
+        return result
     }
 
-    private fun downloadImage(rawUrl: String, budgetLeft: Long): Pair<String, Long>? {
-        if (!rawUrl.startsWith("http://") && !rawUrl.startsWith("https://")) return null
-        val url = upgradeImageUrl(rawUrl)
+    private fun downloadImage(url: String, budgetLeft: Long): Pair<String, Long>? {
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return null
         return runCatching {
             val site = SiteCatalog.all(context).firstOrNull { it.id == currentSiteId }
             val headers = site?.let {
@@ -1008,6 +1393,12 @@ internal class SiteOperationRunner(
         val PATH_MARKER = Regex("""\$\.[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+|\[[^\]]{1,20}\])*""")
 
         const val PREVIEW_CHARS = 2_000
+
+        /** 引擎每步自动提供的派生变量，缺参数检查时要放行。 */
+        val DERIVED_KEYS = setOf(
+            "ts", "ts_ms", "nonce", "uuid", "method", "path", "origin", "host",
+            "query_string", "body", "token", "i", "item",
+        )
 
         /** 风控/验证码页的强特征；命中即判定"需要用户本人接管"。 */
         val CAPTCHA_MARKERS = listOf(

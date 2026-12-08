@@ -48,6 +48,14 @@ internal object SiteToolCatalog {
     private fun appendManagement(tools: JSONArray) {
         tools.put(
             AgentToolSchema.function(
+                name = "site_schema",
+                description = "写站点定义前先调这个：返回完整字段手册、可直接改的模板、以及常见错误怎么改。" +
+                    "不需要参数。第一次给某个站点写 JSON、或 site_add 报格式错误时，先看它。",
+                parameters = objectSchema(JSONObject()),
+            ),
+        )
+        tools.put(
+            AgentToolSchema.function(
                 name = "site_list",
                 description = "列出所有站点：id、名称、域名、是否启用、是否已登录、来源（内置/导入）、登录页地址。想确认某个站点能不能用时先调它。",
                 parameters = objectSchema(JSONObject()),
@@ -56,8 +64,9 @@ internal object SiteToolCatalog {
         tools.put(
             AgentToolSchema.function(
                 name = "site_add",
-                description = "导入一个自定义站点。json 是站点定义（eta_site/id/name/domains/login/http 等字段），" +
-                    "格式不对会返回具体哪一项不合格。导入后默认启用，登录态从浏览器里读。",
+                description = "导入一个自定义站点。json 是站点定义（eta_site/id/name/domains/login/http/operations 等字段）。" +
+                    "不知道格式先调 site_schema 拿手册和模板；格式不对会返回具体哪一项不合格。" +
+                    "导入后默认启用，登录态从浏览器里读。",
                 parameters = objectSchema(
                     JSONObject().put(
                         "json",
@@ -111,7 +120,8 @@ internal object SiteToolCatalog {
             AgentToolSchema.function(
                 name = "site_update",
                 description = "写回一份站点定义。id 与内置站点相同时**覆盖内置定义**（改内置接口就走这里）；" +
-                    "否则更新对应的自定义站点。校验规则与导入完全一致，格式不对会指出具体哪一项。",
+                    "否则更新对应的自定义站点。不熟格式先调 site_schema；校验规则与导入完全一致，" +
+                    "格式不对会指出具体哪一项。",
                 parameters = objectSchema(
                     JSONObject().put(
                         "json",

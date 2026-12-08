@@ -73,6 +73,27 @@ internal data class SiteRequest(
      * `selector` / `text` / `timeout_ms` / `max_chars`。`writes` 的站点操作靠它实现。
      */
     val steps: List<JSONObject> = emptyList(),
+    /**
+     * 多步请求流程。非空时按顺序执行，最后一步的响应作为结果。
+     *
+     * 每步字段与 request 同名（method/url/query/body/headers/sign…），另加：
+     * - `capture`: `{"变量名": "$.路径"}`，把响应里的值存进站点会话，后续步骤可用 `${变量名}`
+     * - `expected_status`: 期望状态码数组，不符就当作失败
+     */
+    val flow: List<JSONObject> = emptyList(),
+    /**
+     * 签名表达式，例如 `md5(path + ts + nonce + method + apiKey)`。
+     *
+     * 比 sign/sign_source 更灵活：支持嵌套函数（md5(sha256(x))）与多参数（hmac_sha256(k, m)）。
+     * 与 sign 二选一，sign_expr 优先。
+     */
+    val signExpr: String = "",
+    /** 签名表达式里用到的额外常量，例如 `{"apiKey": "..."}`；也可以用 `${secret.x}`。 */
+    val signInputs: Map<String, String> = emptyMap(),
+    /** 签名细节：`{"nonce_length": 32, "ts_unit": "s"}`。 */
+    val signOptions: JSONObject? = null,
+    /** 单请求也要能捕获变量：`{"token": "$.data.token"}`（flow 步骤里叫 outputs，两者等价）。 */
+    val capture: JSONObject? = null,
 )
 
 /** 工具名：`site_<站点>_<操作>`，只保留安全字符。 */
@@ -119,6 +140,41 @@ internal object SiteOperationParser {
                 }
                 if (badStep != null) {
                     errors += "operations[$index].request.steps[$badStep] 缺少 do（click/type/wait_for_selector/get_text/get_readable）"
+                    continue
+                }
+            }
+            val flowSteps = requestJson.optJSONArray("flow")
+            if (flowSteps != null) {
+                if (flowSteps.length() == 0) {
+                    errors += "operations[$index].request.flow 不能是空数组"
+                    continue
+                }
+                val badFlow = (0 until flowSteps.length()).firstOrNull { position ->
+                    val step = flowSteps.optJSONObject(position)
+                    step == null || step.optString("url").isBlank()
+                }
+                if (badFlow != null) {
+                    errors += "operations[$index].request.flow[$badFlow] 缺少 url"
+                    continue
+                }
+            }
+            val signExpr = requestJson.optString("sign_expr", "").trim()
+            if (signExpr.isNotEmpty()) {
+                // 只做两件事：拦不认识的函数名、检查语法能否解析。
+                // 变量名不在这里校验——它可能来自 capture / secret / 参数，导入时还看不到。
+                val badFunc = Regex("([A-Za-z_][A-Za-z0-9_]*)\\s*\\(")
+                    .findAll(signExpr)
+                    .map { it.groupValues[1] }
+                    .firstOrNull { it !in SignExpression.FUNCTIONS }
+                if (badFunc != null) {
+                    errors += "operations[$index].request.sign_expr 用了不认识的函数「$badFunc」；" +
+                        "可用：${SignExpression.FUNCTIONS.joinToString("、")}"
+                    continue
+                }
+                val syntaxError = runCatching { SignExpression.evaluate(signExpr, emptyMap()) }
+                    .exceptionOrNull()
+                if (syntaxError is SiteOperationException && syntaxError.code == "SIGN_EXPR_INVALID") {
+                    errors += "operations[$index].request.sign_expr 语法有误：${syntaxError.message}"
                     continue
                 }
             }
@@ -175,6 +231,18 @@ internal object SiteOperationParser {
                     steps = requestJson.optJSONArray("steps")?.let { array ->
                         (0 until array.length()).mapNotNull { index -> array.optJSONObject(index) }
                     }.orEmpty(),
+                    flow = requestJson.optJSONArray("flow")?.let { array ->
+                        (0 until array.length()).mapNotNull { index -> array.optJSONObject(index) }
+                    }.orEmpty(),
+                    signExpr = requestJson.optString("sign_expr", ""),
+                    signInputs = requestJson.optJSONObject("sign_inputs")?.let { obj ->
+                        buildMap {
+                            obj.keys().forEach { key -> put(key, obj.optString(key)) }
+                        }
+                    }.orEmpty(),
+                    signOptions = requestJson.optJSONObject("sign_options"),
+                    capture = requestJson.optJSONObject("capture")
+                        ?: requestJson.optJSONObject("outputs"),
                 ),
                 extract = item.optString("extract", ""),
                 card = item.optJSONObject("card"),

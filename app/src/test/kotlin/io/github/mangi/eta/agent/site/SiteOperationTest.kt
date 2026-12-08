@@ -291,6 +291,77 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `sign expression computes real hashes`() {
+        // 用真实哈希值固定行为，避免"看起来算了但结果不对"。
+        assertEquals(
+            "900150983cd24fb0d6963f7d28e17f72",
+            SignExpression.evaluate("md5('abc')", emptyMap()),
+        )
+        assertEquals(
+            "900150983cd24fb0d6963f7d28e17f72",
+            SignExpression.evaluate("md5(\"abc\")", emptyMap()),
+        )
+        // 拼接 + 变量
+        val vars = mapOf(
+            "path" to "/comics",
+            "ts" to "1699999999",
+            "nonce" to "abcdef0123456789abcdef0123456789",
+            "method" to "GET",
+            "apiKey" to "KEY",
+        )
+        assertEquals(
+            md5Hex("/comics1699999999abcdef0123456789abcdef0123456789GETKEY"),
+            SignExpression.evaluate("md5(path + ts + nonce + method + apiKey)", vars),
+        )
+        // 嵌套函数与括号
+        assertEquals(
+            md5Hex(md5Hex("abc") + "x"),
+            SignExpression.evaluate("md5(md5('abc') + 'x')", emptyMap()),
+        )
+        assertEquals("BCD", SignExpression.evaluate("upper(substr('abcdef', 1, 3))", emptyMap()))
+        assertEquals("a_b_c", SignExpression.evaluate("replace('a-b-c', '-', '_')", emptyMap()))
+        // 缺变量按空串处理，不抛异常（是否该报错交给 checkUnresolved）
+        assertEquals("d41d8cd98f00b204e9800998ecf8427e", SignExpression.evaluate("md5(payload)", emptyMap()))
+    }
+
+    @Test
+    fun `sign expression rejects unknown function with clear code`() {
+        val error = runCatching { SignExpression.evaluate("nope('x')", emptyMap()) }.exceptionOrNull()
+        assertTrue(error is SiteOperationException)
+        assertEquals("SIGN_EXPR_INVALID", (error as SiteOperationException).code)
+    }
+
+    @Test
+    fun `parser accepts flow steps and rejects one without url`() {
+        val site = site("example", "示例")
+        val good = JSONObject(
+            """{"operations":[{"name":"two_step","request":{"mode":"http",
+               "url":"https://api.example.com/a",
+               "flow":[{"id":"one","request":{"method":"GET","url":"https://api.example.com/a"},
+                        "outputs":{"x":"${'$'}.data.x"}},
+                       {"id":"two","request":{"method":"GET","url":"https://api.example.com/b"}}]}}]}""",
+        )
+        val errors = mutableListOf<String>()
+        val parsed = SiteOperationParser.parse(site, good, errors)
+        assertEquals(emptyList<String>(), errors)
+        assertEquals(1, parsed.size)
+        assertEquals(2, parsed.first().request.flow.size)
+
+        val bad = JSONObject(
+            """{"operations":[{"name":"broken","request":{"mode":"http","url":"https://e.com",
+               "flow":[{"id":"one","request":{"method":"GET"}}]}}]}""",
+        )
+        val badErrors = mutableListOf<String>()
+        SiteOperationParser.parse(site, bad, badErrors)
+        assertTrue(badErrors.any { it.contains("flow") && it.contains("url") })
+    }
+
+    private fun md5Hex(text: String): String =
+        java.security.MessageDigest.getInstance("MD5")
+            .digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",

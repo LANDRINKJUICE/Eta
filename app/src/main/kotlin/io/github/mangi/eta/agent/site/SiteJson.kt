@@ -22,6 +22,8 @@ internal object SiteJson {
                 .put("cookie", site.loginCookie),
         )
         .put("http", JSONObject().put("referer", site.referer))
+        // 只导出 auth；secrets 永远不导出（否则编辑一次就把密码写进文本了）。
+        .apply { site.auth?.let { put("auth", it) } }
         .put(
             "operations",
             JSONArray().also { array ->
@@ -62,8 +64,18 @@ internal object SiteJson {
                 .put("steps", JSONArray().also { steps ->
                     operation.request.steps.forEach { step -> steps.put(step) }
                 })
+                .put("flow", JSONArray().also { flow ->
+                    operation.request.flow.forEach { step -> flow.put(step) }
+                })
+                .put("sign_expr", operation.request.signExpr)
+                .put("sign_inputs", JSONObject().also { inputs ->
+                    operation.request.signInputs.forEach { (key, value) -> inputs.put(key, value) }
+                })
+                .apply { operation.request.signOptions?.let { put("sign_options", it) } }
+                .apply { operation.request.capture?.let { put("outputs", it) } }
         )
         .put("extract", operation.extract)
         .put("card", operation.card ?: JSONObject.NULL)
         .put("model_text", operation.modelText)
+        .apply { operation.pagination?.let { put("pagination", it) } }
 }

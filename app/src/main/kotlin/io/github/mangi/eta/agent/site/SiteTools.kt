@@ -20,8 +20,22 @@ internal class SiteTools(private val context: Context) {
         "site_read" -> read(args)
         "site_update" -> update(args)
         "site_restore" -> restore(args)
+        "site_schema" -> schema()
         else -> failure(name, "UNKNOWN_SITE_TOOL", "未知的站点工具")
     }
+
+    /**
+     * 站点定义手册：模型写 JSON 前先调这个，不用猜字段。
+     *
+     * 只有一份固定文本（[TEMPLATE_HINT]）+ 一份可用模板（[SITE_TEMPLATE]）+ 错误对照表，
+     * 不引入任何新框架。手册和校验逻辑改的是同一处，避免文档和实现漂移。
+     */
+    private fun schema(): JSONObject = JSONObject()
+        .put("ok", true)
+        .put("tool", "site_schema")
+        .put("manual", TEMPLATE_HINT)
+        .put("error_fixes", ERROR_FIX_HINT)
+        .put("template", SITE_TEMPLATE)
 
     /** 把一个站点导出成可编辑的 JSON，内置站点也能读——这是"改内置接口"的起点。 */
     private fun read(args: JSONObject): JSONObject {
@@ -363,26 +377,78 @@ private val SITE_TEMPLATE = JSONObject(
  * const 只接受编译期常量，无法容纳转义后的模板语法。
  */
 private val TEMPLATE_HINT = """
-    把 template 里的字段换成你的站点：domains 只写主域；operations 每条会变成一个工具 site_<id>_<name>。
-    request 支持：
-      mode=http 直接请求接口 / mode=page 在站点页面里发请求（自动带 UA、TLS 指纹、页面签名函数）
-      method 任意 GET/POST/PUT/PATCH/DELETE；body 写 JSON，body_format=form 时自动转表单
-      url 里可用 ${'$'}{参数} 或 RESTful 的 {id} 占位
-      headers 自定义请求头（鉴权 token、版本号、设备标识都放这里，值支持 ${'$'}{参数}）
-      query 查询参数；sign / sign_source / sign_target 用于签名接口
-    extract 支持 $.a.b、$.a[*]、$.a[0:20]（切片），逗号分隔可一次取多个字段
-    card 里用 ${'$'}{item.字段名} 或 $.字段名 取当前条目（可嵌在中文里，如 "热度 $.hot_value"）
-    parameters 里写 type / minimum / maximum / enum，调用时会真的校验
-    writes=true 标记写操作（点赞、发帖、改设置），只读档位下会被拦。
-    cookies 由浏览器登录态自动带上，不需要在定义里写。
+站点 = 一份 JSON。每个 operation 会变成一个工具 site_<id>_<name>。
+变量命名空间：${'$'}{p.x} 调用参数、${'$'}{secret.x} 密钥、${'$'}{v.x} 捕获/派生、${'$'}{item.x} 卡片当前条目。
 
-    需要 API token 时（GitHub、Twitter 这类 cookie 里没有鉴权的站点）：
-      token_source 写 JS 表达式，如 localStorage.getItem('token')
-      token_header 默认 Authorization；token_prefix 如 "Bearer "（注意末尾空格）
-      然后 headers 里写 ${'$'}{token} 就能引用
-    一次取多页：pagination {"param":"page","start":1,"max_pages":5,"until":"${'$'}.data.has_more=false"}
-    写操作（点赞/关注/发帖）用 mode=action + steps：
-      [{"do":"click","selector":"#like"},
-       {"do":"wait_for_selector","selector":".toast","timeout_ms":5000},
-       {"do":"get_text","max_chars":400}]
+【单请求】
+  request.mode = http（直接请求）| page（在站点页面里请求，自带 UA/指纹/页面签名函数）
+  method 任意 GET/POST/PUT/PATCH/DELETE；url 可用 ${'$'}{p.x} 或 RESTful 的 {id}
+  query / headers / body；body_format = json（默认）| form
+  extract：$.a.b、$.a[*]、$.a[0:20]（切片），逗号分隔可取多个字段
+
+【登录 + 拿 token（哔咔这类）】
+  "auth": {"method":"POST","url":"https://api.x.com/auth/sign-in",
+           "body":{"email":"${'$'}{secret.email}","password":"${'$'}{secret.password}"},
+           "outputs":{"token":"${'$'}.data.token"}, "ttl_minutes":1440}
+  之后任何请求用 ${'$'}{v.token} 或 headers 里 "authorization":"${'$'}{v.token}"。
+  账号密码写在站点顶层的 "secrets":{"email":"...","password":"..."}，不会导出、不会进模型上下文。
+  token 过期或请求 401 会自动重登一次。
+
+【多步流程（列表→详情、先查 id 再取）】
+  "steps":[
+    {"id":"list","request":{"method":"GET","url":"...","query":{"page":"${'$'}{p.page}"}},
+     "outputs":{"firstId":"${'$'}.data.list[0].id"},
+     "successCriteria":{"status":[200],"json":{"${'$'}.data.list[*]":{"not_empty":true}}}},
+    {"id":"detail","request":{"method":"GET","url":".../item/${'$'}{v.firstId}"}}
+  ]
+  最后一步的响应作为结果。每步可选 outputs（=capture）、successCriteria（断言）、expected_status。
+
+【签名】
+  简单：sign_expr 一行表达式，支持 md5/sha1/sha256/hmac_*/base64/hex/upper/lower/urlencode/substr/replace 与 +、嵌套：
+    "sign_expr": "md5(path + ts + nonce + method + apiKey)",
+    "sign_inputs": {"apiKey": "${'$'}{secret.apiKey}"},
+    "sign_target": "header:signature",
+    "sign_options": {"nonce_length": 32}
+  可用派生变量：${'$'}{v.ts}（秒）、${'$'}{v.ts_ms}、${'$'}{v.nonce}、${'$'}{v.uuid}、${'$'}{v.method}、
+    ${'$'}{v.path}（仅路径）、${'$'}{v.origin}、${'$'}{v.query_string}、${'$'}{v.body}
+  复杂混淆（a_bogus、x-s）：用 mode=page 交给页面自己的 JS（request.sign = "page:表达式"）。
+
+【分页】
+  "pagination": {"param":"page","start":1,"max_pages":5,"until":"${'$'}.data.has_more=false"}
+  也可 until 只给路径（取到空/false/0 就停）；数组长度用 ${'$'}.data.list.length。
+
+【图片/媒体】
+  card.image_rewrite 用正则改写地址，站点相关知识写在 JSON 里而不是代码里：
+    "image_rewrite":[{"from":"/c/\\d+x\\d+/","to":"/"},{"from":"_square1200","to":"_master1200"}]
+
+【交互（点赞/关注/发帖）】
+  request.mode = "action"，request.page 会自动打开，然后按 steps 执行：
+    [{"do":"wait_for_selector","selector":"#like","timeout_ms":5000},
+     {"do":"click","selector":"#like"},
+     {"do":"get_text","max_chars":300}]
+  可用 do：navigate / click / type / wait_for_selector / get_text / get_readable。
+
+【页面里的 token（GitHub 这类 cookie 无鉴权）】
+  token_source 写 JS 表达式（如 localStorage.getItem('token')），headers 里用 ${'$'}{token}；
+  token_header 默认 Authorization，token_prefix 如 "Bearer "。
+
+【其它】
+  parameters 写 type/minimum/maximum/enum，调用时真的校验；writes=true 标记写操作。
+  cookies 由浏览器登录态按域名自动带上，不用在定义里写。
+  所有失败都会带 code + 具体原因（哪一步、哪个字段、当前值），不会静默。
+""".trimIndent()
+
+/** 常见错误码 → 怎么改。和手册一样，是给模型看的"排错索引"。 */
+private val ERROR_FIX_HINT = """
+SITE_ARGS_MISSING     缺参数或密钥：按提示补 p.x / secret.x；密钥写在站点顶层 secrets。
+SITE_ARGS_INVALID     参数类型/范围不对：按提示改，范围来自 parameters 的 type/minimum/maximum。
+SITE_OUTPUTS_MISSING  outputs 的路径在当前响应里取不到：先用 site_test 看真实结构，再改路径。
+SITE_ASSERT_FAILED    successCriteria 没通过：多半是接口返回了错误结构（风控/未登录）。
+SITE_STATUS_UNEXPECTED 状态码不在 expected_status 里：确认接口是否改版或被拦。
+SITE_AUTH_FAILED      auth 登录失败：检查 auth 的地址、账号密码（secret.email/password）、字段名。
+SIGN_EXPR_INVALID     sign_expr 语法或函数名写错：可用函数见手册【签名】一节。
+SIGN_FAILED           签名没算出来：检查 sign_source/sign_inputs 引用的变量是否给了值。
+SITE_CAPTCHA          撞到验证码/风控：不要重试，调 present_to_user 把画面交给用户过验证。
+SITE_NOT_JSON         返回的不是 JSON：多半是登录页或风控页；先确认登录态。
+INVALID_SITE          定义格式不对：按 message 指出的字段改，template 里有完整可用样例。
 """.trimIndent()
