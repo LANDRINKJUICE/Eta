@@ -33,6 +33,12 @@ internal data class SiteRequest(
     val body: String?,
     val contentType: String,
     val sign: String,
+    /** 签名源模板（可用 ${arg}、${ts}、${nonce}、${path}）。 */
+    val signSource: String = "",
+    /** 签名结果放哪：`query:<名>` 或 `header:<名>`。 */
+    val signTarget: String = "",
+    /** hmac_* 需要的密钥（站点定义里给，不落到模型上下文）。 */
+    val signSecret: String = "",
 )
 
 /** 工具名：`site_<站点>_<操作>`，只保留安全字符。 */
@@ -59,6 +65,11 @@ internal object SiteOperationParser {
             val path = requestJson.optString("path").trim()
             if (url.isEmpty() && path.isEmpty()) {
                 errors += "operations[$index] 缺少 request.url 或 request.path"
+                continue
+            }
+            val signName = requestJson.optString("sign", "").trim()
+            if (signName.isNotEmpty() && !signName.startsWith("page:") && signName !in SiteSigners.knownNames) {
+                errors += "operations[$index].request.sign「$signName」不认识；可用：${SiteSigners.knownNames.joinToString("、")} 或 page:<JS 表达式>"
                 continue
             }
             val mode = requestJson.optString("mode", "http").lowercase()
@@ -91,6 +102,9 @@ internal object SiteOperationParser {
                     body = requestJson.optString("body").takeIf { it.isNotEmpty() },
                     contentType = requestJson.optString("content_type", "application/json"),
                     sign = requestJson.optString("sign", ""),
+                    signSource = requestJson.optString("sign_source", ""),
+                    signTarget = requestJson.optString("sign_target", ""),
+                    signSecret = requestJson.optString("sign_secret", ""),
                 ),
                 extract = item.optString("extract", ""),
                 card = item.optJSONObject("card"),

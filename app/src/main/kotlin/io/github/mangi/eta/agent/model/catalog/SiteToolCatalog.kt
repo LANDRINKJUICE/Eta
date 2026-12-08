@@ -74,6 +74,23 @@ internal object SiteToolCatalog {
         )
         tools.put(
             AgentToolSchema.function(
+                name = "site_test",
+                description = "试跑一个站点操作：用当前登录态真打一次，返回 HTTP 状态、结果条数与预览。导入站点后先用它验证能不能取到数据。",
+                parameters = objectSchema(
+                    JSONObject()
+                        .put("site", JSONObject().put("type", "string").put("description", "站点 id。"))
+                        .put("operation", JSONObject().put("type", "string").put("description", "操作名，例如 my_repos。"))
+                        .put(
+                            "arguments",
+                            JSONObject().put("type", "object")
+                                .put("description", "传给这个操作的参数，和工具参数一致。")
+                                .put("additionalProperties", true),
+                        ),
+                ).put("required", JSONArray().put("site").put("operation")),
+            ),
+        )
+        tools.put(
+            AgentToolSchema.function(
                 name = "site_remove",
                 description = "删除一个导入的站点。内置站点不能删除，会明确拒绝。",
                 parameters = objectSchema(

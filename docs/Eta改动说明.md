@@ -493,6 +493,20 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-08（五）：补全——内置签名器、卡片图片、试跑
+
+**内置签名器（`SiteSigners`）**：md5 / md5_upper / sha1 / sha256 / sha256_upper /
+hmac_sha256 / hmac_sha1 / hmac_md5。站点用 `request.sign` 指算法名，`sign_source` 是签名源模板
+（可用 `${arg}`、`${ts}`、`${nonce}`、`${path}`），`sign_target` 是 `query:名` 或 `header:名`，
+`sign_secret` 给 hmac。算法名不认识时**导入就报错**（不等到运行时才失败）；运行时缺模板/缺密钥也各有明确码
+（`SIGN_SOURCE_MISSING` / `SIGN_TARGET_MISSING` / `SIGN_SECRET_MISSING`）。
+
+**卡片图片**：`SiteOperationRunner.downloadImage` 用站点通道（cookie + Referer）把卡片里的远程图抓到
+`cacheDir/site-cards/`，单条最多 8 张、单张 4MB；`SiteCardMessageCard` 读本地文件显示，拿不到的显示占位块。
+
+**试跑（`site_test`）**：`site` + `operation` + 可选 `arguments`，用当前登录态真打一次，返回
+HTTP 状态、`code`、`model_text` 与 800 字预览，不落卡片。导入后先跑它，能立刻知道"装上了但取不到数据"。
+
 ### 2026-12-08（四）：站点能力（operations）——声明式 = 工具
 
 站点不再只是"登记一个域名"，而能声明自己能做什么，每条声明就是一个模型工具。

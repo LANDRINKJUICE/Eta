@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.components.chat
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -17,11 +19,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.agent.site.SiteCardEnvelope
 import io.github.mangi.eta.ui.model.ToolActivityMessageUi
 import io.github.mangi.eta.ui.model.ToolActivityStatusUi
+import java.io.File
 import org.json.JSONObject
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -96,15 +100,26 @@ private fun CardRow(item: JSONObject) {
     val title = item.optString("title")
     val subtitle = item.optString("subtitle")
     val meta = item.optString("meta")
-    val hasImage = item.optString("image").isNotBlank()
+    val imagePath = item.optString("image").takeIf { it.isNotBlank() && File(it).isFile }
+    val bitmap = imagePath?.let { rememberChatImageBitmap(it, maxDimensionPx = 320) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (hasImage) {
+        if (imagePath != null || item.optBoolean("image_remote_only", false)) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(52.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(MiuixTheme.colorScheme.surface),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+            }
             Spacer(Modifier.width(12.dp))
         }
         Column(modifier = Modifier.fillMaxWidth()) {

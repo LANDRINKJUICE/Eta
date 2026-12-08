@@ -269,6 +269,39 @@ internal class AgentLocalTools(
         )
     }
 
+    /**
+     * 试跑：用当前登录态真打一次，只回状态与预览，不落卡片。
+     *
+     * 导入完先用它验证「能不能取到数据」，避免装上了却一直是空结果。
+     */
+    private fun runSiteTest(args: JSONObject): String {
+        val siteId = args.optString("site").trim()
+        val operationName = args.optString("operation").trim()
+        if (siteId.isEmpty() || operationName.isEmpty()) {
+            return errorResult(code = "INVALID_ARGUMENT", message = "site 与 operation 都要给")
+        }
+        val operation = SiteCatalog.all(context)
+            .firstOrNull { it.id == siteId }
+            ?.operations?.firstOrNull { it.name == operationName }
+            ?: return errorResult(
+                code = "SITE_OPERATION_NOT_FOUND",
+                message = "站点 $siteId 没有操作「$operationName」；先用 site_list 看可用工具",
+            )
+        val arguments = args.optJSONObject("arguments") ?: JSONObject()
+        val result = siteOperations.run(operation, arguments)
+        return JSONObject()
+            .put("ok", result.optBoolean("ok", false))
+            .put("tool", "site_test")
+            .put("site", siteId)
+            .put("operation", operationName)
+            .put("http_status", result.optInt("http_status", 0))
+            .put("code", result.optString("code"))
+            .put("message", result.optString("message"))
+            .put("model_text", result.optString("model_text"))
+            .put("preview", result.optString("data").take(800))
+            .toString()
+    }
+
     private fun executeLocal(
         toolCall: AgentModelClient.ToolCall,
         guiGeneration: Long?,
@@ -321,6 +354,7 @@ internal class AgentLocalTools(
             when (toolCall.name) {
                 "site_list", "site_add", "site_set_enabled", "site_remove" ->
                     textResult(siteTools.execute(toolCall.name, args).toString())
+                "site_test" -> textResult(runSiteTest(args))
                 "get_current_context" -> textResult(DeviceContextTool.current(context))
                 "search_apps" -> textResult(appLaunchTools.searchApps(args))
                 "launch_app" -> {

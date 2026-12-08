@@ -5,6 +5,7 @@ import io.github.mangi.eta.agent.browser.AgentBrowserSession
 import io.github.mangi.eta.agent.web.WebHttpTransport
 import io.github.mangi.eta.agent.web.WebRequestException
 import io.github.mangi.eta.data.repository.SiteSettingsRepository
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -23,19 +24,38 @@ internal class SiteOperationRunner(
         if (!SiteSettingsRepository.isEnabled(context, operation.siteId)) {
             return failure(operation, "SITE_DISABLED", "${operation.siteId} 在站点页被关掉了，先打开开关")
         }
+        currentSiteId = operation.siteId
         val values = mutableMapOf<String, String>()
         args.keys().forEach { key -> values[key] = args.optString(key) }
-        val url = buildUrl(operation, values)
-        val body = operation.request.body?.let { Template.apply(it, values) }
+        // 签名常用到的三个派生量，模板里可用 ${ts} / ${nonce} / ${path}。
+        values["ts"] = (System.currentTimeMillis() / 1000).toString()
+        values["nonce"] = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+        values["path"] = android.net.Uri.parse(Template.apply(operation.request.url, values)).encodedPath.orEmpty()
 
         val sign = operation.request.sign.trim()
+        val extraQuery = mutableMapOf<String, String>()
+        val extraHeaders = mutableMapOf<String, String>()
         if (sign.isNotEmpty() && !sign.startsWith("page:")) {
-            // 内置签名器还没实现，明确说清楚，避免发一个注定被拒的请求让人猜。
-            return failure(operation, "SIGNER_UNSUPPORTED", "内置签名器「$sign」还没有实现；先用 page: 语法交给页面，或去掉签名试试")
+            val source = Template.apply(operation.request.signSource, values)
+                .ifEmpty { throw SiteOperationException("SIGN_SOURCE_MISSING", "这个签名需要 sign_source 模板，站点定义里没给") }
+            val value = SiteSigners.sign(sign, source, operation.request.signSecret)
+            when {
+                operation.request.signTarget.startsWith("query:") ->
+                    extraQuery[operation.request.signTarget.removePrefix("query:")] = value
+                operation.request.signTarget.startsWith("header:") ->
+                    extraHeaders[operation.request.signTarget.removePrefix("header:")] = value
+                else -> throw SiteOperationException(
+                    "SIGN_TARGET_MISSING",
+                    "这个签名需要 sign_target（query:名 或 header:名），站点定义里没给",
+                )
+            }
         }
+
+        val url = buildUrl(operation, values, extraQuery)
+        val body = operation.request.body?.let { Template.apply(it, values) }
         val response = when (operation.request.mode) {
             "page" -> fetchInPage(operation, url, body)
-            else -> fetchDirect(operation, url, body)
+            else -> fetchDirect(operation, url, body, extraHeaders)
         }
         return response.fold(
             onSuccess = { payload -> mapResult(operation, payload, values) },
@@ -50,21 +70,35 @@ internal class SiteOperationRunner(
         )
     }
 
-    private fun buildUrl(operation: SiteOperation, values: Map<String, String>): String {
+    private fun buildUrl(
+        operation: SiteOperation,
+        values: Map<String, String>,
+        extraQuery: Map<String, String>,
+    ): String {
         val base = Template.apply(operation.request.url, values)
-        if (operation.request.query.isEmpty()) return base
-        val separator = if (base.contains('?')) '&' else '?'
-        val query = operation.request.query.entries.joinToString("&") { (key, raw) ->
-            "$key=" + android.net.Uri.encode(Template.apply(raw, values))
+        val pairs = buildList {
+            operation.request.query.entries.forEach { (key, raw) ->
+                add("$key=" + android.net.Uri.encode(Template.apply(raw, values)))
+            }
+            extraQuery.entries.forEach { (key, value) ->
+                add("$key=" + android.net.Uri.encode(value))
+            }
         }
-        return base + separator + query
+        if (pairs.isEmpty()) return base
+        val separator = if (base.contains('?')) '&' else '?'
+        return base + separator + pairs.joinToString("&")
     }
 
-    private fun fetchDirect(operation: SiteOperation, url: String, body: String?): Result<PagePayload> = runCatching {
+    private fun fetchDirect(
+        operation: SiteOperation,
+        url: String,
+        body: String?,
+        extraHeaders: Map<String, String>,
+    ): Result<PagePayload> = runCatching {
         val response = transport().request(
             rawUrl = url,
             method = operation.request.method,
-            headers = headersFor(operation),
+            headers = headersFor(operation) + extraHeaders,
             body = body?.toByteArray(),
             contentType = operation.request.contentType,
         )
@@ -152,13 +186,28 @@ internal class SiteOperationRunner(
         val itemTemplate = card.optJSONObject("item")
         if (itemTemplate != null && items is JSONArray) {
             val rendered = JSONArray()
+            var downloadedImages = 0
             for (index in 0 until minOf(items.length(), MAX_CARD_ITEMS)) {
                 val element = items.opt(index)
                 val scoped = values + mapOf(
                     "i" to index.toString(),
                     "item" to elementToString(element),
                 )
-                rendered.put(renderItem(itemTemplate, element, scoped))
+                val item = renderItem(itemTemplate, element, scoped)
+                val image = item.optString("image")
+                if (image.isNotBlank() && downloadedImages < MAX_DOWNLOADED_IMAGES) {
+                    val local = downloadImage(image) ?: ""
+                    if (local.isNotEmpty()) {
+                        item.put("image", local)
+                        downloadedImages += 1
+                    } else {
+                        item.remove("image")
+                    }
+                } else if (image.isNotBlank()) {
+                    // 超过下载额度：保留远程地址但标出来，UI 会显示占位。
+                    item.put("image_remote_only", true)
+                }
+                rendered.put(item)
             }
             output.put("items", rendered)
             if (items.length() > MAX_CARD_ITEMS) {
@@ -192,6 +241,39 @@ internal class SiteOperationRunner(
             return scalarToString(JsonPath.select(element, "$" + suffix))
         }
         return Template.apply(raw, scoped)
+    }
+
+    /**
+     * 卡片里的远程图片下载到应用缓存，UI 直接读本地文件。
+     *
+     * 走站点通道（带 cookie 与 Referer），pixiv / 小红书这类防盗链的图才拿得下来。
+     * 单张失败只影响那一张，返回 null 由上层显示占位。
+     */
+    private fun downloadImage(url: String): String? {
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return null
+        return runCatching {
+            val site = SiteCatalog.all(context).firstOrNull { it.id == currentSiteId }
+            val headers = site?.let {
+                mapOf("Referer" to it.referer, "User-Agent" to SiteCatalog.DESKTOP_UA)
+            }.orEmpty()
+            val response = transport().request(
+                rawUrl = url,
+                method = "GET",
+                headers = headers,
+                maxBytes = 4 * 1024 * 1024,
+            )
+            if (response.status !in 200..299 || response.bytes.isEmpty()) return null
+            val directory = File(context.cacheDir, "site-cards").apply { mkdirs() }
+            val extension = when (response.contentType?.substringBefore(';')?.trim()?.lowercase()) {
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                "image/gif" -> "gif"
+                else -> "jpg"
+            }
+            val file = File(directory, "card_${System.currentTimeMillis()}_${url.hashCode()}.$extension")
+            file.writeBytes(response.bytes)
+            file.absolutePath
+        }.getOrNull()
     }
 
     private fun itemCount(items: Any?): Int = when (items) {
@@ -229,8 +311,12 @@ internal class SiteOperationRunner(
 
     private data class PagePayload(val status: Int, val text: String)
 
+    @Volatile
+    private var currentSiteId: String = ""
+
     private companion object {
         const val MAX_CARD_ITEMS = 20
+        const val MAX_DOWNLOADED_IMAGES = 8
     }
 }
 
