@@ -91,8 +91,25 @@ internal class AgentImageTools(
         images = listOf(image),
     ).let { result ->
         // 顺手给会话留一份可显示的副本：模型看图走 images，用户看图走 command 卡片。
-        val display = persistForDisplay(image)
+        // 原图可读就直接用原图（不损失清晰度），否则退回模型看到的那份编码图。
+        val display = displayCardFor(source) ?: persistForDisplay(image)
         if (display != null) result.copy(command = display) else result
+    }
+
+    /** 本地原图可读时直接引用原路径，省一次解码+写盘。 */
+    private fun displayCardFor(source: String): String? {
+        if (!source.startsWith("/")) return null
+        val file = File(source)
+        if (!file.isFile || !file.canRead()) return null
+        return runCatching {
+            io.github.mangi.eta.agent.site.SiteCardEnvelope.encode(
+                "read_image",
+                JSONObject()
+                    .put("kind", "gallery")
+                    .put("title", "查看图片")
+                    .put("item", JSONObject().put("image", file.absolutePath)),
+            )
+        }.getOrNull()
     }
 
     /**

@@ -16,7 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -204,7 +204,7 @@ private fun SiteImageCard(
             } else {
                 Box(modifier = Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.Image,
+                        imageVector = Icons.Rounded.PhotoLibrary,
                         contentDescription = null,
                         tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.size(32.dp),
