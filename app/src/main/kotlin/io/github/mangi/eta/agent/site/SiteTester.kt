@@ -46,6 +46,17 @@ internal object SiteTester {
                 // 之前这里读 data 自己截，而 runSiteTest 又读 preview，字段名断了两次。
                 .put("preview_chars", result.optInt("preview_chars", 0))
                 .put("preview", result.optString("preview"))
+                // 诊断字段必须透传：不带上的话，试跑界面和模型都看不到
+                // "token 没取到""翻页为什么停"，只能靠猜。
+                .apply {
+                    listOf("token_missing", "token_note", "pagination_stop", "until_warning")
+                        .forEach { key ->
+                            if (result.has(key)) put(key, result.opt(key))
+                        }
+                    if (result.has("pages_fetched")) {
+                        put("pages_fetched", result.optInt("pages_fetched", 0))
+                    }
+                }
         } catch (error: Throwable) {
             failure("TEST_FAILED", error.message ?: "试跑失败")
         } finally {

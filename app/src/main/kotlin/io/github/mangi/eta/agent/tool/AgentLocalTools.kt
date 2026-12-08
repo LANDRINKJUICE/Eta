@@ -347,6 +347,12 @@ internal class AgentLocalTools(
             // SiteTester 内部算过而有值——两个字段自相矛盾。
             .put("preview", result.optString("preview"))
             .put("preview_chars", result.optInt("preview_chars", 0))
+            // 诊断字段：token 没取到 / 翻页为什么停 / until 条件失效，都要让模型看得到。
+            .apply {
+                listOf("token_missing", "token_note", "pagination_stop", "until_warning")
+                    .forEach { key -> if (result.has(key)) put(key, result.opt(key)) }
+                if (result.has("pages_fetched")) put("pages_fetched", result.optInt("pages_fetched", 0))
+            }
             .toString()
     }
 

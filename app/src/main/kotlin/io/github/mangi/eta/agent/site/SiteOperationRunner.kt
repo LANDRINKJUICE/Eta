@@ -383,7 +383,16 @@ internal class SiteOperationRunner(
         if (until.isBlank()) return false
         val parts = until.split('=', limit = 2)
         val path = parts[0].trim()
-        val value = JsonPath.select(parsed, path) ?: return false
+        val value = JsonPath.select(parsed, path)
+        if (value == null) {
+            // 条件取不到值：不是"继续翻页"，而是"这个条件写错了"。
+            // 静默返回 false 会让人以为 until 生效了，其实只是翻到 max_pages 才停。
+            if (untilWarning == null) {
+                untilWarning = "until 条件「$path」在返回里取不到值，已忽略；" +
+                    "检查路径是否正确（数组长度用 .length）"
+            }
+            return false
+        }
         val actual = scalarToString(value)
         return if (parts.size == 2) {
             actual.equals(parts[1].trim(), ignoreCase = true)
@@ -627,6 +636,7 @@ internal class SiteOperationRunner(
                 .put("token_note", "$reason；这次请求没有带上 token，站点多半会返回 401/403")
         }
         paginationStop?.let { reason -> envelope.put("pagination_stop", reason) }
+        untilWarning?.let { reason -> envelope.put("until_warning", reason) }
         val count = itemCount(items)
         if (count == 0) {
             envelope.put("empty_result", true)
@@ -890,6 +900,10 @@ internal class SiteOperationRunner(
 
     @Volatile
     private var currentSiteId: String = ""
+
+    /** until 条件失效的原因；非空时写进返回结果，不静默。 */
+    @Volatile
+    private var untilWarning: String? = null
 
     /** token 取不到的原因；非空时写进返回结果，不静默。 */
     @Volatile

@@ -253,6 +253,44 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `action mode is accepted and requires steps`() {
+        val site = site("example", "示例")
+        // mode=action 不需要 url，但必须有 steps；之前校验器只认 http/page，
+        // 导致文档里写的写法根本导入不了。
+        val ok = JSONObject(
+            """{"operations":[{"name":"like","request":{"mode":"action",
+               "page":"https://example.com/","steps":[{"do":"click","selector":"#like"}]}}]}""",
+        )
+        val okErrors = mutableListOf<String>()
+        val parsed = SiteOperationParser.parse(site, ok, okErrors)
+        assertEquals(emptyList<String>(), okErrors)
+        assertEquals(1, parsed.size)
+        assertEquals("action", parsed.first().request.mode)
+        assertEquals(1, parsed.first().request.steps.size)
+
+        // 没有 steps 必须报错，而不是默默导入一个跑不了的操作
+        val missing = JSONObject("""{"operations":[{"name":"like","request":{"mode":"action"}}]}""")
+        val missingErrors = mutableListOf<String>()
+        SiteOperationParser.parse(site, missing, missingErrors)
+        assertTrue(missingErrors.any { it.contains("steps") })
+
+        // 未知 mode 仍然要拒绝
+        val bad = JSONObject("""{"operations":[{"name":"x","request":{"mode":"teleport","url":"https://e.com"}}]}""")
+        val badErrors = mutableListOf<String>()
+        SiteOperationParser.parse(site, bad, badErrors)
+        assertTrue(badErrors.any { it.contains("http") })
+    }
+
+    @Test
+    fun `json path length shorthand works for pagination until`() {
+        val root = JSONObject("""{"data":{"list":[{"a":1},{"a":2}],"has_more":false}}""")
+        assertEquals(2, JsonPath.select(root, "$.data.list.length"))
+        assertEquals(2, JsonPath.select(root, "$.data.length"))
+        // 用于 until 判断时能取到值，不会静默失效
+        assertEquals(false, JsonPath.select(root, "$.data.has_more"))
+    }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",

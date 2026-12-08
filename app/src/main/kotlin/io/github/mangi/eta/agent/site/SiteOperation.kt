@@ -95,20 +95,36 @@ internal object SiteOperationParser {
                 continue
             }
             val requestJson = item.optJSONObject("request") ?: JSONObject()
+            val mode = requestJson.optString("mode", "http").lowercase()
+            if (mode !in setOf("http", "page", "action")) {
+                errors += "operations[$index].request.mode 只能是 http、page 或 action"
+                continue
+            }
             val url = requestJson.optString("url").trim()
             val path = requestJson.optString("path").trim()
-            if (url.isEmpty() && path.isEmpty()) {
+            // action 模式靠 steps 干活，不需要 url；http/page 必须给地址。
+            if (mode != "action" && url.isEmpty() && path.isEmpty()) {
                 errors += "operations[$index] 缺少 request.url 或 request.path"
                 continue
+            }
+            if (mode == "action") {
+                val steps = requestJson.optJSONArray("steps")
+                if (steps == null || steps.length() == 0) {
+                    errors += "operations[$index] mode=action 必须在 request.steps 里写操作步骤"
+                    continue
+                }
+                val badStep = (0 until steps.length()).firstOrNull { position ->
+                    val step = steps.optJSONObject(position)
+                    step == null || step.optString("do").isBlank()
+                }
+                if (badStep != null) {
+                    errors += "operations[$index].request.steps[$badStep] 缺少 do（click/type/wait_for_selector/get_text/get_readable）"
+                    continue
+                }
             }
             val signName = requestJson.optString("sign", "").trim()
             if (signName.isNotEmpty() && !signName.startsWith("page:") && signName !in SiteSigners.knownNames) {
                 errors += "operations[$index].request.sign「$signName」不认识；可用：${SiteSigners.knownNames.joinToString("、")} 或 page:<JS 表达式>"
-                continue
-            }
-            val mode = requestJson.optString("mode", "http").lowercase()
-            if (mode != "http" && mode != "page") {
-                errors += "operations[$index].request.mode 只能是 http 或 page"
                 continue
             }
             val query = mutableMapOf<String, String>()
@@ -186,7 +202,17 @@ internal object JsonPath {
                 '.' -> {
                     val end = trimmed.indexOfFirst(index + 1) { it == '.' || it == '[' }
                     val key = trimmed.substring(index + 1, end)
-                    current = (current as? JSONObject)?.opt(key)
+                    // `.length` 是数组长度的简写：翻页的停止条件常写 $.data.list.length=0，
+                    // 不支持的话会静默取不到值，until 永远不生效。
+                    current = when {
+                        key == "length" -> when (val node = current) {
+                            is JSONArray -> node.length()
+                            is JSONObject -> node.length()
+                            is String -> node.length
+                            else -> null
+                        }
+                        else -> (current as? JSONObject)?.opt(key)
+                    }
                     index = end
                 }
                 '[' -> {

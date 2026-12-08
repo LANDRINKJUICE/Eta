@@ -295,6 +295,61 @@ private val SITE_TEMPLATE = JSONObject(
             "item": {"title": "${'$'}{item.word}", "meta": "${'$'}{item.hot}"}
           },
           "model_text": "共 ${'$'}{count} 条"
+        },
+        {
+          "name": "search_paged",
+          "title": "搜索（自动翻页）",
+          "description": "按关键词搜索，自动翻到 3 页",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "keyword": {"type": "string"},
+              "page": {"type": "integer", "default": 1}
+            },
+            "required": ["keyword"]
+          },
+          "request": {
+            "mode": "http",
+            "method": "GET",
+            "url": "https://example.com/api/search",
+            "query": {"q": "${'$'}{keyword}", "page": "${'$'}{page}"}
+          },
+          "pagination": {"param": "page", "start": 1, "max_pages": 3,
+                         "until": "${'$'}.data.has_more=false"},
+          "extract": "${'$'}.data.list[*]",
+          "card": {"kind": "list", "item": {"title": "${'$'}{item.title}"}}
+        },
+        {
+          "name": "me",
+          "title": "我的资料（需要 token）",
+          "description": "从页面取 token 后带 Authorization 请求",
+          "request": {
+            "mode": "http",
+            "method": "GET",
+            "url": "https://example.com/api/me",
+            "token_source": "localStorage.getItem('token')",
+            "token_header": "Authorization",
+            "token_prefix": "Bearer ",
+            "headers": {"X-Token-Probe": "${'$'}{token}"}
+          },
+          "extract": "${'$'}.data"
+        },
+        {
+          "name": "like",
+          "title": "点赞（页面操作）",
+          "description": "在页面里点按钮，等提示出现后读文本",
+          "writes": true,
+          "parameters": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
+          "request": {
+            "mode": "action",
+            "page": "https://example.com/item/${'$'}{id}",
+            "steps": [
+              {"do": "wait_for_selector", "selector": "#like", "timeout_ms": 5000},
+              {"do": "click", "selector": "#like"},
+              {"do": "wait_for_selector", "selector": ".toast", "timeout_ms": 5000},
+              {"do": "get_text", "max_chars": 300}
+            ]
+          }
         }
       ]
     }

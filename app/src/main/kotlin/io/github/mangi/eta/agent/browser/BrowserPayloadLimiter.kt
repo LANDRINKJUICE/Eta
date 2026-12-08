@@ -63,10 +63,15 @@ internal object BrowserPayloadLimiter {
             "ok", "tool", "action", "status", "code", "message", "content_source",
             "network_policy", "url", "display_url", "host", "title", "http_status",
             "risk_challenge",
+            // site_eval 的唯一产出就是 value；漏了它，超限时 token 会被整条丢掉，
+            // 表现是"取 token 永远为空"，而且完全看不出为什么。
+            "value",
         ).forEach { key ->
             if (!envelope.has(key)) return@forEach
             val value = envelope.opt(key)
-            minimal.put(key, if (value is String) value.take(240) else value)
+            // value 装的是 token 这类凭据，JWT 常见 300~800 字符；240 会把它截断成无效值。
+            val limit = if (key == "value") 4_096 else 240
+            minimal.put(key, if (value is String) value.take(limit) else value)
         }
         minimal.put("payload_truncated", true)
         return minimal.toString()

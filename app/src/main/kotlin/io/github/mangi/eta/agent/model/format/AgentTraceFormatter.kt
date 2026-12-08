@@ -128,7 +128,13 @@ internal class AgentTraceFormatter {
                             AppStrings.get(R.string.trace_arg_read_personal_item, "读取检索详情")
                         "summarize_bills" ->
                             AppStrings.get(R.string.trace_arg_summarize_bills, "汇总账单")
-                        else -> null
+                        // 站点操作工具名是运行期生成的（site_<站点>_<操作>），
+                        // 不在任何静态表里。不兜底的话轨迹上只剩一个点，完全看不出在做什么。
+                        else -> if (toolCall.name.startsWith("site_")) {
+                            siteToolLabel(toolCall.name, toolCall.argumentsJson)
+                        } else {
+                            null
+                        }
                     }
                 when {
                     label == null -> AppStrings.get(R.string.trace_arg_preparing, "准备执行")
@@ -138,6 +144,24 @@ internal class AgentTraceFormatter {
                 }
             }
         }
+
+    /**
+     * 站点工具的可见标签：优先用参数里的 operation 名，其次用工具名本身。
+     *
+     * 站点工具名形如 `site_bilibili_search_video`，直接展示太长；
+     * 取不到更好名字时至少显示"站点操作"，而不是让轨迹上只剩一个点。
+     */
+    private fun siteToolLabel(name: String, argumentsJson: String?): String {
+        val fromArgs = runCatching {
+            argumentsJson?.let { JSONObject(it).optString("operation").takeIf { op -> op.isNotBlank() } }
+        }.getOrNull()
+        if (fromArgs != null) return fromArgs
+        // 去掉 site_ 前缀后按 _ 分段，最后一段通常是操作名。
+        val body = name.removePrefix("site_")
+        val site = body.substringBefore('_')
+        val operation = body.substringAfter('_', "").ifBlank { body }
+        return if (site.isNotBlank() && operation.isNotBlank()) "$site · $operation" else "站点操作"
+    }
 
     /** 命令以脱敏后的用户可见投影进入运行轨迹；日志仍只记录长度。 */
     fun displayCommand(toolCall: AgentModelClient.ToolCall): String? =
