@@ -64,7 +64,9 @@ internal object SiteCatalog {
                 "\"title\":\"\${item.title}\",\"subtitle\":\"\${item.author}\"," +
                 "\"meta\":\"▶ \${item.play} · \${item.duration}\"," +
                 // 图床缩略后缀：原图 340KB~850KB，480w 只有 12KB，一张卡片 8 张图省下好几 MB 流量。
-                "\"image\":\"\${item.pic}@480w_270h_1c.webp\"}}",
+                "\"image\":\"\${item.pic}@480w_270h_1c.webp\"," +
+                // 用 bvid 拼干净链接；接口给的 arcurl 是 http 且带 av 号，不如 BV 号通用。
+                "\"link\":\"https://www.bilibili.com/video/\${item.bvid}\"}}",
         ),
         modelText = "bilibili 搜索「\${keyword}」返回 \${count} 条，封面已展示在会话里。",
     )

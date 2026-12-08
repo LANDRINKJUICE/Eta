@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
@@ -28,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -138,6 +141,7 @@ internal fun SiteCardMessageCard(
                     SiteImageCard(
                         imagePath = path,
                         item = item.item,
+                        link = item.item.optString("link").takeIf { it.isNotBlank() },
                         onClick = {
                             previewer?.open(
                                 images = imagePaths,
@@ -162,11 +166,12 @@ internal fun SiteCardMessageCard(
 
 private data class VisualItem(val item: JSONObject, val imagePath: String?)
 
-/** 带图条目：大图 + 底部信息 + 保存按钮。 */
+/** 带图条目：大图 + 底部信息 + 保存/打开按钮。 */
 @Composable
 private fun SiteImageCard(
     imagePath: String,
     item: JSONObject,
+    link: String?,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -252,16 +257,25 @@ private fun SiteImageCard(
             }
         }
 
-        // 右下角保存按钮
-        Box(
+        // 右下角：保存 + 打开链接（有链接才出现）
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(10.dp)
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.42f))
-                .clickable(enabled = !saving) {
-                    if (saving) return@clickable
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!link.isNullOrBlank()) {
+                CardCircleButton(
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    onClick = { openCardLink(context, link) },
+                )
+            }
+            CardCircleButton(
+                icon = Icons.Rounded.Download,
+                enabled = !saving,
+                onClick = {
+                    if (saving) return@CardCircleButton
                     saving = true
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) {
@@ -275,21 +289,39 @@ private fun SiteImageCard(
                         ).show()
                     }
                 },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Download,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(18.dp),
             )
         }
     }
 }
 
-/** 无图条目：标题 / 副标题 / 元信息三行。 */
+/** 图片右下角的圆形小按钮，压在图上所以用半透明黑底 + 白图标。 */
+@Composable
+private fun CardCircleButton(
+    icon: ImageVector,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = if (enabled) 0.42f else 0.24f))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/** 无图条目：标题 / 副标题 / 元信息三行；有 link 时整行可点。 */
 @Composable
 private fun TextRows(visual: List<VisualItem>, message: ToolActivityMessageUi) {
+    val context = LocalContext.current
     if (visual.isEmpty()) {
         Text(
             text = message.resultSummary ?: "没有结果",
@@ -301,7 +333,17 @@ private fun TextRows(visual: List<VisualItem>, message: ToolActivityMessageUi) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         visual.forEach { entry ->
             val item = entry.item
-            Column {
+            val link = item.optString("link").takeIf { it.isNotBlank() }
+            Column(
+                modifier = if (link != null) {
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { openCardLink(context, link) }
+                } else {
+                    Modifier.fillMaxWidth()
+                },
+            ) {
                 item.optString("title").takeIf { it.isNotBlank() }?.let {
                     Text(
                         text = it,
@@ -331,6 +373,33 @@ private fun TextRows(visual: List<VisualItem>, message: ToolActivityMessageUi) {
                 }
             }
         }
+    }
+}
+
+/**
+ * 打开卡片条目里的链接。
+ *
+ * 只放行 http(s)：卡片数据来自站点接口，不能拿任意 scheme 去拉起别的应用。
+ * 失败一律给 Toast——点了没反应是最难排查的一种"坏"。
+ */
+private fun openCardLink(context: android.content.Context, link: String) {
+    val uri = runCatching { android.net.Uri.parse(link) }.getOrNull()
+    val scheme = uri?.scheme?.lowercase()
+    if (uri == null || (scheme != "http" && scheme != "https") || uri.host.isNullOrBlank()) {
+        Toast.makeText(context, context.getString(R.string.ui_misc_cannot_open_link), Toast.LENGTH_SHORT).show()
+        return
+    }
+    try {
+        context.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, uri).apply {
+                addCategory(android.content.Intent.CATEGORY_BROWSABLE)
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        )
+    } catch (_: android.content.ActivityNotFoundException) {
+        Toast.makeText(context, context.getString(R.string.ui_misc_no_browser_for_link), Toast.LENGTH_SHORT).show()
+    } catch (_: SecurityException) {
+        Toast.makeText(context, context.getString(R.string.ui_misc_cannot_open_link), Toast.LENGTH_SHORT).show()
     }
 }
 
