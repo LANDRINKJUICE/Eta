@@ -21,7 +21,38 @@ internal class SiteTools(private val context: Context) {
         "site_update" -> update(args)
         "site_restore" -> restore(args)
         "site_schema" -> schema()
+        "site_set_secret" -> setSecret(args)
         else -> failure(name, "UNKNOWN_SITE_TOOL", "未知的站点工具")
+    }
+
+    /**
+     * 设置一个站点的密钥（如哔咔的 api_key / api_secret / email / password）。
+     *
+     * 密钥单独存文件、永不进定义与模型上下文。模型在遇到"缺少密钥"时，向用户索取后调这里即可，
+     * 用户不需要记住任何命令。
+     */
+    private fun setSecret(args: JSONObject): JSONObject {
+        val id = args.optString("site").trim()
+        val key = args.optString("key").trim()
+        val value = args.optString("value")
+        if (id.isEmpty() || key.isEmpty()) {
+            return failure("site_set_secret", "INVALID_ARGUMENT", "site 和 key 都要给")
+        }
+        SiteCatalog.all(context).firstOrNull { it.id == id }
+            ?: return failure("site_set_secret", "SITE_NOT_FOUND", "没有 id 为 $id 的站点")
+        val merged = SiteRuntimeStore.loadSecrets(context, id).toMutableMap()
+        merged[key] = value
+        return runCatching {
+            SiteRuntimeStore.saveSecrets(context, id, merged)
+            JSONObject()
+                .put("ok", true)
+                .put("tool", "site_set_secret")
+                .put("site", id)
+                .put("key", key)
+                .put("next", "已保存。再跑一次对应操作即可；密钥不会出现在站点定义或模型上下文里。")
+        }.getOrElse { error ->
+            failure("site_set_secret", "SITE_SECRET_SAVE_FAILED", "保存密钥失败：${error.message ?: error.javaClass.simpleName}")
+        }
     }
 
     /**
@@ -456,6 +487,10 @@ private val TEMPLATE_HINT = """
   parameters 写 type/minimum/maximum/enum，调用时真的校验；writes=true 标记写操作。
   cookies 由浏览器登录态按域名自动带上，不用在定义里写。
   所有失败都会带 code + 具体原因（哪一步、哪个字段、当前值），不会静默。
+
+【密钥怎么配（模型自己做，用户不用记命令）】
+  任何操作报"缺少密钥 secret.xxx"时：先向用户索取该值，再调 site_set_secret(site, key, value)，然后重试。
+  key 用不带 secret. 的名字（secret.api_key → key=api_key）。密钥单独存文件，不进定义、不进模型上下文。
 
 【怎么调式（重要，省得反复改）】
   1) site_test {dry_run:true}：不发网络，只返回每步最终 URL/头/body/签名 → 先确认拼对了；

@@ -56,6 +56,20 @@ internal object SiteToolCatalog {
         )
         tools.put(
             AgentToolSchema.function(
+                name = "site_set_secret",
+                description = "设置某个站点需要的一个密钥（例如哔咔的 api_key / api_secret / email / password）。" +
+                    "站点返回“缺少密钥 secret.xxx”时，先向用户索取该值，再调本工具设置，然后重试对应操作。" +
+                    "密钥单独存文件，不写进站点定义、不出现在导出或模型上下文里。",
+                parameters = objectSchema(
+                    JSONObject()
+                        .put("site", JSONObject().put("type", "string").put("description", "站点 id，例如 picacg。"))
+                        .put("key", JSONObject().put("type", "string").put("description", "密钥名，不带 secret. 前缀，例如 api_key。"))
+                        .put("value", JSONObject().put("type", "string").put("description", "密钥值。")),
+                ).put("required", JSONArray().put("site").put("key").put("value")),
+            ),
+        )
+        tools.put(
+            AgentToolSchema.function(
                 name = "site_list",
                 description = "列出所有站点：id、名称、域名、是否启用、是否已登录、来源（内置/导入）、登录页地址。想确认某个站点能不能用时先调它。",
                 parameters = objectSchema(JSONObject()),

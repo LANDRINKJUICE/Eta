@@ -179,7 +179,7 @@ internal object SiteCatalog {
         siteId = "picacg",
         name = "search",
         title = "搜漫画",
-        description = "按关键词搜索哔咔漫画，返回标题/作者/喜欢数/封面，支持自动翻页（需登录）。",
+        description = "按关键词搜索哔咔漫画，返回标题/作者/喜欢数/封面，支持自动翻页。首次用需配置密钥（api_key/api_secret/email/password），缺哪个会提示用 site_set_secret 设置。",
         writes = false,
         parametersJson = "{\"type\":\"object\",\"properties\":{\"keyword\":{\"type\":\"string\",\"description\":\"搜索关键词\"},\"page\":{\"type\":\"integer\",\"description\":\"页码，从 1 开始\",\"default\":1}},\"required\":[\"keyword\"],\"additionalProperties\":false}",
         request = SiteRequest(
@@ -214,7 +214,7 @@ internal object SiteCatalog {
         siteId = "picacg",
         name = "punch_in",
         title = "打卡",
-        description = "每日签到打卡（写操作，需登录）。",
+        description = "每日签到打卡（写操作）。首次用需配置密钥（api_key/api_secret/email/password），缺哪个会提示用 site_set_secret 设置。",
         writes = true,
         parametersJson = "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}",
         request = SiteRequest(

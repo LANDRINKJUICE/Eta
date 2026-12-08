@@ -512,7 +512,8 @@ internal class SiteOperationRunner(
             if (secretMissing.isNotEmpty()) {
                 if (isNotEmpty()) append(" ")
                 append("缺少密钥：").append(secretMissing.joinToString("、"))
-                    .append("；在站点定义的 secrets 里配置（不会进模型上下文）。")
+                    .append("。请先向用户索取这些值，再用 site_set_secret 逐个设置")
+                    .append("（key 用不带 secret. 的名字，例如 secret.api_key → site_set_secret(site=站点id, key=api_key, value=…)），然后重试。")
             }
         }
         return detail

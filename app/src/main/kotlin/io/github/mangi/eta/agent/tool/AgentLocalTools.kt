@@ -414,7 +414,7 @@ internal class AgentLocalTools(
             }
             when (toolCall.name) {
                 "site_list", "site_add", "site_set_enabled", "site_remove",
-                "site_read", "site_update", "site_restore", "site_schema" ->
+                "site_read", "site_update", "site_restore", "site_schema", "site_set_secret" ->
                     textResult(siteTools.execute(toolCall.name, args).toString())
                 "site_test" -> textResult(runSiteTest(args))
                 "get_current_context" -> textResult(DeviceContextTool.current(context))
