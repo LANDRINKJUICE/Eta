@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -103,29 +104,41 @@ internal fun SiteCardMessageCard(
 
     Column(
         modifier = modifier
-            // 不再固定 324dp：那个宽度在宽屏上会变成一条悬空的窄块，看着不对称。
-            // 改为占满可用宽度（外层聊天列表自己会约束最大宽度）。
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (title.isNotBlank()) {
-            Text(
-                text = title,
-                style = MiuixTheme.textStyles.title4,
-                color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        subtitle?.let {
-            Text(
-                text = it,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        // 标题不再裸露在卡片外：收进一个轻量 header，和下面的卡片成为一组。
+        if (title.isNotBlank() || subtitle != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (title.isNotBlank()) {
+                        Text(
+                            text = title,
+                            style = MiuixTheme.textStyles.title4,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    subtitle?.let {
+                        Text(
+                            text = it,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                // 右侧留白平衡视觉，同时避免文字贴到屏幕边缘。
+                Box(modifier = Modifier.size(width = 4.dp, height = 1.dp))
+            }
         }
 
         when {
@@ -189,8 +202,10 @@ private fun SiteImagePager(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         HorizontalPager(
             state = pagerState,
-            pageSpacing = 8.dp,
-            contentPadding = PaddingValues(end = 20.dp),
+            pageSpacing = 10.dp,
+            // 对称留白：原来只在右侧留 20dp，最后一张会顶到边缘，圆角被裁掉。
+            // 现在左右各留一点，卡片看起来是"浮"在页面上的。
+            contentPadding = PaddingValues(horizontal = 2.dp),
             modifier = Modifier.fillMaxWidth(),
         ) { page ->
             val item = visual.getOrNull(page)?.item ?: return@HorizontalPager
@@ -213,7 +228,9 @@ private fun SiteImagePager(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -268,6 +285,7 @@ private fun SiteImageCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .shadow(elevation = 6.dp, shape = RoundedCornerShape(20.dp), clip = false)
             .clip(RoundedCornerShape(20.dp))
             .background(MiuixTheme.colorScheme.surfaceContainerHigh)
             .border(
@@ -308,17 +326,18 @@ private fun SiteImageCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.Bottom,
+                    .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     if (title.isNotBlank()) {
                         Text(
                             text = title,
-                            style = MiuixTheme.textStyles.body2,
+                            // 标题用 body1 而不是 body2：图片占了大半张卡，标题再小就撑不住。
+                            style = MiuixTheme.textStyles.body1,
                             color = MiuixTheme.colorScheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,

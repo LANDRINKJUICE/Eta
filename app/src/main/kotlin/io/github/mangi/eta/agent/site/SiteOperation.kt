@@ -39,6 +39,14 @@ internal data class SiteRequest(
     val signTarget: String = "",
     /** hmac_* 需要的密钥（站点定义里给，不落到模型上下文）。 */
     val signSecret: String = "",
+    /**
+     * 自定义请求头。键值都支持模板，例如 `{"X-Csrf-Token": "${csrf}"}`。
+     *
+     * 很多站点把鉴权放在头里（token、版本号、设备标识），没有这项就只能覆盖公开接口。
+     */
+    val headers: Map<String, String> = emptyMap(),
+    /** 请求体格式：`json`（默认）或 `form`（application/x-www-form-urlencoded）。 */
+    val bodyFormat: String = "json",
 )
 
 /** 工具名：`site_<站点>_<操作>`，只保留安全字符。 */
@@ -110,6 +118,15 @@ internal object SiteOperationParser {
                     signSource = requestJson.optString("sign_source", ""),
                     signTarget = requestJson.optString("sign_target", ""),
                     signSecret = requestJson.optString("sign_secret", ""),
+                    headers = requestJson.optJSONObject("headers")?.let { obj ->
+                        buildMap {
+                            obj.keys().forEach { key ->
+                                val value = obj.optString(key)
+                                if (key.isNotBlank() && value.isNotBlank()) put(key, value)
+                            }
+                        }
+                    }.orEmpty(),
+                    bodyFormat = requestJson.optString("body_format", "json").lowercase(),
                 ),
                 extract = item.optString("extract", ""),
                 card = item.optJSONObject("card"),

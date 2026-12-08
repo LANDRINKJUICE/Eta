@@ -97,7 +97,7 @@ internal class SiteOperationRunner(
         val body = operation.request.body?.let { Template.apply(it, values) }
         val response = when (operation.request.mode) {
             "page" -> fetchInPage(operation, url, body)
-            else -> fetchDirect(operation, url, body, extraHeaders)
+            else -> fetchDirect(operation, url, body, extraHeaders, values)
         }
         return response.fold(
             onSuccess = { payload -> mapResult(operation, payload, values) },
@@ -117,7 +117,13 @@ internal class SiteOperationRunner(
         values: Map<String, String>,
         extraQuery: Map<String, String>,
     ): String {
-        val base = Template.apply(operation.request.url, values)
+        // 先套 ${x} 模板，再处理 RESTful 的 {id} 写法（很多接口路径里直接带参数）。
+        var base = Template.apply(operation.request.url, values)
+        if (base.contains('{')) {
+            values.forEach { (key, value) ->
+                base = base.replace("{$key}", android.net.Uri.encode(value))
+            }
+        }
         val pairs = buildList {
             operation.request.query.entries.forEach { (key, raw) ->
                 add("$key=" + android.net.Uri.encode(Template.apply(raw, values)))
@@ -136,13 +142,14 @@ internal class SiteOperationRunner(
         url: String,
         body: String?,
         extraHeaders: Map<String, String>,
+        values: Map<String, String>,
     ): Result<PagePayload> = runCatching {
         val response = transport().request(
             rawUrl = url,
             method = operation.request.method,
-            headers = headersFor(operation) + extraHeaders,
-            body = body?.toByteArray(),
-            contentType = operation.request.contentType,
+            headers = headersFor(operation, values) + extraHeaders,
+            body = encodeBody(operation, body, values),
+            contentType = effectiveContentType(operation),
         )
         PagePayload(response.status, response.bytes.toString(Charsets.UTF_8))
     }
@@ -174,9 +181,40 @@ internal class SiteOperationRunner(
     }
 
     /** 直连时按站点补 Referer 与桌面 UA；页面内请求由页面自己决定，不用这些。 */
-    private fun headersFor(operation: SiteOperation): Map<String, String> {
-        val site = SiteCatalog.all(context).firstOrNull { it.id == operation.siteId } ?: return emptyMap()
-        return mapOf("Referer" to site.referer, "User-Agent" to SiteCatalog.DESKTOP_UA)
+    /**
+     * 请求体编码。`body_format: form` 时把 JSON 对象转成 `a=1&b=2`。
+     *
+     * 很多站点（尤其是登录、点赞、收藏这类写操作）只认表单提交，
+     * 之前只能发 JSON，写操作基本覆盖不了。
+     */
+    private fun encodeBody(operation: SiteOperation, body: String?, values: Map<String, String>): ByteArray? {
+        if (body == null) return null
+        if (operation.request.bodyFormat != "form") return body.toByteArray()
+        val json = runCatching { JSONObject(body) }.getOrNull() ?: return body.toByteArray()
+        val pairs = json.keys().asSequence().map { key ->
+            key + "=" + android.net.Uri.encode(json.optString(key))
+        }
+        return pairs.joinToString("&").toByteArray()
+    }
+
+    /** form 提交要换成表单的 Content-Type，否则服务端不认。 */
+    private fun effectiveContentType(operation: SiteOperation): String =
+        if (operation.request.bodyFormat == "form") {
+            "application/x-www-form-urlencoded"
+        } else {
+            operation.request.contentType
+        }
+
+    private fun headersFor(operation: SiteOperation, values: Map<String, String>): Map<String, String> {
+        val site = SiteCatalog.all(context).firstOrNull { it.id == operation.siteId }
+        val base = if (site == null) {
+            emptyMap()
+        } else {
+            mapOf("Referer" to site.referer, "User-Agent" to SiteCatalog.DESKTOP_UA)
+        }
+        // 自定义头可以引用参数（${token} 之类），站点自己声明的优先。
+        val custom = operation.request.headers.mapValues { (_, raw) -> Template.apply(raw, values) }
+        return base + custom
     }
 
     private fun mapResult(
@@ -207,7 +245,21 @@ internal class SiteOperationRunner(
         // extract 也套模板：这样 `$.data.list[0:${limit}]` 能真正按参数截断，
         // 否则定义里声明 limit 只是个摆设。
         val extractPath = Template.apply(operation.extract, values)
-        val items = if (extractPath.isNotBlank()) JsonPath.select(parsed, extractPath) else parsed
+        // extract 支持多个路径（逗号分隔）：一次取多个字段拼成对象，比只取一个数组灵活。
+        val items = if (extractPath.isNotBlank()) {
+            if (extractPath.contains(',') && !extractPath.contains("[")) {
+                val combined = JSONObject()
+                extractPath.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { path ->
+                    val key = path.trimStart('$', '.').substringAfterLast('.')
+                    combined.put(key, JsonPath.select(parsed, path) ?: JSONObject.NULL)
+                }
+                combined
+            } else {
+                JsonPath.select(parsed, extractPath)
+            }
+        } else {
+            parsed
+        }
         if (extractPath.isNotBlank() && items == null) {
             return failure(
                 operation,

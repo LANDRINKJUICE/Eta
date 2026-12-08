@@ -51,7 +51,11 @@ internal object SiteJson {
                 .put("sign", operation.request.sign)
                 .put("sign_source", operation.request.signSource)
                 .put("sign_target", operation.request.signTarget)
-                .put("sign_secret", operation.request.signSecret),
+                .put("sign_secret", operation.request.signSecret)
+                .put("headers", JSONObject().also { headers ->
+                    operation.request.headers.forEach { (key, value) -> headers.put(key, value) }
+                })
+                .put("body_format", operation.request.bodyFormat),
         )
         .put("extract", operation.extract)
         .put("card", operation.card ?: JSONObject.NULL)
