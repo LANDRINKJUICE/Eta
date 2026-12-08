@@ -232,8 +232,17 @@ internal class SiteOperationRunner(
                         "第 ${index + 1} 步（$action）失败：${error.message ?: error.javaClass.simpleName}",
                     ).put("failed_step", index + 1)
                 }
-            val payload = runCatching { JSONObject(result.content) }.getOrNull()
-            if (payload != null && !payload.optBoolean("ok", true)) {
+            // 浏览器返回的不是 JSON 时不能当成功：那说明这一步的结果完全不可信。
+            val payload = runCatching { JSONObject(result.content) }.getOrElse { error ->
+                val reason = error.message ?: "无法解析"
+                return failure(
+                    operation,
+                    "SITE_STEP_FAILED",
+                    "第 ${index + 1} 步（$action）返回的不是 JSON：$reason；" +
+                        "原始内容片段：${result.content.take(200)}",
+                ).put("failed_step", index + 1)
+            }
+            if (!payload.optBoolean("ok", true)) {
                 return failure(
                     operation,
                     "SITE_STEP_FAILED",
@@ -298,13 +307,37 @@ internal class SiteOperationRunner(
                 "page" -> fetchInPage(operation, url, body)
                 else -> fetchDirect(operation, url, body, emptyMap(), pageValues)
             }
-            val payload = response.getOrNull() ?: break
-            if (payload.status !in 200..299 || payload.text.isBlank()) break
+            // 每个 break 都要留下原因：静默停止会让"怎么只有 20 条"变成无解之谜。
+            // break 不能写在 lambda 里，先判 Result 再跳出循环。
+            if (response.isFailure) {
+                val error = response.exceptionOrNull()
+                paginationStop = "第 $page 页请求失败：${error?.message ?: error?.javaClass?.simpleName ?: "未知原因"}"
+                break
+            }
+            val payload = response.getOrThrow()
+            if (payload.status !in 200..299) {
+                paginationStop = "第 $page 页返回 HTTP ${payload.status}"
+                break
+            }
+            if (payload.text.isBlank()) {
+                paginationStop = "第 $page 页内容为空"
+                break
+            }
             val parsed = runCatching { JSONObject(payload.text) }.getOrNull()
                 ?: runCatching { JSONArray(payload.text) }.getOrNull()
-                ?: break
+            if (parsed == null) {
+                paginationStop = "第 $page 页返回不是 JSON（可能是风控页）"
+                break
+            }
             val pageItems = if (extractPath.isNotBlank()) JsonPath.select(parsed, extractPath) else parsed
-            if (pageItems !is JSONArray || pageItems.length() == 0) break
+            if (pageItems !is JSONArray) {
+                paginationStop = "第 $page 页按 extract「$extractPath」取到的不是数组"
+                break
+            }
+            if (pageItems.length() == 0) {
+                paginationStop = "第 $page 页没有更多数据（正常结束）"
+                break
+            }
             for (index in 0 until pageItems.length()) merged.put(pageItems.opt(index))
             fetched += 1
             paginationPages = fetched
@@ -360,24 +393,48 @@ internal class SiteOperationRunner(
         val siteId = operation.siteId
         tokenCache[siteId]?.let { return it.takeIf { value -> value.isNotEmpty() } }
         val expression = operation.request.tokenSource.trim()
-        if (expression.isEmpty()) return null
-        val session = runCatching { browser() }.getOrNull() ?: return null
+        if (expression.isEmpty()) {
+            // 走到这里说明调用方已经判定"需要 token"，却没配 token_source——定义写漏了。
+            tokenFailure = "站点定义没写 token_source，无法提取 token"
+            return null
+        }
+        val session = runCatching { browser() }.getOrElse { error ->
+            tokenFailure = "浏览器不可用，取不到 token：${error.message ?: error.javaClass.simpleName}"
+            return null
+        } ?: run {
+            tokenFailure = "浏览器还没准备好，取不到 token"
+            return null
+        }
         val result = runCatching {
             session.evaluateInSitePage(
                 context = context,
                 pageUrl = operation.request.page,
                 expression = expression,
             )
-        }.getOrNull() ?: return null
-        val payload = runCatching { JSONObject(result.content) }.getOrNull() ?: return null
+        }.getOrElse { error ->
+            tokenFailure = "执行 token 表达式抛异常：${error.message ?: error.javaClass.simpleName}"
+            io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_token_failed") {
+                "取 token 抛异常：$siteId -> ${error.javaClass.simpleName}: ${error.message}"
+            }
+            return null
+        }
+        val payload = runCatching { JSONObject(result.content) }.getOrElse { error ->
+            tokenFailure = "浏览器返回的不是 JSON，取不到 token：${error.message}"
+            return null
+        }
         if (!payload.optBoolean("ok", false)) {
+            tokenFailure = "取 token 失败：${payload.optString("message").take(200)}"
             io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_token_failed") {
                 "取 token 失败：$siteId -> ${payload.optString("message").take(120)}"
             }
             return null
         }
         val token = payload.optString("value").trim()
-        if (token.isEmpty()) return null
+        if (token.isEmpty()) {
+            // 表达式跑通了但结果是空的：常见于还没登录，或选择器/键名写错。
+            tokenFailure = "token 表达式返回空值（是不是还没登录，或键名写错了？）"
+            return null
+        }
         tokenCache[siteId] = token
         return token
     }
@@ -391,7 +448,14 @@ internal class SiteOperationRunner(
     private fun encodeBody(operation: SiteOperation, body: String?, values: Map<String, String>): ByteArray? {
         if (body == null) return null
         if (operation.request.bodyFormat != "form") return body.toByteArray()
-        val json = runCatching { JSONObject(body) }.getOrNull() ?: return body.toByteArray()
+        val json = runCatching { JSONObject(body) }.getOrElse { error ->
+            // 声明了 form 但 body 不是 JSON：原样发出去，但必须说一声，
+            // 否则用户只会看到站点报"格式错误"而不知道为什么。
+            io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_body_form_fallback") {
+                "body_format=form 但 body 不是 JSON 对象，已按原文发送：${error.message}"
+            }
+            return body.toByteArray()
+        }
         val pairs = json.keys().asSequence().map { key ->
             key + "=" + android.net.Uri.encode(json.optString(key))
         }
@@ -535,6 +599,13 @@ internal class SiteOperationRunner(
         if (paginationPages > 1) {
             envelope.put("pages_fetched", paginationPages)
         }
+        // 不静默：token 取不到、翻页提前停止，都要在返回里说清楚。
+        // 否则模型只会看到一个 401/403 或者"怎么只有这么几条"，根本无从排查。
+        tokenFailure?.let { reason ->
+            envelope.put("token_missing", true)
+                .put("token_note", "$reason；这次请求没有带上 token，站点多半会返回 401/403")
+        }
+        paginationStop?.let { reason -> envelope.put("pagination_stop", reason) }
         val count = itemCount(items)
         if (count == 0) {
             envelope.put("empty_result", true)
@@ -798,6 +869,14 @@ internal class SiteOperationRunner(
 
     @Volatile
     private var currentSiteId: String = ""
+
+    /** token 取不到的原因；非空时写进返回结果，不静默。 */
+    @Volatile
+    private var tokenFailure: String? = null
+
+    /** 自动翻页提前停止的原因；非空时写进返回结果，不静默。 */
+    @Volatile
+    private var paginationStop: String? = null
 
     /** 本次运行实际翻了几页；写进返回结果，不静默。 */
     @Volatile
