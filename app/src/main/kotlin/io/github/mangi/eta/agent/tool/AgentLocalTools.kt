@@ -228,21 +228,53 @@ internal class AgentLocalTools(
      */
     private fun refreshSiteCookies() {
         val fresh = SiteSessions.current(context)
-        SiteCookieExport.export(fresh) { path, content ->
-            rootCommandExecutor.execute(
+        val files = SiteCookieExport.files(fresh)
+        if (files.isEmpty()) return
+        val writtenSites = mutableListOf<String>()
+        files.forEach { file ->
+            val path = SiteCookieExport.androidPath(file.siteId)
+            val ok = rootCommandExecutor.execute(
                 command = buildString {
                     append("mkdir -p '").append(SiteCookieExport.ANDROID_DIR).append("' && ")
                     append("cat > '").append(path).append("' && ")
-                    append("chmod 600 '").append(path).append("' && ")
-                    // 约定路径用软链指到物理目录：Android 侧与 Linux 侧读同一份文件。
-                    append("mkdir -p /root/.eta && ")
-                    append("ln -sfn '").append(SiteCookieExport.ANDROID_DIR).append("' ")
-                    append("'").append(SiteCookieExport.CANONICAL_DIR).append("'")
+                    append("chmod 600 '").append(path).append("'")
                 },
                 timeoutMillis = SITE_COOKIE_EXPORT_TIMEOUT_MS,
                 maxOutputBytes = 4 * 1024,
-                input = content,
+                input = file.content,
             ).ok
+            if (ok) writtenSites += file.siteId
+        }
+        SiteCookieExport.warnIfNothingWritten(files.size, writtenSites.size)
+        if (writtenSites.isEmpty()) return
+
+        // 再把同一份文件放进 Linux rootfs 的 /root/.eta/cookies：
+        // 终端 HOME=/root 直接可见，chroot/proot 两种后端都成立。
+        // （终端里的 /root 是 rootfs 内的 /root，不是 Android 的 /root——这是之前没生效的根因。）
+        val rootfsDir = if (terminalExecutionContext.linuxReady) {
+            SiteCookieExport.rootfsCookieDir(terminalExecutionContext.linuxRootfsPath)
+        } else {
+            null
+        }
+        if (rootfsDir == null) {
+            io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_cookie_rootfs_skipped") {
+                "Linux 环境未就绪，/root/.eta/cookies 未写入（可用 /data/local/tmp/eta/.eta-cookies）"
+            }
+            return
+        }
+        val copies = writtenSites.joinToString(" && ") { siteId ->
+            "cp -f '${SiteCookieExport.androidPath(siteId)}' '$rootfsDir/$siteId.txt'"
+        }
+        val command = "mkdir -p '$rootfsDir' && $copies && chmod 600 '$rootfsDir'/*.txt"
+        val ok = rootCommandExecutor.execute(
+            command = command,
+            timeoutMillis = SITE_COOKIE_EXPORT_TIMEOUT_MS,
+            maxOutputBytes = 4 * 1024,
+        ).ok
+        if (!ok) {
+            io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_cookie_rootfs_failed") {
+                "写入 $rootfsDir 失败；仍可用 /data/local/tmp/eta/.eta-cookies"
+            }
         }
     }
 

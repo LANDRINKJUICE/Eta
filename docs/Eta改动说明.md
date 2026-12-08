@@ -493,6 +493,21 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-08（八）：修终端 cookie 约定路径不生效
+
+现象：文件确实写到了 `/data/local/tmp/eta/.eta-cookies/`，`curl -b` 显式指定能通，
+但 `/root/.eta/cookies/` 不存在，按约定路径裸引用就是未登录。
+
+根因：**终端里的 `/root` 是 rootfs 内的 `/root`，不是 Android 的 `/root`**。原实现试图在
+Android 侧建 `ln -s`，位置对不上；而且 chroot/proot 两种后端的 `/workspace` 也不总是同一个物理目录，
+软链目标不可靠。
+
+改法：不再依赖软链，直接把同一份 Netscape 文件**复制进 `<rootfs>/root/.eta/cookies/`**。
+`HOME=/root` 下终端一进去就能看到，chroot / proot 都成立。Android 侧
+`/data/local/tmp/eta/.eta-cookies/` 仍保留（adb 与根身份工作区都能直接看）。
+Linux 环境未就绪时跳过并记日志，不谎报。terminal 工具描述同步改成
+`curl -b /root/.eta/cookies/<站点>.txt`。
+
 ### 2026-12-08（七）：站点全链路去静默失败 + 对 AI 全量开放
 
 **去静默失败（逐条对应可测功能）**
