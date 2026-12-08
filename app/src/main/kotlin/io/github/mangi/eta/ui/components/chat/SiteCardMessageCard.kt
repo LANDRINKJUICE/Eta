@@ -3,6 +3,7 @@ package io.github.mangi.eta.ui.components.chat
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,9 +14,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,8 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -104,7 +103,8 @@ internal fun SiteCardMessageCard(
 
     Column(
         modifier = modifier
-            .widthIn(max = 324.dp)
+            // 不再固定 324dp：那个宽度在宽屏上会变成一条悬空的窄块，看着不对称。
+            // 改为占满可用宽度（外层聊天列表自己会约束最大宽度）。
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -256,27 +256,33 @@ private fun SiteImageCard(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
-    val bitmap = rememberChatImageBitmap(imagePath, maxDimensionPx = 1280)
-    val ratio = remember(bitmap) {
-        val w = bitmap?.width ?: 0
-        val h = bitmap?.height ?: 0
-        if (w > 0 && h > 0) (w.toFloat() / h.toFloat()).coerceIn(0.6f, 1.6f) else 0.8f
-    }
+    val bitmap = rememberChatImageBitmap(imagePath, maxDimensionPx = 1600)
     val title = item.optString("title")
     val subtitle = item.optString("subtitle")
     val meta = item.optString("meta")
+    val metaLine = listOfNotNull(
+        subtitle.takeIf { it.isNotBlank() },
+        meta.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+            .border(
+                width = 1.dp,
+                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.10f),
+                shape = RoundedCornerShape(20.dp),
+            )
             .clickable(onClick = onClick),
     ) {
+        // 图区固定 16:9。原来按每张图自己的比例，卡片高矮不一，翻页时整个列表都在跳。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(ratio),
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
         ) {
             if (bitmap != null) {
                 Image(
@@ -291,108 +297,100 @@ private fun SiteImageCard(
                         imageVector = Icons.Rounded.PhotoLibrary,
                         contentDescription = null,
                         tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(28.dp),
                     )
-                }
-            }
-            // 底部渐变遮罩，保证白字在任何图上都读得清。
-            if (title.isNotBlank() || subtitle.isNotBlank() || meta.isNotBlank()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.62f)),
-                            ),
-                        )
-                        .padding(start = 14.dp, end = 14.dp, top = 28.dp, bottom = 12.dp),
-                ) {
-                    Column {
-                        if (title.isNotBlank()) {
-                            Text(
-                                text = title,
-                                style = MiuixTheme.textStyles.body1,
-                                color = Color.White,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        val line = listOfNotNull(
-                            subtitle.takeIf { it.isNotBlank() },
-                            meta.takeIf { it.isNotBlank() },
-                        ).joinToString(" · ")
-                        if (line.isNotBlank()) {
-                            Text(
-                                text = line,
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = Color.White.copy(alpha = 0.86f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
                 }
             }
         }
 
-        // 右下角：保存 + 打开链接（有链接才出现）
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (!link.isNullOrBlank()) {
-                CardCircleButton(
-                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                    onClick = { openCardLink(context, link) },
+        // 信息区放在图**下方**：原来压在图上，标题和按钮抢同一块地方，必然重叠。
+        if (title.isNotBlank() || metaLine.isNotBlank() || !link.isNullOrBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (title.isNotBlank()) {
+                        Text(
+                            text = title,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (metaLine.isNotBlank()) {
+                        Text(
+                            text = metaLine,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                // 操作按钮和信息同一行右对齐，永远不会压到文字。
+                if (!link.isNullOrBlank()) {
+                    CardActionButton(
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        onClick = { openCardLink(context, link) },
+                    )
+                }
+                CardActionButton(
+                    icon = Icons.Rounded.Download,
+                    enabled = !saving,
+                    onClick = {
+                        if (saving) return@CardActionButton
+                        saving = true
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                GeneratedImageStore.saveToSystemGallery(context, imagePath).isSuccess
+                            }
+                            saving = false
+                            Toast.makeText(
+                                context,
+                                context.getString(
+                                    if (ok) R.string.sites_image_saved else R.string.sites_image_save_failed,
+                                ),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
                 )
             }
-            CardCircleButton(
-                icon = Icons.Rounded.Download,
-                enabled = !saving,
-                onClick = {
-                    if (saving) return@CardCircleButton
-                    saving = true
-                    scope.launch {
-                        val ok = withContext(Dispatchers.IO) {
-                            GeneratedImageStore.saveToSystemGallery(context, imagePath).isSuccess
-                        }
-                        saving = false
-                        Toast.makeText(
-                            context,
-                            context.getString(if (ok) R.string.sites_image_saved else R.string.sites_image_save_failed),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                },
-            )
         }
     }
 }
 
-/** 图片右下角的圆形小按钮，压在图上所以用半透明黑底 + 白图标。 */
+/** 信息区里的操作按钮：贴在卡片表面上，所以用弱色底而不是压在图上时的半透明黑。 */
 @Composable
-private fun CardCircleButton(
+private fun CardActionButton(
     icon: ImageVector,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = Modifier
+            .padding(start = 6.dp)
             .size(34.dp)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = if (enabled) 0.42f else 0.24f))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(18.dp),
+            tint = if (enabled) {
+                MiuixTheme.colorScheme.onSurfaceVariant
+            } else {
+                MiuixTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+            },
+            modifier = Modifier.size(20.dp),
         )
     }
 }
@@ -409,45 +407,71 @@ private fun TextRows(visual: List<VisualItem>, message: ToolActivityMessageUi) {
         )
         return
     }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        visual.forEach { entry ->
+    // 没有图片的条目也收进同一套卡片框架里：和图片卡保持一致的圆角、底色与描边，
+    // 否则同一张卡片里一半有框一半没框，看起来像两套东西拼在一起。
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+            .border(
+                width = 1.dp,
+                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.10f),
+                shape = RoundedCornerShape(20.dp),
+            ),
+    ) {
+        visual.forEachIndexed { index, entry ->
             val item = entry.item
             val link = item.optString("link").takeIf { it.isNotBlank() }
-            Column(
-                modifier = if (link != null) {
-                    Modifier
+            if (index > 0) {
+                Box(
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { openCardLink(context, link) }
-                } else {
-                    Modifier.fillMaxWidth()
-                },
+                        .padding(horizontal = 12.dp)
+                        .height(1.dp)
+                        .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.08f)),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (link != null) Modifier.clickable { openCardLink(context, link) } else Modifier,
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                item.optString("title").takeIf { it.isNotBlank() }?.let {
-                    Text(
-                        text = it,
-                        style = MiuixTheme.textStyles.body1,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    item.optString("title").takeIf { it.isNotBlank() }?.let {
+                        Text(
+                            text = it,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    val line = listOfNotNull(
+                        item.optString("subtitle").takeIf { it.isNotBlank() },
+                        item.optString("meta").takeIf { it.isNotBlank() },
+                    ).joinToString(" · ")
+                    if (line.isNotBlank()) {
+                        Text(
+                            text = line,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                item.optString("subtitle").takeIf { it.isNotBlank() }?.let {
-                    Text(
-                        text = it,
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                item.optString("meta").takeIf { it.isNotBlank() }?.let {
-                    Text(
-                        text = it,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                if (link != null) {
+                    CardActionButton(
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        onClick = { openCardLink(context, link) },
                     )
                 }
             }
