@@ -1420,6 +1420,8 @@
   <string name="tool_web_search_description">未使用 Provider 托管搜索时检索公开网页，返回标题、链接与摘要，可在网页工具服务中切换内置、DeepSeek 或自定义接口。</string>
   <string name="tool_fetch_url">读取网页正文</string>
   <string name="tool_fetch_url_description">读取网页正文并分页续读，支持内置静态抓取、DeepSeek 或自定义接口，失败时自动回退到本地静态抓取。</string>
+  <string name="tool_search_images">Image search</string>
+  <string name="tool_search_images_description">Search images by keyword; results show up as a gallery in the chat</string>
   <string name="chat_edit_character_reply">Edit character reply</string>
   <string name="chat_previous_candidate">Previous candidate reply</string>
   <string name="chat_next_candidate">Next candidate reply</string>

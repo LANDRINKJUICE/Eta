@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -76,7 +75,9 @@ internal fun SiteCardMessageCard(
         return
     }
 
+    // 列表卡片用 items[]；单图卡片（read_image）直接给一个 item 对象。
     val items = card.optJSONArray("items")
+        ?: card.optJSONObject("item")?.let { single -> org.json.JSONArray().put(single) }
     val title = card.optString("title")
     val subtitle = card.optString("subtitle").takeIf { it.isNotBlank() }
 

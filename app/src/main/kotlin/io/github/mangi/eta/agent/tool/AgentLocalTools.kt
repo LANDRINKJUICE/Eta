@@ -48,6 +48,7 @@ import io.github.mangi.eta.agent.site.toolName
 import io.github.mangi.eta.agent.site.SiteTools
 import io.github.mangi.eta.agent.site.SiteSessions
 import io.github.mangi.eta.agent.web.AgentWebTools
+import io.github.mangi.eta.agent.web.ImageSearchTools
 import io.github.mangi.eta.agent.web.WebHttpTransport
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.core.AgentLogger
@@ -144,6 +145,9 @@ internal class AgentLocalTools(
         localNetworkAccess = { LocalNetworkPermission.accessState(context).name.lowercase(Locale.ROOT) },
         runtimeConfig = { runBlocking { WebToolsSettingsRepository.resolveRuntimeConfig(context) } },
     )
+    // 图片搜索不带登录态：搜索结果页与图床都不需要 cookie，独立传输通道也便于单独关闭。
+    private val imageSearchTransport = WebHttpTransport(AgentHttpClient.client)
+    private val imageSearchTools = ImageSearchTools(context, imageSearchTransport)
     val terminalExecutionContext = LinuxEnvironmentSettingsRepository.current(context).terminalEnvironment.let { environment ->
         TerminalExecutionContext(
             linuxEnvironment = environment,
@@ -202,6 +206,7 @@ internal class AgentLocalTools(
         guiTools.clearObservation()
         if (browserSessionRef.isInitialized()) browserSessionRef.value.interruptAgentAction(browserRunId)
         webTools.close()
+        imageSearchTransport.close()
         siteTransport.close()
         terminalController.interruptAll()
         deviceController.close()
@@ -402,6 +407,13 @@ internal class AgentLocalTools(
                     textResult(appLaunchTools.openUri(args))
                 }
                 "browser_use" -> browserUse(args, toolCall.id)
+                "search_images" -> {
+                    if (!browserToolsEnabled()) {
+                        textResult(errorResult("BROWSER_TOOLS_DISABLED", "请先启用网页搜索、读取与浏览器工具"))
+                    } else {
+                        imageSearchResult(args)
+                    }
+                }
                 "web_search", "fetch_url" -> {
                     if (!browserToolsEnabled()) textResult(errorResult("BROWSER_TOOLS_DISABLED", "请先启用网页搜索、读取与浏览器工具"))
                     else textResult(webTools.execute(toolCall.name, args))
@@ -673,6 +685,19 @@ internal class AgentLocalTools(
 
     private fun textResult(content: String): AgentModelClient.ToolResult =
         AgentModelClient.ToolResult(content)
+
+    /**
+     * 图片搜索：卡片走 command 通道（和生图卡片同一条路），会话里直接出图墙。
+     *
+     * 模型读 content 里的 items（标题/来源/本地路径），用户看 command 里的卡片；
+     * 失败时把 code 原样交出去，不吞。
+     */
+    private fun imageSearchResult(args: JSONObject): AgentModelClient.ToolResult {
+        val result = imageSearchTools.search(args)
+        val card = result.optString("card").takeIf { it.isNotBlank() }
+        val content = JSONObject(result.toString()).apply { remove("card") }
+        return AgentModelClient.ToolResult(content = content.toString(), command = card)
+    }
 
     private companion object {
         const val SITE_COOKIE_EXPORT_TIMEOUT_MS = 5_000L

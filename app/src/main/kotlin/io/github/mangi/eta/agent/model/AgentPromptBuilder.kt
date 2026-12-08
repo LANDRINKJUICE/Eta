@@ -178,6 +178,9 @@ internal object AgentPromptBuilder {
                         "需要 JavaScript、登录、网页交互或截图时使用 browser_use：当前会话拥有独立页面，连续任务复用页面，各会话共享网站登录状态，不会把页面交给外部应用；" +
                         "每次调用只执行一个 action。通常先 navigate，再用 get_readable 提取正文，或用 find_elements 找到可交互元素后操作。" +
                         "用户进入当前会话的浏览器页面接管时，等待用户离开再继续。" +
+                        "用户想「看几张图」时用 search_images：它按关键词找图、下载到本地并以图墙显示在会话里，用户能直接看到；" +
+                        "不要用 web_search 找到图片链接后自己口述画面，也不要声称显示了图片却没调用它。" +
+                        "search_images 返回的 title 是网页标题，不等于画面内容；描述图片时只用 title 与来源，不编造细节。" +
                         "只有需要把 URI 交给外部应用时才使用 open_uri；open_uri 不用于读取网页。"
                 )
             )

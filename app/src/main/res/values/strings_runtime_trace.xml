@@ -39,6 +39,7 @@
     <string name="trace_arg_wait_for_package">Wait for app</string>
     <string name="trace_arg_open_system_panel">Open system panel</string>
     <string name="trace_arg_read_image">View image</string>
+    <string name="trace_arg_search_images">Image search</string>
     <string name="trace_arg_edit_image">Edit image</string>
     <string name="trace_arg_generate_image">Generate image</string>
     <string name="trace_arg_image_count">%1$s · %2$d images</string>
@@ -198,6 +199,7 @@
     <!-- AgentTraceFormatter: result summaries -->
     <string name="trace_res_unconfirmed">Action submitted; result unconfirmed</string>
     <string name="trace_res_browser_done">Browser action completed</string>
+    <string name="trace_res_images_found">Found %1$d image(s)</string>
     <plurals name="trace_res_images_generated">
         <item quantity="one">Generated %1$d image</item>
         <item quantity="other">Generated %1$d images</item>

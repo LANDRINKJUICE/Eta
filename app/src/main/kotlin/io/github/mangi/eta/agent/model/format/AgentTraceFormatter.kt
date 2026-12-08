@@ -98,6 +98,10 @@ internal class AgentTraceFormatter {
             "wait_for_package" -> AppStrings.get(R.string.trace_arg_wait_for_package, "等待应用就绪")
             "open_system_panel" -> AppStrings.get(R.string.trace_arg_open_system_panel, "打开系统面板")
             "read_image" -> AppStrings.get(R.string.trace_arg_read_image, "查看图片")
+            "search_images" -> summarizeQueryArguments(
+                AppStrings.get(R.string.trace_arg_search_images, "搜图"),
+                toolCall.argumentsJson,
+            )
             ImageGenToolCatalog.TOOL_NAME -> summarizeImageGenArguments(toolCall.argumentsJson)
             AgentSubagentToolCatalog.TOOL_NAME -> summarizeSubagentArguments(toolCall.argumentsJson)
             AgentSubagentToolCatalog.PROFILE_TOOL_NAME -> summarizeSubagentProfileArguments(toolCall.argumentsJson)
@@ -368,6 +372,11 @@ internal class AgentTraceFormatter {
     ): String {
         val json = parseResultJson(result)
         if (toolName == "web_search" || toolName == "fetch_url") return summarizeWebResult(toolName, json)
+        if (toolName == "search_images") {
+            if (!isSuccessResult(result)) return summarizeFailure(json)
+            val count = json?.optInt("count", 0) ?: 0
+            return AppStrings.get(R.string.trace_res_images_found, "找到 %1\$d 张图", count)
+        }
         // 终端 exit_code != 0 时 ok=false 但没有 code 字段，必须走专用分支保留退出码与输出
         if (toolName in AgentTerminalToolCatalog.names || toolName == "run_command") {
             return summarizeTerminalResult(toolName, json)
