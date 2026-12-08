@@ -1123,6 +1123,17 @@
   <string name="tool_site_test">Test site</string>
   <string name="tool_site_test_desc">Run one site operation with the current login to verify it works.</string>
   <string name="sites_hint">Turned on, the agent can use this site with your browser login.</string>
+  <string name="trace_site_listed">%1$d sites, %2$d signed in</string>
+  <string name="trace_site_broken_files">%1$d file(s) invalid</string>
+  <string name="trace_site_login_unreadable">sign-in state unreadable</string>
+  <string name="trace_site_added">Added %1$s (%2$d capabilities)</string>
+  <string name="trace_site_enabled">Enabled %1$s</string>
+  <string name="trace_site_disabled">Disabled %1$s</string>
+  <string name="trace_site_removed">Removed %1$s</string>
+  <string name="trace_site_tested">Tested %1$s · %2$s</string>
+  <string name="trace_site_operation">%1$s · %2$s</string>
+  <string name="trace_site_items">%1$d item(s)</string>
+  <string name="trace_site_empty">no results</string>
   <string name="sites_import">Import site</string>
   <string name="sites_import_hint">Paste site JSON</string>
   <string name="sites_import_confirm">Import</string>

@@ -381,6 +381,7 @@ internal class AgentTraceFormatter {
                 ?: AgentPhoneResultFormatter.summarize(toolName, json)
                 ?: AgentPersonalResultFormatter.summarize(toolName, json)
                 ?: AgentFileResultFormatter.summarize(toolName, json)
+                ?: AgentSiteResultFormatter.summarize(toolName, json)
             if (summary != null) return summary
         }
         val done = AppStrings.get(R.string.trace_res_done, "完成")
