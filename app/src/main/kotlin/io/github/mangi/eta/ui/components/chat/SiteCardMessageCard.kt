@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -32,11 +31,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
@@ -136,8 +134,15 @@ internal fun SiteCardMessageCard(
                         )
                     }
                 }
-                // 右侧留白平衡视觉，同时避免文字贴到屏幕边缘。
-                Box(modifier = Modifier.size(width = 4.dp, height = 1.dp))
+                // 右侧显示总条数：让人知道这是"从 N 条里抽出来看"的，不是全部。
+                val total = card.optInt("total", 0)
+                if (total > 0) {
+                    Text(
+                        text = stringResource(R.string.sites_card_total, total),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
             }
         }
 
@@ -227,7 +232,17 @@ private fun SiteImagePager(
     }
 }
 
-/** 带图条目：大图 + 底部信息 + 保存/打开按钮。 */
+/**
+ * 一张媒体卡：图 + 信息区 + 操作。
+ *
+ * 布局是刻意分层的，不是堆在一起：
+ * - **图**：固定 220dp 高，圆角只在上方；右下角不压任何东西。
+ * - **页码**：右上角半透明胶囊，和图片是一体，不会像之前那样悬在卡片下面。
+ * - **信息区**：标题（body1，最多 2 行）→ 作者/数据（footnote，弱色）→ 操作胶囊，
+ *   三者垂直分开、间距 4/10dp 递增，读起来有层次。
+ * - **操作**：复用生图卡片的 ImageCardChipButton（图标 + 文字），比两个光秃秃的
+ *   图标更能看出是做什么的，也和 App 其他地方一致。
+ */
 @Composable
 private fun SiteImageCard(
     imagePath: String,
@@ -247,27 +262,26 @@ private fun SiteImageCard(
     val metaLine = listOfNotNull(
         subtitle.takeIf { it.isNotBlank() },
         meta.takeIf { it.isNotBlank() },
-    ).joinToString(" · ")
+    ).joinToString("  ·  ")
+
+    val surfaceBg = MiuixTheme.colorScheme.surfaceContainerHigh
+    val outline = MiuixTheme.colorScheme.outline.copy(alpha = 0.10f)
+    val titleColor = MiuixTheme.colorScheme.onSurface
+    val metaColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val chipBg = MiuixTheme.colorScheme.surfaceContainer
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(elevation = 6.dp, shape = RoundedCornerShape(20.dp), clip = false)
             .clip(RoundedCornerShape(20.dp))
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-            .border(
-                width = 1.dp,
-                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.10f),
-                shape = RoundedCornerShape(20.dp),
-            )
+            .background(surfaceBg)
+            .border(width = 1.dp, color = outline, shape = RoundedCornerShape(20.dp))
             .clickable(onClick = onClick),
     ) {
-        // 固定高度而非 16:9：pixiv 多是竖图，16:9 会把画面裁掉大半。
-        // 固定 210dp 既保证每张卡一样高（翻页不跳），又能多露出画面内容。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(210.dp)
+                .height(220.dp)
                 .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
         ) {
             if (bitmap != null) {
@@ -282,45 +296,39 @@ private fun SiteImageCard(
                     Icon(
                         imageVector = Icons.Rounded.PhotoLibrary,
                         contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.size(28.dp),
+                        tint = metaColor,
+                        modifier = Modifier.size(30.dp),
                     )
                 }
             }
-            // 页码胶囊放图片右上角：不占额外一行，和图片绑在一起，不会再"悬空"。
-            if (pageLabel != null) {
+            pageLabel?.let { label ->
                 Text(
-                    text = pageLabel,
+                    text = label,
                     style = MiuixTheme.textStyles.footnote1,
-                    color = Color.White,
+                    color = Color.White.copy(alpha = 0.92f),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(10.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.42f))
+                        .background(Color.Black.copy(alpha = 0.38f))
                         .padding(horizontal = 9.dp, vertical = 3.dp),
                 )
             }
         }
 
-        // 信息区放在图**下方**：原来压在图上，标题和按钮抢同一块地方，必然重叠。
-        if (title.isNotBlank() || metaLine.isNotBlank() || !link.isNullOrBlank()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (title.isNotBlank() || metaLine.isNotBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (title.isNotBlank()) {
                         Text(
                             text = title,
-                            // 标题用 body1 而不是 body2：图片占了大半张卡，标题再小就撑不住。
                             style = MiuixTheme.textStyles.body1,
-                            color = MiuixTheme.colorScheme.onSurface,
+                            color = titleColor,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -329,24 +337,23 @@ private fun SiteImageCard(
                         Text(
                             text = metaLine,
                             style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            color = metaColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                // 操作按钮和信息同一行右对齐，永远不会压到文字。
-                if (!link.isNullOrBlank()) {
-                    CardActionButton(
-                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                        onClick = { openCardLink(context, link) },
-                    )
-                }
-                CardActionButton(
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ImageCardChipButton(
                     icon = Icons.Rounded.Download,
+                    label = stringResource(R.string.sites_image_save_short),
+                    surfaceBg = chipBg,
+                    contentColor = titleColor,
                     enabled = !saving,
                     onClick = {
-                        if (saving) return@CardActionButton
+                        if (saving) return@ImageCardChipButton
                         saving = true
                         scope.launch {
                             val ok = withContext(Dispatchers.IO) {
@@ -363,36 +370,17 @@ private fun SiteImageCard(
                         }
                     },
                 )
+                if (!link.isNullOrBlank()) {
+                    ImageCardChipButton(
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        label = stringResource(R.string.sites_image_open_short),
+                        surfaceBg = chipBg,
+                        contentColor = titleColor,
+                        onClick = { openCardLink(context, link) },
+                    )
+                }
             }
         }
-    }
-}
-
-/** 信息区里的操作按钮：贴在卡片表面上，所以用弱色底而不是压在图上时的半透明黑。 */
-@Composable
-private fun CardActionButton(
-    icon: ImageVector,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .padding(start = 6.dp)
-            .size(34.dp)
-            .clip(CircleShape)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (enabled) {
-                MiuixTheme.colorScheme.onSurfaceVariantSummary
-            } else {
-                MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.38f)
-            },
-            modifier = Modifier.size(20.dp),
-        )
     }
 }
 
@@ -470,8 +458,11 @@ private fun TextRows(visual: List<VisualItem>, message: ToolActivityMessageUi) {
                     }
                 }
                 if (link != null) {
-                    CardActionButton(
+                    ImageCardChipButton(
                         icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        label = stringResource(R.string.sites_image_open_short),
+                        surfaceBg = MiuixTheme.colorScheme.surfaceContainer,
+                        contentColor = MiuixTheme.colorScheme.onSurface,
                         onClick = { openCardLink(context, link) },
                     )
                 }

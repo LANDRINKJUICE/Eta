@@ -569,7 +569,7 @@ private fun GeneratedImageTile(
 }
 
 @Composable
-private fun ImageCardChipButton(
+internal fun ImageCardChipButton(
     icon: ImageVector,
     label: String,
     surfaceBg: Color,

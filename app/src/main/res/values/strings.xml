@@ -1193,6 +1193,9 @@
   <string name="sites_load_failed">Sites failed to load</string>
   <string name="sites_session_read_failed">Sign-in state unavailable</string>
   <string name="sites_broken_file">File is invalid: %1$s</string>
+  <string name="sites_card_total">%1$d total</string>
+  <string name="sites_image_save_short">Save</string>
+  <string name="sites_image_open_short">Open</string>
   <string name="sites_image_saved">Image saved to gallery</string>
   <string name="sites_image_save_failed">Could not save the image</string>
   <string name="sites_toggle_failed">Could not save the switch — site state did not change</string>
