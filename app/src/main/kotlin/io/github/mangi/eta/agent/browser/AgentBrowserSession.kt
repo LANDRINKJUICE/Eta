@@ -1,7 +1,9 @@
 package io.github.mangi.eta.agent.browser
 
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.content.MutableContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -9,18 +11,24 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
+import android.text.InputType
 import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.ValueCallback
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.EditText
 import androidx.core.graphics.createBitmap
 import io.github.mangi.eta.agent.media.AgentImageCodec
 import io.github.mangi.eta.agent.site.SiteCatalog
@@ -72,6 +80,12 @@ internal data class BrowserImage(
     val height: Int,
 )
 
+/** 网页发起的选择文件请求：上传头像、附件都走这里。 */
+internal data class BrowserFileChooserRequest(
+    val acceptTypes: List<String>,
+    val multiple: Boolean,
+)
+
 internal data class BrowserToolResult(
     val content: String,
     val images: List<BrowserImage> = emptyList(),
@@ -111,6 +125,14 @@ internal class AgentBrowserSession(
 
     @Volatile
     private var currentLoadWaiter: LoadWaiter? = null
+
+    /** 页面窗口的 Activity 上下文：文件选择、JS 对话框都挂在它上面。 */
+    @Volatile
+    private var hostUiContext: Context? = null
+
+    /** 由 Activity 注入的文件选择器；为 null 时上传回退到系统默认（等于不可用）。 */
+    @Volatile
+    var fileChooser: ((BrowserFileChooserRequest, (List<Uri>) -> Unit) -> Unit)? = null
 
     @Volatile
     private var currentUrl: String = ""
@@ -290,6 +312,7 @@ internal class AgentBrowserSession(
     fun attachTo(container: ViewGroup, hostContext: Context) {
         if (closed) return
         initialize(hostContext)
+        hostUiContext = hostContext
         val wasAlreadyControlling = userControlActive
         userControlActive = true
         // 只打断 agent 的动作；用户自己刚发起的导航要留着，否则打开登录页会白屏一次。
@@ -310,6 +333,7 @@ internal class AgentBrowserSession(
                 userControlActive = false
                 if (wasControlling) interruptCurrentAction(force = true)
                 webView?.takeIf { it.parent === container }?.let(container::removeView)
+                if (attachedContainer === container) hostUiContext = null
                 attachedContainer = null
                 appContext?.let { contextWrapper?.baseContext = it }
                 publishSnapshotOnMain()
@@ -729,6 +753,19 @@ internal class AgentBrowserSession(
                     settings.setSupportZoom(true)
                     settings.builtInZoomControls = true
                     settings.displayZoomControls = false
+                    settings.setSupportMultipleWindows(true)
+                    settings.javaScriptCanOpenWindowsAutomatically = true
+                    setDownloadListener { url, _, _, _, _ ->
+                        // 下载交给系统：能装什么由系统下载器决定，页面不吞掉。
+                        hostUiContext?.let { context ->
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }
+                        }
+                    }
                     applyUserAgentOnMain(this)
                     webViewClient = BrowserClient()
                     webChromeClient = BrowserChrome()
@@ -1047,6 +1084,22 @@ internal class AgentBrowserSession(
     }
 
     private inner class BrowserClient : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (webView !== view) return false
+            val scheme = request.url.scheme?.lowercase(Locale.ROOT).orEmpty()
+            if (scheme.isEmpty() || scheme == "http" || scheme == "https" || scheme == "about" || scheme == "file" || scheme == "data") {
+                return false
+            }
+            // bilibili:// alipays:// weixin:// tel: mailto: 这类交给系统应用。
+            val context = hostUiContext ?: return true
+            runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, request.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+            return true
+        }
+
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             if (webView !== view) return
             currentUrl = url.orEmpty()
@@ -1124,6 +1177,89 @@ internal class AgentBrowserSession(
     }
 
     private inner class BrowserChrome : WebChromeClient() {
+        /** target=_blank / window.open：在当前页面打开，不让弹窗被系统丢掉。 */
+        override fun onCreateWindow(
+            view: WebView,
+            isDialog: Boolean,
+            isUserGesture: Boolean,
+            resultMsg: Message,
+        ): Boolean {
+            val carrier = WebView(view.context)
+            carrier.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(inner: WebView, request: WebResourceRequest): Boolean {
+                    carrier.destroy()
+                    view.loadUrl(request.url.toString())
+                    return true
+                }
+            }
+            (resultMsg.obj as? WebView.WebViewTransport)?.webView = carrier
+            resultMsg.sendToTarget()
+            return true
+        }
+
+        /** 上传头像 / 附件。宿主没注入选择器时返回 false，页面会收到"取消"。 */
+        override fun onShowFileChooser(
+            view: WebView,
+            filePathCallback: ValueCallback<Array<Uri>>,
+            fileChooserParams: FileChooserParams,
+        ): Boolean {
+            val launcher = fileChooser ?: return false
+            launcher(
+                BrowserFileChooserRequest(
+                    acceptTypes = fileChooserParams.acceptTypes?.toList().orEmpty(),
+                    multiple = fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE,
+                ),
+            ) { uris -> filePathCallback.onReceiveValue(uris.toTypedArray()) }
+            return true
+        }
+
+        override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult?): Boolean {
+            val context = hostUiContext ?: return false
+            AlertDialog.Builder(context)
+                .setTitle("提示")
+                .setMessage(message.orEmpty())
+                .setPositiveButton("确定") { _, _ -> result?.confirm() }
+                .setCancelable(false)
+                .show()
+            return true
+        }
+
+        override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult?): Boolean {
+            val context = hostUiContext ?: return false
+            AlertDialog.Builder(context)
+                .setTitle("确认")
+                .setMessage(message.orEmpty())
+                .setPositiveButton("确定") { _, _ -> result?.confirm() }
+                .setNegativeButton("取消") { _, _ -> result?.cancel() }
+                .setCancelable(false)
+                .show()
+            return true
+        }
+
+        override fun onJsPrompt(
+            view: WebView,
+            url: String?,
+            message: String?,
+            defaultValue: String?,
+            result: JsPromptResult?,
+        ): Boolean {
+            val context = hostUiContext ?: return false
+            val input = EditText(context).apply {
+                inputType = InputType.TYPE_CLASS_TEXT
+                setText(defaultValue.orEmpty())
+                setSelection(text.length)
+            }
+            AlertDialog.Builder(context)
+                .setTitle("输入")
+                .setMessage(message.orEmpty())
+                .setView(input)
+                .setPositiveButton("确定") { _, _ -> result?.confirm(input.text?.toString().orEmpty()) }
+                .setNegativeButton("取消") { _, _ -> result?.cancel() }
+                .setCancelable(false)
+                .show()
+            return true
+        }
+
         override fun onReceivedTitle(view: WebView, title: String?) {
             if (webView !== view) return
             currentTitle = title.orEmpty()

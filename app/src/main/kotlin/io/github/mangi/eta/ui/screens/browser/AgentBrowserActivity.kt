@@ -2,8 +2,10 @@ package io.github.mangi.eta.ui.screens.browser
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -11,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
 import io.github.mangi.eta.agent.browser.AgentBrowserSession
+import io.github.mangi.eta.agent.browser.BrowserFileChooserRequest
 import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
 import io.github.mangi.eta.data.repository.AppearanceSettingsRepository
 import io.github.mangi.eta.ui.app.AgentAppTheme
@@ -20,6 +23,15 @@ import kotlinx.coroutines.launch
 /** WebView 保持在固定窗口内，进出动画由系统合成窗口，避免整页裁剪介入网页渲染。 */
 class AgentBrowserActivity : ComponentActivity() {
     private var session: AgentBrowserSession? = null
+    private var pendingFileResult: ((List<Uri>) -> Unit)? = null
+
+    /** 网页里的"选择文件"：挂在 Activity 上才拿得到系统文件选择器的结果。 */
+    private val fileChooserLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val callback = pendingFileResult
+            pendingFileResult = null
+            callback?.invoke(collectPickedUris(result.data))
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,6 +43,7 @@ class AgentBrowserActivity : ComponentActivity() {
         enableEdgeToEdge()
         val target = BrowserSessionRegistry.get(sessionKey)
         session = target
+        target.fileChooser = { request, callback -> openFileChooser(request, callback) }
         // 先发起导航再挂界面：页面在离屏 WebView 里加载，窗口出现时通常已经有内容，
         // 不会出现"点一下白屏、再点一下才动"的等待。
         navigateTo(target, intent.getStringExtra(EXTRA_INITIAL_URL))
@@ -62,6 +75,30 @@ class AgentBrowserActivity : ComponentActivity() {
         setIntent(intent)
         val target = session ?: return
         navigateTo(target, intent.getStringExtra(EXTRA_INITIAL_URL))
+    }
+
+    private fun openFileChooser(request: BrowserFileChooserRequest, callback: (List<Uri>) -> Unit) {
+        pendingFileResult = callback
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = request.acceptTypes.firstOrNull { it.contains("/") } ?: "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, request.multiple)
+        }
+        runCatching { fileChooserLauncher.launch(Intent.createChooser(intent, "选择文件")) }
+            .onFailure {
+                pendingFileResult = null
+                callback(emptyList())
+            }
+    }
+
+    private fun collectPickedUris(data: Intent?): List<Uri> {
+        if (data == null) return emptyList()
+        val uris = mutableListOf<Uri>()
+        data.clipData?.let { clip ->
+            for (index in 0 until clip.itemCount) clip.getItemAt(index)?.uri?.let(uris::add)
+        }
+        data.data?.let(uris::add)
+        return uris
     }
 
     private fun navigateTo(session: AgentBrowserSession, url: String?) {

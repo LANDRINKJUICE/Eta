@@ -493,6 +493,23 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-08（二）：浏览器补齐登录相关回调，内置站点扩到五个
+
+登录经常失败的根因不是 UA，是 WebView 该有的回调一个都没实现：第三方登录弹窗、上传头像、
+站内"确认"弹窗、`bilibili://` 这类外部链接全都"点了没反应"。
+
+**`AgentBrowserSession` 补的**
+- `setSupportMultipleWindows` + `onCreateWindow`：`target=_blank` / `window.open` 在当前页面打开
+- `onShowFileChooser`：上传头像、附件走系统文件选择器（多选与类型跟随 accept）
+- `onJsAlert/onJsConfirm/onJsPrompt`：站内确认框真的会弹，不再是"点了卡死"
+- `shouldOverrideUrlLoading`：非 http(s) scheme 交给系统应用
+- `setDownloadListener`：下载交给系统下载器
+- 文件选择器由 `AgentBrowserActivity` 通过 `session.fileChooser` 注入（只有 Activity 拿得到结果）
+
+**内置站点**
+GitHub（`user_session`）、小红书（`web_session`，含 `xhscdn.com`）、酷安（`uid`）加入 `SiteCatalog`。
+注意：登录态能读到，但小红书/酷安的接口另需签名或客户端 token，那是"站点能力"要补的部分。
+
 ### 2026-12-08：站点登录态复用（第一批：打通 cookie 桥）
 
 问题：浏览器里登录了 B 站，但 `fetch_url` 拿到的是未登录访客的内容——`WebHttpTransport`

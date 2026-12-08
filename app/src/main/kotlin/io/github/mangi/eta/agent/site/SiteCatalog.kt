@@ -44,6 +44,30 @@ internal object SiteCatalog {
             loginCookie = "PHPSESSID",
             referer = "https://www.pixiv.net/",
         ),
+        SiteDefinition(
+            id = "github",
+            name = "GitHub",
+            domains = listOf("github.com", "githubusercontent.com"),
+            loginUrl = "https://github.com/login",
+            loginCookie = "user_session",
+            referer = "https://github.com/",
+        ),
+        SiteDefinition(
+            id = "xiaohongshu",
+            name = "小红书",
+            domains = listOf("xiaohongshu.com", "xhscdn.com"),
+            loginUrl = "https://www.xiaohongshu.com/login",
+            loginCookie = "web_session",
+            referer = "https://www.xiaohongshu.com/",
+        ),
+        SiteDefinition(
+            id = "coolapk",
+            name = "酷安",
+            domains = listOf("coolapk.com"),
+            loginUrl = "https://account.coolapk.com/auth/login",
+            loginCookie = "uid",
+            referer = "https://www.coolapk.com/",
+        ),
     )
 
     fun byId(id: String): SiteDefinition? = builtin.firstOrNull { it.id == id }
