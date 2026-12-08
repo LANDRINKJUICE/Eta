@@ -322,8 +322,35 @@ internal class SiteOperationRunner(
      * 走站点通道（带 cookie 与 Referer），pixiv / 小红书这类防盗链的图才拿得下来。
      * 单张失败只影响那一张，返回 null 由上层显示占位。
      */
-    private fun downloadImage(url: String, budgetLeft: Long): Pair<String, Long>? {
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return null
+    /**
+     * 把缩略图地址升级成更高清的版本。
+     *
+     * 站点接口普遍只给低清缩略图，卡片一放大就糊。这里按已知图床的规律改写：
+     * - pixiv：`/c/250x250_80_a2/` 这类尺寸前缀去掉就是原图；
+     * - bilibili：`@480w_270h_1c.webp` 提到 `@1280w_720h_1c.webp`。
+     *
+     * 只改自己认识的形式，其它 URL 原样返回——猜错会 404，比糊更糟。
+     */
+    private fun upgradeImageUrl(url: String): String {
+        // pixiv：/c/<尺寸>_<质量>_<模式>/ 前缀
+        val pixivThumb = Regex("/c/\\d+x\\d+_\\d+_[a-z0-9]+/")
+        if ("pximg.net" in url && pixivThumb.containsMatchIn(url)) {
+            return url.replace(pixivThumb, "/")
+        }
+        // bilibili 图床：@<宽>w_<高>h_<模式>，统一提到 1280w
+        if ("hdslb.com" in url) {
+            val biliThumb = Regex("@\\d+w_\\d+h_\\d+c(\\.webp)?$")
+            if (biliThumb.containsMatchIn(url)) {
+                val suffix = if (url.endsWith(".webp")) ".webp" else ""
+                return url.replace(biliThumb, "@1280w_720h_1c$suffix")
+            }
+        }
+        return url
+    }
+
+    private fun downloadImage(rawUrl: String, budgetLeft: Long): Pair<String, Long>? {
+        if (!rawUrl.startsWith("http://") && !rawUrl.startsWith("https://")) return null
+        val url = upgradeImageUrl(rawUrl)
         return runCatching {
             val site = SiteCatalog.all(context).firstOrNull { it.id == currentSiteId }
             val headers = site?.let {

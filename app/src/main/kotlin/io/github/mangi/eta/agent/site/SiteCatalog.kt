@@ -63,8 +63,9 @@ internal object SiteCatalog {
             "{\"kind\":\"gallery\",\"title\":\"bilibili · 搜视频\",\"subtitle\":\"\${keyword}\",\"item\":{" +
                 "\"title\":\"\${item.title}\",\"subtitle\":\"\${item.author}\"," +
                 "\"meta\":\"▶ \${item.play} · \${item.duration}\"," +
-                // 图床缩略后缀：原图 340KB~850KB，480w 只有 12KB，一张卡片 8 张图省下好几 MB 流量。
-                "\"image\":\"\${item.pic}@480w_270h_1c.webp\"," +
+                // 图床缩略后缀。480w 只有 12KB 但手机上明显糊；1280w 是 28KB、
+                // 不到原图（340~850KB）的十分之一，全屏看也够锐利——清晰度和流量的平衡点。
+                "\"image\":\"\${item.pic}@1280w_720h_1c.webp\"," +
                 // 用 bvid 拼干净链接；接口给的 arcurl 是 http 且带 av 号，不如 BV 号通用。
                 "\"link\":\"https://www.bilibili.com/video/\${item.bvid}\"}}",
         ),
@@ -105,6 +106,8 @@ internal object SiteCatalog {
         card = JSONObject(
             "{\"kind\":\"gallery\",\"title\":\"pixiv · 搜图\",\"subtitle\":\"\${keyword}\",\"item\":{" +
                 "\"title\":\"\${item.title}\",\"subtitle\":\"\${item.userName}\"," +
+                // 接口给的 url 带 c/250x250 缩略前缀；渲染时会统一剥掉尺寸前缀取原图
+                // （见 SiteOperationRunner.upgradeImageUrl），总量由字节预算兜住。
                 "\"meta\":\"♥ \${item.bookmarkCount}\",\"image\":\"\${item.url}\"}}",
         ),
         modelText = "pixiv 搜索「\${keyword}」返回 \${count} 条，图片已展示在会话里。",

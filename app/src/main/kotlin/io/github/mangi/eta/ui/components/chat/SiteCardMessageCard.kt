@@ -6,6 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
@@ -28,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -133,32 +137,30 @@ internal fun SiteCardMessageCard(
 
             imagePaths.isEmpty() -> TextRows(visual, message)
 
+            // 多条结果改成横向翻页：一屏一张大图，右侧露出下一张的边缘提示可以滑。
+            // 竖着堆 20 张会把会话拉得极长，翻页能一屏看清一条。
+            imagePaths.size > 1 -> SiteImagePager(
+                visual = visual.filter { it.imagePath != null },
+                imagePaths = imagePaths,
+                messageId = message.id,
+            )
+
             else -> {
                 val previewer = LocalChatImagePreviewer.current
-                val groupKey = message.id
-                imagePaths.forEachIndexed { index, path ->
-                    val item = visual.first { it.imagePath == path }
-                    SiteImageCard(
-                        imagePath = path,
-                        item = item.item,
-                        link = item.item.optString("link").takeIf { it.isNotBlank() },
-                        onClick = {
-                            previewer?.open(
-                                images = imagePaths,
-                                initialIndex = index,
-                                groupKey = groupKey,
-                                sourceCornerRadius = 18.dp,
-                            )
-                        },
-                    )
-                }
-                if (card.optBoolean("truncated", false)) {
-                    Text(
-                        text = "只显示前 ${items?.length() ?: 0} 条，共 ${card.optInt("total", items?.length() ?: 0)} 条",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
+                val item = visual.first { it.imagePath == imagePaths.first() }
+                SiteImageCard(
+                    imagePath = imagePaths.first(),
+                    item = item.item,
+                    link = item.item.optString("link").takeIf { it.isNotBlank() },
+                    onClick = {
+                        previewer?.open(
+                            images = imagePaths,
+                            initialIndex = 0,
+                            groupKey = message.id,
+                            sourceCornerRadius = 18.dp,
+                        )
+                    },
+                )
             }
         }
     }
@@ -166,12 +168,89 @@ internal fun SiteCardMessageCard(
 
 private data class VisualItem(val item: JSONObject, val imagePath: String?)
 
+/**
+ * 多条结果的横向翻页卡片。
+ *
+ * 设计取舍：
+ * - **一屏一张**，宽度占满卡片，右侧留 20dp 让下一张露一条边——不用箭头也知道能滑；
+ * - **底部指示点**最多画 8 个，再多就退化成"3 / 20"的计数，避免一排点变成噪音；
+ * - **每条自带标题/作者/热度**，压在图片底部渐变里，翻到哪条看哪条，不用上下对照；
+ * - 点图开全屏预览，右下角可存图或跳转原页。
+ */
+@Composable
+private fun SiteImagePager(
+    visual: List<VisualItem>,
+    imagePaths: List<String>,
+    messageId: String,
+) {
+    val pagerState = rememberPagerState(pageCount = { imagePaths.size })
+    val previewer = LocalChatImagePreviewer.current
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HorizontalPager(
+            state = pagerState,
+            pageSpacing = 8.dp,
+            contentPadding = PaddingValues(end = 20.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) { page ->
+            val item = visual.getOrNull(page)?.item ?: return@HorizontalPager
+            // 非当前页稍微缩一点、暗一点，翻页时的层次更清楚。
+            val selected = pagerState.currentPage == page
+            SiteImageCard(
+                imagePath = imagePaths[page],
+                item = item,
+                link = item.optString("link").takeIf { it.isNotBlank() },
+                modifier = Modifier.alpha(if (selected) 1f else 0.72f),
+                onClick = {
+                    previewer?.open(
+                        images = imagePaths,
+                        initialIndex = page,
+                        groupKey = messageId,
+                        sourceCornerRadius = 18.dp,
+                    )
+                },
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (imagePaths.size <= 8) {
+                // 少于一屏能画下的数量：用点表示，当前页的点拉长成短横。
+                repeat(imagePaths.size) { index ->
+                    val active = pagerState.currentPage == index
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 2.dp)
+                            .size(width = if (active) 16.dp else 5.dp, height = 5.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (active) MiuixTheme.colorScheme.primary
+                                else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.32f),
+                            ),
+                    )
+                }
+            } else {
+                // 太多就不画点：一排小点会变成噪音，用计数更清楚。
+                Text(
+                    text = "${pagerState.currentPage + 1} / ${imagePaths.size}",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        }
+    }
+}
+
 /** 带图条目：大图 + 底部信息 + 保存/打开按钮。 */
 @Composable
 private fun SiteImageCard(
     imagePath: String,
     item: JSONObject,
     link: String?,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -188,7 +267,7 @@ private fun SiteImageCard(
     val meta = item.optString("meta")
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(MiuixTheme.colorScheme.surfaceContainerHigh)
