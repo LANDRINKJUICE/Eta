@@ -12,7 +12,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -234,15 +233,14 @@ private fun SiteImagePager(
 }
 
 /**
- * 一张媒体卡：图 + 信息区 + 操作。
+ * 一张媒体卡：固定画框 + 信息区 + 操作。
  *
- * 布局是刻意分层的，不是堆在一起：
- * - **图**：固定 220dp 高，圆角只在上方；右下角不压任何东西。
- * - **页码**：右上角半透明胶囊，和图片是一体，不会像之前那样悬在卡片下面。
- * - **信息区**：标题（body1，最多 2 行）→ 作者/数据（footnote，弱色）→ 操作胶囊，
- *   三者垂直分开、间距 4/10dp 递增，读起来有层次。
- * - **操作**：复用生图卡片的 ImageCardChipButton（图标 + 文字），比两个光秃秃的
- *   图标更能看出是做什么的，也和 App 其他地方一致。
+ * 结构是"框里套框"：
+ * - **外层卡**：圆角 20dp、1dp 描边、surfaceContainerHigh 底，四周留 8dp 内边距；
+ * - **内层画框**：固定高度 260dp、圆角 14dp、surfaceContainer 底。图片用 Fit 放进去，
+ *   **永远完整显示、不裁切**；比例不同就在框里留白，而框的大小始终一致——
+ *   所以所有卡片高度相同，翻页时不会跳。
+ * - **信息区**：标题（body1，2 行）→ 作者/数据（footnote1，弱色）→ 操作胶囊。
  */
 @Composable
 private fun SiteImageCard(
@@ -265,16 +263,8 @@ private fun SiteImageCard(
         meta.takeIf { it.isNotBlank() },
     ).joinToString("  ·  ")
 
-    // 按**原图比例**显示，不裁切。之前固定 220dp + ContentScale.Crop，
-    // 竖图会被裁掉上下大半，用户看到的不是完整的画。
-    // 仅对极端比例做兜底（超长条/超宽图），避免一张图占满整屏。
-    val imageRatio = remember(bitmap) {
-        val w = bitmap?.width ?: 0
-        val h = bitmap?.height ?: 0
-        if (w > 0 && h > 0) (w.toFloat() / h.toFloat()).coerceIn(0.55f, 3f) else 16f / 9f
-    }
-
     val surfaceBg = MiuixTheme.colorScheme.surfaceContainerHigh
+    val frameBg = MiuixTheme.colorScheme.surfaceContainer
     val outline = MiuixTheme.colorScheme.outline.copy(alpha = 0.10f)
     val titleColor = MiuixTheme.colorScheme.onSurface
     val metaColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
@@ -286,33 +276,33 @@ private fun SiteImageCard(
             .clip(RoundedCornerShape(20.dp))
             .background(surfaceBg)
             .border(width = 1.dp, color = outline, shape = RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .padding(8.dp),
     ) {
+        // 固定画框：大小恒定，图片完整放进去，不裁切。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(imageRatio)
-                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                .background(MiuixTheme.colorScheme.surfaceContainer),
+                .height(260.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(frameBg),
+            contentAlignment = Alignment.Center,
         ) {
             if (bitmap != null) {
                 Image(
                     bitmap = bitmap,
                     contentDescription = title.ifBlank { null },
-                    // Fit 而不是 Crop：比例已按原图算好，正常情况下正好铺满；
-                    // 只有极端比例被兜底压缩时会出现留白，也绝不裁掉画面。
+                    // Fit：完整显示，比例不同就留白。框固定，所以卡片高度一致。
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.matchParentSize(),
                 )
             } else {
-                Box(modifier = Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.PhotoLibrary,
-                        contentDescription = null,
-                        tint = metaColor,
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.PhotoLibrary,
+                    contentDescription = null,
+                    tint = metaColor,
+                    modifier = Modifier.size(30.dp),
+                )
             }
             pageLabel?.let { label ->
                 Text(
@@ -321,7 +311,7 @@ private fun SiteImageCard(
                     color = Color.White.copy(alpha = 0.92f),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(10.dp)
+                        .padding(8.dp)
                         .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(alpha = 0.38f))
                         .padding(horizontal = 9.dp, vertical = 3.dp),
@@ -332,7 +322,7 @@ private fun SiteImageCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 6.dp, end = 6.dp, top = 10.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (title.isNotBlank() || metaLine.isNotBlank()) {
