@@ -1108,6 +1108,13 @@
   <string name="browser_stop_loading">Stop loading</string>
   <string name="browser_refresh">Refresh</string>
   <string name="browser_open_external">Open in another app</string>
+  <string name="browser_desktop_mode">Desktop site</string>
+  <string name="browser_desktop_mode_on">Desktop site · on</string>
+  <string name="route_sites">Sites</string>
+  <string name="sites_hint">Turned on, the agent can use this site with your browser login.</string>
+  <string name="sites_login">Open login page</string>
+  <string name="sites_login_state">Signed in</string>
+  <string name="sites_logout_state">Not signed in</string>
   <string name="browser_close_page">Close page</string>
   <string name="model_not_selected">Not selected</string>
   <string name="conversation_model_unavailable">Model unavailable for this conversation. Using %1$s.</string>

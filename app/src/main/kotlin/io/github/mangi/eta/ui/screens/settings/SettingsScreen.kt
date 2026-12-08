@@ -554,6 +554,11 @@ private fun SettingsPageContent(
                     onClick = { onNavigate(AppRoute.Skills) },
                 )
                 ArrowPreference(
+                    title = stringResource(R.string.route_sites),
+                    startAction = { SettingsIcon(Icons.Rounded.Language) },
+                    onClick = { onNavigate(AppRoute.Sites) },
+                )
+                ArrowPreference(
                     title = stringResource(R.string.route_mcp_servers),
                     startAction = { SettingsIcon(Icons.Rounded.AccountTree) },
                     onClick = { onNavigate(AppRoute.McpServers) },

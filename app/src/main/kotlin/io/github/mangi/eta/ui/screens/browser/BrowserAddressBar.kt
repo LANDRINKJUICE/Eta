@@ -79,6 +79,8 @@ internal fun BrowserAddressBar(
     onOpenExternal: () -> Unit,
     onClosePage: () -> Unit,
     onClearData: () -> Unit,
+    desktopMode: Boolean,
+    onToggleDesktopMode: () -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
     val addressLabel = stringResource(R.string.browser_search_or_address)
@@ -164,6 +166,13 @@ internal fun BrowserAddressBar(
         }
         BrowserOverflowMenu(
             items = listOf(
+                DropdownItem(
+                    text = stringResource(
+                        if (desktopMode) R.string.browser_desktop_mode_on else R.string.browser_desktop_mode,
+                    ),
+                    enabled = !actionPending,
+                    onClick = onToggleDesktopMode,
+                ),
                 DropdownItem(
                     text = stringResource(R.string.browser_open_external),
                     enabled = snapshot.url.startsWith("http://") || snapshot.url.startsWith("https://"),

@@ -57,6 +57,7 @@ import io.github.mangi.eta.agent.terminal.linux.MagpieGatewayManager
 import io.github.mangi.eta.data.datastore.SettingsDataStore
 import io.github.mangi.eta.data.repository.LinuxEnvironmentSettingsRepository
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
+import io.github.mangi.eta.ui.screens.sites.SitesScreen
 import io.github.mangi.eta.ui.screens.settings.AppearanceSettingsScreen
 import io.github.mangi.eta.ui.IncomingShareRequest
 import io.github.mangi.eta.ui.screens.settings.SettingsScreen
@@ -1114,6 +1115,9 @@ fun AgentAppRoot(
                             onImported = { providerId -> navigator.replace(AppRoute.ModelProviderDetail(providerId)) },
                             onBack = ::popRoute,
                         )
+                    }
+                    entry<AppRoute.Sites>(swipeDismiss = activeSwipeDismiss) {
+                        SitesScreen(onBack = ::popRoute)
                     }
                     entry<AppRoute.McpServers>(swipeDismiss = activeSwipeDismiss) {
                         McpServersScreen(

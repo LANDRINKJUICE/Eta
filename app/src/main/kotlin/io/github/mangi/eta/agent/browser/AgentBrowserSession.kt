@@ -23,6 +23,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.graphics.createBitmap
 import io.github.mangi.eta.agent.media.AgentImageCodec
+import io.github.mangi.eta.agent.site.SiteCatalog
+import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.agent.tool.requiredText
 import java.io.ByteArrayOutputStream
 import java.util.Locale
@@ -258,6 +260,30 @@ internal class AgentBrowserSession(
             currentLoading = false
             currentPageVisible = committedMainFrameUrl.isNotBlank()
             publishSnapshotOnMain()
+        }
+    }
+
+    /**
+     * 切换桌面版：换成桌面 UA 并按桌面宽度排版，然后重载当前页面。
+     * 桌面 UA 只影响页面呈现，不改变 cookie 与登录态本身。
+     */
+    fun setDesktopMode(enabled: Boolean) {
+        Prefs.setEnabled(Prefs.Keys.AGENT_BROWSER_DESKTOP_MODE, enabled)
+        val view = webView ?: return
+        callOnMain {
+            applyUserAgentOnMain(view)
+            if (currentUrl.isNotBlank()) view.reload()
+        }
+    }
+
+    /** UA 与排版在每次建页时都要重新应用：WebView 的设置不会跨实例保留。 */
+    private fun applyUserAgentOnMain(view: WebView) {
+        val desktop = Prefs.isEnabled(Prefs.Keys.AGENT_BROWSER_DESKTOP_MODE)
+        runCatching {
+            view.settings.userAgentString = if (desktop) SiteCatalog.DESKTOP_UA else null
+            view.settings.useWideViewPort = true
+            view.settings.loadWithOverviewMode = true
+            view.settings.textZoom = 100
         }
     }
 
@@ -702,6 +728,7 @@ internal class AgentBrowserSession(
                     settings.setSupportZoom(true)
                     settings.builtInZoomControls = true
                     settings.displayZoomControls = false
+                    applyUserAgentOnMain(this)
                     webViewClient = BrowserClient()
                     webChromeClient = BrowserChrome()
                 }

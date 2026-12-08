@@ -33,6 +33,7 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.browser.AgentBrowserSession
 import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
 import io.github.mangi.eta.core.AndroidAgentLogger
+import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.core.safeLogType
 import io.github.mangi.eta.ui.components.DialogActions
 import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
@@ -60,6 +61,9 @@ internal fun AgentBrowserScreen(
     var addressFocused by remember(session) { mutableStateOf(false) }
     var actionPending by remember(session) { mutableStateOf(false) }
     var showClearDataDialog by remember { mutableStateOf(false) }
+    var desktopMode by remember(session) {
+        mutableStateOf(Prefs.isEnabled(Prefs.Keys.AGENT_BROWSER_DESKTOP_MODE))
+    }
 
     // 编辑期间不覆盖用户输入；非编辑态仅显示域名，进入编辑时还原完整地址。
     LaunchedEffect(address, addressFocused) {
@@ -149,6 +153,11 @@ internal fun AgentBrowserScreen(
                 launchBrowserAction { session.resetFromUser() }
             },
             onClearData = { showClearDataDialog = true },
+            desktopMode = desktopMode,
+            onToggleDesktopMode = {
+                desktopMode = !desktopMode
+                session.setDesktopMode(desktopMode)
+            },
         )
         BrowserWebViewHost(session = session, modifier = Modifier.weight(1f))
     }

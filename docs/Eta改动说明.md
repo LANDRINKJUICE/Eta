@@ -493,6 +493,52 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-08：站点登录态复用（第一批：打通 cookie 桥）
+
+问题：浏览器里登录了 B 站，但 `fetch_url` 拿到的是未登录访客的内容——`WebHttpTransport`
+构造函数里写死 `CookieJar.NO_COOKIES`，注释还写着"不继承 WebView 登录状态"。登录态困在 WebView 里，
+agent 只能用 `browser_use` 一步步点，慢且常被风控。
+
+做法：把登录态从"页面"搬到"请求"。
+
+**1. 站点表（`agent/site/SiteCatalog.kt`）**
+一张 `SiteDefinition` 表登记站点：域名（含子域匹配）、登录页、判定登录用的 cookie 名、请求要带的 Referer。
+内置 B 站（`SESSDATA`）、pixiv（`PHPSESSID`，图片域名 `pximg.net` 也要带 Referer）、V2EX（任意 cookie）。
+**只有登记过的域名才可能带 cookie**，其余请求保持匿名——这条边界写在类型里，不靠调用方自觉。
+
+**2. 登录态快照（`agent/site/SiteSessions.kt`）**
+一次 run 开始时读 `CookieManager` 冻结成 `SiteSessions`：主域与 `www.` 各读一次再按名合并
+（cookie 可能落在 `.bilibili.com` 也可能落在 `www.` 上），只保留已启用站点。
+暴露三件事：`isLoggedIn(site)`、`headersFor(url)`（Referer + 桌面 UA）、`stateOf(url)`（给工具结果）。
+服务器下发的续期 cookie 通过 `CookieJar.saveFromResponse` 写回 WebView，下次运行能续上。
+
+**3. 通道（`agent/web/WebHttpTransport.kt`）**
+构造函数加 `cookieJar: CookieJar = CookieJar.NO_COOKIES`，默认行为与之前完全一致；
+新增 `get(url, headers)` 重载。`AgentWebTools` 接 `sessions`，`fetch_url` 与内置搜索都走
+`sessions.headersFor(url)`，`fetch_url` 的结果里多一个 `site{id,name,logged_in}` 与未登录时的
+`site_login_hint`——模型能直接说"这个站点还没登录"，而不是拿一段空内容瞎猜。
+
+**4. 开关**
+`Prefs.Keys.AGENT_SITE_SESSIONS`（默认开，进 `LOCAL_AGENT_KEYS`）；每站点开关存
+`SiteSettingsRepository`（存"关掉的 id 集合"，新增内置站点默认可用）。
+总开关关掉时返回 `SiteSessions.empty()`，请求与没有这个功能时逐字节一致。
+
+**5. 失败不再静默**
+- `CookieManager` 取不到 / cookie 解析丢弃 / 写回失败：全部走 `AndroidAgentLogger` 打点（节流），不再吞掉。
+- `fetch_url` 遇 401/403 且目标是登记站点时，按三种情况给不同文案：开关关了 / 没登录 / 登录可能过期。
+- 结果里始终带 `site{id,name,logged_in,enabled}`，模型能自己判断下一步该说什么。
+
+**6. 浏览器桌面版**
+`Prefs.Keys.AGENT_BROWSER_DESKTOP_MODE` + 地址栏「···」菜单项。打开后 UA 换桌面、`useWideViewPort`
+与 `loadWithOverviewMode` 打开、`textZoom` 100，然后重载当前页。移动版页面登录不了时用它。
+UA 只影响呈现，不动 cookie。
+
+**7. 站点页（`ui/screens/sites/SitesScreen.kt`）**
+`AppRoute.Sites` + 设置页入口。一行一站：开关（`SiteSettingsRepository`）、登录状态、点「打开登录页」
+用独立会话 key 打开浏览器，不打断 agent 正在用的页面。回到站点页（ON_RESUME）自动重读登录状态。
+
+**没做（下一批）**：站点 JSON 导入、会话内卡片（图片墙/视频卡）、站点详情页。
+
 ### 2026-12-06（补六）：停掉会暴露注入的动作
 
 用户反馈：装上后有的模型会拒绝，就问一句却反复纠结。根因不在判拒逻辑，在注入方式。

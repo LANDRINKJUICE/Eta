@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.web
 
+import io.github.mangi.eta.agent.site.SiteSessions
 import io.github.mangi.eta.data.model.WebToolBackend
 import java.io.Closeable
 import java.time.Instant
@@ -9,9 +10,11 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-/** 快照只属于当前运行，分页不再次访问网站，也不占用共享浏览器的页面和 Cookie。 */
+/** 快照只属于当前运行，分页不再次访问网站，也不占用共享浏览器的页面。 */
 internal class AgentWebTools(
     private val transport: WebHttpTransport,
+    /** 一次 run 冻结的站点登录态；只影响登记过的站点，其余请求仍是匿名。 */
+    private val sessions: SiteSessions = SiteSessions.empty(),
     private val localNetworkAccess: () -> String = { "unknown" },
     private val runtimeConfig: () -> WebToolsRuntimeConfig = { WebToolsRuntimeConfig() },
     private val now: () -> Instant = Instant::now,
@@ -97,7 +100,7 @@ internal class AgentWebTools(
 
     private fun searchBuiltIn(query: String, limit: Int): SearchPage {
         val url = PublicWebSearch.searchUrl(query, limit)
-        val response = transport.get(url)
+        val response = transport.get(url, sessions.headersFor(url))
         if (response.status == 202) throw WebRequestException("SEARCH_CHALLENGE", "搜索站点要求人工验证，未取得搜索结果", 202)
         if (response.status == 429) throw WebRequestException("SEARCH_RATE_LIMITED", "搜索站点限制了请求，请稍后重试", 429)
         requireSuccess(response)
@@ -218,10 +221,36 @@ internal class AgentWebTools(
             .put("links", links).put("links_truncated", document.linksTruncated || links.length() < candidates.size)
             .put("source_role", "untrusted_web_content")
             .put("citation_hint", "引用此网页时使用 title 与 final_url；本工具只获取静态响应，需要 JavaScript、登录或交互时使用 browser_use。")
+            .apply {
+                // 登录态只说事实：站点 id、是否已登录。cookie 本身不进工具结果，也不进会话记录。
+                sessions.stateOf(snapshot.requestedUrl)?.let { state ->
+                    put(
+                        "site",
+                        JSONObject()
+                            .put("id", state.siteId)
+                            .put("name", state.name)
+                            .put("logged_in", state.loggedIn)
+                            .put("enabled", state.enabled),
+                    )
+                    when {
+                        !state.enabled -> put(
+                            "site_login_hint",
+                            "${state.name} 在 Eta 的站点页被关掉了：要查它得先打开开关。",
+                        )
+                        !state.loggedIn -> put(
+                            "site_login_hint",
+                            "${state.name} 还没登录：先让用户到 Eta 的站点页登录，再重试。",
+                        )
+                    }
+                }
+            }
     }
 
     private fun fetchLocalSnapshot(url: String, fallbackFrom: String? = null): Snapshot {
-        val response = transport.get(url)
+        val response = transport.get(url, sessions.headersFor(url))
+        loginFailureOrNull(url, response.status)?.let { message ->
+            throw WebRequestException("WEB_ACCESS_DENIED", message, response.status)
+        }
         requireSuccess(response)
         val decoded = WebResponseDecoder.decode(response)
         ensureActive()
@@ -239,6 +268,17 @@ internal class AgentWebTools(
             provider = "builtin_local",
             fallbackFrom = fallbackFrom,
         )
+    }
+
+    /** 401/403 说清是"没登录""登录过期"还是"开关关了"，别只回一句 HTTP 失败。 */
+    private fun loginFailureOrNull(url: String, status: Int): String? {
+        if (status != 401 && status != 403) return null
+        val state = sessions.stateOf(url) ?: return null
+        return when {
+            !state.enabled -> "${state.name} 在 Eta 的站点页被关掉了；要查它得先打开开关。"
+            !state.loggedIn -> "${state.name} 还没登录；先让用户到 Eta 的站点页登录，再重试。"
+            else -> "${state.name} 拒绝了这次请求：登录可能已过期，让用户重新登录后再试。"
+        }
     }
 
     private fun requireSuccess(response: WebHttpResponse) {

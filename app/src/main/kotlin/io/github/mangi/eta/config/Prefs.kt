@@ -55,6 +55,12 @@ internal object Prefs {
         const val AGENT_RUNTIME_CONFIG_JSON = "agent_runtime_config_json"
         const val AGENT_DISABLED_TOOLS_JSON = "agent_disabled_tools_json"
 
+        /** 让网页工具复用浏览器已登录站点的 cookie。关着时请求与没有这个功能时完全一致。 */
+        const val AGENT_SITE_SESSIONS = "agent_site_sessions"
+
+        /** 浏览器用桌面 UA 与桌面排版。移动版页面登录不了时打开它。 */
+        const val AGENT_BROWSER_DESKTOP_MODE = "agent_browser_desktop_mode"
+
         /** 全部布尔开关及其默认值。 */
         val BOOLEAN_DEFAULTS: Map<String, Boolean> = mapOf(
             POWER_KEY_TAKEOVER to false,
@@ -72,6 +78,8 @@ internal object Prefs {
             AGENT_PRESET_TOOLS to false,
             AGENT_VIRTUAL_DISPLAY_ENABLED to true,
             AGENT_KEEP_SCREEN_ON_ENABLED to true,
+            AGENT_SITE_SESSIONS to true,
+            AGENT_BROWSER_DESKTOP_MODE to false,
         )
 
         /** 由 Eta Runtime 最终裁决、不要求 Xposed 框架在线的开关。 */
@@ -87,6 +95,8 @@ internal object Prefs {
             AGENT_PRESET_TOOLS,
             AGENT_VIRTUAL_DISPLAY_ENABLED,
             AGENT_KEEP_SCREEN_ON_ENABLED,
+            AGENT_SITE_SESSIONS,
+            AGENT_BROWSER_DESKTOP_MODE,
         )
     }
 
@@ -131,6 +141,12 @@ internal object Prefs {
         val default = Keys.BOOLEAN_DEFAULTS[key] ?: true
         val preferences = if (key in Keys.LOCAL_AGENT_KEYS) localAgent ?: remote else remote
         return preferences?.getBoolean(key, default) ?: default
+    }
+
+    /** 写入本地 Agent 布尔开关；仅 App 自己的界面使用，不经过 Xposed。 */
+    fun setEnabled(key: String, enabled: Boolean) {
+        val preferences = if (key in Keys.LOCAL_AGENT_KEYS) localAgent ?: remote else remote
+        runCatching { preferences?.edit()?.putBoolean(key, enabled)?.apply() }
     }
 
     fun getString(key: String): String {

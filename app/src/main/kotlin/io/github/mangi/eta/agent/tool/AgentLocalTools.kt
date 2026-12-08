@@ -40,6 +40,7 @@ import io.github.mangi.eta.agent.tool.device.AppLaunchTools
 import io.github.mangi.eta.agent.tool.device.DeviceContextTool
 import io.github.mangi.eta.agent.tool.device.GuiInteractionTools
 import io.github.mangi.eta.agent.tool.device.InvalidToolArgumentException
+import io.github.mangi.eta.agent.site.SiteSessions
 import io.github.mangi.eta.agent.web.AgentWebTools
 import io.github.mangi.eta.agent.web.WebHttpTransport
 import io.github.mangi.eta.config.Prefs
@@ -123,8 +124,10 @@ internal class AgentLocalTools(
         foregroundAction = ::executeForegroundIntent,
     )
     private val imageTools = AgentImageTools(context, rootCommandExecutor, rootAvailable, imageBudgetProvider)
+    private val siteSessions = SiteSessions.current(context)
     private val webTools = AgentWebTools(
-        transport = WebHttpTransport(AgentHttpClient.client),
+        transport = WebHttpTransport(AgentHttpClient.client, siteSessions.cookieJar()),
+        sessions = siteSessions,
         localNetworkAccess = { LocalNetworkPermission.accessState(context).name.lowercase(Locale.ROOT) },
         runtimeConfig = { runBlocking { WebToolsSettingsRepository.resolveRuntimeConfig(context) } },
     )

@@ -1090,6 +1090,13 @@
   <string name="browser_stop_loading">停止加载</string>
   <string name="browser_refresh">刷新</string>
   <string name="browser_open_external">用外部应用打开</string>
+  <string name="browser_desktop_mode">桌面版网站</string>
+  <string name="browser_desktop_mode_on">桌面版网站 · 已开</string>
+  <string name="route_sites">站点</string>
+  <string name="sites_hint">开着，agent 就能用你在浏览器里登录过的这个站点。</string>
+  <string name="sites_login">打开登录页</string>
+  <string name="sites_login_state">已登录</string>
+  <string name="sites_logout_state">未登录</string>
   <string name="browser_close_page">关闭网页</string>
   <string name="model_not_selected">未选择</string>
   <string name="conversation_model_unavailable">此会话原用的模型不可用，已改用 %1$s</string>

@@ -29,10 +29,16 @@ internal data class WebHttpResponse(
     val truncated: Boolean,
 )
 
-/** 独立匿名 GET 请求，不继承 WebView 登录状态；关闭只取消本次运行拥有的请求。 */
-internal class WebHttpTransport(baseClient: OkHttpClient) : Closeable {
+/**
+ * 网页请求通道。默认匿名（CookieJar.NO_COOKIES）；需要复用登录态时由调用方传入
+ * 一次 run 冻结的 cookie 来源，关闭只取消本次运行拥有的请求。
+ */
+internal class WebHttpTransport(
+    baseClient: OkHttpClient,
+    cookieJar: CookieJar = CookieJar.NO_COOKIES,
+) : Closeable {
     private val client = baseClient.newBuilder()
-        .cookieJar(CookieJar.NO_COOKIES)
+        .cookieJar(cookieJar)
         .cache(null)
         .authenticator(okhttp3.Authenticator.NONE)
         .followRedirects(false)
@@ -50,6 +56,13 @@ internal class WebHttpTransport(baseClient: OkHttpClient) : Closeable {
 
     fun get(rawUrl: String, maxBytes: Int = MAX_RESPONSE_BYTES): WebHttpResponse =
         request(rawUrl = rawUrl, method = "GET", maxBytes = maxBytes)
+
+    fun get(
+        rawUrl: String,
+        headers: Map<String, String>,
+        maxBytes: Int = MAX_RESPONSE_BYTES,
+    ): WebHttpResponse =
+        request(rawUrl = rawUrl, method = "GET", headers = headers, maxBytes = maxBytes)
 
     fun request(
         rawUrl: String,

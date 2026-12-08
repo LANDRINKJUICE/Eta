@@ -1,0 +1,168 @@
+package io.github.mangi.eta.agent.site
+
+import android.content.Context
+import android.webkit.CookieManager
+import io.github.mangi.eta.config.Prefs
+import io.github.mangi.eta.core.AndroidAgentLogger
+import io.github.mangi.eta.data.repository.SiteSettingsRepository
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+/**
+ * 一次运行内冻结的登录态。
+ *
+ * 快照在 run 开始时读一次，整轮都用它：站点页面上刚刷新的 cookie 不会在中途改变结果，
+ * 也不会因为网络线程反复读 WebView 而抖动。写回仍然实时进行——服务器下发的续期 cookie
+ * 会立刻交给 WebView 的 cookie 库，下次运行刷新登录态时就能续上。
+ */
+/** 站点登录态：给界面与工具结果用的一句事实，不含任何 cookie 内容。 */
+internal data class SiteLoginState(
+    val siteId: String,
+    val name: String,
+    val loggedIn: Boolean,
+    val enabled: Boolean,
+    val loginUrl: String,
+)
+
+internal class SiteSessions private constructor(
+    private val sites: List<SiteDefinition>,
+    private val cookiesByDomain: Map<String, List<Cookie>>,
+) {
+    private val lastFlushAt = java.util.concurrent.atomic.AtomicLong(0L)
+
+    /** 判定"已登录"：登记了 cookie 名的看那个字段，没登记的只看有没有 cookie。 */
+    fun isLoggedIn(site: SiteDefinition): Boolean {
+        val cookies = cookiesFor(site) ?: return false
+        if (site.loginCookie.isBlank()) return cookies.isNotEmpty()
+        return cookies.any { it.name == site.loginCookie && it.value.isNotBlank() }
+    }
+
+    /** 只有登记过的站点才带 Referer 与桌面 UA；其它站点保持原样，不做任何身份提示。 */
+    fun headersFor(url: String): Map<String, String> {
+        val site = SiteCatalog.byHost(hostOf(url) ?: return emptyMap()) ?: return emptyMap()
+        if (site !in sites) return emptyMap()
+        return buildMap {
+            put("Referer", site.referer)
+            if (site.desktopUa) put("User-Agent", SiteCatalog.DESKTOP_UA)
+        }
+    }
+
+    /** 按 URL 取站点登录态；不是登记站点时返回 null。 */
+    fun stateOf(url: String): SiteLoginState? {
+        val host = hostOf(url) ?: return null
+        val site = SiteCatalog.byHost(host) ?: return null
+        val enabled = site in sites
+        return SiteLoginState(
+            siteId = site.id,
+            name = site.name,
+            loggedIn = enabled && isLoggedIn(site),
+            enabled = enabled,
+            loginUrl = site.loginUrl,
+        )
+    }
+
+    fun contains(host: String): Boolean {
+        val site = SiteCatalog.byHost(host) ?: return false
+        return site in sites
+    }
+
+    /** 交给 OkHttp 的 cookie 来源；服务器下发的续期 cookie 会写回 WebView。 */
+    fun cookieJar(): CookieJar = object : CookieJar {
+        override fun loadForRequest(url: HttpUrl): List<Cookie> {
+            val site = SiteCatalog.byHost(url.host) ?: return emptyList()
+            if (site !in sites) return emptyList()
+            return cookiesByDomain[site.domains.first()].orEmpty()
+                .filter { cookie -> url.host == cookie.domain.trimStart('.') || url.host.endsWith("." + cookie.domain.trimStart('.')) }
+        }
+
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            if (cookies.isEmpty()) return
+            val manager = runCatching { CookieManager.getInstance() }.getOrElse { failure ->
+                AndroidAgentLogger.warnThrottled("site_cookie_write_unavailable") {
+                    "登录态写回失败：${failure.javaClass.simpleName}"
+                }
+                return
+            }
+            cookies.forEach { cookie ->
+                runCatching {
+                    manager.setCookie(url.toString(), "${cookie.name}=${cookie.value}; path=/")
+                }.onFailure { failure ->
+                    AndroidAgentLogger.warnThrottled("site_cookie_write_failed") {
+                        "登录态写回失败：${failure.javaClass.simpleName}"
+                    }
+                }
+            }
+            // 续期 cookie 只有落到磁盘才能跨进程存活；两秒一次足够，避免每个响应都刷盘。
+            val now = System.currentTimeMillis()
+            val previous = lastFlushAt.get()
+            if (now - previous >= FLUSH_INTERVAL_MS && lastFlushAt.compareAndSet(previous, now)) {
+                runCatching { manager.flush() }
+            }
+        }
+    }
+
+    private fun cookiesFor(site: SiteDefinition): List<Cookie>? =
+        site.domains.firstNotNullOfOrNull { cookiesByDomain[it] }
+
+    internal companion object {
+        private const val FLUSH_INTERVAL_MS = 2_000L
+
+        private fun hostOf(url: String): String? = url.toHttpUrlOrNull()?.host
+
+        private fun cookieDomain(host: String): String = host.lowercase().trimEnd('.')
+
+        /** WebView 只给 "a=1; b=2" 这种串，没有属性；这里补成最小可用 cookie。 */
+        private fun parseCookies(domain: String, header: String?): List<Cookie> {
+            if (header.isNullOrBlank()) return emptyList()
+            return header.split(';').mapNotNull { part ->
+                val name = part.substringBefore('=', "").trim()
+                val value = part.substringAfter('=', "").trim()
+                if (name.isEmpty()) return@mapNotNull null
+                runCatching {
+                    Cookie.Builder()
+                        .domain(cookieDomain(domain))
+                        .path("/")
+                        .name(name)
+                        .value(value)
+                        .build()
+                }.getOrNull()
+            }
+        }
+
+        /**
+         * 读 WebView 现有的登录态。主域与其 www 子域各读一次再合并：
+         * cookie 可能落在 `.bilibili.com` 上，也可能落在 `www.bilibili.com` 上。
+         */
+        private fun readSite(site: SiteDefinition): Map<String, List<Cookie>> {
+            val manager = runCatching { CookieManager.getInstance() }.getOrNull() ?: return emptyMap()
+            return site.domains.associateWith { domain ->
+                buildList {
+                    addAll(parseCookies(domain, runCatching { manager.getCookie("https://$domain/") }.getOrNull()))
+                    addAll(parseCookies(domain, runCatching { manager.getCookie("https://www.$domain/") }.getOrNull()))
+                }.distinctBy { it.name }
+            }
+        }
+
+        fun load(enabledSites: List<SiteDefinition>): SiteSessions =
+            SiteSessions(
+                sites = enabledSites,
+                cookiesByDomain = enabledSites.fold(mutableMapOf<String, List<Cookie>>()) { acc, site ->
+                    acc.putAll(readSite(site))
+                    acc
+                },
+            )
+
+        /** 关掉登录态复用时使用：任何站点都不带 cookie 与来源页。 */
+        fun empty(): SiteSessions = SiteSessions(emptyList(), emptyMap())
+
+        /** 按总开关与站点开关取一次快照；关着时返回空快照，请求与没有这个功能时完全一致。 */
+        fun current(context: Context): SiteSessions =
+            if (Prefs.isEnabled(Prefs.Keys.AGENT_SITE_SESSIONS)) {
+                load(SiteSettingsRepository.enabledSites(context))
+            } else {
+                empty()
+            }
+    }
+}
