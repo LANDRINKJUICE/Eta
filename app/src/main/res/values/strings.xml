@@ -1157,13 +1157,16 @@
   <string name="sites_login_section">Sign-in</string>
   <string name="sites_capabilities">Capabilities</string>
   <string name="sites_capabilities_count">%1$d capabilities</string>
-  <string name="sites_no_capabilities">This site declares no operations yet. You can still use fetch_url with its login.</string>
+  <string name="sites_no_capabilities_title">No operations declared</string>
+    <string name="sites_no_capabilities_builtin">This built-in site only provides its login for fetch_url for now. New versions may add operations; you can also add your own via Edit definition.</string>
+  <string name="sites_no_capabilities">This site only provides its login for fetch_url right now. To give the agent concrete actions (search, list, etc.), tap Edit definition above and add an operations entry.</string>
   <string name="sites_writes_badge">Writes</string>
   <string name="sites_network">Network</string>
   <string name="sites_domains">Domains</string>
   <string name="sites_referer">Referer</string>
   <string name="sites_source">Source</string>
   <string name="sites_source_builtin">Built-in</string>
+  <string name="sites_source_builtin_overridden">Built-in (edited by you)</string>
   <string name="sites_source_custom">Imported</string>
   <string name="sites_test">Test run</string>
   <string name="sites_test_running">Running…</string>

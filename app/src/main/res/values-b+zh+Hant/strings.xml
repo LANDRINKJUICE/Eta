@@ -1489,13 +1489,16 @@
   <string name="sites_login_section">登入</string>
   <string name="sites_capabilities">能力</string>
   <string name="sites_capabilities_count">%1$d 個能力</string>
-  <string name="sites_no_capabilities">這個站點還沒有宣告操作；仍可用 fetch_url 帶著登入狀態讀網頁。</string>
+  <string name="sites_no_capabilities_title">還沒有可執行的操作</string>
+    <string name="sites_no_capabilities_builtin">這個內建站點目前只提供登入狀態給 fetch_url。後續版本會陸續補上能力；也可以自己點「編輯定義」加。</string>
+  <string name="sites_no_capabilities">這個站點目前只提供登入狀態給 fetch_url。想讓 agent 能做具體的事（搜尋、列表等），點上面的「編輯定義」，在 JSON 裡加 operations。</string>
   <string name="sites_writes_badge">寫入操作</string>
   <string name="sites_network">網路</string>
   <string name="sites_domains">網域</string>
   <string name="sites_referer">來源頁</string>
   <string name="sites_source">來源</string>
   <string name="sites_source_builtin">內建</string>
+  <string name="sites_source_builtin_overridden">內建（你改過）</string>
   <string name="sites_source_custom">匯入</string>
   <string name="sites_test">試跑</string>
   <string name="sites_test_running">正在試跑…</string>

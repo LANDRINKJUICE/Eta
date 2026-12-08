@@ -69,6 +69,8 @@ internal fun SiteDetailScreen(
     var site by remember { mutableStateOf<SiteDefinition?>(null) }
     var enabled by remember { mutableStateOf(true) }
     var loggedIn by remember { mutableStateOf(false) }
+    // 内置站点是否被用户改过：改过就必须显示出来，否则看不出当前用的是哪份定义。
+    var overridden by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf<String?>(null) }
     var testResult by remember { mutableStateOf<JSONObject?>(null) }
@@ -85,15 +87,21 @@ internal fun SiteDetailScreen(
                 val all = SiteCatalog.all(context)
                 val target = all.firstOrNull { it.id == siteId }
                 val sessions = SiteSessions.load(all)
-                Triple(target, SiteSettingsRepository.isEnabled(context, siteId), target != null && sessions.isLoggedIn(target))
-                    .let { it to sessions.readFailure() }
+                SiteSnapshot(
+                    site = target,
+                    enabled = SiteSettingsRepository.isEnabled(context, siteId),
+                    loggedIn = target != null && sessions.isLoggedIn(target),
+                    overridden = SiteStore.isOverridden(context, siteId),
+                    readFailure = sessions.readFailure(),
+                )
             }
         }
-        loaded.onSuccess { (triple, readFailure) ->
-            site = triple.first
-            enabled = triple.second
-            loggedIn = triple.third
-            loadError = readFailure
+        loaded.onSuccess { snapshot ->
+            site = snapshot.site
+            enabled = snapshot.enabled
+            loggedIn = snapshot.loggedIn
+            overridden = snapshot.overridden
+            loadError = snapshot.readFailure
         }.onFailure { failure ->
             loadError = failure.message ?: failure.javaClass.simpleName
         }
@@ -329,9 +337,14 @@ internal fun SiteDetailScreen(
                     .padding(bottom = 12.dp),
             ) {
                 if (current.operations.isEmpty()) {
+                    // 小标题已经写了「能力」，这里再写一次就成了重复标题；空状态该说的是"怎么加"。
+                    // 内置站点与自定义站点的下一步不一样，分开说，别让人以为内置的也要自己写 JSON。
                     BasicComponent(
-                        title = stringResource(R.string.sites_capabilities),
-                        summary = stringResource(R.string.sites_no_capabilities),
+                        title = stringResource(R.string.sites_no_capabilities_title),
+                        summary = stringResource(
+                            if (current.builtin) R.string.sites_no_capabilities_builtin
+                            else R.string.sites_no_capabilities,
+                        ),
                     )
                 } else {
                     current.operations.forEach { operation ->
@@ -400,9 +413,12 @@ internal fun SiteDetailScreen(
                 )
                 BasicComponent(
                     title = stringResource(R.string.sites_source),
-                    summary = stringResource(
-                        if (current.builtin) R.string.sites_source_builtin else R.string.sites_source_custom,
-                    ),
+                    summary = when {
+                        // 内置站点被改过时要说清楚，否则用户以为还在用代码里那份。
+                        current.builtin && overridden -> stringResource(R.string.sites_source_builtin_overridden)
+                        current.builtin -> stringResource(R.string.sites_source_builtin)
+                        else -> stringResource(R.string.sites_source_custom)
+                    },
                 )
             }
         }
@@ -490,3 +506,12 @@ private fun testSummary(result: JSONObject?): String {
     if (preview != null) parts.add(preview)
     return parts.joinToString("\n").ifBlank { "—" }
 }
+
+/** 详情页一次读取的全部状态；字段多了以后别再往 Triple 里塞。 */
+private data class SiteSnapshot(
+    val site: SiteDefinition?,
+    val enabled: Boolean,
+    val loggedIn: Boolean,
+    val overridden: Boolean,
+    val readFailure: String?,
+)

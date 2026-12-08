@@ -1139,13 +1139,16 @@
   <string name="sites_login_section">登录</string>
   <string name="sites_capabilities">能力</string>
   <string name="sites_capabilities_count">%1$d 个能力</string>
-  <string name="sites_no_capabilities">这个站点还没有声明操作；仍可用 fetch_url 带着登录态读网页。</string>
+  <string name="sites_no_capabilities_title">还没有可执行的操作</string>
+    <string name="sites_no_capabilities_builtin">这个内置站点目前只提供登录态给 fetch_url。后续版本会陆续补上能力；也可以自己点「编辑定义」加。</string>
+  <string name="sites_no_capabilities">这个站点目前只提供登录态给 fetch_url。想让 agent 能做具体的事（搜索、列表等），点上面的「编辑定义」，在 JSON 里加 operations。</string>
   <string name="sites_writes_badge">写操作</string>
   <string name="sites_network">网络</string>
   <string name="sites_domains">域名</string>
   <string name="sites_referer">来源页</string>
   <string name="sites_source">来源</string>
   <string name="sites_source_builtin">内置</string>
+  <string name="sites_source_builtin_overridden">内置（你改过）</string>
   <string name="sites_source_custom">导入</string>
   <string name="sites_test">试跑</string>
   <string name="sites_test_running">正在试跑…</string>
