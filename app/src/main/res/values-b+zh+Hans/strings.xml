@@ -1158,6 +1158,7 @@
   <string name="sites_test_failed">试跑失败</string>
   <string name="sites_test_choose">选择要试跑的操作</string>
   <string name="sites_delete">删除站点</string>
+  <string name="sites_delete_summary">把这个站点从列表里移除。</string>
   <string name="sites_delete_confirm">删除「%1$s」？站点文件会删除，登录状态保留。</string>
   <string name="sites_edit_definition">编辑定义</string>
   <string name="sites_edit_definition_builtin">内置站点。接口变了就在这儿改地址或取值路径，不用等发版。</string>

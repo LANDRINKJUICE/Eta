@@ -34,7 +34,6 @@ import io.github.mangi.eta.agent.site.SiteStore
 import io.github.mangi.eta.agent.site.SiteTester
 import io.github.mangi.eta.data.repository.SiteSettingsRepository
 import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.ListEmptyState
 import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.components.TopBarActionButton
@@ -532,11 +531,8 @@ internal fun SiteDetailScreen(
                     titleColor = BasicComponentDefaults.titleColor(
                         color = MiuixTheme.colorScheme.error,
                     ),
-                    summary = stringResource(
-                        if (current.builtin) R.string.sites_delete_confirm_builtin
-                        else R.string.sites_delete_confirm,
-                        current.name,
-                    ),
+                    // 完整确认语放在弹窗里（点删除才看得到），这里再写一遍就是重复。
+                    summary = stringResource(R.string.sites_delete_summary),
                     onClick = { showDelete = true },
                 )
             }
@@ -554,9 +550,6 @@ internal fun SiteDetailScreen(
             }
         }
 
-        item(key = "hint") {
-            FooterHint(stringResource(R.string.sites_hint))
-        }
     }
 }
 

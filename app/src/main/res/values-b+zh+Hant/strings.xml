@@ -1508,6 +1508,7 @@
   <string name="sites_test_failed">試跑失敗</string>
   <string name="sites_test_choose">選擇要試跑的操作</string>
   <string name="sites_delete">刪除站點</string>
+  <string name="sites_delete_summary">把這個站點從清單裡移除。</string>
   <string name="sites_delete_confirm">刪除「%1$s」？站點檔案會刪除，登入狀態保留。</string>
   <string name="sites_missing">站點不存在</string>
   <string name="sites_load_failed">站點載入失敗</string>

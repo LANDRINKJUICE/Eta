@@ -1176,6 +1176,7 @@
   <string name="sites_test_failed">Test run failed</string>
   <string name="sites_test_choose">Choose an operation to test</string>
   <string name="sites_delete">Delete site</string>
+  <string name="sites_delete_summary">Remove this site from the list.</string>
   <string name="sites_delete_confirm">Delete “%1$s”? The site file is removed; sign-in state stays.</string>
   <string name="sites_edit_definition">Edit definition</string>
   <string name="sites_edit_definition_builtin">Built-in. Change the URL or extract path here if the API changes; no app update needed.</string>
