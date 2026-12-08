@@ -386,9 +386,9 @@ private fun CardActionButton(
             imageVector = icon,
             contentDescription = null,
             tint = if (enabled) {
-                MiuixTheme.colorScheme.onSurfaceVariant
+                MiuixTheme.colorScheme.onSurfaceVariantSummary
             } else {
-                MiuixTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.38f)
             },
             modifier = Modifier.size(20.dp),
         )
