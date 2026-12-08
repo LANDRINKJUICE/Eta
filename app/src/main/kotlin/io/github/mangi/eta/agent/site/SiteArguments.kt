@@ -37,7 +37,11 @@ internal object SiteArguments {
 
     /** 定义里声明为必填的参数名；用于在缺参时给出"哪些是必填"的对照。 */
     fun required(operation: SiteOperation): Set<String> = runCatching {
-        val array = JSONObject(operation.parametersJson).optJSONArray("required") ?: return emptySet()
-        (0 until array.length()).mapNotNull { array.optString(it).takeIf { name -> name.isNotBlank() } }.toSet()
+        // 用 return@runCatching：非局部 return 会让 lambda 的返回类型和 Result 冲突。
+        val array = JSONObject(operation.parametersJson).optJSONArray("required")
+            ?: return@runCatching emptySet<String>()
+        (0 until array.length())
+            .mapNotNull { array.optString(it).takeIf { name -> name.isNotBlank() } }
+            .toSet()
     }.getOrDefault(emptySet())
 }

@@ -298,21 +298,30 @@ internal fun SiteDetailScreen(
                         confirmEnabled = testing == null,
                         onCancel = { testTarget = null },
                         onConfirm = {
-                            val operation = target ?: return@DialogActions
-                            val args = runCatching { JSONObject(testArgsState.text.toString()) }
-                                .getOrElse {
-                                    testArgsError = it.message ?: "参数不是合法 JSON"
-                                    return@DialogActions
+                            // DialogActions 不是 inline，这里不能用 return@ 做提前退出，
+                            // 所以把失败路径写成 if/else。
+                            val operation = target
+                            val parsed = runCatching { JSONObject(testArgsState.text.toString()) }
+                            if (operation == null) {
+                                testTarget = null
+                            } else if (parsed.isFailure) {
+                                testArgsError = parsed.exceptionOrNull()?.message ?: "参数不是合法 JSON"
+                            } else {
+                                testArgsError = null
+                                testTarget = null
+                                testing = operation.name
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        SiteTester.test(
+                                            context,
+                                            current?.siteKey().orEmpty(),
+                                            operation.name,
+                                            parsed.getOrThrow(),
+                                        )
+                                    }
+                                    testing = null
+                                    testResult = result
                                 }
-                            testArgsError = null
-                            testTarget = null
-                            testing = operation.name
-                            scope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    SiteTester.test(context, current?.siteKey().orEmpty(), operation.name, args)
-                                }
-                                testing = null
-                                testResult = result
                             }
                         },
                     )
