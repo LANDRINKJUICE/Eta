@@ -1,5 +1,7 @@
 package io.github.mangi.eta.agent.model.catalog
 
+import io.github.mangi.eta.agent.site.SiteCatalog
+import io.github.mangi.eta.agent.site.toolName
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -10,6 +12,33 @@ import org.json.JSONObject
  */
 internal object SiteToolCatalog {
     fun appendTo(tools: JSONArray) {
+        appendManagement(tools)
+        val context = io.github.mangi.eta.core.AppStrings.contextOrNull ?: return
+        appendOperations(tools, context)
+    }
+
+    /** 每个站点声明的能力各变成一个工具：`site_<站点>_<操作>`。 */
+    private fun appendOperations(tools: JSONArray, context: android.content.Context) {
+        SiteCatalog.all(context)
+            .filter { it.operations.isNotEmpty() }
+            .forEach { site ->
+                site.operations.forEach { operation ->
+                    tools.put(
+                        AgentToolSchema.function(
+                            name = operation.toolName(),
+                            description = buildString {
+                                append(site.name).append(" · ").append(operation.title).append("。")
+                                append(operation.description)
+                                if (operation.writes) append(" 这是写操作，会改动站点上的内容。")
+                            },
+                            parameters = JSONObject(operation.parametersJson),
+                        ),
+                    )
+                }
+            }
+    }
+
+    private fun appendManagement(tools: JSONArray) {
         tools.put(
             AgentToolSchema.function(
                 name = "site_list",

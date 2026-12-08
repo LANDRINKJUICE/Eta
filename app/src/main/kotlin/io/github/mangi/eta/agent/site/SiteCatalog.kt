@@ -20,6 +20,8 @@ internal data class SiteDefinition(
     val desktopUa: Boolean = true,
     /** 内置站点写在代码里；导入的站点写在文件里。界面据此决定能不能删。 */
     val builtin: Boolean = true,
+    /** 站点自己声明的能力；内置站点暂不提供，导入站点从 JSON 里读。 */
+    val operations: List<SiteOperation> = emptyList(),
 )
 
 internal object SiteCatalog {

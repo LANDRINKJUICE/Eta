@@ -229,6 +229,89 @@ internal class AgentBrowserSession(
         )
     }
 
+    /**
+     * 站点取数：在该站点页面里发一次请求，签名与 cookie 交给页面。
+     *
+     * 流程：确保停在目标页面 → 启动 fetch → 轮询结果 → 返回 JSON 文本。
+     * 任何一步失败都带具体原因（页面打不开 / 签名函数不存在 / 请求失败 / 超时）。
+     */
+    fun fetchInSitePage(
+        context: Context,
+        pageUrl: String,
+        requestUrl: String,
+        method: String,
+        body: String?,
+        contentType: String,
+        signExpression: String?,
+        timeoutMillis: Long = 20_000L,
+    ): BrowserToolResult = executeInternal(
+        context = context,
+        args = JSONObject()
+            .put("action", "site_fetch")
+            .put("page_url", pageUrl)
+            .put("request_url", requestUrl)
+            .put("method", method)
+            .put("body", body ?: "")
+            .put("content_type", contentType)
+            .put("sign_expression", signExpression ?: "")
+            .put("timeout_ms", timeoutMillis),
+        userInitiated = false,
+    )
+
+    /**
+     * 站点取数：必要时先切到目标页面，再在页面里发起请求并轮询结果。
+     *
+     * 整个过程在串行操作锁与本次 operation epoch 内完成，和点击/读取一样可被取消。
+     */
+    private fun siteFetch(args: JSONObject): BrowserToolResult {
+        val pageUrl = args.optString("page_url").trim()
+        if (!pageUrl.startsWith("https://")) {
+            throw BrowserFailure("INVALID_PAGE", "站点页面地址必须是 https")
+        }
+        val requestUrl = args.optString("request_url").trim()
+        if (requestUrl.isBlank()) throw BrowserFailure("INVALID_ARGUMENT", "缺发请求地址")
+        val method = args.optString("method", "GET").uppercase(Locale.ROOT)
+        val body = args.optString("body").takeIf { it.isNotEmpty() }
+        val contentType = args.optString("content_type", "application/json")
+        val signExpression = args.optString("sign_expression").takeIf { it.isNotEmpty() }
+        val timeout = args.optLong("timeout_ms", 20_000L).coerceIn(1_000L, 60_000L)
+
+        val onTarget = runCatching {
+            val currentHost = Uri.parse(currentUrl).host.orEmpty()
+            val targetHost = Uri.parse(pageUrl).host.orEmpty()
+            currentHost.isNotEmpty() && targetHost.isNotEmpty() &&
+                (currentHost == targetHost || currentHost.endsWith("." + targetHost))
+        }.getOrDefault(false)
+        if (!onTarget) {
+            navigate(JSONObject().put("url", pageUrl))
+        }
+
+        val view = requirePage()
+        evaluateObject(view, BrowserDomScripts.startFetchInPage(requestUrl, method, body, contentType, signExpression))
+        val deadline = System.currentTimeMillis() + timeout
+        while (System.currentTimeMillis() < deadline) {
+            throwIfInterrupted()
+            Thread.sleep(POLL_INTERVAL_MS)
+            val state = evaluateObject(view, BrowserDomScripts.FETCH_RESULT_EXPRESSION)
+            if (!state.optBoolean("done", false)) continue
+            if (!state.optBoolean("ok", false) && state.has("code")) {
+                return toolResult(
+                    baseEnvelope("site_fetch", ok = false, status = "error")
+                        .put("code", state.optString("code"))
+                        .put("message", state.optString("message"))
+                )
+            }
+            return toolResult(
+                baseEnvelope("site_fetch", ok = true, status = "ok")
+                    .put("status", state.optInt("status", 0))
+                    .put("truncated", state.optBoolean("truncated", false))
+                    .put("text", state.optString("text"))
+                    .put("request_url", requestUrl)
+            )
+        }
+        throw BrowserFailure("PAGE_FETCH_TIMEOUT", "页面内请求超时：可能页面没加载完，或站点把请求挂住了")
+    }
+
     fun goBackFromUser(): BrowserToolResult =
         executeFromExistingContext("go_back", userInitiated = true)
 
@@ -426,6 +509,7 @@ internal class AgentBrowserSession(
                 runCatching {
                     when (action) {
                         "navigate" -> navigate(args)
+                        "site_fetch" -> siteFetch(args)
                         "get_readable" -> readPage(args, readable = true)
                         "get_text" -> readPage(args, readable = false)
                         "find_elements" -> findElements(args)
@@ -1324,8 +1408,10 @@ internal class AgentBrowserSession(
         private const val PREVIEW_MAX_WIDTH = 480
         private const val PREVIEW_MAX_HEIGHT = 900
         private const val PREVIEW_QUALITY = 60
+        private const val POLL_INTERVAL_MS = 150L
         private val SUPPORTED_ACTIONS = setOf(
             "navigate",
+            "site_fetch",
             "get_readable",
             "get_text",
             "find_elements",

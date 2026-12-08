@@ -33,7 +33,20 @@ internal class SiteTools(private val context: Context) {
                     .put("enabled", SiteSettingsRepository.isEnabled(context, site.id))
                     .put("logged_in", sessions.isLoggedIn(site))
                     .put("builtin", site.builtin)
-                    .put("login_url", site.loginUrl),
+                    .put("login_url", site.loginUrl)
+                    .put(
+                        "tools",
+                        JSONArray().also { list ->
+                            site.operations.forEach { op ->
+                                list.put(
+                                    JSONObject()
+                                        .put("tool", op.toolName())
+                                        .put("title", op.title)
+                                        .put("writes", op.writes),
+                                )
+                            }
+                        },
+                    ),
             )
         }
         return JSONObject()
@@ -54,7 +67,22 @@ internal class SiteTools(private val context: Context) {
                     .put("id", site.id)
                     .put("name", site.name)
                     .put("enabled", SiteSettingsRepository.isEnabled(context, site.id))
-                    .put("next", "已导入并启用。登录态从浏览器读：让用户到站点页点这一行登录一次，再调用。")
+                    .put(
+                        "tools",
+                        JSONArray().also { list ->
+                            site.operations.forEach { op -> list.put(op.toolName()) }
+                        },
+                    )
+                    .put(
+                        "next",
+                        if (site.operations.isEmpty()) {
+                            "已导入并启用，但这份定义没有 operations，只有登录态可用于 fetch_url。" +
+                                "要让 agent 能做具体操作，在 JSON 里加 operations 再重新导入。"
+                        } else {
+                            "已导入并启用，可用工具：${site.operations.joinToString { it.toolName() }}。" +
+                                "登录态从浏览器读：让用户到站点页点这一行登录一次再调用。"
+                        },
+                    )
             },
             onFailure = { error -> failure("site_add", "INVALID_SITE", error.message ?: "站点定义不合法") },
         )

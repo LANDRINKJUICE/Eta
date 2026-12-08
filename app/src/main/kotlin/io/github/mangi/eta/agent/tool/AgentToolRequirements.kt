@@ -107,7 +107,16 @@ internal object AgentToolRequirements {
 
     val toolNames: Set<String> get() = definitions.keys
 
-    fun find(name: String): LocalToolRequirement? = definitions[PersonalSearchTools.canonical(name)]
+    /**
+     * 站点声明的操作工具（`site_<站点>_<操作>`）在运行期才知道名字，注册不进 [definitions]
+     * （那里的 put 会做重名检查）。这里给它们一条显式通道：不要求 root，也不参与能力裁剪。
+     */
+    fun find(name: String): LocalToolRequirement? =
+        definitions[PersonalSearchTools.canonical(name)] ?: siteRequirement(name)
+
+    /** 站点操作工具：与 fetch_url 同级（需要出网、不需要 root）。 */
+    private fun siteRequirement(name: String): LocalToolRequirement? =
+        if (name.startsWith("site_")) LocalToolRequirement(RootRequirement.NONE) else null
 
     fun rootRequirement(name: String): RootRequirement =
         requireNotNull(find(name)) { "Missing tool requirements: $name" }.rootRequirement

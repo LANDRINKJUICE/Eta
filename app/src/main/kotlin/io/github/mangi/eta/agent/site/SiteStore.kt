@@ -69,7 +69,7 @@ internal object SiteStore {
             throw SiteImportException("登录页必须是 https 地址")
         }
         val referer = json.optJSONObject("http")?.optString("referer")?.trim().orEmpty()
-        return SiteDefinition(
+        val base = SiteDefinition(
             id = id,
             name = name,
             domains = domains,
@@ -78,6 +78,10 @@ internal object SiteStore {
             referer = referer.ifEmpty { "https://${domains.first()}/" },
             builtin = false,
         )
+        val errors = mutableListOf<String>()
+        val operations = SiteOperationParser.parse(base, json, errors)
+        if (errors.isNotEmpty()) throw SiteImportException(errors.joinToString("；"))
+        return base.copy(operations = operations)
     }
 }
 

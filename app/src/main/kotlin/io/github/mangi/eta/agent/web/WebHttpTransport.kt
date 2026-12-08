@@ -74,13 +74,13 @@ internal class WebHttpTransport(
     ): WebHttpResponse {
         require(maxBytes in 1..MAX_RESPONSE_BYTES)
         val normalizedMethod = method.trim().uppercase(Locale.ROOT)
-        if (normalizedMethod != "GET" && normalizedMethod != "POST") {
-            throw WebRequestException("INVALID_ARGUMENT", "仅支持 GET 或 POST 请求方式")
+        if (normalizedMethod !in SUPPORTED_METHODS) {
+            throw WebRequestException("INVALID_ARGUMENT", "仅支持 GET/POST/PUT/PATCH/DELETE 请求方式")
         }
         val initial = validateUrl(rawUrl)
         var url = initial
         var currentMethod = normalizedMethod
-        var currentBody = if (normalizedMethod == "POST") body ?: byteArrayOf() else null
+        var currentBody = if (normalizedMethod in METHODS_WITH_BODY) body ?: byteArrayOf() else null
         val visited = hashSetOf<String>()
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
         repeat(MAX_REDIRECTS + 1) { redirectCount ->
@@ -100,11 +100,11 @@ internal class WebHttpTransport(
                 if (!sameOrigin && isSensitiveHeader(name)) return@forEach
                 requestBuilder.header(name, value)
             }
-            if (currentMethod == "POST") {
+            if (currentMethod in METHODS_WITH_BODY) {
                 val mediaType = (contentType ?: "application/json; charset=utf-8").toMediaTypeOrNull()
-                requestBuilder.post((currentBody ?: byteArrayOf()).toRequestBody(mediaType))
+                requestBuilder.method(currentMethod, (currentBody ?: byteArrayOf()).toRequestBody(mediaType))
             } else {
-                requestBuilder.get()
+                requestBuilder.method(currentMethod, null)
             }
             val request = requestBuilder.build()
             val call = client.newCall(request)
@@ -121,7 +121,7 @@ internal class WebHttpTransport(
                         val resolved = url.resolve(location)
                             ?: throw WebRequestException("WEB_REDIRECT_INVALID", "网页重定向地址无效")
                         url = validateUrl(resolved.toString())
-                        if (response.code in setOf(301, 302, 303) && currentMethod == "POST") {
+                        if (response.code in setOf(301, 302, 303) && currentMethod != "GET" && currentMethod != "HEAD") {
                             currentMethod = "GET"
                             currentBody = null
                         }
@@ -176,6 +176,8 @@ internal class WebHttpTransport(
 
     companion object {
         const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+        private val SUPPORTED_METHODS = setOf("GET", "POST", "PUT", "PATCH", "DELETE")
+        private val METHODS_WITH_BODY = setOf("POST", "PUT", "PATCH")
         private const val MAX_REDIRECTS = 5
         private const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 (KHTML, like Gecko) Eta/1.0 Mobile Safari/537.36"

@@ -1,0 +1,170 @@
+package io.github.mangi.eta.agent.site
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * 站点自己声明的能力：一个 operation 变成一个模型可调用的工具。
+ *
+ * 三种取数方式：
+ * - `mode=http`（默认）：带站点 cookie 直接请求接口；
+ * - `mode=page`：在该站点页面里发请求，自动获得 UA、TLS 指纹与页面自带的签名函数；
+ * - `sign`：`none` / 内置签名器名 / `page:<JS 表达式>`。
+ */
+internal data class SiteOperation(
+    val siteId: String,
+    val name: String,
+    val title: String,
+    val description: String,
+    val writes: Boolean,
+    val parametersJson: String,
+    val request: SiteRequest,
+    val extract: String,
+    val card: JSONObject?,
+    val modelText: String,
+)
+
+internal data class SiteRequest(
+    val mode: String,
+    val page: String,
+    val method: String,
+    val url: String,
+    val query: Map<String, String>,
+    val body: String?,
+    val contentType: String,
+    val sign: String,
+)
+
+/** 工具名：`site_<站点>_<操作>`，只保留安全字符。 */
+internal fun SiteOperation.toolName(): String {
+    val site = siteId.filter { it.isLetterOrDigit() || it == '_' }.take(16)
+    val op = name.filter { it.isLetterOrDigit() || it == '_' }.take(24)
+    return "site_${site}_$op"
+}
+
+internal object SiteOperationParser {
+    /** 解析失败返回 null 并把原因写进 [errors]，导入时一次性告诉用户。 */
+    fun parse(site: SiteDefinition, json: JSONObject, errors: MutableList<String>): List<SiteOperation> {
+        val array = json.optJSONArray("operations") ?: return emptyList()
+        val result = mutableListOf<SiteOperation>()
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val name = item.optString("name").trim()
+            if (!name.matches(Regex("^[a-z][a-z0-9_]{1,31}$"))) {
+                errors += "operations[$index].name 只能是小写字母、数字和下划线"
+                continue
+            }
+            val requestJson = item.optJSONObject("request") ?: JSONObject()
+            val url = requestJson.optString("url").trim()
+            val path = requestJson.optString("path").trim()
+            if (url.isEmpty() && path.isEmpty()) {
+                errors += "operations[$index] 缺少 request.url 或 request.path"
+                continue
+            }
+            val mode = requestJson.optString("mode", "http").lowercase()
+            if (mode != "http" && mode != "page") {
+                errors += "operations[$index].request.mode 只能是 http 或 page"
+                continue
+            }
+            val query = mutableMapOf<String, String>()
+            requestJson.optJSONObject("query")?.let { q ->
+                q.keys().forEach { key -> query[key] = q.optString(key) }
+            }
+            result += SiteOperation(
+                siteId = site.id,
+                name = name,
+                title = item.optString("title").ifBlank { name },
+                description = item.optString("description").ifBlank { item.optString("title").ifBlank { name } },
+                writes = item.optBoolean("writes", false),
+                parametersJson = (item.optJSONObject("parameters") ?: emptyObject()).toString(),
+                request = SiteRequest(
+                    mode = mode,
+                    page = requestJson.optString("page").ifBlank { site.loginUrl },
+                    method = requestJson.optString("method", "GET").uppercase(),
+                    url = if (url.isNotEmpty()) {
+                        url
+                    } else {
+                        val normalizedPath = if (path.startsWith("/")) path else "/$path"
+                        "https://${site.domains.first()}$normalizedPath"
+                    },
+                    query = query,
+                    body = requestJson.optString("body").takeIf { it.isNotEmpty() },
+                    contentType = requestJson.optString("content_type", "application/json"),
+                    sign = requestJson.optString("sign", ""),
+                ),
+                extract = item.optString("extract", ""),
+                card = item.optJSONObject("card"),
+                modelText = item.optString("model_text", ""),
+            )
+        }
+        return result
+    }
+
+    private fun emptyObject(): JSONObject =
+        JSONObject().put("type", "object").put("properties", JSONObject()).put("additionalProperties", false)
+}
+
+/** 极简 JSON 路径：`$.a.b`、`$.a[*]`、`$[*]`、`$.a[0]`。 */
+internal object JsonPath {
+    fun select(root: Any?, path: String): Any? {
+        val trimmed = path.trim()
+        if (trimmed.isEmpty() || trimmed == "$") return root
+        if (!trimmed.startsWith("$")) return null
+        var current: Any? = root
+        var index = 1
+        while (index < trimmed.length) {
+            when (trimmed[index]) {
+                '.' -> {
+                    val end = trimmed.indexOfFirst(index + 1) { it == '.' || it == '[' }
+                    val key = trimmed.substring(index + 1, end)
+                    current = (current as? JSONObject)?.opt(key)
+                    index = end
+                }
+                '[' -> {
+                    val close = trimmed.indexOf(']', index)
+                    if (close < 0) return null
+                    val token = trimmed.substring(index + 1, close)
+                    current = if (token == "*") current else {
+                        val arrayIndex = token.toIntOrNull() ?: return null
+                        (current as? JSONArray)?.opt(arrayIndex)
+                    }
+                    index = close + 1
+                }
+                else -> index++
+            }
+        }
+        return current
+    }
+
+    private fun String.indexOfFirst(from: Int, predicate: (Char) -> Boolean): Int {
+        for (position in from until length) if (predicate(this[position])) return position
+        return length
+    }
+}
+
+/** `${name}` 模板替换；找不到的值替换成空串，不抛异常。 */
+internal object Template {
+    fun apply(template: String, values: Map<String, String>): String {
+        val marker = '$' + "{"
+        if (!template.contains(marker)) return template
+        val builder = StringBuilder(template.length)
+        var index = 0
+        while (index < template.length) {
+            val start = template.indexOf(marker, index)
+            if (start < 0) {
+                builder.append(template, index, template.length)
+                break
+            }
+            builder.append(template, index, start)
+            val end = template.indexOf('}', start)
+            if (end < 0) {
+                builder.append(template, start, template.length)
+                break
+            }
+            val key = template.substring(start + 2, end).trim()
+            builder.append(values[key].orEmpty())
+            index = end + 1
+        }
+        return builder.toString()
+    }
+}

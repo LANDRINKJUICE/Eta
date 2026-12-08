@@ -26,6 +26,9 @@ internal object AppStrings {
         appContext = null
     }
 
+    /** 非 UI 层（Runtime、工具目录）需要 Application Context 时用这里，避免到处传。 */
+    val contextOrNull: Context? get() = appContext
+
     fun get(@StringRes resId: Int, fallback: String, vararg args: Any): String {
         val ctx = appContext
         if (ctx != null) {

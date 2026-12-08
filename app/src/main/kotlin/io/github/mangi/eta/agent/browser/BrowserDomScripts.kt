@@ -365,6 +365,85 @@ internal object BrowserDomScripts {
         })();
         """.trimIndent()
 
+    /**
+     * 在页面里发一次请求，把签名、cookie、UA、TLS 指纹全交给页面自己。
+     *
+     * 返回的是"启动器"：脚本立刻返回，结果写进 `window.__etaFetch`，
+     * 由调用方轮询 [FETCH_RESULT_EXPRESSION] 取回——WebView 的 evaluateJavascript
+     * 拿不到 Promise，只能这样等异步结果。
+     */
+    fun startFetchInPage(
+        url: String,
+        method: String,
+        body: String?,
+        contentType: String,
+        signExpression: String?,
+    ): String {
+        val signBlock = if (signExpression.isNullOrBlank()) {
+            "var signValue = null;"
+        } else {
+            """
+            var signValue = null;
+            try {
+              var signFn = (function() { return ($signExpression); })();
+              if (typeof signFn !== 'function') throw new Error('not a function');
+              signValue = signFn(${JSONObject.quote(url)}, ${JSONObject.quote(body ?: "")});
+              if (signValue && typeof signValue === 'object') signValue = JSON.stringify(signValue);
+            } catch (error) {
+              window.__etaFetch = {
+                done: true,
+                ok: false,
+                code: 'SIGN_FN_NOT_FOUND',
+                message: '页面里找不到签名函数：' + (error && error.message ? error.message : 'unknown')
+              };
+              return { started: false };
+            }
+            """
+        }
+        return """
+        $signBlock
+        window.__etaFetch = { done: false };
+        (function() {
+          var init = {
+            method: ${JSONObject.quote(method)},
+            credentials: 'include',
+            headers: { 'accept': 'application/json, text/plain, */*' }
+          };
+          if (signValue !== null && signValue !== undefined && String(signValue) !== '') {
+            init.headers['x-s'] = String(signValue);
+            init.headers['x-sign'] = String(signValue);
+          }
+          var requestBody = ${JSONObject.quote(body ?: "")};
+          if (requestBody) {
+            init.body = requestBody;
+            init.headers['content-type'] = ${JSONObject.quote(contentType)};
+          }
+          fetch(${JSONObject.quote(url)}, init).then(function(response) {
+            return response.text().then(function(text) {
+              window.__etaFetch = {
+                done: true,
+                ok: response.ok,
+                status: response.status,
+                text: text.length > 200000 ? text.slice(0, 200000) : text,
+                truncated: text.length > 200000
+              };
+            });
+          }).catch(function(error) {
+            window.__etaFetch = {
+              done: true,
+              ok: false,
+              code: 'PAGE_FETCH_FAILED',
+              message: String(error && error.message ? error.message : error)
+            };
+          });
+        })();
+        return { started: true };
+        """.trimIndent()
+    }
+
+    /** 取回 [startFetchInPage] 的结果；没完成时返回 done=false。 */
+    const val FETCH_RESULT_EXPRESSION: String = "return window.__etaFetch || { done: false };"
+
     fun readable(offset: Int, maxChars: Int): String =
         """
         var target = readableTarget();

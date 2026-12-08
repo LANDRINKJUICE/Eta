@@ -41,6 +41,10 @@ import io.github.mangi.eta.agent.tool.device.DeviceContextTool
 import io.github.mangi.eta.agent.tool.device.GuiInteractionTools
 import io.github.mangi.eta.agent.tool.device.InvalidToolArgumentException
 import io.github.mangi.eta.agent.site.SiteCookieExport
+import io.github.mangi.eta.agent.site.SiteCardEnvelope
+import io.github.mangi.eta.agent.site.SiteCatalog
+import io.github.mangi.eta.agent.site.SiteOperationRunner
+import io.github.mangi.eta.agent.site.toolName
 import io.github.mangi.eta.agent.site.SiteTools
 import io.github.mangi.eta.agent.site.SiteSessions
 import io.github.mangi.eta.agent.web.AgentWebTools
@@ -128,6 +132,12 @@ internal class AgentLocalTools(
     private val imageTools = AgentImageTools(context, rootCommandExecutor, rootAvailable, imageBudgetProvider)
     private val siteSessions = SiteSessions.current(context)
     private val siteTools = SiteTools(context)
+    private val siteTransport = WebHttpTransport(AgentHttpClient.client, siteSessions.cookieJar())
+    private val siteOperations = SiteOperationRunner(
+        context = context,
+        browser = { if (browserSessionRef.isInitialized()) browserSessionRef.value else null },
+        transport = { siteTransport },
+    )
     private val webTools = AgentWebTools(
         transport = WebHttpTransport(AgentHttpClient.client, siteSessions.cookieJar()),
         sessions = siteSessions,
@@ -192,6 +202,7 @@ internal class AgentLocalTools(
         guiTools.clearObservation()
         if (browserSessionRef.isInitialized()) browserSessionRef.value.interruptAgentAction(browserRunId)
         webTools.close()
+        siteTransport.close()
         terminalController.interruptAll()
         deviceController.close()
         rootCommandExecutor.close()
@@ -233,6 +244,29 @@ internal class AgentLocalTools(
                 input = content,
             ).ok
         }
+    }
+
+    /**
+     * 把 `site_<站点>_<操作>` 解析回具体操作并执行；找不到就明确说哪个站点、哪个操作。
+     *
+     * 卡片的 JSON 走 `command` 通道（和生图卡片同一条路），会话里能直接渲染图片墙/列表；
+     * 文本仍放在 content 里给模型读。
+     */
+    private fun runSiteOperation(toolName: String, args: JSONObject): AgentModelClient.ToolResult {
+        val operations = SiteCatalog.all(context).flatMap { it.operations }
+        val matched = operations.firstOrNull { it.toolName() == toolName }
+            ?: return textResult(
+                errorResult(
+                    code = "SITE_OPERATION_NOT_FOUND",
+                    message = "没有这个站点操作：$toolName。可能是站点被删除或改了定义，先用 site_list 看看。",
+                ),
+            )
+        val result = siteOperations.run(matched, args)
+        val card = result.optJSONObject("card")
+        return AgentModelClient.ToolResult(
+            content = result.toString(),
+            command = card?.let { SiteCardEnvelope.encode(matched.siteId, it) },
+        )
     }
 
     private fun executeLocal(
@@ -355,7 +389,9 @@ internal class AgentLocalTools(
                 "skills_list_curated" -> textResult(skillTools.listCurated())
                 "skills_inspect_github" -> textResult(skillTools.inspectGitHub(args))
                 "skills_install_from_github" -> textResult(skillTools.installFromGitHub(args))
-                else -> textResult(
+                else -> if (toolCall.name.startsWith("site_")) {
+                    runSiteOperation(toolCall.name, args)
+                } else textResult(
                     errorResult(
                         code = "UNKNOWN_TOOL",
                         message = "未知工具：${toolCall.name}",

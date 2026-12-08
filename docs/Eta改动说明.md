@@ -493,6 +493,30 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-08（四）：站点能力（operations）——声明式 = 工具
+
+站点不再只是"登记一个域名"，而能声明自己能做什么，每条声明就是一个模型工具。
+
+**格式（站点 JSON 里的 `operations[]`）**
+- `name/title/description/writes/parameters`：变成工具 `site_<站点>_<操作>`，`parameters` 直接当 JSON Schema
+- `request`：`mode=http|page`、`method`、`url`/`path`、`query`、`body`、`content_type`、`sign`
+- `sign`：空 / 内置签名器名 / `page:<JS 表达式>`（用页面自己的签名函数）
+- `extract`：`$.a.b[*]` 这样的极简 JSON 路径；`card`：`kind/title/item` 映射；`model_text`：给模型的一句摘要
+
+**取数两条路**
+- `http`：`WebHttpTransport` 带站点 cookie + Referer + 桌面 UA 直连。为此把传输层从"只支持 GET/POST"
+  扩到 GET/POST/PUT/PATCH/DELETE（写操作用得上），重定向语义不变。
+- `page`：在站点页面里 `fetch`（`BrowserDomScripts.startFetchInPage`），cookie/UA/TLS 指纹/页面签名函数
+  全用它自己的；结果靠轮询 `window.__etaFetch` 取回，超时与"签名函数不存在"分别报 `PAGE_FETCH_TIMEOUT` /
+  `SIGN_FN_NOT_FOUND`。这套走 `executeInternal` 的 `site_fetch` action，与点击/读取共用串行锁与取消。
+
+**模型侧**
+- 工具名动态生成，`AgentToolRequirements.find` 给 `site_` 前缀一条显式通道（不要求 root，不被能力裁剪）。
+- `site_list` 现在会带出每个站点可用的 `tools`（名字 + 是否写操作），模型知道能干什么。
+- 卡片经 `SiteCardEnvelope`（`kind=site_card`）走 `ToolResult.command`，和生图卡片同一条通道。
+
+**没做**：卡片在聊天里的渲染组件（数据已就位）、导入时的「试跑」按钮、内置签名器的具体实现（先留白名单位）。
+
 ### 2026-12-08（三）：站点管理放开给模型
 
 以前站点只能在设置页手动加、手动开关。现在模型有四个工具，能自己管：`site_list / site_add /
