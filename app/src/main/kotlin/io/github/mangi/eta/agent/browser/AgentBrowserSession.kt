@@ -325,21 +325,41 @@ internal class AgentBrowserSession(
         }
 
         val view = requirePage()
-        // 先确认**真的**加载了目标站点：导航失败、被重定向到登录页、或页面被重置，
-        // 都能在这里立刻发现并说清楚，而不是给出一个莫名其妙的空值。
+        // 等页面真正就绪再求值：onPageFinished 有时早于 JS 上下文可用，
+        // 这时立刻求值会得到 undefined。轮询到 hostname 非空且 readyState 就绪为止。
         val expectedHost = Uri.parse(pageUrl).host.orEmpty()
-        val actualHost = runCatching {
-            evaluateObject(view, "return (function() { return String(location.hostname || ''); })();")
-                .optString("value").trim()
-        }.getOrDefault("")
+        var actualHost = ""
+        var actualHref = ""
+        var readyState = ""
+        val readyDeadline = System.currentTimeMillis() + 8_000L
+        while (System.currentTimeMillis() < readyDeadline) {
+            val probe = runCatching {
+                evaluateObject(
+                    view,
+                    "return (function() { return { host: String(location.hostname || ''), " +
+                        "href: String(location.href || ''), state: String(document.readyState || '') }; })();",
+                )
+            }.getOrNull()
+            actualHost = probe?.optString("host").orEmpty()
+            actualHref = probe?.optString("href").orEmpty()
+            readyState = probe?.optString("state").orEmpty()
+            val hostOk = actualHost.isNotEmpty() &&
+                (expectedHost.isEmpty() || actualHost == expectedHost || actualHost.endsWith("." + expectedHost))
+            if (hostOk && (readyState == "interactive" || readyState == "complete")) break
+            Thread.sleep(150L)
+            throwIfInterrupted()
+        }
         if (expectedHost.isNotEmpty() && actualHost.isEmpty()) {
+            // 把真实状态带出去：是 about:blank、还是卡在别的页面，一眼能分清。
+            val shownHref = if (actualHref.isBlank()) "about:blank" else actualHref
             return toolResult(
                 baseEnvelope("site_eval", ok = false, status = "error")
                     .put("code", "PAGE_NOT_LOADED")
                     .put(
                         "message",
-                        "浏览器当前不在任何已加载的页面上（about:blank），取不到 token；" +
-                            "检查站点定义的 page/login 地址是否有效",
+                        "页面没加载起来，取不到 token。期望站点 $expectedHost，" +
+                            "实际地址「$shownHref」、readyState=$readyState；" +
+                            "检查站点定义的 request.page 或 login.url 是否能正常打开",
                     ),
             )
         }
@@ -349,7 +369,11 @@ internal class AgentBrowserSession(
             return toolResult(
                 baseEnvelope("site_eval", ok = false, status = "error")
                     .put("code", "PAGE_HOST_MISMATCH")
-                    .put("message", "当前页面是 $actualHost，不是 $expectedHost；可能被重定向或需要先登录"),
+                    .put(
+                        "message",
+                        "当前页面是 $actualHost（$actualHref），不是 $expectedHost；" +
+                            "多半被重定向到登录/风控页，先在浏览器里登录这个站点再试",
+                    ),
             )
         }
 
