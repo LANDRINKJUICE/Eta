@@ -372,7 +372,7 @@ private fun SiteGalleryCard(
                 val total = info.totalItemsCount
                 val step = visible.first().size.coerceAtLeast(1)
                 val maxFirst = (total - visible.size).coerceAtLeast(1).toFloat()
-                val scrolled = (info.firstVisibleItemIndex + info.firstVisibleItemScrollOffset.toFloat() / step)
+                val scrolled = (strip.firstVisibleItemIndex + strip.firstVisibleItemScrollOffset.toFloat() / step)
                     .coerceIn(0f, maxFirst)
                 val page = (scrolled / maxFirst * (total - 1)).roundToInt()
                 if (page != pagerState.currentPage) {
