@@ -20,6 +20,9 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -196,8 +199,8 @@ private fun SiteGalleryCard(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val previewer = LocalChatImagePreviewer.current
-    var selected by remember(imagePaths.firstOrNull()) { mutableStateOf(0) }
-    val index = selected.coerceIn(0, (imagePaths.size - 1).coerceAtLeast(0))
+    val pagerState = rememberPagerState(pageCount = { imagePaths.size })
+    val index = pagerState.currentPage.coerceIn(0, (imagePaths.size - 1).coerceAtLeast(0))
     val currentPath = imagePaths.getOrNull(index)
 
     val item = visual.firstOrNull { it.imagePath == currentPath }?.item
@@ -213,7 +216,6 @@ private fun SiteGalleryCard(
     val link = item.optString("link").takeIf { it.isNotBlank() }
 
     var saving by remember { mutableStateOf(false) }
-    val hero = rememberChatImageBitmap(currentPath.orEmpty(), maxDimensionPx = 1024)
 
     val surfaceBg = MiuixTheme.colorScheme.surfaceContainerHigh
     val frameBg = MiuixTheme.colorScheme.surfaceContainer
@@ -230,49 +232,59 @@ private fun SiteGalleryCard(
             .border(width = 1.dp, color = outline, shape = RoundedCornerShape(20.dp))
             .padding(8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(240.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(frameBg)
-                .clickable(enabled = imagePaths.isNotEmpty()) {
-                    previewer?.open(
-                        images = imagePaths,
-                        initialIndex = index,
-                        groupKey = messageId,
-                        sourceCornerRadius = 18.dp,
-                    )
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            if (hero != null) {
-                // 铺底：同一张图裁切填满 + 低透明度，再压一层暗色。竖图不再是大片死黑。
-                Image(
-                    bitmap = hero,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    alpha = 0.38f,
-                    modifier = Modifier.matchParentSize(),
-                )
+        Box {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(240.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(frameBg),
+                beyondViewportPageCount = 1,
+            ) { page ->
+                val path = imagePaths.getOrNull(page)
+                val bitmap = rememberChatImageBitmap(path.orEmpty(), maxDimensionPx = 1024)
                 Box(
                     modifier = Modifier
-                        .matchParentSize()
-                        .background(Color.Black.copy(alpha = 0.22f)),
-                )
-                Image(
-                    bitmap = hero,
-                    contentDescription = title.ifBlank { null },
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.matchParentSize(),
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.PhotoLibrary,
-                    contentDescription = null,
-                    tint = metaColor,
-                    modifier = Modifier.size(30.dp),
-                )
+                        .fillMaxSize()
+                        .clickable {
+                            previewer?.open(
+                                images = imagePaths,
+                                initialIndex = page,
+                                groupKey = messageId,
+                                sourceCornerRadius = 18.dp,
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alpha = 0.38f,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(Color.Black.copy(alpha = 0.22f)),
+                        )
+                        Image(
+                            bitmap = bitmap,
+                            contentDescription = title.ifBlank { null },
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.PhotoLibrary,
+                            contentDescription = null,
+                            tint = metaColor,
+                            modifier = Modifier.size(30.dp),
+                        )
+                    }
+                }
             }
             if (imagePaths.size > 1) {
                 Text(
@@ -320,8 +332,12 @@ private fun SiteGalleryCard(
         if (imagePaths.size > 1) {
             val strip = rememberLazyListState()
             LaunchedEffect(index) {
-                // 切到很远的一张时，缩略条要自己滚过去，否则用户看不到当前位置。
                 runCatching { strip.animateScrollToItem(index) }
+            }
+            LaunchedEffect(strip.isScrollInProgress) {
+                if (!strip.isScrollInProgress && strip.firstVisibleItemIndex != pagerState.currentPage) {
+                    pagerState.animateScrollToPage(strip.firstVisibleItemIndex)
+                }
             }
             LazyRow(
                 state = strip,
@@ -344,7 +360,7 @@ private fun SiteGalleryCard(
                                 color = if (selectedThumb) MiuixTheme.colorScheme.primary else outline,
                                 shape = RoundedCornerShape(10.dp),
                             )
-                            .clickable { selected = position },
+                            .clickable { scope.launch { pagerState.animateScrollToPage(position) } },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (thumb != null) {
