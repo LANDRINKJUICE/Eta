@@ -97,7 +97,9 @@ internal class SiteOperationRunner(
         ensureAuth(operation, site, values)
 
         // 登录之后才检查 ${v.token}：它本来就该由 auth.outputs 提供，之前在这里提前判空是错的。
-        if (needsCapturedToken && values["v.token"].isNullOrEmpty()) {
+        // 多步流程里 v.token 可能由第 1 步的 outputs 产出，不能在这里提前判空；
+        // 单请求没有后续步骤，才在这里给出明确的"登录没拿到 token"。
+        if (needsCapturedToken && operation.request.flow.isEmpty() && values["v.token"].isNullOrEmpty()) {
             val authOutputs = site?.auth?.optJSONObject("outputs")
             return failure(
                 operation,
@@ -110,9 +112,6 @@ internal class SiteOperationRunner(
                 "token",
             )
         }
-
-        // 站点级登录：没有有效缓存就先登录一次，后续请求直接用捕获到的 token。
-        ensureAuth(operation, site, values)
 
         if (operation.request.mode == "action") {
             return runActionSteps(operation, values)
