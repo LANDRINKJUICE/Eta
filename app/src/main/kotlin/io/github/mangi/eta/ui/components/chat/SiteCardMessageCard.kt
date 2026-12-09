@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshotFlow
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.animation.animateColorAsState
@@ -363,12 +364,17 @@ private fun SiteGalleryCard(
             }
             LaunchedEffect(strip.firstVisibleItemIndex) {
                 if (!userScrolledStrip) return@LaunchedEffect
-                // firstVisibleItemIndex 到不了最后一张，滚到头直接取首/尾。
-                val page = when {
-                    !strip.canScrollForward -> imagePaths.lastIndex
-                    !strip.canScrollBackward -> 0
-                    else -> strip.firstVisibleItemIndex
-                }
+                // 按"滚动比例"映射到 0..last：firstVisibleItemIndex 的最大值是
+                // （总数 − 可见数），直接用它永远到不了最后几张。
+                val info = strip.layoutInfo
+                val visible = info.visibleItemsInfo
+                if (visible.isEmpty()) return@LaunchedEffect
+                val total = info.totalItemsCount
+                val step = visible.first().size.coerceAtLeast(1)
+                val maxFirst = (total - visible.size).coerceAtLeast(1).toFloat()
+                val scrolled = (info.firstVisibleItemIndex + info.firstVisibleItemScrollOffset.toFloat() / step)
+                    .coerceIn(0f, maxFirst)
+                val page = (scrolled / maxFirst * (total - 1)).roundToInt()
                 if (page != pagerState.currentPage) {
                     runCatching { pagerState.scrollToPage(page) }
                 }
