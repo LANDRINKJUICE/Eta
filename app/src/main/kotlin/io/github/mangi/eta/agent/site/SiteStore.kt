@@ -76,6 +76,7 @@ internal object SiteStore {
     }
 
     private fun write(context: Context, raw: String, site: SiteDefinition) {
+        SiteCatalog.invalidateCache()
         val dir = directory(context)
         if (!dir.isDirectory && !dir.mkdirs()) throw SiteImportException("无法创建站点目录")
         File(dir, site.id + FILE_SUFFIX).writeText(raw.trim())
@@ -88,6 +89,7 @@ internal object SiteStore {
         File(directory(context), siteId + FILE_SUFFIX).isFile
 
     fun remove(context: Context, siteId: String): Boolean {
+        SiteCatalog.invalidateCache()
         val file = File(directory(context), siteId + FILE_SUFFIX)
         if (!file.isFile) return false
         return runCatching { file.delete() }.getOrElse { error ->

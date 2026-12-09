@@ -181,7 +181,46 @@ internal object SiteCatalog {
      * 覆盖规则：同 id 的导入定义替换内置定义；被删除的内置站点整条剔除
      * （见 [SiteOverrides]）。这样内置接口失效时，用户改一份 JSON 就能救，不用等发版。
      */
-    fun all(context: android.content.Context): List<SiteDefinition> =
-        SiteOverrides.apply(context, builtin, SiteStore.load(context))
+    fun all(context: android.content.Context): List<SiteDefinition> = cache.get(context)
 
+    /**
+     * 站点目录的短缓存。
+     *
+     * 没有缓存时，每个模型请求（构建工具目录）、每次 HTTP 请求（补 Referer/UA）都会重读
+     * 所有站点 JSON 和每个站点的密钥文件——站点多了以后这部分会明显拖慢甚至卡住。
+     * 写入/删除/改密钥时用 [invalidate] 立即失效，不靠 TTL 猜。
+     */
+    private object cache {
+        private const val TTL_MS = 3_000L
+        private var value: List<SiteDefinition>? = null
+        private var cachedAt = 0L
+
+        @Synchronized
+        fun get(context: android.content.Context): List<SiteDefinition> {
+            val now = android.os.SystemClock.elapsedRealtime()
+            value?.let { cached ->
+                if (now - cachedAt < TTL_MS) return cached
+            }
+            val started = android.os.SystemClock.elapsedRealtime()
+            val fresh = SiteOverrides.apply(context, builtin, SiteStore.load(context))
+            val cost = android.os.SystemClock.elapsedRealtime() - started
+            if (cost >= 120) {
+                io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_catalog_slow") {
+                    "读取站点目录耗时 ${cost}ms（${fresh.size} 个站点）；这会让工具列表和请求变慢"
+                }
+            }
+            value = fresh
+            cachedAt = now
+            return fresh
+        }
+
+        @Synchronized
+        fun invalidate() {
+            value = null
+            cachedAt = 0L
+        }
+    }
+
+    /** 站点定义/密钥发生变化时调用，避免继续用旧目录。 */
+    fun invalidateCache() = cache.invalidate()
 }

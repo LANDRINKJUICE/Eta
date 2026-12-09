@@ -66,6 +66,7 @@ internal object SiteRuntimeStore {
 
     /** 保存密钥；传空表示不覆盖（保留已有），要清空请用 [clearSecrets]。 */
     fun saveSecrets(context: Context, siteId: String, secrets: Map<String, String>) {
+        SiteCatalog.invalidateCache()
         if (secrets.isEmpty()) return
         runCatching {
             val dir = directory(context, SECRET_DIR)
@@ -81,6 +82,7 @@ internal object SiteRuntimeStore {
     }
 
     fun clearSecrets(context: Context, siteId: String) {
+        SiteCatalog.invalidateCache()
         runCatching { secretFile(context, siteId).delete() }
     }
 

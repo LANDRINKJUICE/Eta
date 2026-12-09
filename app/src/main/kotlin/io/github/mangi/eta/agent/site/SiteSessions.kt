@@ -237,12 +237,19 @@ internal class SiteSessions private constructor(
             enabledSites: List<SiteDefinition>,
             expiredSiteIds: Set<String> = emptySet(),
         ): SiteSessions {
+            val started = android.os.SystemClock.elapsedRealtime()
             val cookies = mutableMapOf<String, List<Cookie>>()
             var readError: String? = null
             enabledSites.forEach { site ->
                 val (siteCookies, error) = readSite(site)
                 cookies.putAll(siteCookies)
                 if (error != null && readError == null) readError = error
+            }
+            val cost = android.os.SystemClock.elapsedRealtime() - started
+            if (cost >= 200) {
+                AndroidAgentLogger.warnThrottled("site_sessions_slow") {
+                    "读取站点登录态耗时 ${cost}ms（${enabledSites.size} 个站点）；CookieManager 查询偏慢时界面会卡"
+                }
             }
             return SiteSessions(enabledSites, cookies, expiredSiteIds).also { it.cookieReadError = readError }
         }

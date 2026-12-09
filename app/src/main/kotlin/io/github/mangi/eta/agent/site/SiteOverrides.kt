@@ -62,6 +62,7 @@ internal object SiteOverrides {
      * 返回 false 表示没落盘——调用方必须提示用户，否则会以为删掉了，重启又回来。
      */
     fun removeBuiltin(context: Context, siteId: String): Boolean {
+        SiteCatalog.invalidateCache()
         val dir = directory(context)
         if (!dir.isDirectory && !dir.mkdirs()) {
             AndroidAgentLogger.warn("site override: cannot create dir for $siteId")
@@ -80,6 +81,7 @@ internal object SiteOverrides {
 
     /** 恢复一个被删的内置站点：只删标记，不动用户可能另存的覆盖文件。 */
     fun restoreBuiltin(context: Context, siteId: String): Boolean {
+        SiteCatalog.invalidateCache()
         val file = File(directory(context), siteId + REMOVED_SUFFIX)
         if (!file.isFile) return true
         return runCatching { file.delete() }.getOrElse { error ->
