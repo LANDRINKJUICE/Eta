@@ -346,10 +346,21 @@ private fun SiteGalleryCard(
             val strip = rememberLazyListState()
             // 胶片当 scrubber：拖动时按"视口中心那张"实时切主图（相册就是这样）。
             // 记录来源，避免主图跟着再把这页滚到最左（那会表现为松手后跳一下）。
-            var pageFromStrip by remember { mutableStateOf(-1) }
+            var draggingStrip by remember { mutableStateOf(false) }
+            LaunchedEffect(strip) {
+                strip.interactionSource.interactions.collect { interaction ->
+                    when (interaction) {
+                        is androidx.compose.foundation.interaction.DragInteraction.Start -> draggingStrip = true
+                        is androidx.compose.foundation.interaction.DragInteraction.Stop,
+                        is androidx.compose.foundation.interaction.DragInteraction.Cancel -> draggingStrip = false
+                    }
+                }
+            }
+            // 只有手指拖胶片时，才按视口中心切主图。
+            // 程序滚动（主图切页引起的胶片跟随）一律不算——否则中心张会把主图往回推。
             LaunchedEffect(strip) {
                 snapshotFlow {
-                    if (!strip.isScrollInProgress) return@snapshotFlow -1
+                    if (!draggingStrip) return@snapshotFlow -1
                     val info = strip.layoutInfo
                     val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
                     info.visibleItemsInfo
@@ -357,17 +368,14 @@ private fun SiteGalleryCard(
                         ?.index ?: -1
                 }.collect { page ->
                     if (page >= 0 && page != pagerState.currentPage) {
-                        pageFromStrip = page
                         runCatching { pagerState.scrollToPage(page) }
                     }
                 }
             }
-            // 主图停稳 → 胶片跟随；来源是胶片时跳过，免得互抢。
+            // 主图停稳 → 胶片跟随；手指正在拖胶片时不抢。
             LaunchedEffect(strip) {
                 snapshotFlow { pagerState.settledPage }.collect { page ->
-                    if (page == pageFromStrip) {
-                        pageFromStrip = -1
-                    } else if (!strip.isScrollInProgress && strip.firstVisibleItemIndex != page) {
+                    if (!draggingStrip && strip.firstVisibleItemIndex != page) {
                         runCatching { strip.animateScrollToItem(page) }
                     }
                 }
