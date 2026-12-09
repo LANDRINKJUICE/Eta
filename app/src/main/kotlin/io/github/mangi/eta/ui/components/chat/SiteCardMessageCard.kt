@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.animation.animateColorAsState
@@ -344,19 +345,31 @@ private fun SiteGalleryCard(
 
         if (imagePaths.size > 1) {
             val strip = rememberLazyListState()
-            // 防止"主图切→胶片滚→胶片滚又回写主图"的自激循环。
-            var stripDrivenByPager by remember { mutableStateOf(false) }
+            // 记录"这次页码是胶片拖出来的"，避免主图反过来再把胶片拽回去（两边互抢会卡住）。
+            var pageFromStrip by remember { mutableStateOf(-1) }
             LaunchedEffect(index) {
+                if (index == pageFromStrip) {
+                    pageFromStrip = -1
+                    return@LaunchedEffect
+                }
                 if (strip.firstVisibleItemIndex != index) {
-                    stripDrivenByPager = true
                     runCatching { strip.animateScrollToItem(index) }
-                    stripDrivenByPager = false
                 }
             }
-            // 胶片拖动时逐张切主图（不是等松手），滑起来才有"跟着走"的手感。
-            LaunchedEffect(strip.firstVisibleItemIndex) {
-                if (!stripDrivenByPager && strip.firstVisibleItemIndex != pagerState.currentPage) {
-                    runCatching { pagerState.scrollToPage(strip.firstVisibleItemIndex) }
+            // 用视口中心那张算页码：最后几张也能被选中（firstVisibleItemIndex 到不了末尾）。
+            LaunchedEffect(strip) {
+                snapshotFlow {
+                    if (!strip.isScrollInProgress) return@snapshotFlow -1
+                    val info = strip.layoutInfo
+                    val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+                    info.visibleItemsInfo
+                        .minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - center) }
+                        ?.index ?: -1
+                }.collect { page ->
+                    if (page >= 0 && page != pagerState.currentPage) {
+                        pageFromStrip = page
+                        runCatching { pagerState.scrollToPage(page) }
+                    }
                 }
             }
             LazyRow(
@@ -384,7 +397,10 @@ private fun SiteGalleryCard(
                                 color = thumbBorder,
                                 shape = RoundedCornerShape(10.dp),
                             )
-                            .clickable { scope.launch { pagerState.animateScrollToPage(position) } },
+                            .clickable {
+                                pageFromStrip = position
+                                scope.launch { pagerState.animateScrollToPage(position) }
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (thumb != null) {
