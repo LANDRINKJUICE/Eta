@@ -79,6 +79,13 @@ internal object SiteJson {
                 })
                 .apply { operation.request.signOptions?.let { put("sign_options", it) } }
                 .apply { operation.request.capture?.let { put("outputs", it) } }
+                .put("result_format", operation.request.resultFormat)
+                .put("output", operation.request.output)
+                .apply {
+                    if (operation.request.toolNameOverride.isNotEmpty()) {
+                        put("tool_name", operation.request.toolNameOverride)
+                    }
+                }
         )
         .put("extract", operation.extract)
         .put("card", operation.card ?: JSONObject.NULL)

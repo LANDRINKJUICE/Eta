@@ -96,14 +96,24 @@ internal data class SiteRequest(
     val signOptions: JSONObject? = null,
     /** 单请求也要能捕获变量：`{"token": "$.data.token"}`（flow 步骤里叫 outputs，两者等价）。 */
     val capture: JSONObject? = null,
+    /** 响应格式：`json`（默认）或 `text`（直接取正文，不做 JsonPath）。 */
+    val resultFormat: String = "json",
+    /** 结果形态：`card`（默认）｜`text`（提取结果当纯文本）｜`links`（标题 + 链接列表）。 */
+    val output: String = "card",
+    /** 覆盖工具名；留空用 `site_<站点>_<操作>`。 */
+    val toolNameOverride: String = "",
 )
 
 /** 工具名：`site_<站点>_<操作>`，只保留安全字符。 */
 internal fun SiteOperation.toolName(): String {
+    val custom = request.toolNameOverride.trim()
+    if (custom.matches(TOOL_NAME_PATTERN)) return custom
     val site = siteId.filter { it.isLetterOrDigit() || it == '_' }.take(16)
     val op = name.filter { it.isLetterOrDigit() || it == '_' }.take(24)
     return "site_${site}_$op"
 }
+
+internal val TOOL_NAME_PATTERN = Regex("^[a-z][a-z0-9_]{2,40}$")
 
 internal object SiteOperationParser {
     /** 解析失败返回 null 并把原因写进 [errors]，导入时一次性告诉用户。 */
@@ -170,6 +180,21 @@ internal object SiteOperationParser {
                         "（写在步骤里，或步骤的 request.url 里）"
                     continue
                 }
+            }
+            val resultFormat = requestJson.optString("result_format", "json").lowercase()
+            if (resultFormat !in setOf("json", "text")) {
+                errors += "operations[$index].request.result_format 只能是 json 或 text"
+                continue
+            }
+            val output = requestJson.optString("output", "card").lowercase()
+            if (output !in setOf("card", "text", "links")) {
+                errors += "operations[$index].request.output 只能是 card、text 或 links"
+                continue
+            }
+            val customName = requestJson.optString("tool_name", "").trim()
+            if (customName.isNotEmpty() && !customName.matches(TOOL_NAME_PATTERN)) {
+                errors += "operations[$index].request.tool_name 只能是小写字母开头的 3–41 位小写字母/数字/下划线"
+                continue
             }
             val signExpr = requestJson.optString("sign_expr", "").trim()
             if (signExpr.isNotEmpty()) {
@@ -254,6 +279,9 @@ internal object SiteOperationParser {
                     signOptions = requestJson.optJSONObject("sign_options"),
                     capture = requestJson.optJSONObject("capture")
                         ?: requestJson.optJSONObject("outputs"),
+                    resultFormat = requestJson.optString("result_format", "json").lowercase(),
+                    output = requestJson.optString("output", "card").lowercase(),
+                    toolNameOverride = requestJson.optString("tool_name", "").trim(),
                 ),
                 extract = item.optString("extract", ""),
                 card = item.optJSONObject("card"),

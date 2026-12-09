@@ -67,6 +67,9 @@ internal object SiteSpec {
             row("flow", "object[]", false, "多步流程（等价 operation.steps）"),
             row("steps", "object[]", false, "mode=action 时的页面动作"),
             row("outputs", "object", false, "{变量名: $.路径}，别名 capture"),
+            row("result_format", "string", false, "json（默认）| text：text 不做 JsonPath，正文直出"),
+            row("output", "string", false, "card（默认）| text | links：结果怎么给模型"),
+            row("tool_name", "string", false, "覆盖工具名，默认 site_<站点>_<操作>"),
         ))
         .put("step", rows(
             row("id", "string", false, "步骤名，报错时用来定位"),

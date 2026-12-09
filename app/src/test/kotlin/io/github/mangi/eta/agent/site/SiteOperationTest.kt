@@ -590,6 +590,32 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `result format output and tool name are parsed`() {
+        val site = site("demo4", "演示4")
+        val json = JSONObject(
+            """{"operations":[{"name":"read_page","request":{"mode":"http","url":"https://demo4.com/p",
+               "result_format":"text","output":"links","tool_name":"web_read_page"}}]}""",
+        )
+        val errors = mutableListOf<String>()
+        val operation = SiteOperationParser.parse(site, json, errors).first()
+        assertEquals(emptyList<String>(), errors)
+        assertEquals("text", operation.request.resultFormat)
+        assertEquals("links", operation.request.output)
+        assertEquals("web_read_page", operation.toolName())
+    }
+
+    @Test
+    fun `invalid output is rejected`() {
+        val site = site("demo5", "演示5")
+        val json = JSONObject(
+            """{"operations":[{"name":"x","request":{"mode":"http","url":"https://demo5.com/p","output":"html"}}]}""",
+        )
+        val errors = mutableListOf<String>()
+        SiteOperationParser.parse(site, json, errors)
+        assertTrue(errors.any { it.contains("output") })
+    }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",

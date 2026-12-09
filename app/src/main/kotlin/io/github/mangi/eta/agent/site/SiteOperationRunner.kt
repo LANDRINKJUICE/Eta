@@ -1257,6 +1257,9 @@ internal class SiteOperationRunner(
             return failure(operation, "SITE_EMPTY_BODY", "站点返回了空内容")
                 .put("http_status", payload.status)
         }
+        if (operation.request.resultFormat == "text") {
+            return textEnvelope(operation, payload, values, payload.text)
+        }
         val parsed = runCatching { JSONObject(payload.text) }.getOrNull()
             ?: runCatching { JSONArray(payload.text) }.getOrNull()
             ?: run {
@@ -1339,11 +1342,16 @@ internal class SiteOperationRunner(
                     ),
                 ),
             )
-        operation.card?.let { card ->
-            envelope.put("card", buildCard(card, items, values))
+        if (operation.request.output == "card") {
+            operation.card?.let { card ->
+                envelope.put("card", buildCard(card, items, values))
+            }
         }
-        // 给模型看的是原文片段，避免它只看到卡片而不知道字段。
-        val rawData = if (items == null) "" else items.toString()
+        val rawData = when (operation.request.output) {
+            "text" -> scalarToString(items)
+            "links" -> linkLines(operation, items, values)
+            else -> if (items == null) "" else items.toString()
+        }
         envelope.put("data", if (rawData.isEmpty()) JSONObject.NULL else rawData.take(6_000))
         // 直接给一份 preview 与完整长度：调用方（site_test / 界面）不必再去猜字段名。
         // 之前 SiteTester 读 data、runSiteTest 又读 preview，中间断过一次，试跑看不到数据。
@@ -1368,6 +1376,52 @@ internal class SiteOperationRunner(
         return envelope
     }
 
+    /** `result_format=text`：正文直接给模型，不做 JsonPath。 */
+    private fun textEnvelope(
+        operation: SiteOperation,
+        payload: PagePayload,
+        values: Map<String, String>,
+        text: String,
+    ): JSONObject {
+        val preview = text.take(PREVIEW_CHARS)
+        return JSONObject()
+            .put("ok", true)
+            .put("site", operation.siteId)
+            .put("operation", operation.name)
+            .put("http_status", payload.status)
+            .put(
+                "model_text",
+                Template.apply(
+                    operation.modelText,
+                    values + mapOf("count" to "0", "status" to payload.status.toString()),
+                ).ifBlank { preview.take(200) },
+            )
+            .put("text", text.take(6_000))
+            .put("preview", preview)
+            .put("preview_chars", text.length)
+    }
+
+    /** `output=links`：按 card.item 的 title/link 模板拼成"标题 — 链接"行。 */
+    private fun linkLines(operation: SiteOperation, items: Any?, values: Map<String, String>): String {
+        if (items !is JSONArray) return scalarToString(items)
+        val template = operation.card?.optJSONObject("item")
+        val lines = mutableListOf<String>()
+        for (index in 0 until minOf(items.length(), MAX_CARD_ITEMS)) {
+            val element = items.opt(index)
+            val scoped = values + mapOf("i" to index.toString(), "item" to elementToString(element))
+            val title = template?.optString("title")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { resolveValue(it, element, scoped) }
+                .orEmpty()
+            val link = template?.optString("link")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { resolveValue(it, element, scoped) }
+                .orEmpty()
+            lines += listOf(title, link).filter { it.isNotBlank() }.joinToString(" — ")
+        }
+        return lines.filter { it.isNotBlank() }.joinToString("\n")
+    }
+
     private fun buildCard(card: JSONObject, items: Any?, values: Map<String, String>): JSONObject {
         val output = JSONObject()
             .put("kind", card.optString("kind", "list"))
@@ -1387,7 +1441,7 @@ internal class SiteOperationRunner(
             }
             var budgetLeft = budgetTotal
             // 先只拼文本、记下要下载的图，稍后并发下载：串行时 20 张图就是 20 个 RTT。
-            val pendingImages = mutableListOf<Triple<Int, JSONObject, String>>()
+            val pendingImages = mutableListOf<Triple<Int, JSONObject, Pair<String, String>>>()
             for (index in 0 until minOf(items.length(), MAX_CARD_ITEMS)) {
                 val element = items.opt(index)
                 val scoped = values + mapOf(
@@ -1397,11 +1451,9 @@ internal class SiteOperationRunner(
                 val item = renderItem(itemTemplate, element, scoped)
                 val image = item.optString("image")
                 if (image.isNotBlank() && pendingImages.size < MAX_DOWNLOADED_IMAGES && budgetLeft > 0) {
-                    pendingImages += Triple(
-                        rendered.length(),
-                        item,
-                        CardImageRewrite.apply(card.optJSONArray("image_rewrite"), image),
-                    )
+                    // 记下"改写后的地址 + 原始地址"：改写地址 404 时还能退回原图，不至于整条丢图。
+                    val rewritten = CardImageRewrite.apply(card.optJSONArray("image_rewrite"), image)
+                    pendingImages += Triple(rendered.length(), item, rewritten to image)
                 } else if (image.isNotBlank()) {
                     // 超过下载额度：保留远程地址但标出来，UI 会显示占位。
                     item.put("image_remote_only", true)
@@ -1415,12 +1467,21 @@ internal class SiteOperationRunner(
                 val pool = java.util.concurrent.Executors.newFixedThreadPool(
                     minOf(IMAGE_DOWNLOAD_CONCURRENCY, pendingImages.size),
                 )
-                val futures = pendingImages.map { (index, _, url) ->
+                val futures = pendingImages.map { (index, _, urls) ->
                     index to pool.submit(
                         java.util.concurrent.Callable {
-                            val left = budget.get()
-                            if (left <= 0L) return@Callable null
-                            downloadImage(url, left)?.also { budget.addAndGet(-it.second) }
+                            val primary = budget.get()
+                            if (primary > 0L) {
+                                downloadImage(urls.first, primary)?.let { downloaded ->
+                                    budget.addAndGet(-downloaded.second)
+                                    return@Callable downloaded
+                                }
+                            }
+                            val fallback = budget.get()
+                            if (fallback <= 0L || urls.second.isBlank() || urls.second == urls.first) {
+                                return@Callable null
+                            }
+                            downloadImage(urls.second, fallback)?.also { budget.addAndGet(-it.second) }
                         },
                     )
                 }

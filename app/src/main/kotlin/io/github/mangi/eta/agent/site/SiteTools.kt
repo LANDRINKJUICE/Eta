@@ -424,6 +424,11 @@ private val TEMPLATE_HINT = """
 站点 = 一份 JSON。每个 operation 会变成一个工具 site_<id>_<name>。
 变量命名空间：${'$'}{p.x} 调用参数、${'$'}{secret.x} 密钥、${'$'}{v.x} 捕获/派生、${'$'}{item.x} 卡片当前条目。
 
+【结果形态】
+  result_format: json（默认）| text —— text 时响应不当 JSON 解析，正文直出（抓网页/纯文本接口）
+  output: card（默认）| text | links —— 卡片 / 纯文本 / 标题+链接列表
+  tool_name: 覆盖生成的工具名（默认 site_<站点>_<操作>）
+
 【单请求】
   request.mode = http（直接请求）| page（在站点页面里请求，自带 UA/指纹/页面签名函数）
   method 任意 GET/POST/PUT/PATCH/DELETE；url 可用 ${'$'}{p.x} 或 RESTful 的 {id}
