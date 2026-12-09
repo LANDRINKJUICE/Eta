@@ -94,6 +94,9 @@ internal fun SiteDetailScreen(
     var testArgsError by remember { mutableStateOf<String?>(null) }
     // 密钥编辑：缺哪个就列哪个，填了就能用；模型和用户都不用记字段名。
     var showSecrets by remember { mutableStateOf(false) }
+    // 密钥列表与已填值由 refresh() 在 IO 线程算好，组合期只读这两个状态，不再碰文件。
+    var requiredSecretKeys by remember { mutableStateOf<List<String>>(emptyList()) }
+    var secretValues by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     suspend fun refresh() {
         val loaded = withContext(Dispatchers.IO) {
@@ -108,6 +111,9 @@ internal fun SiteDetailScreen(
                     overridden = SiteStore.isOverridden(context, siteId),
                     readFailure = sessions.readFailure(),
                     loginHint = target?.let { sessions.loginHint(it) },
+                    secretKeys = target?.let { runCatching { SiteSecrets.requiredKeys(it) }.getOrElse { emptyList() } }
+                        .orEmpty(),
+                    secretValues = target?.let { SiteRuntimeStore.loadSecrets(context, it.id) }.orEmpty(),
                 )
             }
         }
@@ -118,6 +124,8 @@ internal fun SiteDetailScreen(
             overridden = snapshot.overridden
             loadError = snapshot.readFailure
             loginHint = snapshot.loginHint
+            requiredSecretKeys = snapshot.secretKeys
+            secretValues = snapshot.secretValues
         }.onFailure { failure ->
             loadError = failure.message ?: failure.javaClass.simpleName
         }
@@ -135,20 +143,10 @@ internal fun SiteDetailScreen(
     }
 
     val current = site
-    // 兜底：密钥推导出任何异常都不能让详情页崩，最多这一块不显示。
-    val secretKeys = remember(current?.id) {
-        current?.let { site ->
-            runCatching { SiteSecrets.requiredKeys(site) }.getOrElse { error ->
-                io.github.mangi.eta.core.AndroidAgentLogger.warn(
-                    "site secrets scan failed: ${site.id} -> ${error.javaClass.simpleName}: ${error.message}",
-                )
-                emptyList()
-            }
-        }.orEmpty()
-    }
+    val secretKeys = requiredSecretKeys
+    // 只在"换了站点 / 需要的密钥变了"时重建输入框：否则每次 refresh（含回前台）都会重置用户正在输入的内容。
     val secretFieldStates = remember(current?.id, secretKeys) {
-        val existing = current?.let { SiteRuntimeStore.loadSecrets(context, it.id) }.orEmpty()
-        secretKeys.associateWith { TextFieldState(existing[it].orEmpty()) }
+        secretKeys.associateWith { TextFieldState(secretValues[it].orEmpty()) }
     }
     ScaffoldPage(
         title = current?.name ?: stringResource(R.string.route_site_detail),
@@ -672,4 +670,7 @@ private data class SiteSnapshot(
     val overridden: Boolean,
     val readFailure: String?,
     val loginHint: String?,
+    /** 该站点需要哪些密钥、已填了什么。放在 IO 线程算，组合期不碰文件。 */
+    val secretKeys: List<String>,
+    val secretValues: Map<String, String>,
 )

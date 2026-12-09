@@ -22,6 +22,14 @@ internal class SiteOperationRunner(
     private val browser: () -> AgentBrowserSession?,
     private val transport: () -> WebHttpTransport,
 ) {
+    /**
+     * 本次运行读一次的站点目录。
+     *
+     * 以前 [headersFor] 每次请求都调一次 `SiteCatalog.all(context)`——那会重新读所有站点文件
+     * 和每个站点的密钥文件；翻页 5 页就是 6 遍。放到实例级缓存里，一次运行只读一次。
+     */
+    private val sites: List<SiteDefinition> by lazy { SiteCatalog.all(context) }
+
     fun run(
         operation: SiteOperation,
         args: JSONObject,
@@ -57,7 +65,7 @@ internal class SiteOperationRunner(
             return failure(operation, "SITE_ARGS_INVALID", problem)
         }
         // 作用域一次性铺平：参数 + 参数别名 + 密钥 + 已捕获/登录态。
-        val site = SiteCatalog.all(context).firstOrNull { it.id == operation.siteId }
+        val site = sites.firstOrNull { it.id == operation.siteId }
         val values = buildScope(operation, args, site)
 
         // 需要页面 token 的站点（GitHub 这类）：先取一次并缓存。
@@ -173,7 +181,7 @@ internal class SiteOperationRunner(
         SiteArguments.validate(operation, args)?.let { problem ->
             return failure(operation, "SITE_ARGS_INVALID", problem)
         }
-        val site = SiteCatalog.all(context).firstOrNull { it.id == operation.siteId }
+        val site = sites.firstOrNull { it.id == operation.siteId }
         val values = buildScope(operation, args, site)
         val steps = operation.request.flow.ifEmpty { listOf(stepFromRequest(operation.request)) }
 
@@ -1201,7 +1209,7 @@ internal class SiteOperationRunner(
 
     /** 直连请求的公共头：站点 Referer、桌面 UA、token、自定义头。页面内请求由页面自己决定。 */
     private fun headersFor(operation: SiteOperation, values: Map<String, String>): Map<String, String> {
-        val site = SiteCatalog.all(context).firstOrNull { it.id == operation.siteId }
+        val site = sites.firstOrNull { it.id == operation.siteId }
         val base = if (site == null) {
             emptyMap()
         } else {
@@ -1474,7 +1482,7 @@ internal class SiteOperationRunner(
     private fun downloadImage(url: String, budgetLeft: Long): Pair<String, Long>? {
         if (!url.startsWith("http://") && !url.startsWith("https://")) return null
         return runCatching {
-            val site = SiteCatalog.all(context).firstOrNull { it.id == currentSiteId }
+            val site = sites.firstOrNull { it.id == currentSiteId }
             val headers = site?.let {
                 mapOf("Referer" to it.referer, "User-Agent" to SiteCatalog.DESKTOP_UA)
             }.orEmpty()
