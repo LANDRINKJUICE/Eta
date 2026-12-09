@@ -344,10 +344,30 @@ private fun SiteGalleryCard(
 
         if (imagePaths.size > 1) {
             val strip = rememberLazyListState()
-            // 只有一个方向：主图停稳 → 胶片跟随。胶片不回写主图，所以不存在互抢。
+            // 胶片当 scrubber：拖动时按"视口中心那张"实时切主图（相册就是这样）。
+            // 记录来源，避免主图跟着再把这页滚到最左（那会表现为松手后跳一下）。
+            var pageFromStrip by remember { mutableStateOf(-1) }
+            LaunchedEffect(strip) {
+                snapshotFlow {
+                    if (!strip.isScrollInProgress) return@snapshotFlow -1
+                    val info = strip.layoutInfo
+                    val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+                    info.visibleItemsInfo
+                        .minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - center) }
+                        ?.index ?: -1
+                }.collect { page ->
+                    if (page >= 0 && page != pagerState.currentPage) {
+                        pageFromStrip = page
+                        runCatching { pagerState.scrollToPage(page) }
+                    }
+                }
+            }
+            // 主图停稳 → 胶片跟随；来源是胶片时跳过，免得互抢。
             LaunchedEffect(strip) {
                 snapshotFlow { pagerState.settledPage }.collect { page ->
-                    if (strip.firstVisibleItemIndex != page) {
+                    if (page == pageFromStrip) {
+                        pageFromStrip = -1
+                    } else if (!strip.isScrollInProgress && strip.firstVisibleItemIndex != page) {
                         runCatching { strip.animateScrollToItem(page) }
                     }
                 }
