@@ -1821,4 +1821,8 @@
     <string name="sites_secrets_hint">填写后点保存。密钥只存本机，不写进定义、不上传。</string>
     <string name="sites_secrets_saved">已保存</string>
     <string name="sites_secrets_save_failed">保存失败</string>
+    <string name="tool_site_schema">站点定义手册</string>
+    <string name="tool_site_schema_desc">返回字段表、模板和常见错误对照，写站点 JSON 前先看它</string>
+    <string name="tool_site_set_secret">设置站点密钥</string>
+    <string name="tool_site_set_secret_desc">为站点保存 api_key / 账号密码，不写进站点定义</string>
 </resources>

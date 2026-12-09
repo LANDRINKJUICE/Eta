@@ -1840,4 +1840,8 @@
     <string name="sites_secrets_hint">Saved locally only. Not written into the definition, not uploaded.</string>
     <string name="sites_secrets_saved">Saved</string>
     <string name="sites_secrets_save_failed">Save failed</string>
+    <string name="tool_site_schema">Site definition manual</string>
+    <string name="tool_site_schema_desc">Return the field reference, template and error guide for site definitions</string>
+    <string name="tool_site_set_secret">Set site secret</string>
+    <string name="tool_site_set_secret_desc">Store an api_key / account credential for a site, without writing it into the definition</string>
 </resources>

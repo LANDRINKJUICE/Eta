@@ -177,6 +177,9 @@ private fun siteGroups(context: Context): List<ToolGroupUi> {
                 ToolItemUi("site_read", context.getString(R.string.tool_site_read), context.getString(R.string.tool_site_read_desc)),
                 ToolItemUi("site_update", context.getString(R.string.tool_site_update), context.getString(R.string.tool_site_update_desc)),
                 ToolItemUi("site_restore", context.getString(R.string.tool_site_restore), context.getString(R.string.tool_site_restore_desc)),
+                // 下面两个以前只注册给模型、没进能力页面：用户既看不到也管不了，等于静默多出两个工具。
+                ToolItemUi("site_schema", context.getString(R.string.tool_site_schema), context.getString(R.string.tool_site_schema_desc)),
+                ToolItemUi("site_set_secret", context.getString(R.string.tool_site_set_secret), context.getString(R.string.tool_site_set_secret_desc)),
             ),
         ),
     )

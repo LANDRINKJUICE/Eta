@@ -1556,4 +1556,8 @@
     <string name="sites_secrets_hint">填寫後點儲存。密鑰只存本機，不寫進定義、不上傳。</string>
     <string name="sites_secrets_saved">已儲存</string>
     <string name="sites_secrets_save_failed">儲存失敗</string>
+    <string name="tool_site_schema">站點定義手冊</string>
+    <string name="tool_site_schema_desc">回傳欄位表、範本和常見錯誤對照，寫站點 JSON 前先看它</string>
+    <string name="tool_site_set_secret">設定站點密鑰</string>
+    <string name="tool_site_set_secret_desc">為站點儲存 api_key / 帳號密碼，不寫進站點定義</string>
 </resources>
