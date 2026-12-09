@@ -20,10 +20,8 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
-import kotlin.math.roundToInt
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.animation.animateColorAsState
@@ -346,40 +344,33 @@ private fun SiteGalleryCard(
 
         if (imagePaths.size > 1) {
             val strip = rememberLazyListState()
-            LaunchedEffect(index) { runCatching { strip.animateScrollToItem(index) } }
-
-            // 胶片不自己滚动：拖动只负责切页，避免"内容滚动"和"页码切换"两套系统互相回写。
-            val thumbWidth = 48.dp
-            val thumbGap = 8.dp
-            val stepPx = with(LocalDensity.current) { (thumbWidth + thumbGap).toPx() }
-            var dragStartPage by remember { mutableStateOf(0) }
-            // 用数组存累积位移：拖动过程中不触发重组，否则整张卡片每帧重绘。
-            val dragTotal = remember { floatArrayOf(0f) }
-
+            LaunchedEffect(index) {
+                // 用户正在滑胶片时别抢，避免和惯性打架。
+                if (!strip.isScrollInProgress && strip.firstVisibleItemIndex != index) {
+                    runCatching { strip.animateScrollToItem(index) }
+                }
+            }
+            // 松手后按视口中心那张对齐主图：胶片保持原生滚动（有惯性、能一下滑到末尾）。
+            LaunchedEffect(strip) {
+                snapshotFlow { strip.isScrollInProgress }.collect { scrolling ->
+                    if (scrolling) return@collect
+                    val info = strip.layoutInfo
+                    val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+                    val page = info.visibleItemsInfo
+                        .minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - center) }
+                        ?.index
+                    if (page != null && page != pagerState.currentPage) {
+                        runCatching { pagerState.scrollToPage(page) }
+                    }
+                }
+            }
             LazyRow(
                 state = strip,
-                userScrollEnabled = false,
+                flingBehavior = rememberSnapFlingBehavior(lazyListState = strip),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp)
-                    .pointerInput(imagePaths.size, stepPx) {
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                dragStartPage = pagerState.currentPage
-                                dragTotal[0] = 0f
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                dragTotal[0] += dragAmount
-                                val steps = (dragTotal[0] / stepPx).roundToInt()
-                                val target = (dragStartPage - steps).coerceIn(0, imagePaths.lastIndex)
-                                if (target != pagerState.currentPage) {
-                                    scope.launch { pagerState.scrollToPage(target) }
-                                }
-                            },
-                        )
-                    },
-                horizontalArrangement = Arrangement.spacedBy(thumbGap),
+                    .padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 1.dp),
             ) {
                 items(count = imagePaths.size) { position ->
@@ -390,7 +381,7 @@ private fun SiteGalleryCard(
                     val thumb = rememberChatImageBitmap(imagePaths[position], maxDimensionPx = 160)
                     Box(
                         modifier = Modifier
-                            .size(width = thumbWidth, height = 64.dp)
+                            .size(width = 48.dp, height = 64.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(frameBg)
                             .border(
