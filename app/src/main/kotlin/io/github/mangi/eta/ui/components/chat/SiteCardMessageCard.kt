@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.animation.animateColorAsState
@@ -345,24 +346,36 @@ private fun SiteGalleryCard(
         if (imagePaths.size > 1) {
             val strip = rememberLazyListState()
             // 防止"主图切→胶片滚→胶片滚又回写主图"的自激循环。
-            var stripDrivenByPager by remember { mutableStateOf(false) }
-            LaunchedEffect(index) {
-                if (strip.firstVisibleItemIndex != index) {
-                    stripDrivenByPager = true
-                    runCatching { strip.animateScrollToItem(index) }
-                    stripDrivenByPager = false
+            // 用户滚（拖动 + 松手后的惯性）时：胶片 → 主图，实时；
+            // 用户没滚时：主图 → 胶片，跟随。
+            var userScrolledStrip by remember { mutableStateOf(false) }
+            LaunchedEffect(strip) {
+                strip.interactionSource.interactions.collect { interaction ->
+                    if (interaction is androidx.compose.foundation.interaction.DragInteraction.Start) {
+                        userScrolledStrip = true
+                    }
                 }
             }
-            // 胶片拖动时逐张切主图（不是等松手），滑起来才有"跟着走"的手感。
-            // 首尾按"还能不能滚"判断：firstVisibleItemIndex 到不了最后一张，滚到头就取首/尾。
+            LaunchedEffect(strip) {
+                snapshotFlow { strip.isScrollInProgress }.collect { scrolling ->
+                    if (!scrolling) userScrolledStrip = false
+                }
+            }
             LaunchedEffect(strip.firstVisibleItemIndex) {
+                if (!userScrolledStrip) return@LaunchedEffect
+                // firstVisibleItemIndex 到不了最后一张，滚到头直接取首/尾。
                 val page = when {
                     !strip.canScrollForward -> imagePaths.lastIndex
                     !strip.canScrollBackward -> 0
                     else -> strip.firstVisibleItemIndex
                 }
-                if (!stripDrivenByPager && page != pagerState.currentPage) {
+                if (page != pagerState.currentPage) {
                     runCatching { pagerState.scrollToPage(page) }
+                }
+            }
+            LaunchedEffect(index) {
+                if (!userScrolledStrip && strip.firstVisibleItemIndex != index) {
+                    runCatching { strip.animateScrollToItem(index) }
                 }
             }
             LazyRow(
