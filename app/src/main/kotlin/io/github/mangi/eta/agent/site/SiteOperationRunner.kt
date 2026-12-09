@@ -59,32 +59,54 @@ internal class SiteOperationRunner(
         val values = buildScope(operation, args, site)
 
         // 需要页面 token 的站点（GitHub 这类）：先取一次并缓存。
-        val referencesToken = listOf(
+        val tokenTemplates = listOf(
             operation.request.url,
             operation.request.body.orEmpty(),
             operation.request.signSource,
             operation.request.signExpr,
             operation.request.headers.values.joinToString(" "),
-        ).any { it.contains("\${token}") || it.contains("\${v.token}") }
-        if (referencesToken) {
+        )
+        // 裸 ${token} 才需要 token_source；${v.token} 是"登录后由 auth.outputs 提供"的，不能混为一谈。
+        val needsBareToken = tokenTemplates.any { it.contains("\${token}") }
+        val needsCapturedToken = tokenTemplates.any { it.contains("\${v.token}") }
+
+        if (needsBareToken) {
             if (operation.request.tokenSource.isBlank()) {
                 // 引用了 ${token} 却没配 token_source：模板会替换成空串，必须当场说清。
-                tokenFailure = "定义里用了 \${token}，但没写 token_source，没法从页面取 token"
-            } else {
-                resolveToken(operation, values)?.let {
-                    values["token"] = it
-                    values["v.token"] = it
-                }
+                return failure(
+                    operation,
+                    "SITE_TOKEN_MISSING",
+                    "定义里用了 \${token}，但没写 token_source，没法从页面取 token",
+                    "token",
+                )
             }
+            val token = resolveToken(operation, values)
+            if (token.isNullOrEmpty()) {
+                return failure(
+                    operation,
+                    "SITE_TOKEN_MISSING",
+                    tokenFailure ?: "token_source 执行了但没拿到值",
+                    "token",
+                )
+            }
+            values["token"] = token
+            values["v.token"] = token
         }
 
-        if (referencesToken && values["token"].isNullOrEmpty()) {
-            // 定义明确引用了 ${token} 却没取到：当场失败并说明原因，
-            // 不要带着空 token 发请求——那样只会得到 401，谁都看不出是 token 的问题。
+        // 站点级登录：没有有效缓存就先登录一次，登录返回的 outputs 会写进 v.*。
+        ensureAuth(operation, site, values)
+
+        // 登录之后才检查 ${v.token}：它本来就该由 auth.outputs 提供，之前在这里提前判空是错的。
+        if (needsCapturedToken && values["v.token"].isNullOrEmpty()) {
+            val authOutputs = site?.auth?.optJSONObject("outputs")
             return failure(
                 operation,
                 "SITE_TOKEN_MISSING",
-                tokenFailure ?: "定义引用了 token，但没取到值（token_source 为空或表达式返回空）",
+                if (authOutputs != null) {
+                    "auth 执行完没有拿到 token：检查 auth.outputs 的路径（当前是 $authOutputs）"
+                } else {
+                    "定义用了 \${v.token}，但没有 auth、也没有捕获到 token：补 auth.outputs 或用 headers 直接写 \${secret.x}"
+                },
                 "token",
             )
         }
@@ -161,7 +183,7 @@ internal class SiteOperationRunner(
         // 先把 auth 也拼一遍：dry_run 不执行登录，但能让调用方看到"登录请求长什么样"，
         // 以及密钥缺失时到底缺哪个——不用真跑一次才发现卡在 auth。
         site?.auth?.let { authStep ->
-            prepareStep(operation, site, authStep, values).fold(
+            prepareStep(operation, site, authStep, values, inheritQuery = false).fold(
                 onSuccess = { prepared ->
                     requests.put(
                         JSONObject()
@@ -261,7 +283,12 @@ internal class SiteOperationRunner(
     }
 
     /** 每步重新算派生量：时间戳、随机串、方法、路径、query 串、body。 */
-    private fun applyDerived(operation: SiteOperation, step: JSONObject, values: MutableMap<String, String>) {
+    private fun applyDerived(
+        operation: SiteOperation,
+        step: JSONObject,
+        values: MutableMap<String, String>,
+        inheritQuery: Boolean,
+    ) {
         val nowMs = System.currentTimeMillis()
         values["ts_ms"] = nowMs.toString()
         // ts 单位可配：多数站点要秒，个别要毫秒。默认秒，显式写 ts_unit=ms 才用毫秒。
@@ -281,7 +308,7 @@ internal class SiteOperationRunner(
         values["path"] = uri?.rawPath?.ifBlank { "/" } ?: ""
         values["origin"] = if (uri?.scheme != null && !uri.host.isNullOrEmpty()) "${uri.scheme}://${uri.host}" else ""
         values["host"] = uri?.host.orEmpty()
-        values["query_string"] = queryPairsOf(operation, step, values).joinToString("&")
+        values["query_string"] = queryPairsOf(operation, step, values, inheritQuery).joinToString("&")
         values["body"] = bodyTemplateOf(operation, step).let { Template.apply(it, values) }
         // 裸名与 ${'$'}{v.名字} 两种写法都成立（手册用的是 v.*，早期只给了裸名）。
         SiteDerived.exposeAliases(values)
@@ -302,6 +329,7 @@ internal class SiteOperationRunner(
         operation: SiteOperation,
         step: JSONObject,
         values: Map<String, String>,
+        inheritQuery: Boolean,
     ): List<String> {
         val pairs = mutableListOf<String>()
         val stepQuery = step.optJSONObject("query")
@@ -309,7 +337,8 @@ internal class SiteOperationRunner(
             stepQuery.keys().forEach { key ->
                 pairs += key + "=" + android.net.Uri.encode(Template.apply(stepQuery.optString(key), values))
             }
-        } else {
+        } else if (inheritQuery) {
+            // 只有"主请求"才继承 operation.query。auth 这类独立步骤不能把调用参数带进登录 URL。
             operation.request.query.forEach { (key, raw) ->
                 pairs += key + "=" + android.net.Uri.encode(Template.apply(raw, values))
             }
@@ -337,12 +366,13 @@ internal class SiteOperationRunner(
         step: JSONObject,
         values: Map<String, String>,
         extraQuery: Map<String, String>,
+        inheritQuery: Boolean = true,
     ): String {
         var base = Template.apply(step.optString("url").ifBlank { operation.request.url }, values)
         if (base.contains('{')) {
             values.forEach { (key, value) -> base = base.replace("{$key}", android.net.Uri.encode(value)) }
         }
-        val pairs = queryPairsOf(operation, step, values).toMutableList()
+        val pairs = queryPairsOf(operation, step, values, inheritQuery).toMutableList()
         extraQuery.forEach { (key, value) -> pairs += key + "=" + android.net.Uri.encode(value) }
         if (pairs.isEmpty()) return base
         val separator = if (base.contains('?')) '&' else '?'
@@ -370,8 +400,9 @@ internal class SiteOperationRunner(
         site: SiteDefinition?,
         step: JSONObject,
         values: MutableMap<String, String>,
+        inheritQuery: Boolean = true,
     ): kotlin.Result<PreparedRequest> {
-        applyDerived(operation, step, values)
+        applyDerived(operation, step, values, inheritQuery)
         checkUnresolved(operation, step, values)?.let { problem ->
             return kotlin.Result.failure(SiteOperationException("SITE_ARGS_MISSING", problem, "precheck"))
         }
@@ -380,7 +411,7 @@ internal class SiteOperationRunner(
         applySignature(operation, step, values, extraQuery, extraHeaders)?.let { problem ->
             return kotlin.Result.failure(SiteOperationException("SIGN_FAILED", problem, "sign"))
         }
-        val url = buildStepUrl(operation, step, values, extraQuery)
+        val url = buildStepUrl(operation, step, values, extraQuery, inheritQuery)
         Regex("\\{[A-Za-z0-9_]{1,32}\\}").find(url)?.let { leftover ->
             return kotlin.Result.failure(
                 SiteOperationException(
@@ -417,8 +448,10 @@ internal class SiteOperationRunner(
         mode: String,
         allowAuthRetry: Boolean = true,
         trace: MutableList<JSONObject>? = null,
+        inheritQuery: Boolean = true,
     ): kotlin.Result<PagePayload> {
-        val prepared = prepareStep(operation, site, step, values).getOrElse { return kotlin.Result.failure(it) }
+        val prepared = prepareStep(operation, site, step, values, inheritQuery)
+            .getOrElse { return kotlin.Result.failure(it) }
         val response = when (mode) {
             "page" -> fetchInPage(operation, prepared.url, prepared.body, prepared.method, prepared.contentType)
             else -> fetchDirect(
@@ -440,7 +473,10 @@ internal class SiteOperationRunner(
         if (allowAuthRetry && site?.auth != null && payload.status in setOf(401, 403)) {
             SiteRuntimeStore.clearState(context, operation.siteId)
             ensureAuth(operation, site, values)
-            return performStep(operation, site, step, values, mode, allowAuthRetry = false, trace = trace)
+            return performStep(
+                operation, site, step, values, mode,
+                allowAuthRetry = false, trace = trace, inheritQuery = inheritQuery,
+            )
         }
 
         return runCatching {
@@ -634,6 +670,7 @@ internal class SiteOperationRunner(
             values,
             auth.optString("mode").ifBlank { "http" },
             allowAuthRetry = false,
+            inheritQuery = false,
         )
             .getOrElse { error ->
                 throw SiteOperationException(
