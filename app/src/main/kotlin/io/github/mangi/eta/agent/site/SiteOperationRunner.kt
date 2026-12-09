@@ -78,6 +78,17 @@ internal class SiteOperationRunner(
             }
         }
 
+        if (referencesToken && values["token"].isNullOrEmpty()) {
+            // 定义明确引用了 ${token} 却没取到：当场失败并说明原因，
+            // 不要带着空 token 发请求——那样只会得到 401，谁都看不出是 token 的问题。
+            return failure(
+                operation,
+                "SITE_TOKEN_MISSING",
+                tokenFailure ?: "定义引用了 token，但没取到值（token_source 为空或表达式返回空）",
+                "token",
+            )
+        }
+
         // 站点级登录：没有有效缓存就先登录一次，后续请求直接用捕获到的 token。
         ensureAuth(operation, site, values)
 
@@ -110,7 +121,12 @@ internal class SiteOperationRunner(
                     is WebRequestException -> error.code
                     else -> "SITE_REQUEST_FAILED"
                 }
-                failure(operation, code, error.message ?: "站点请求失败")
+                failure(
+                    operation,
+                    code,
+                    error.message ?: "站点请求失败",
+                    (error as? SiteOperationException)?.stage,
+                )
             },
         )
     }
@@ -357,12 +373,12 @@ internal class SiteOperationRunner(
     ): kotlin.Result<PreparedRequest> {
         applyDerived(operation, step, values)
         checkUnresolved(operation, step, values)?.let { problem ->
-            return kotlin.Result.failure(SiteOperationException("SITE_ARGS_MISSING", problem))
+            return kotlin.Result.failure(SiteOperationException("SITE_ARGS_MISSING", problem, "precheck"))
         }
         val extraQuery = mutableMapOf<String, String>()
         val extraHeaders = mutableMapOf<String, String>()
         applySignature(operation, step, values, extraQuery, extraHeaders)?.let { problem ->
-            return kotlin.Result.failure(SiteOperationException("SIGN_FAILED", problem))
+            return kotlin.Result.failure(SiteOperationException("SIGN_FAILED", problem, "sign"))
         }
         val url = buildStepUrl(operation, step, values, extraQuery)
         Regex("\\{[A-Za-z0-9_]{1,32}\\}").find(url)?.let { leftover ->
@@ -371,6 +387,7 @@ internal class SiteOperationRunner(
                     "SITE_URL_PLACEHOLDER",
                     "URL 里还有未替换的占位 ${leftover.value}；把 ${leftover.value} 对应的参数写进 parameters 并传值，" +
                         "或改用 \${p.名字} 的模板写法",
+                    "url",
                 ),
             )
         }
@@ -432,6 +449,12 @@ internal class SiteOperationRunner(
             applyOutputs(step, payload, values)
             trace?.add(traceRecord(step, prepared, payload.status, null))
             payload
+        }.getOrElse { error ->
+            // 给这一层的失败补上 stage，调用方一眼知道是断言、取值还是解析出的问题。
+            if (error is SiteOperationException && error.stage == null) {
+                throw SiteOperationException(error.code, error.message ?: error.code, stageForCode(error.code))
+            }
+            throw error
         }
     }
 
@@ -1473,27 +1496,48 @@ internal class SiteOperationRunner(
         else -> "SITE_HTTP_ERROR"
     }
 
-    private fun failure(operation: SiteOperation, code: String, message: String): JSONObject =
+    private fun failure(
+        operation: SiteOperation,
+        code: String,
+        message: String,
+        stage: String? = null,
+    ): JSONObject =
         JSONObject()
             .put("ok", false)
             .put("site", operation.siteId)
             .put("operation", operation.name)
             .put("code", code)
-            .put("message", message)
+            // message 不允许为空：空的报错等于没报错，调用方只能猜。
+            .put("message", message.ifBlank { "站点操作失败（$code），但没有更多信息" })
             .apply {
                 // hint 是"下一步该做什么"，让模型能直接把可执行建议转述给用户。
                 hintFor(code)?.let { put("hint", it) }
-                // 失败时也给空的 preview 字段：调用方不用判断"有没有这个键"，
-                // 语义上就是"这次没有可看的数据"。
+                stage?.let { put("stage", it) }
+                // 把本次调用的诊断量一并带上：失败时也要能看到"token 为什么没取到""翻页为什么停"。
+                tokenFailure?.let { put("token_missing", it) }
+                paginationStop?.let { put("pagination_stop", it) }
+                untilWarning?.let { put("until_warning", it) }
+                if (paginationPages > 0) put("pages_fetched", paginationPages)
                 put("preview", "")
                 put("preview_chars", 0)
             }
+
+    private fun stageForCode(code: String): String? = when (code) {
+        "SITE_ASSERT_FAILED", "SITE_STATUS_UNEXPECTED" -> "assert"
+        "SITE_OUTPUTS_INVALID", "SITE_OUTPUTS_MISSING" -> "outputs"
+        "SITE_NOT_JSON", "SITE_EXTRACT_MISSING", "SITE_EMPTY_BODY" -> "extract"
+        "SITE_HTTP_ERROR", "SITE_RATE_LIMITED", "SITE_API_ERROR" -> "http"
+        else -> null
+    }
 
     private fun hintFor(code: String): String? = when (code) {
         "SITE_DISABLED" -> "到「设置 → 工具 → 站点」打开这个站点的开关"
         "SITE_LOGIN_REQUIRED", "SITE_FORBIDDEN" ->
             "到「设置 → 工具 → 站点」点这一行重新登录；移动版登录不了时先在浏览器「···」开桌面版网站"
         "SITE_RATE_LIMITED" -> "站点限流了，等一会儿再试，或减少调用频率"
+        "SITE_TOKEN_MISSING" ->
+            "定义里引用了 \${token} 但没取到值：检查 token_source（secret:名字 或页面 JS 表达式），" +
+                "或改用 headers 里直接写 \${secret.x}"
         "SITE_NOT_FOUND" -> "接口路径可能变了；检查站点 JSON 里的 request.url/path"
         "SITE_ARGS_MISSING" -> "把提示里列出的参数补齐再调用"
         "SITE_ARGS_INVALID" -> "按提示把参数改成合法值；参数的类型与范围写在站点定义的 parameters 里"
@@ -1593,4 +1637,9 @@ internal class SiteOperationRunner(
     }
 }
 
-internal class SiteOperationException(val code: String, message: String) : RuntimeException(message)
+internal class SiteOperationException(
+    val code: String,
+    message: String,
+    /** 失败发生在哪一步：precheck / sign / url / auth / http / assert / outputs / extract / card。 */
+    val stage: String? = null,
+) : RuntimeException(message)

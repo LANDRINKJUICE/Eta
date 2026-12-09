@@ -494,6 +494,11 @@ private val TEMPLATE_HINT = """
   cookies 由浏览器登录态按域名自动带上，不用在定义里写。
   所有失败都会带 code + 具体原因（哪一步、哪个字段、当前值），不会静默。
 
+【失败时怎么读（别只说"失败了"，把字段原样贴出来）】
+  必有：code、stage（precheck|sign|url|auth|http|assert|outputs|extract）、message、hint。
+  可能带：token_missing、pagination_stop、until_warning、api_code、http_status、body_preview、pages_fetched。
+  这些就是排错依据：stage 说明卡在哪一层，message 说明缺什么/期望什么，hint 是下一步动作。
+
 【密钥怎么配（模型自己做，用户不用记命令）】
   任何操作报"缺少密钥 secret.xxx"时：先向用户索取该值，再调 site_set_secret(site, key, value)，然后重试。
   key 用不带 secret. 的名字（secret.api_key → key=api_key）。密钥单独存文件，不进定义、不进模型上下文。
