@@ -20,6 +20,9 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.pager.HorizontalPager
@@ -202,6 +205,15 @@ private fun SiteGalleryCard(
     val previewer = LocalChatImagePreviewer.current
     val pagerState = rememberPagerState(pageCount = { imagePaths.size })
     val index = pagerState.currentPage.coerceIn(0, (imagePaths.size - 1).coerceAtLeast(0))
+    val haptics = LocalHapticFeedback.current
+    // 反馈要在"滑过一张的瞬间"，不是松手后：currentPage 在中途越过中点时就会变。
+    var lastHapticPage by remember(imagePaths.firstOrNull()) { mutableStateOf(-1) }
+    LaunchedEffect(index) {
+        if (imagePaths.size > 1 && index != lastHapticPage) {
+            if (lastHapticPage >= 0) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            lastHapticPage = index
+        }
+    }
     val currentPath = imagePaths.getOrNull(index)
 
     val item = visual.firstOrNull { it.imagePath == currentPath }?.item
@@ -358,6 +370,9 @@ private fun SiteGalleryCard(
             ) {
                 items(count = imagePaths.size) { position ->
                     val selectedThumb = position == index
+                    val thumbBorder by animateColorAsState(
+                        targetValue = if (selectedThumb) MiuixTheme.colorScheme.primary else outline,
+                    )
                     val thumb = rememberChatImageBitmap(imagePaths[position], maxDimensionPx = 160)
                     Box(
                         modifier = Modifier
@@ -366,7 +381,7 @@ private fun SiteGalleryCard(
                             .background(frameBg)
                             .border(
                                 width = if (selectedThumb) 1.5.dp else 1.dp,
-                                color = if (selectedThumb) MiuixTheme.colorScheme.primary else outline,
+                                color = thumbBorder,
                                 shape = RoundedCornerShape(10.dp),
                             )
                             .clickable { scope.launch { pagerState.animateScrollToPage(position) } },
