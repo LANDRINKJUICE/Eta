@@ -367,7 +367,8 @@ private fun SiteGalleryCard(
                 else -> strip.firstVisibleItemIndex
             }
             LaunchedEffect(strip) {
-                snapshotFlow { if (draggingStrip) stripPage() else -1 }
+                // 只要这次滚动是用户发起的（拖动 + 之后的惯性），主图都实时跟。
+                snapshotFlow { if (userScrolledStrip) stripPage() else -1 }
                     .collect { page ->
                         if (page >= 0 && page != pagerState.currentPage) {
                             runCatching { pagerState.scrollToPage(page) }
