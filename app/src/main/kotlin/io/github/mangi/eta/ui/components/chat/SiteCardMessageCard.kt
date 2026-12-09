@@ -20,6 +20,8 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -346,6 +348,15 @@ private fun SiteGalleryCard(
             val strip = rememberLazyListState()
             // 胶片当 scrubber：拖动时按"视口中心那张"实时切主图（相册就是这样）。
             // 记录来源，避免主图跟着再把这页滚到最左（那会表现为松手后跳一下）。
+            // 首尾留白 = 半个视口 - 半个缩略图：这样第一张和最后一张都能滚到视口中心，
+            // 否则最后几张永远到不了中心，拖胶片就切不过去。
+            val density = LocalDensity.current
+            val thumbWidth = 48.dp
+            var stripWidthPx by remember { mutableStateOf(0) }
+            val edgePadding = with(density) {
+                ((stripWidthPx / 2f) - thumbWidth.toPx() / 2f).coerceAtLeast(0f).toDp()
+            }
+
             var draggingStrip by remember { mutableStateOf(false) }
             LaunchedEffect(strip) {
                 strip.interactionSource.interactions.collect { interaction ->
@@ -385,9 +396,10 @@ private fun SiteGalleryCard(
                 flingBehavior = rememberSnapFlingBehavior(lazyListState = strip),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp),
+                    .padding(top = 10.dp)
+                    .onSizeChanged { stripWidthPx = it.width },
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 1.dp),
+                contentPadding = PaddingValues(start = edgePadding, end = edgePadding, top = 1.dp, bottom = 1.dp),
             ) {
                 items(count = imagePaths.size) { position ->
                     val selectedThumb = position == index
@@ -397,7 +409,7 @@ private fun SiteGalleryCard(
                     val thumb = rememberChatImageBitmap(imagePaths[position], maxDimensionPx = 160)
                     Box(
                         modifier = Modifier
-                            .size(width = 48.dp, height = 64.dp)
+                            .size(width = thumbWidth, height = 64.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(frameBg)
                             .border(
