@@ -20,12 +20,14 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.snapshotFlow
+import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
@@ -204,10 +206,10 @@ private fun SiteGalleryCard(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val previewer = LocalChatImagePreviewer.current
+
     val pagerState = rememberPagerState(pageCount = { imagePaths.size })
     val index = pagerState.currentPage.coerceIn(0, (imagePaths.size - 1).coerceAtLeast(0))
     val haptics = LocalHapticFeedback.current
-    // 反馈要在"滑过一张的瞬间"，不是松手后：currentPage 在中途越过中点时就会变。
     var lastHapticPage by remember(imagePaths.firstOrNull()) { mutableStateOf(-1) }
     LaunchedEffect(index) {
         if (imagePaths.size > 1 && index != lastHapticPage) {
@@ -215,8 +217,8 @@ private fun SiteGalleryCard(
             lastHapticPage = index
         }
     }
-    val currentPath = imagePaths.getOrNull(index)
 
+    val currentPath = imagePaths.getOrNull(index)
     val item = visual.firstOrNull { it.imagePath == currentPath }?.item
         ?: visual.firstOrNull()?.item
         ?: JSONObject()
@@ -228,7 +230,6 @@ private fun SiteGalleryCard(
         meta.takeIf { it.isNotBlank() },
     ).joinToString("  ·  ")
     val link = item.optString("link").takeIf { it.isNotBlank() }
-
     var saving by remember { mutableStateOf(false) }
 
     val surfaceBg = MiuixTheme.colorScheme.surfaceContainerHigh
@@ -345,66 +346,40 @@ private fun SiteGalleryCard(
 
         if (imagePaths.size > 1) {
             val strip = rememberLazyListState()
-            // 记录"这次页码是胶片拖出来的"，避免主图反过来再把胶片拽回去（两边互抢会卡住）。
-            var pageFromStrip by remember { mutableStateOf(-1) }
-            LaunchedEffect(index) {
-                if (index == pageFromStrip) {
-                    pageFromStrip = -1
-                    return@LaunchedEffect
-                }
-                if (strip.firstVisibleItemIndex != index) {
-                    runCatching { strip.animateScrollToItem(index) }
-                }
-            }
-            // 只有"手指真的在拖胶片"时才把位置同步给主图；程序触发的滚动不算，
-            // 否则主图切页 → 滚胶片 → 胶片回写主图，来回跳。
-            var stripDragging by remember { mutableStateOf(false) }
-            LaunchedEffect(strip) {
-                strip.interactionSource.interactions.collect { interaction ->
-                    when (interaction) {
-                        is androidx.compose.foundation.interaction.DragInteraction.Start -> stripDragging = true
-                        is androidx.compose.foundation.interaction.DragInteraction.Stop,
-                        is androidx.compose.foundation.interaction.DragInteraction.Cancel -> {
-                            stripDragging = false
-                            // 松手后再对一次：惯性滑行可能停在另一张上。
-                            if (interaction is androidx.compose.foundation.interaction.DragInteraction.Stop) {
-                                val info = strip.layoutInfo
-                                val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
-                                val page = info.visibleItemsInfo
-                                    .minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - center) }
-                                    ?.index
-                                if (page != null && page != pagerState.currentPage) {
-                                    pageFromStrip = page
-                                    runCatching { pagerState.scrollToPage(page) }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            // 用视口中心那张算页码：最后几张也能被选中（firstVisibleItemIndex 到不了末尾）。
-            LaunchedEffect(strip) {
-                snapshotFlow {
-                    if (!stripDragging || !strip.isScrollInProgress) return@snapshotFlow -1
-                    val info = strip.layoutInfo
-                    val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
-                    info.visibleItemsInfo
-                        .minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - center) }
-                        ?.index ?: -1
-                }.collect { page ->
-                    if (page >= 0 && page != pagerState.currentPage) {
-                        pageFromStrip = page
-                        runCatching { pagerState.scrollToPage(page) }
-                    }
-                }
-            }
+            LaunchedEffect(index) { runCatching { strip.animateScrollToItem(index) } }
+
+            // 胶片不自己滚动：拖动只负责切页，避免"内容滚动"和"页码切换"两套系统互相回写。
+            val thumbWidth = 48.dp
+            val thumbGap = 8.dp
+            val stepPx = with(LocalDensity.current) { (thumbWidth + thumbGap).toPx() }
+            var dragStartPage by remember { mutableStateOf(0) }
+            // 用数组存累积位移：拖动过程中不触发重组，否则整张卡片每帧重绘。
+            val dragTotal = remember { floatArrayOf(0f) }
+
             LazyRow(
                 state = strip,
-                flingBehavior = rememberSnapFlingBehavior(lazyListState = strip),
+                userScrollEnabled = false,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(top = 10.dp)
+                    .pointerInput(imagePaths.size, stepPx) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                dragStartPage = pagerState.currentPage
+                                dragTotal[0] = 0f
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                dragTotal[0] += dragAmount
+                                val steps = (dragTotal[0] / stepPx).roundToInt()
+                                val target = (dragStartPage - steps).coerceIn(0, imagePaths.lastIndex)
+                                if (target != pagerState.currentPage) {
+                                    scope.launch { pagerState.scrollToPage(target) }
+                                }
+                            },
+                        )
+                    },
+                horizontalArrangement = Arrangement.spacedBy(thumbGap),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 1.dp),
             ) {
                 items(count = imagePaths.size) { position ->
@@ -415,7 +390,7 @@ private fun SiteGalleryCard(
                     val thumb = rememberChatImageBitmap(imagePaths[position], maxDimensionPx = 160)
                     Box(
                         modifier = Modifier
-                            .size(width = 48.dp, height = 64.dp)
+                            .size(width = thumbWidth, height = 64.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(frameBg)
                             .border(
@@ -423,10 +398,7 @@ private fun SiteGalleryCard(
                                 color = thumbBorder,
                                 shape = RoundedCornerShape(10.dp),
                             )
-                            .clickable {
-                                pageFromStrip = position
-                                scope.launch { pagerState.animateScrollToPage(position) }
-                            },
+                            .clickable { scope.launch { pagerState.animateScrollToPage(position) } },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (thumb != null) {
