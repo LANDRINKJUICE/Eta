@@ -441,7 +441,7 @@ class SiteOperationTest {
     }
 
     @Test
-    fun `picacg style signature is expressible and parses`() {
+    fun `hmac signature expression matches real hmac`() {
         // 验收样例：哔咔的签名 = hmac_sha256(apiSecret, lower(path+ts+nonce+method+apiKey))。
         // 这里固定"表达式能算出与真实算法一致的值"，防止引擎改坏签名能力。
         val vars = mapOf(
@@ -463,20 +463,6 @@ class SiteOperationTest {
     }
 
     @Test
-    fun `picacg builtin is registered with auth and paging`() {
-        // 哔咔是内置站点，必须真的出现在目录里（曾经只写在 docs、App 里不显示）。
-        val picacg = SiteCatalog.builtin.firstOrNull { it.id == "picacg" }
-        assertTrue("picacg 必须是内置站点", picacg != null)
-        assertTrue(picacg!!.auth != null)
-        assertEquals("header:signature", picacg.auth?.optString("sign_target"))
-        val search = picacg.operations.first { it.name == "search" }
-        assertTrue(search.request.signExpr.isNotBlank())
-        assertTrue(search.pagination != null)
-        assertTrue(search.card?.optJSONArray("image_rewrite") != null)
-        assertTrue(picacg.operations.any { it.name == "punch_in" })
-    }
-
-    @Test
     fun `sign_inputs resolve secret then feed the expression`() {
         // 文档里反复挂着的 sign_inputs 问题：${secret.x} 必须先按密钥解析，再作为变量喂给签名表达式。
         // 这条把"解析 + 求值"整条链路固定住，防止再退化成"把 secret.x 当普通参数/空串"。
@@ -491,11 +477,20 @@ class SiteOperationTest {
     }
 
     @Test
-    fun `picacg requires its four secrets to be discoverable`() {
-        // 详情页据此生成输入框：用户填了就能用，不用记字段名。
-        val picacg = SiteCatalog.builtin.first { it.id == "picacg" }
-        val keys = SiteSecrets.requiredKeys(picacg)
-        assertTrue(keys.containsAll(listOf("api_key", "api_secret", "email", "password")))
+    fun `required secrets are discovered from a definition`() {
+        // 详情页据此生成输入框：定义里出现过的 ${'$'}{secret.x} 都要能推导出来。
+        val json = """{"eta_site":1,"id":"demo3","name":"演示3","domains":["demo3.com"],
+          "auth":{"method":"POST","url":"https://demo3.com/login",
+                  "headers":{"api-key":"${'$'}{secret.api_key}"},
+                  "body":{"email":"${'$'}{secret.email}","password":"${'$'}{secret.password}"},
+                  "outputs":{"token":"${'$'}.data.token"}},
+          "operations":[{"name":"list","request":{"mode":"http","url":"https://demo3.com/list",
+                  "headers":{"authorization":"${'$'}{v.token}"},
+                  "sign_expr":"md5(path + apiSecret)",
+                  "sign_inputs":{"apiSecret":"${'$'}{secret.api_secret}"},
+                  "sign_target":"header:sign"}}]}"""
+        val keys = SiteSecrets.requiredKeys(SiteStore.parse(json))
+        assertTrue(keys.containsAll(listOf("api_key", "email", "password", "api_secret")))
     }
 
     // ---- 文档里反复出现的 sign_inputs 误报：这里逐条钉死 ----

@@ -1,5 +1,7 @@
 package io.github.mangi.eta.agent.site
 
+import io.github.mangi.eta.data.repository.SiteAuthHealthRepository
+
 import android.content.Context
 import io.github.mangi.eta.agent.browser.AgentBrowserSession
 import io.github.mangi.eta.agent.web.WebHttpTransport
@@ -132,15 +134,24 @@ internal class SiteOperationRunner(
         }
         return executed.fold(
             onSuccess = { payload ->
-                mapResult(operation, payload, values).apply {
+                val mapped = mapResult(operation, payload, values).apply {
                     traceSink?.let { put("trace", JSONArray(it)) }
                 }
+                // 真正拿到数据：说明登录态有效，清掉"可能已过期"的标记。
+                if (mapped.optBoolean("ok", false)) {
+                    SiteAuthHealthRepository.markHealthy(context, operation.siteId)
+                }
+                mapped
             },
             onFailure = { error ->
                 val code = when (error) {
                     is SiteOperationException -> error.code
                     is WebRequestException -> error.code
                     else -> "SITE_REQUEST_FAILED"
+                }
+                // 被要求重新登录：记下来，界面据此把"已登录"改成"未登录"，别让用户以为还有效。
+                if (code in AUTH_FAILURE_CODES) {
+                    SiteAuthHealthRepository.markExpired(context, operation.siteId)
                 }
                 failure(
                     operation,
@@ -1628,6 +1639,11 @@ internal class SiteOperationRunner(
         val PATH_MARKER = Regex("""\$\.[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+|\[[^\]]{1,20}\])*""")
 
         const val PREVIEW_CHARS = 2_000
+
+        /** 这些失败说明"登录态不可信"，需要把站点标记为已过期。 */
+        val AUTH_FAILURE_CODES = setOf(
+            "SITE_LOGIN_REQUIRED", "SITE_FORBIDDEN", "SITE_TOKEN_MISSING", "SITE_AUTH_FAILED",
+        )
 
         /** 引擎每步自动提供的派生变量，缺参数检查时要放行。 */
         val DERIVED_KEYS = setOf(

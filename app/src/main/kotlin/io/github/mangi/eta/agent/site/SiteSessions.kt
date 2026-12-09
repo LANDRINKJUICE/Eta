@@ -29,6 +29,8 @@ internal data class SiteLoginState(
 internal class SiteSessions private constructor(
     private val sites: List<SiteDefinition>,
     private val cookiesByDomain: Map<String, List<Cookie>>,
+    /** 上次请求被要求重新登录的站点：cookie 还在，但登录态已不可信。 */
+    private val expiredSiteIds: Set<String> = emptySet(),
 ) {
     private val lastFlushAt = java.util.concurrent.atomic.AtomicLong(0L)
 
@@ -38,6 +40,8 @@ internal class SiteSessions private constructor(
     /** 判定"已登录"：登记了 cookie 名的看那个字段，没登记的只看有没有 cookie。 */
     fun isLoggedIn(site: SiteDefinition): Boolean {
         cookieReadError?.let { return false }
+        // cookie 过期后仍在库里：只按存在判断会一直显示"已登录"，这里以最近一次请求结果为准。
+        if (site.id in expiredSiteIds) return false
         val cookies = cookiesFor(site) ?: return false
         if (site.loginCookie.isBlank()) return cookies.isNotEmpty()
         return cookies.any { it.name == site.loginCookie && it.value.isNotBlank() }
@@ -52,6 +56,10 @@ internal class SiteSessions private constructor(
      */
     fun loginHint(site: SiteDefinition): String? {
         cookieReadError?.let { return "读取浏览器登录态失败：$it" }
+        // cookie 还在、但最近一次请求被要求重新登录：直接把原因说清楚，别让人以为登录还有效。
+        if (site.id in expiredSiteIds) {
+            return "上次请求被要求重新登录，登录态可能已过期（cookie 还在但已失效）。点「登录」重新登录一次即可。"
+        }
         if (site.loginCookie.isBlank()) return null
         if (isLoggedIn(site)) return null
         val cookies = cookiesFor(site).orEmpty()
@@ -225,7 +233,10 @@ internal class SiteSessions private constructor(
             return cookies to null
         }
 
-        fun load(enabledSites: List<SiteDefinition>): SiteSessions {
+        fun load(
+            enabledSites: List<SiteDefinition>,
+            expiredSiteIds: Set<String> = emptySet(),
+        ): SiteSessions {
             val cookies = mutableMapOf<String, List<Cookie>>()
             var readError: String? = null
             enabledSites.forEach { site ->
@@ -233,7 +244,7 @@ internal class SiteSessions private constructor(
                 cookies.putAll(siteCookies)
                 if (error != null && readError == null) readError = error
             }
-            return SiteSessions(enabledSites, cookies).also { it.cookieReadError = readError }
+            return SiteSessions(enabledSites, cookies, expiredSiteIds).also { it.cookieReadError = readError }
         }
 
         /** 关掉登录态复用时使用：任何站点都不带 cookie 与来源页。 */

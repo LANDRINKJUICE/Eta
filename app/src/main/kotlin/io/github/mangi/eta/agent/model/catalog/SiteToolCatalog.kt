@@ -62,7 +62,7 @@ internal object SiteToolCatalog {
                     "密钥单独存文件，不写进站点定义、不出现在导出或模型上下文里。",
                 parameters = objectSchema(
                     JSONObject()
-                        .put("site", JSONObject().put("type", "string").put("description", "站点 id，例如 picacg。"))
+                        .put("site", JSONObject().put("type", "string").put("description", "站点 id，例如 github。"))
                         .put("key", JSONObject().put("type", "string").put("description", "密钥名，不带 secret. 前缀，例如 api_key。"))
                         .put("value", JSONObject().put("type", "string").put("description", "密钥值。")),
                 ).put("required", JSONArray().put("site").put("key").put("value")),

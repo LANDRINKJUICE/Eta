@@ -25,6 +25,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
+import io.github.mangi.eta.data.repository.SiteAuthHealthRepository
 import io.github.mangi.eta.agent.site.SiteArguments
 import io.github.mangi.eta.agent.site.SiteCatalog
 import io.github.mangi.eta.agent.site.SiteDefinition
@@ -99,7 +100,7 @@ internal fun SiteDetailScreen(
             runCatching {
                 val all = SiteCatalog.all(context)
                 val target = all.firstOrNull { it.id == siteId }
-                val sessions = SiteSessions.load(all)
+                val sessions = SiteSessions.load(all, SiteAuthHealthRepository.expiredSiteIds(context))
                 SiteSnapshot(
                     site = target,
                     enabled = SiteSettingsRepository.isEnabled(context, siteId),

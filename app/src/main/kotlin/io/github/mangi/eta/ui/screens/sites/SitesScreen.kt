@@ -37,6 +37,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
+import io.github.mangi.eta.data.repository.SiteAuthHealthRepository
 import io.github.mangi.eta.agent.site.SiteCatalog
 import io.github.mangi.eta.agent.site.SiteDefinition
 import io.github.mangi.eta.agent.site.SiteSessions
@@ -91,7 +92,7 @@ internal fun SitesScreen(
     suspend fun refresh() {
         val loaded = withContext(Dispatchers.IO) {
             runCatching {
-                Triple(loadRows(context), SiteSessions.load(SiteCatalog.all(context)).readFailure(), SiteStore.broken(context))
+                Triple(loadRows(context), SiteSessions.load(SiteCatalog.all(context), SiteAuthHealthRepository.expiredSiteIds(context)).readFailure(), SiteStore.broken(context))
             }
         }
         loaded.onSuccess { (loadedRows, readFailure, broken) ->
@@ -396,7 +397,7 @@ internal data class SiteRow(
 
 private fun loadRows(context: Context): List<SiteRow> {
     val all = SiteCatalog.all(context)
-    val sessions = SiteSessions.load(all)
+    val sessions = SiteSessions.load(all, SiteAuthHealthRepository.expiredSiteIds(context))
     return all.map { site ->
         SiteRow(
             site = site,

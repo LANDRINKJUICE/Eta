@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.site
 
+import io.github.mangi.eta.data.repository.SiteAuthHealthRepository
 import android.content.Context
 import io.github.mangi.eta.data.repository.SiteSettingsRepository
 import org.json.JSONArray
@@ -133,7 +134,7 @@ internal class SiteTools(private val context: Context) {
 
     private fun list(): JSONObject {
         val all = SiteCatalog.all(context)
-        val sessions = SiteSessions.load(all)
+        val sessions = SiteSessions.load(all, SiteAuthHealthRepository.expiredSiteIds(context))
         val items = JSONArray()
         all.forEach { site ->
             items.put(
