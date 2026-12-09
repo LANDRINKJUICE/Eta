@@ -44,10 +44,30 @@ internal object SiteStore {
      */
     fun import(context: Context, raw: String): Result<SiteDefinition> = runCatching {
         val site = parse(raw)
+        validateToolNames(context, site)
         // secrets 只在导入时读取并落到独立文件，定义本体不保存明文。
         readSecrets(context, raw, site.id)
         write(context, stripSecrets(raw), site)
         site.copy(secrets = SiteRuntimeStore.loadSecrets(context, site.id))
+    }
+
+    /** 工具名在"多站点合并后"必须唯一：重名会让其中一个操作永远调不到。 */
+    private fun validateToolNames(context: Context, site: SiteDefinition) {
+        val foreign = runCatching { SiteCatalog.all(context) }
+            .getOrDefault(emptyList())
+            .filter { it.id != site.id }
+            .flatMap { it.operations }
+            .map { it.toolName() }
+            .toSet()
+        val conflicts = site.operations
+            .map { it.toolName() }
+            .filter { it in foreign }
+            .distinct()
+        if (conflicts.isNotEmpty()) {
+            throw SiteImportException(
+                "工具名与其它站点冲突：${conflicts.joinToString("、")}；改 tool_name 或 name 后再导入",
+            )
+        }
     }
 
     /** 把 JSON 里的 `secrets` 抽出来单独存，并从写盘的定义里删掉。 */
@@ -67,6 +87,7 @@ internal object SiteStore {
     /** 保存一份对内置站点的覆盖；与导入同一套校验。 */
     fun saveOverride(context: Context, raw: String): Result<SiteDefinition> = runCatching {
         val site = parse(raw)
+        validateToolNames(context, site)
         if (SiteCatalog.byId(site.id) == null) {
             throw SiteImportException("「${site.id}」不是内置站点；自定义站点请用导入")
         }
