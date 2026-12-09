@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
@@ -331,16 +332,24 @@ private fun SiteGalleryCard(
 
         if (imagePaths.size > 1) {
             val strip = rememberLazyListState()
+            // 防止"主图切→胶片滚→胶片滚又回写主图"的自激循环。
+            var stripDrivenByPager by remember { mutableStateOf(false) }
             LaunchedEffect(index) {
-                runCatching { strip.animateScrollToItem(index) }
+                if (strip.firstVisibleItemIndex != index) {
+                    stripDrivenByPager = true
+                    runCatching { strip.animateScrollToItem(index) }
+                    stripDrivenByPager = false
+                }
             }
-            LaunchedEffect(strip.isScrollInProgress) {
-                if (!strip.isScrollInProgress && strip.firstVisibleItemIndex != pagerState.currentPage) {
-                    pagerState.animateScrollToPage(strip.firstVisibleItemIndex)
+            // 胶片拖动时逐张切主图（不是等松手），滑起来才有"跟着走"的手感。
+            LaunchedEffect(strip.firstVisibleItemIndex) {
+                if (!stripDrivenByPager && strip.firstVisibleItemIndex != pagerState.currentPage) {
+                    runCatching { pagerState.scrollToPage(strip.firstVisibleItemIndex) }
                 }
             }
             LazyRow(
                 state = strip,
+                flingBehavior = rememberSnapFlingBehavior(lazyListState = strip),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 10.dp),
