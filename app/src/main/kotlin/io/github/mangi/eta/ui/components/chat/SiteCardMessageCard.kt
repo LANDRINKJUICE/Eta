@@ -367,23 +367,16 @@ private fun SiteGalleryCard(
                     }
                 }
             }
-            // 只有手指拖胶片时，才按视口中心切主图。
-            // 程序滚动（主图切页引起的胶片跟随）一律不算——否则中心张会把主图往回推。
+            // 拖胶片切主图：用"最左可见项"，配合首尾留白与吸附，0 和最后一张都能到。
             LaunchedEffect(strip) {
-                snapshotFlow {
-                    if (!draggingStrip) return@snapshotFlow -1
-                    val info = strip.layoutInfo
-                    val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
-                    info.visibleItemsInfo
-                        .minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - center) }
-                        ?.index ?: -1
-                }.collect { page ->
-                    if (page >= 0 && page != pagerState.currentPage) {
-                        runCatching { pagerState.scrollToPage(page) }
+                snapshotFlow { if (draggingStrip) strip.firstVisibleItemIndex else -1 }
+                    .collect { page ->
+                        if (page >= 0 && page != pagerState.currentPage) {
+                            runCatching { pagerState.scrollToPage(page) }
+                        }
                     }
-                }
             }
-            // 主图停稳 → 胶片跟随；手指正在拖胶片时不抢。
+            // 主图停稳 → 胶片跟随；用户正在拖胶片时不抢。
             LaunchedEffect(strip) {
                 snapshotFlow { pagerState.settledPage }.collect { page ->
                     if (!draggingStrip && strip.firstVisibleItemIndex != page) {
