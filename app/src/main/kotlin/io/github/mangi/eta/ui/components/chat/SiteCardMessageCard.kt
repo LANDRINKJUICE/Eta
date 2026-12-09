@@ -356,10 +356,36 @@ private fun SiteGalleryCard(
                     runCatching { strip.animateScrollToItem(index) }
                 }
             }
+            // 只有"手指真的在拖胶片"时才把位置同步给主图；程序触发的滚动不算，
+            // 否则主图切页 → 滚胶片 → 胶片回写主图，来回跳。
+            var stripDragging by remember { mutableStateOf(false) }
+            LaunchedEffect(strip) {
+                strip.interactionSource.interactions.collect { interaction ->
+                    when (interaction) {
+                        is androidx.compose.foundation.interaction.DragInteraction.Start -> stripDragging = true
+                        is androidx.compose.foundation.interaction.DragInteraction.Stop,
+                        is androidx.compose.foundation.interaction.DragInteraction.Cancel -> {
+                            stripDragging = false
+                            // 松手后再对一次：惯性滑行可能停在另一张上。
+                            if (interaction is androidx.compose.foundation.interaction.DragInteraction.Stop) {
+                                val info = strip.layoutInfo
+                                val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+                                val page = info.visibleItemsInfo
+                                    .minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - center) }
+                                    ?.index
+                                if (page != null && page != pagerState.currentPage) {
+                                    pageFromStrip = page
+                                    runCatching { pagerState.scrollToPage(page) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             // 用视口中心那张算页码：最后几张也能被选中（firstVisibleItemIndex 到不了末尾）。
             LaunchedEffect(strip) {
                 snapshotFlow {
-                    if (!strip.isScrollInProgress) return@snapshotFlow -1
+                    if (!stripDragging || !strip.isScrollInProgress) return@snapshotFlow -1
                     val info = strip.layoutInfo
                     val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
                     info.visibleItemsInfo
