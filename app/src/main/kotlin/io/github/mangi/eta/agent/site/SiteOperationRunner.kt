@@ -267,6 +267,8 @@ internal class SiteOperationRunner(
         values["host"] = uri?.host.orEmpty()
         values["query_string"] = queryPairsOf(operation, step, values).joinToString("&")
         values["body"] = bodyTemplateOf(operation, step).let { Template.apply(it, values) }
+        // 裸名与 ${'$'}{v.名字} 两种写法都成立（手册用的是 v.*，早期只给了裸名）。
+        SiteDerived.exposeAliases(values)
     }
 
     private fun signOptionsOf(operation: SiteOperation, step: JSONObject): JSONObject =

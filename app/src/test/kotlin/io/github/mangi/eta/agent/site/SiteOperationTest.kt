@@ -576,6 +576,25 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `derived variables are available with v prefix too`() {
+        // 手册写的是 ${v.ts} / ${v.nonce}，早期实现只给裸名 → 照文档写会拿到空串、签名算错。
+        val values = mutableMapOf(
+            "ts" to "1699999999",
+            "nonce" to "abc123",
+            "path" to "/comics",
+            "method" to "GET",
+            "body" to "{}",
+        )
+        SiteDerived.exposeAliases(values)
+        assertEquals("1699999999", values["v.ts"])
+        assertEquals("abc123", values["v.nonce"])
+        assertEquals("/comics", values["v.path"])
+        assertEquals("GET", values["v.method"])
+        assertEquals("{}", values["v.body"])
+        assertEquals("1699999999", Template.apply("${'$'}{v.ts}", values))
+    }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",
