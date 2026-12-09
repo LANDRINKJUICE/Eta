@@ -344,41 +344,11 @@ private fun SiteGalleryCard(
 
         if (imagePaths.size > 1) {
             val strip = rememberLazyListState()
-            // 主图切页：胶片直接到位（不做动画），避免"动画进行中跳过 → 两
-            // 边错位"，也避免动画结束被当成用户拖动。
-            // 页码来自胶片时，不要再把胶片滚去"让这张变成第一可见项"——那会让胶片在松手后跳一下。
-            var pageFromStrip by remember { mutableStateOf(-1) }
+            // 只有一个方向：主图停稳 → 胶片跟随。胶片不回写主图，所以不存在互抢。
             LaunchedEffect(strip) {
                 snapshotFlow { pagerState.settledPage }.collect { page ->
-                    if (page == pageFromStrip) {
-                        pageFromStrip = -1
-                    } else if (strip.firstVisibleItemIndex != page) {
+                    if (strip.firstVisibleItemIndex != page) {
                         runCatching { strip.animateScrollToItem(page) }
-                    }
-                }
-            }
-            // 只有手指拖过胶片才回写主图：程序滚动（主图切页引起）不参与，否则会乱跳。
-            var userScrolledStrip by remember { mutableStateOf(false) }
-            LaunchedEffect(strip) {
-                strip.interactionSource.interactions.collect { interaction ->
-                    when (interaction) {
-                        is androidx.compose.foundation.interaction.DragInteraction.Start -> userScrolledStrip = true
-                        else -> Unit
-                    }
-                }
-            }
-            LaunchedEffect(strip) {
-                snapshotFlow { strip.isScrollInProgress }.collect { scrolling ->
-                    if (scrolling || !userScrolledStrip) return@collect
-                    userScrolledStrip = false
-                    val info = strip.layoutInfo
-                    val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
-                    val page = info.visibleItemsInfo
-                        .minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - center) }
-                        ?.index
-                    if (page != null && page != pagerState.currentPage) {
-                        pageFromStrip = page
-                        runCatching { pagerState.scrollToPage(page) }
                     }
                 }
             }
