@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -216,6 +217,8 @@ private fun SiteImagePager(
     HorizontalPager(
         state = pagerState,
         pageSpacing = 10.dp,
+        // 预载左右各一页：滑到下一张时已经解码好，避免每滑一次卡一下。
+        beyondViewportPageCount = 1,
         // 对称留白：原来只留右侧，最后一张顶到边缘、圆角被裁掉。
         contentPadding = PaddingValues(horizontal = 2.dp),
         modifier = Modifier.fillMaxWidth(),
@@ -262,7 +265,13 @@ private fun SiteImageCard(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
-    val bitmap = rememberChatImageBitmap(imagePath, maxDimensionPx = 1600)
+    // 卡片宽约 320dp：3 倍屏 ≈960px、4 倍屏 ≈1280px。以前固定 1600px 属于过量解码，
+    // 内存是平方级；按屏幕真实像素解码，观感不变、首帧更快。
+    val density = LocalDensity.current
+    val decodePx = remember(density) {
+        with(density) { 320.dp.toPx() }.toInt().coerceIn(800, 1280)
+    }
+    val bitmap = rememberChatImageBitmap(imagePath, maxDimensionPx = decodePx)
     val title = item.optString("title")
     val subtitle = item.optString("subtitle")
     val meta = item.optString("meta")

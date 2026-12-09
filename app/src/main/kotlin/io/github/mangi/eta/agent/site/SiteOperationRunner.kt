@@ -1378,7 +1378,6 @@ internal class SiteOperationRunner(
         val itemTemplate = card.optJSONObject("item")
         if (itemTemplate != null && items is JSONArray) {
             val rendered = JSONArray()
-            var downloadedImages = 0
             // 卡片可声明 image_budget_mb；不写就用默认的 24MB。
             val budgetMb = card.optDouble("image_budget_mb", 0.0)
             val budgetTotal = if (budgetMb > 0.0) {
@@ -1387,6 +1386,8 @@ internal class SiteOperationRunner(
                 IMAGE_BUDGET_BYTES
             }
             var budgetLeft = budgetTotal
+            // 先只拼文本、记下要下载的图，稍后并发下载：串行时 20 张图就是 20 个 RTT。
+            val pendingImages = mutableListOf<Triple<Int, JSONObject, String>>()
             for (index in 0 until minOf(items.length(), MAX_CARD_ITEMS)) {
                 val element = items.opt(index)
                 val scoped = values + mapOf(
@@ -1395,20 +1396,47 @@ internal class SiteOperationRunner(
                 )
                 val item = renderItem(itemTemplate, element, scoped)
                 val image = item.optString("image")
-                if (image.isNotBlank() && downloadedImages < MAX_DOWNLOADED_IMAGES && budgetLeft > 0) {
-                    val downloaded = downloadImage(CardImageRewrite.apply(card.optJSONArray("image_rewrite"), image), budgetLeft)
-                    if (downloaded != null) {
-                        item.put("image", downloaded.first)
-                        downloadedImages += 1
-                        budgetLeft -= downloaded.second
-                    } else {
-                        item.remove("image")
-                    }
+                if (image.isNotBlank() && pendingImages.size < MAX_DOWNLOADED_IMAGES && budgetLeft > 0) {
+                    pendingImages += Triple(
+                        rendered.length(),
+                        item,
+                        CardImageRewrite.apply(card.optJSONArray("image_rewrite"), image),
+                    )
                 } else if (image.isNotBlank()) {
                     // 超过下载额度：保留远程地址但标出来，UI 会显示占位。
                     item.put("image_remote_only", true)
                 }
                 rendered.put(item)
+            }
+
+            var downloadedImages = 0
+            if (pendingImages.isNotEmpty()) {
+                val budget = java.util.concurrent.atomic.AtomicLong(budgetLeft)
+                val pool = java.util.concurrent.Executors.newFixedThreadPool(
+                    minOf(IMAGE_DOWNLOAD_CONCURRENCY, pendingImages.size),
+                )
+                val futures = pendingImages.map { (index, _, url) ->
+                    index to pool.submit(
+                        java.util.concurrent.Callable {
+                            val left = budget.get()
+                            if (left <= 0L) return@Callable null
+                            downloadImage(url, left)?.also { budget.addAndGet(-it.second) }
+                        },
+                    )
+                }
+                futures.forEach { (index, future) ->
+                    // 单张失败只影响那一张，不能让整次操作失败。
+                    val result = runCatching { future.get() }.getOrNull()
+                    val item = rendered.optJSONObject(index) ?: return@forEach
+                    if (result != null) {
+                        item.put("image", result.first)
+                        downloadedImages += 1
+                    } else {
+                        item.remove("image")
+                    }
+                }
+                pool.shutdown()
+                budgetLeft = budget.get()
             }
             output.put("items", rendered)
             if (items.length() > MAX_CARD_ITEMS) {
@@ -1694,6 +1722,9 @@ internal class SiteOperationRunner(
          * 卡片里可以用 `image_budget_mb` 单独调，说明里也会写清楚实际值。
          */
         const val IMAGE_BUDGET_BYTES = 24L * 1024 * 1024
+
+        /** 卡片配图下载并发数：4 足够快，再高对站点和图床不友好。 */
+        const val IMAGE_DOWNLOAD_CONCURRENCY = 4
     }
 }
 
