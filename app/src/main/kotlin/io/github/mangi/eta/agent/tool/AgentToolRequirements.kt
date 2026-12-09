@@ -47,6 +47,8 @@ internal object AgentToolRequirements {
             "profile_list", "profile_read", "profile_update", "profile_create", "profile_apply",
             "site_list", "site_add", "site_set_enabled", "site_remove",
             "site_read", "site_update", "site_restore",
+            // 这三个之前只靠 site_ 前缀兜底：能用，但依赖表里没登记。
+            "site_test", "site_schema", "site_set_secret",
         )
         register(
             RootRequirement.PARTIAL,

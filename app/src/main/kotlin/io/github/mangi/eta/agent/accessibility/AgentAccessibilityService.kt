@@ -892,7 +892,7 @@ class AgentAccessibilityService : AccessibilityService() {
                 selectionStart = node.textSelectionStart,
                 selectionEnd = node.textSelectionEnd,
             ) ?: return@runAccessibilityQuery TextInsertionPreparation.Rejected(
-                NodeActionResult.failure("TEXT_SELECTION_UNAVAILABLE", "当前输入框未提供可靠光标或选区；请用 replace_text 提供完整值"),
+                NodeActionResult.failure("TEXT_SELECTION_UNAVAILABLE", "当前输入框未提供可靠光标或选区；请用 type_text（mode=replace）提供完整值"),
             )
             TextInsertionPreparation.Ready(node, plan.text, plan.cursor, connectionToken)
         } ?: TextInsertionPreparation.Rejected(
