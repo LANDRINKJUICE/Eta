@@ -449,7 +449,7 @@ internal class SiteOperationRunner(
             applyOutputs(step, payload, values)
             trace?.add(traceRecord(step, prepared, payload.status, null))
             payload
-        }.getOrElse { error ->
+        }.recoverCatching { error ->
             // 给这一层的失败补上 stage，调用方一眼知道是断言、取值还是解析出的问题。
             if (error is SiteOperationException && error.stage == null) {
                 throw SiteOperationException(error.code, error.message ?: error.code, stageForCode(error.code))
