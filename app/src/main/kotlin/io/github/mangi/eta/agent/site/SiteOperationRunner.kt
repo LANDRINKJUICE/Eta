@@ -475,106 +475,12 @@ internal class SiteOperationRunner(
             else -> value.take(4) + "…(" + value.length + " 字符)"
         }
 
+    /** 发请求前的缺参/缺密钥检查；规则在 [SitePrecheck]（纯函数，有单测覆盖）。 */
     private fun checkUnresolved(
         operation: SiteOperation,
         step: JSONObject,
         values: Map<String, String>,
-    ): String? {
-        val templates = mutableListOf<String>()
-        templates += step.optString("url").ifBlank { operation.request.url }
-        val query = step.optJSONObject("query")
-        if (query != null) {
-            query.keys().forEach { templates += query.optString(it) }
-        } else {
-            operation.request.query.values.forEach { templates += it }
-        }
-        templates += bodyTemplateOf(operation, step)
-        templates += step.optString("sign_source").ifBlank { operation.request.signSource }
-        step.optJSONObject("headers")?.let { headers ->
-            headers.keys().forEach { templates += headers.optString(it) }
-        }
-
-        // sign_inputs 的键是"签名表达式里要用的变量名"，不是调用参数——
-        // 以前把它的值当模板扫，会把 `${secret.x}` 误报成"缺参数 x"。这里只把它当作"可用变量"。
-        val signInputsObject = step.optJSONObject("sign_inputs")
-            ?: JSONObject().also { obj -> operation.request.signInputs.forEach { (k, v) -> obj.put(k, v) } }
-        val signInputKeys = signInputsObject.keys().asSequence().toSet()
-
-        val templateMissing = templates
-            .flatMap { Template.unresolved(it, values) }
-            .filter { it !in DERIVED_KEYS && it !in signInputKeys }
-
-        // 密钥：没设 / 设了但为空，都要说清楚——空值会静默发出空 token，表现为 401/400。
-        val secretNames = templates.flatMap { secretRefsIn(it) }.distinct()
-        val secretMissing = secretNames
-            .filter { values["secret.$it"] == null }
-            .map { "secret.$it" }
-        val secretBlank = secretNames.filter { values["secret.$it"].isNullOrEmpty() && values.containsKey("secret.$it") }
-
-        val missing = (templateMissing + secretMissing).distinct()
-        if (missing.isEmpty() && secretBlank.isEmpty()) return null
-        val capturedMissing = missing.filter { it.startsWith("v.") }
-        val others = missing.filterNot { it.startsWith("secret.") || it.startsWith("v.") }
-        val detail = buildString {
-            if (capturedMissing.isNotEmpty()) {
-                append("缺少上一步捕获的变量：").append(capturedMissing.joinToString("、"))
-                    .append("；检查前面步骤的 outputs 是否提供了它。")
-            }
-            if (others.isNotEmpty()) {
-                if (isNotEmpty()) append(" ")
-                val required = SiteArguments.required(operation)
-                val declared = SiteArguments.defaults(operation).keys + required
-                val undeclared = others.filter { it !in declared && !it.startsWith("p.") }
-                append("缺少参数：").append(others.joinToString("、")).append("。")
-                if (required.isNotEmpty()) append("必填：").append(required.joinToString("、")).append("。")
-                if (undeclared.isNotEmpty()) {
-                    append("其中 ").append(undeclared.joinToString("、"))
-                        .append(" 没在 parameters 里声明，检查定义是否漏写。")
-                }
-            }
-            if (secretMissing.isNotEmpty() || secretBlank.isNotEmpty()) {
-                if (isNotEmpty()) append(" ")
-                if (secretMissing.isNotEmpty()) {
-                    append("缺少密钥：").append(secretMissing.joinToString("、"))
-                }
-                if (secretBlank.isNotEmpty()) {
-                    if (secretMissing.isNotEmpty()) append("；")
-                    append("密钥为空：").append(secretBlank.joinToString("、") { "secret.$it" })
-                }
-                append("。请向用户索取后调用 site_set_secret 设置（key 用不带 secret. 的名字，例如 secret.api_key → key=api_key）。")
-                // 名字写错（大小写/下划线）是最常见的坑：把"你已有但名字不一样"的键点出来。
-                val available = values.keys.filter { it.startsWith("secret.") }.map { it.removePrefix("secret.") }
-                val nearMiss = (secretMissing + secretBlank.map { it })
-                    .map { it.removePrefix("secret.") }
-                    .mapNotNull { want ->
-                        val normalized = want.lowercase().replace("_", "")
-                        val hit = available.firstOrNull { it.lowercase().replace("_", "") == normalized && it != want }
-                        if (hit == null) null else "定义要「$want」，你设的是「$hit」"
-                    }
-                    .distinct()
-                if (nearMiss.isNotEmpty()) {
-                    append(" 注意：").append(nearMiss.joinToString("；")).append("。")
-                }
-            }
-        }
-        return detail
-    }
-
-    /** 找出文本里所有 `${secret.名字}` 的名字（纯扫描，不用正则，避开 ICU 的坑）。 */
-    private fun secretRefsIn(text: String): List<String> {
-        val prefix = "\${secret."
-        val names = mutableListOf<String>()
-        var index = text.indexOf(prefix)
-        while (index >= 0) {
-            val start = index + prefix.length
-            val end = text.indexOf('}', start)
-            if (end < 0) break
-            val name = text.substring(start, end)
-            if (name.isNotEmpty() && name.all { it.isLetterOrDigit() || it == '_' }) names += name
-            index = text.indexOf(prefix, end)
-        }
-        return names
-    }
+    ): String? = SitePrecheck.missing(operation, step, values)
 
     private fun resolveHeaders(step: JSONObject, values: Map<String, String>): Map<String, String> {
         val headers = step.optJSONObject("headers") ?: return emptyMap()
@@ -733,9 +639,11 @@ internal class SiteOperationRunner(
         val expr = step.optString("sign_expr").ifBlank { operation.request.signExpr }.trim()
         if (expr.isNotEmpty()) {
             val exprVars = values.toMutableMap()
-            val inputs = step.optJSONObject("sign_inputs")
-                ?: JSONObject().also { obj -> operation.request.signInputs.forEach { (k, v) -> obj.put(k, v) } }
-            inputs.keys().forEach { key -> exprVars[key] = Template.apply(inputs.optString(key), values) }
+            // 签名变量自身的问题（引用了没有值的 secret、或解析为空）先拦下，别算出一个假签名。
+            SitePrecheck.signInputsProblem(operation, step, values)?.let { return it }
+            SitePrecheck.resolveSignInputs(operation, step, values).forEach { (key, value) ->
+                exprVars[key] = value
+            }
             // 表达式里用了没有值的变量：必须拦下，否则会算出一个"看起来对"的签名照发。
             // 放在求值前检查，且只认"真的没有"——sign_inputs 的键、派生量都算有值。
             val missingVars = SignExpression.referencedNames(expr).filter { it !in exprVars }

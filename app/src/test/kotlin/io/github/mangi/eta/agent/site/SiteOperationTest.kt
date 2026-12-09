@@ -498,6 +498,83 @@ class SiteOperationTest {
         assertTrue(keys.containsAll(listOf("api_key", "api_secret", "email", "password")))
     }
 
+    // ---- 文档里反复出现的 sign_inputs 误报：这里逐条钉死 ----
+
+    private fun stepOf(operation: SiteOperation): JSONObject = JSONObject().apply {
+        put("url", operation.request.url)
+        put("headers", JSONObject().also { obj -> operation.request.headers.forEach { (k, v) -> obj.put(k, v) } })
+        put(
+            "sign_inputs",
+            JSONObject().also { obj -> operation.request.signInputs.forEach { (k, v) -> obj.put(k, v) } },
+        )
+        operation.request.body?.let { put("body", it) }
+    }
+
+    private fun signatureOperation(): SiteOperation {
+        val site = site("demo", "演示")
+        val json = JSONObject(
+            """{"operations":[{"name":"sig","request":{"mode":"http","url":"https://demo.com/x",
+               "headers":{"X-Sig":"${'$'}{k}"},
+               "sign_expr":"md5(path + k)",
+               "sign_inputs":{"k":"${'$'}{secret.mykey}"},
+               "sign_target":"header:X-Sig"}}]}""",
+        )
+        val errors = mutableListOf<String>()
+        val parsed = SiteOperationParser.parse(site, json, errors)
+        assertEquals(emptyList<String>(), errors)
+        return parsed.first()
+    }
+
+    @Test
+    fun `sign_inputs variables are never reported as missing params`() {
+        // 文档场景：sign_inputs 提供 k，header 里用 ${k}，sign_expr 用 k。
+        // 以前会误报「缺少参数：k，其中 k 没在 parameters 里声明」。
+        val operation = signatureOperation()
+        val values = mapOf("path" to "/x", "secret.mykey" to "S")
+        assertNull(SitePrecheck.missing(operation, stepOf(operation), values))
+        assertNull(SitePrecheck.signInputsProblem(operation, stepOf(operation), values))
+    }
+
+    @Test
+    fun `missing secret is reported as secret not param`() {
+        val operation = signatureOperation()
+        val message = SitePrecheck.signInputsProblem(operation, stepOf(operation), mapOf("path" to "/x")).orEmpty()
+        assertTrue("应指出缺的密钥：$message", message.contains("secret.mykey"))
+        assertFalse("不能把签名变量当缺参数：$message", message.contains("缺少参数：k"))
+    }
+
+    @Test
+    fun `blank secret is reported as empty instead of silently sent`() {
+        val operation = signatureOperation()
+        val message = SitePrecheck.signInputsProblem(
+            operation,
+            stepOf(operation),
+            mapOf("path" to "/x", "secret.mykey" to ""),
+        ).orEmpty()
+        assertTrue("空密钥必须报出来：$message", message.contains("签名变量为空"))
+    }
+
+    @Test
+    fun `secret name near miss is hinted`() {
+        // 定义要 apiKey，用户设的是 api_key：要直接说清是名字写错。
+        val site = site("demo2", "演示2")
+        val json = JSONObject(
+            """{"operations":[{"name":"sig","request":{"mode":"http","url":"https://demo2.com/x",
+               "headers":{"X-Sig":"${'$'}{apiKey}"},
+               "sign_expr":"md5(path + apiKey)",
+               "sign_inputs":{"apiKey":"${'$'}{secret.apiKey}"},
+               "sign_target":"header:X-Sig"}}]}""",
+        )
+        val errors = mutableListOf<String>()
+        val operation = SiteOperationParser.parse(site, json, errors).first()
+        val message = SitePrecheck.signInputsProblem(
+            operation,
+            stepOf(operation),
+            mapOf("path" to "/x", "secret.api_key" to "S"),
+        ).orEmpty()
+        assertTrue("应提示名字不一致：$message", message.contains("定义要「apiKey」，你设的是「api_key」"))
+    }
+
     @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
