@@ -289,6 +289,13 @@ internal object SiteOperationParser {
                 pagination = item.optJSONObject("pagination")?.takeIf { it.length() > 0 },
             )
         }
+        // 同站点内工具名必须唯一：重名会让后一个操作永远调不到。
+        result.groupBy { it.toolName() }
+            .filterValues { it.size > 1 }
+            .keys
+            .forEach { duplicate ->
+                errors += "operations 里有重复的工具名「$duplicate」；两个操作会互相覆盖，改 name 或 tool_name"
+            }
         return result
     }
 

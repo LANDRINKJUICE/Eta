@@ -1352,6 +1352,9 @@ internal class SiteOperationRunner(
             "links" -> linkLines(operation, items, values)
             else -> if (items == null) "" else items.toString()
         }
+        if (operation.request.output == "links" && operation.card?.optJSONObject("item") == null) {
+            envelope.put("output_note", "output=links 需要 card.item 提供 title/link 模板，已回退为原始数据")
+        }
         envelope.put("data", if (rawData.isEmpty()) JSONObject.NULL else rawData.take(6_000))
         // 直接给一份 preview 与完整长度：调用方（site_test / 界面）不必再去猜字段名。
         // 之前 SiteTester 读 data、runSiteTest 又读 preview，中间断过一次，试跑看不到数据。
@@ -1383,6 +1386,17 @@ internal class SiteOperationRunner(
         values: Map<String, String>,
         text: String,
     ): JSONObject {
+        // 正文模式下同样要认风控页：否则会把验证页 HTML 当成内容交给模型。
+        captchaMarker(text)?.let { marker ->
+            return failure(
+                operation,
+                "SITE_CAPTCHA",
+                "站点返回了验证/风控页面（命中「$marker」），不是正文",
+                "extract",
+            ).put("http_status", payload.status)
+                .put("body_preview", text.take(400))
+                .put("needs_user", true)
+        }
         val preview = text.take(PREVIEW_CHARS)
         return JSONObject()
             .put("ok", true)
@@ -1391,14 +1405,20 @@ internal class SiteOperationRunner(
             .put("http_status", payload.status)
             .put(
                 "model_text",
-                Template.apply(
+                resolveValue(
                     operation.modelText,
+                    null,
                     values + mapOf("count" to "0", "status" to payload.status.toString()),
                 ).ifBlank { preview.take(200) },
             )
             .put("text", text.take(6_000))
             .put("preview", preview)
             .put("preview_chars", text.length)
+            .apply {
+                if (operation.extract.isNotBlank()) {
+                    put("output_note", "result_format=text 时 extract 不生效；要按字段取请改回 json")
+                }
+            }
     }
 
     /** `output=links`：按 card.item 的 title/link 模板拼成"标题 — 链接"行。 */
@@ -1481,7 +1501,12 @@ internal class SiteOperationRunner(
                             if (fallback <= 0L || urls.second.isBlank() || urls.second == urls.first) {
                                 return@Callable null
                             }
-                            downloadImage(urls.second, fallback)?.also { budget.addAndGet(-it.second) }
+                            downloadImage(urls.second, fallback)?.also { downloaded ->
+                                budget.addAndGet(-downloaded.second)
+                                io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_image_fallback") {
+                                    "改写后的图片地址下载失败，已回退原图：${urls.first}"
+                                }
+                            }
                         },
                     )
                 }

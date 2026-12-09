@@ -616,6 +616,19 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `duplicate tool names are rejected`() {
+        val site = site("demo6", "演示6")
+        val json = JSONObject(
+            """{"operations":[
+               {"name":"a","request":{"mode":"http","url":"https://demo6.com/a","tool_name":"same_name"}},
+               {"name":"b","request":{"mode":"http","url":"https://demo6.com/b","tool_name":"same_name"}}]}""",
+        )
+        val errors = mutableListOf<String>()
+        SiteOperationParser.parse(site, json, errors)
+        assertTrue(errors.any { it.contains("重复的工具名") })
+    }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",
