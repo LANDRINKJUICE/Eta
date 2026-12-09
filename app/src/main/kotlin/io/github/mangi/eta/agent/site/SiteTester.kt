@@ -67,6 +67,9 @@ internal object SiteTester {
             failure("TEST_FAILED", error.message ?: "试跑失败")
         } finally {
             runCatching { transport.close() }
+            // 试跑用的是一次性会话：用完就释放它的 WebView，否则每试跑一个站点就多留一个
+            // （每个几十 MB），几个站点下来会把内存吃紧到卡死。
+            runCatching { BrowserSessionRegistry.releaseIdlePage("site-test-$siteId") }
         }
     }
 

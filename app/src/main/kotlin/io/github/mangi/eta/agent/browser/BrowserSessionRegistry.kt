@@ -50,6 +50,11 @@ internal object BrowserSessionRegistry {
         collectRemovedPages()
     }
 
+    /** 释放某个会话的页面（保留会话本身）。站点试跑这类一次性会话用完就放，别把 WebView 攒在内存里。 */
+    fun releaseIdlePage(sessionKey: String) = onMain {
+        synchronized(lock) { entries[sessionKey]?.session?.releaseIdlePage() }
+    }
+
     fun releaseIdlePages() = onMain {
         synchronized(lock) {
             entries.values.filter { it.runs.isEmpty() }.forEach { it.session.releaseIdlePage() }
