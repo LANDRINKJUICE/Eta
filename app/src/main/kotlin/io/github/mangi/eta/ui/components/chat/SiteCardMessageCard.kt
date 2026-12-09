@@ -20,11 +20,11 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
@@ -203,10 +203,10 @@ private fun SiteGalleryCard(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val previewer = LocalChatImagePreviewer.current
-
     val pagerState = rememberPagerState(pageCount = { imagePaths.size })
     val index = pagerState.currentPage.coerceIn(0, (imagePaths.size - 1).coerceAtLeast(0))
     val haptics = LocalHapticFeedback.current
+    // 反馈要在"滑过一张的瞬间"，不是松手后：currentPage 在中途越过中点时就会变。
     var lastHapticPage by remember(imagePaths.firstOrNull()) { mutableStateOf(-1) }
     LaunchedEffect(index) {
         if (imagePaths.size > 1 && index != lastHapticPage) {
@@ -214,8 +214,8 @@ private fun SiteGalleryCard(
             lastHapticPage = index
         }
     }
-
     val currentPath = imagePaths.getOrNull(index)
+
     val item = visual.firstOrNull { it.imagePath == currentPath }?.item
         ?: visual.firstOrNull()?.item
         ?: JSONObject()
@@ -227,6 +227,7 @@ private fun SiteGalleryCard(
         meta.takeIf { it.isNotBlank() },
     ).joinToString("  ·  ")
     val link = item.optString("link").takeIf { it.isNotBlank() }
+
     var saving by remember { mutableStateOf(false) }
 
     val surfaceBg = MiuixTheme.colorScheme.surfaceContainerHigh
@@ -343,59 +344,30 @@ private fun SiteGalleryCard(
 
         if (imagePaths.size > 1) {
             val strip = rememberLazyListState()
-            // 胶片当 scrubber：拖动时按"视口中心那张"实时切主图（相册就是这样）。
-            // 记录来源，避免主图跟着再把这页滚到最左（那会表现为松手后跳一下）。
-            val thumbWidth = 48.dp
-            var draggingStrip by remember { mutableStateOf(false) }
-            var userScrolledStrip by remember { mutableStateOf(false) }
-            LaunchedEffect(strip) {
-                strip.interactionSource.interactions.collect { interaction ->
-                    when (interaction) {
-                        is androidx.compose.foundation.interaction.DragInteraction.Start -> {
-                            draggingStrip = true
-                            userScrolledStrip = true
-                        }
-                        is androidx.compose.foundation.interaction.DragInteraction.Stop,
-                        is androidx.compose.foundation.interaction.DragInteraction.Cancel -> draggingStrip = false
-                    }
+            // 防止"主图切→胶片滚→胶片滚又回写主图"的自激循环。
+            var stripDrivenByPager by remember { mutableStateOf(false) }
+            LaunchedEffect(index) {
+                if (strip.firstVisibleItemIndex != index) {
+                    stripDrivenByPager = true
+                    runCatching { strip.animateScrollToItem(index) }
+                    stripDrivenByPager = false
                 }
             }
-            // 拖动过程中：每过一张，主图立刻切（实时跟手）。
-            fun stripPage(): Int = when {
-                !strip.canScrollForward -> imagePaths.lastIndex
-                !strip.canScrollBackward -> 0
-                else -> strip.firstVisibleItemIndex
-            }
-            LaunchedEffect(strip) {
-                // 只要这次滚动是用户发起的（拖动 + 之后的惯性），主图都实时跟。
-                snapshotFlow { if (userScrolledStrip) stripPage() else -1 }
-                    .collect { page ->
-                        if (page >= 0 && page != pagerState.currentPage) {
-                            runCatching { pagerState.scrollToPage(page) }
-                        }
-                    }
-            }
-            // 快速一甩的惯性结束后再对齐一次：这样甩到底就是最后一张，不用手动点。
-            LaunchedEffect(strip) {
-                snapshotFlow { strip.isScrollInProgress }.collect { scrolling ->
-                    if (scrolling || !userScrolledStrip) return@collect
-                    userScrolledStrip = false
-                    val page = stripPage()
-                    if (page != pagerState.currentPage) {
-                        runCatching { pagerState.scrollToPage(page) }
-                    }
+            // 胶片拖动时逐张切主图（不是等松手），滑起来才有"跟着走"的手感。
+            // 首尾按"还能不能滚"判断：firstVisibleItemIndex 到不了最后一张，滚到头就取首/尾。
+            LaunchedEffect(strip.firstVisibleItemIndex) {
+                val page = when {
+                    !strip.canScrollForward -> imagePaths.lastIndex
+                    !strip.canScrollBackward -> 0
+                    else -> strip.firstVisibleItemIndex
                 }
-            }
-            // 主图停稳 → 胶片跟随；用户操作胶片期间不抢。
-            LaunchedEffect(strip) {
-                snapshotFlow { pagerState.settledPage }.collect { page ->
-                    if (!draggingStrip && !userScrolledStrip && strip.firstVisibleItemIndex != page) {
-                        runCatching { strip.animateScrollToItem(page) }
-                    }
+                if (!stripDrivenByPager && page != pagerState.currentPage) {
+                    runCatching { pagerState.scrollToPage(page) }
                 }
             }
             LazyRow(
                 state = strip,
+                flingBehavior = rememberSnapFlingBehavior(lazyListState = strip),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 10.dp),
@@ -410,7 +382,7 @@ private fun SiteGalleryCard(
                     val thumb = rememberChatImageBitmap(imagePaths[position], maxDimensionPx = 160)
                     Box(
                         modifier = Modifier
-                            .size(width = thumbWidth, height = 64.dp)
+                            .size(width = 48.dp, height = 64.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(frameBg)
                             .border(
