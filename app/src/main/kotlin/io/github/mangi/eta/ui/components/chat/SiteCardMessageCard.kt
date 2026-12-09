@@ -358,16 +358,20 @@ private fun SiteGalleryCard(
             }
 
             var draggingStrip by remember { mutableStateOf(false) }
+            var userScrolledStrip by remember { mutableStateOf(false) }
             LaunchedEffect(strip) {
                 strip.interactionSource.interactions.collect { interaction ->
                     when (interaction) {
-                        is androidx.compose.foundation.interaction.DragInteraction.Start -> draggingStrip = true
+                        is androidx.compose.foundation.interaction.DragInteraction.Start -> {
+                            draggingStrip = true
+                            userScrolledStrip = true
+                        }
                         is androidx.compose.foundation.interaction.DragInteraction.Stop,
                         is androidx.compose.foundation.interaction.DragInteraction.Cancel -> draggingStrip = false
                     }
                 }
             }
-            // 拖胶片切主图：用"最左可见项"，配合首尾留白与吸附，0 和最后一张都能到。
+            // 拖动过程中：每过一张，主图立刻切（实时跟手）。
             LaunchedEffect(strip) {
                 snapshotFlow { if (draggingStrip) strip.firstVisibleItemIndex else -1 }
                     .collect { page ->
@@ -376,10 +380,21 @@ private fun SiteGalleryCard(
                         }
                     }
             }
-            // 主图停稳 → 胶片跟随；用户正在拖胶片时不抢。
+            // 快速一甩的惯性结束后再对齐一次：这样甩到底就是最后一张，不用手动点。
+            LaunchedEffect(strip) {
+                snapshotFlow { strip.isScrollInProgress }.collect { scrolling ->
+                    if (scrolling || !userScrolledStrip) return@collect
+                    userScrolledStrip = false
+                    val page = strip.firstVisibleItemIndex
+                    if (page != pagerState.currentPage) {
+                        runCatching { pagerState.scrollToPage(page) }
+                    }
+                }
+            }
+            // 主图停稳 → 胶片跟随；用户操作胶片期间不抢。
             LaunchedEffect(strip) {
                 snapshotFlow { pagerState.settledPage }.collect { page ->
-                    if (!draggingStrip && strip.firstVisibleItemIndex != page) {
+                    if (!draggingStrip && !userScrolledStrip && strip.firstVisibleItemIndex != page) {
                         runCatching { strip.animateScrollToItem(page) }
                     }
                 }
