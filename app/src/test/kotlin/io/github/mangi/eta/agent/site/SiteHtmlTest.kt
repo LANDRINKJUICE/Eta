@@ -176,7 +176,7 @@ class SiteHtmlTest {
 
     @Test
     fun `invalid field regex names the offending field`() {
-        val error = failure("<li>a</li>", spec("""{"items":"<li>(.*?)</li>","fields":{"image":"([a-z"}}"""))
+        val error = failure("<li>a</li>", spec("""{"items":"<li>(.*?)</li>","fields":{"image":"re:([a-z"}}"""))
 
         assertEquals("SITE_HTML_BAD_REGEX", error.code)
         assertEquals("image", error.detail.getString("field"))

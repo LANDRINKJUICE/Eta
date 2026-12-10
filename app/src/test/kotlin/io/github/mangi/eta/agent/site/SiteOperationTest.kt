@@ -441,7 +441,7 @@ class SiteOperationTest {
         assertTrue(missingErrors.any { it.contains("steps") })
 
         // 未知 mode 仍然要拒绝
-        val bad = JSONObject("""{"operations":[{"name":"x","request":{"mode":"teleport","url":"https://e.com"}}]}""")
+        val bad = JSONObject("""{"operations":[{"name":"xx","request":{"mode":"teleport","url":"https://e.com"}}]}""")
         val badErrors = mutableListOf<String>()
         SiteOperationParser.parse(site, bad, badErrors)
         assertTrue(badErrors.any { it.contains("http") })
@@ -774,7 +774,7 @@ class SiteOperationTest {
     fun `invalid output is rejected`() {
         val site = site("demo5", "演示5")
         val json = JSONObject(
-            """{"operations":[{"name":"x","request":{"mode":"http","url":"https://demo5.com/p","output":"html"}}]}""",
+            """{"operations":[{"name":"xx","request":{"mode":"http","url":"https://demo5.com/p","output":"html"}}]}""",
         )
         val errors = mutableListOf<String>()
         SiteOperationParser.parse(site, json, errors)
@@ -987,7 +987,7 @@ class SiteOperationTest {
         assertEquals("search_images", operation.capability)
 
         val both = JSONObject(
-            """{"operations":[{"name":"x","capability":"web_search",
+            """{"operations":[{"name":"xx","capability":"web_search",
                "tool_name":"my_search","request":{"mode":"http","url":"https://demo14.com/a"}}]}""",
         )
         val bothErrors = mutableListOf<String>()
@@ -995,7 +995,7 @@ class SiteOperationTest {
         assertTrue(bothErrors.any { it.contains("SITE_CAPABILITY_INVALID") })
 
         val bad = JSONObject(
-            """{"operations":[{"name":"x","capability":"nope",
+            """{"operations":[{"name":"xx","capability":"nope",
                "request":{"mode":"http","url":"https://demo14.com/a"}}]}""",
         )
         val badErrors = mutableListOf<String>()
@@ -1075,7 +1075,7 @@ class SiteOperationTest {
         val blocks = Regex("```json\\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(text)
             .map { it.groupValues[1] }
             .toList()
-        assertEquals("示例文档应当正好三份站点 JSON", 3, blocks.size)
+        assertEquals("示例文档应当正好四份站点 JSON", 4, blocks.size)
         blocks.forEachIndexed { index, block ->
             val json = JSONObject(block)
             assertEquals("第 ${index + 1} 份示例的 eta_site 必须是 1", 1, json.optInt("eta_site"))
