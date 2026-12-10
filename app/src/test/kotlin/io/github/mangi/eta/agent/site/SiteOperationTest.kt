@@ -744,7 +744,7 @@ class SiteOperationTest {
     /** site_schema 里给模型抄的例子必须真的能解析，否则模型照抄就导入失败。 */
     @Test
     fun `schema examples stay parseable`() {
-        val examples = SiteTools.EXAMPLES
+        val examples = EXAMPLES
         assertTrue("site_schema 至少要有 5 个例子", examples.length() >= 5)
         for (index in 0 until examples.length()) {
             val entry = examples.getJSONObject(index)
@@ -763,8 +763,8 @@ class SiteOperationTest {
     /** html 例子的正则要真能在形似 HN 的片段上拆出条目，否则等于给了一个跑不通的样板。 */
     @Test
     fun `html example regex actually matches a realistic snippet`() {
-        val htmlSpec = (0 until SiteTools.EXAMPLES.length())
-            .map { SiteTools.EXAMPLES.getJSONObject(it) }
+        val htmlSpec = (0 until EXAMPLES.length())
+            .map { EXAMPLES.getJSONObject(it) }
             .first { it.getString("key") == "html_list" }
             .getJSONObject("operation")
             .getJSONObject("html")
