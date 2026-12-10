@@ -7,9 +7,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.site.SiteArguments
+import io.github.mangi.eta.agent.site.SiteCapabilityBinding
 import io.github.mangi.eta.agent.site.SiteOperation
 import io.github.mangi.eta.agent.site.SiteTester
 import io.github.mangi.eta.data.model.WebToolBackend
+import io.github.mangi.eta.data.repository.WebToolsSettingsRepository
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -79,12 +81,63 @@ internal class CapabilityDetailState(
         selectedSource = source
         sourcePicked = true
         result = null
+        persistSource(source)
     }
 
     fun selectSite(siteId: String) {
         selectedSiteId = siteId
         sitePicked = true
         result = null
+        if (selectedSource == CapabilitySource.Sites) persistSource(CapabilitySource.Sites)
+    }
+
+    /**
+     * 来源切换必须真的生效：内置/DeepSeek/自定义写回 WebToolsSettings；
+     * 站点来源把 capability 写进站点操作；切回内置就清掉声明。
+     */
+    private fun persistSource(source: CapabilitySource) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val capabilityName = when (capability) {
+                        CapabilityKind.Search -> "web_search"
+                        CapabilityKind.Read -> "fetch_url"
+                        CapabilityKind.Image -> "search_images"
+                    }
+                    if (source == CapabilitySource.Sites) {
+                        val site = sites.firstOrNull { it.id == selectedSiteId }
+                        val operation = site?.gallery ?: site?.primary
+                        if (site != null && operation != null) {
+                            SiteCapabilityBinding.bind(context, capabilityName, site.id, operation.name)
+                        }
+                    } else {
+                        // 先清掉站点接管，否则内置来源会被遮蔽。
+                        SiteCapabilityBinding.bind(context, capabilityName, null, null)
+                        if (capability != CapabilityKind.Image) {
+                            val settings = WebToolsSettingsRepository.settings()
+                            val backend = when (source) {
+                                CapabilitySource.DeepSeek -> WebToolBackend.DEEPSEEK
+                                CapabilitySource.Custom -> WebToolBackend.CUSTOM
+                                else -> WebToolBackend.BUILTIN
+                            }
+                            WebToolsSettingsRepository.save(
+                                if (capability == CapabilityKind.Search) {
+                                    settings.copy(searchBackend = backend)
+                                } else {
+                                    settings.copy(fetchBackend = backend)
+                                },
+                            )
+                        }
+                    }
+                }
+                failure = null
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // 写回失败必须让用户看见：否则界面显示"已切换"但实际没变。
+                failure = error.message ?: error.javaClass.simpleName
+            }
+        }
     }
 
     fun test(probeKeyword: String, sample: CapabilityTestResult) {

@@ -14,6 +14,8 @@ internal data class CapabilitySite(
     val name: String,
     /** 第一个带图集卡片的操作；搜图的站点列表只收有它的站点。 */
     val gallery: SiteOperation?,
+    /** 第一个非写操作；搜索/读取接管用它。 */
+    val primary: SiteOperation?,
     val loggedIn: Boolean,
 )
 
@@ -48,6 +50,7 @@ internal suspend fun loadCapabilitySnapshot(context: Context): CapabilitySnapsho
                 id = site.id,
                 name = site.name,
                 gallery = site.operations.firstOrNull { it.card?.optString("kind") == "gallery" },
+                primary = site.operations.firstOrNull { !it.writes },
                 loggedIn = sessions.isLoggedIn(site),
             )
         },

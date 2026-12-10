@@ -554,9 +554,9 @@ private fun SettingsPageContent(
                     onClick = { onNavigate(AppRoute.Skills) },
                 )
                 ArrowPreference(
-                    title = stringResource(R.string.route_sites),
-                    startAction = { SettingsIcon(Icons.Rounded.Language) },
-                    onClick = { onNavigate(AppRoute.Sites) },
+                    title = stringResource(R.string.capability_title),
+                    startAction = { SettingsIcon(Icons.Rounded.TravelExplore) },
+                    onClick = { onNavigate(AppRoute.Capabilities()) },
                 )
                 ArrowPreference(
                     title = stringResource(R.string.route_mcp_servers),
@@ -590,11 +590,6 @@ private fun SettingsPageContent(
                     title = stringResource(R.string.settings_tools_list),
                     startAction = { SettingsIcon(Icons.Rounded.Dashboard) },
                     onClick = { onNavigate(AppRoute.Tools) },
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.web_tools_settings_title),
-                    startAction = { SettingsIcon(Icons.Rounded.TravelExplore) },
-                    onClick = { onNavigate(AppRoute.WebToolsSettings) },
                 )
                 ArrowPreference(
                     title = stringResource(R.string.image_gen_settings_title),
