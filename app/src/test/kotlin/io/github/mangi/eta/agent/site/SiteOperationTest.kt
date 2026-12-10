@@ -741,6 +741,45 @@ class SiteOperationTest {
         assertNull(JsonPath.select(root, "$.data.missing"))
     }
 
+    /** site_schema 里给模型抄的例子必须真的能解析，否则模型照抄就导入失败。 */
+    @Test
+    fun `schema examples stay parseable`() {
+        val examples = SiteTools.EXAMPLES
+        assertTrue("site_schema 至少要有 5 个例子", examples.length() >= 5)
+        for (index in 0 until examples.length()) {
+            val entry = examples.getJSONObject(index)
+            val operation = entry.getJSONObject("operation")
+            val errors = mutableListOf<String>()
+            val parsed = SiteOperationParser.parse(
+                site("example-${entry.getString("key")}", "示例"),
+                JSONObject().put("operations", JSONArray().put(operation)),
+                errors,
+            )
+            assertEquals("例子「${entry.getString("key")}」解析报错：$errors", emptyList<String>(), errors)
+            assertEquals(1, parsed.size)
+        }
+    }
+
+    /** html 例子的正则要真能在形似 HN 的片段上拆出条目，否则等于给了一个跑不通的样板。 */
+    @Test
+    fun `html example regex actually matches a realistic snippet`() {
+        val htmlSpec = (0 until SiteTools.EXAMPLES.length())
+            .map { SiteTools.EXAMPLES.getJSONObject(it) }
+            .first { it.getString("key") == "html_list" }
+            .getJSONObject("operation")
+            .getJSONObject("html")
+        val page = """
+            <table><tbody>
+            <tr class="athing submission" id="1"><td class="title"><span class="titleline"><a href="https://a.example/1">第一条</a></span></td></tr>
+            <tr class="athing submission" id="2"><td class="title"><span class="titleline"><a href="https://a.example/2">第二条</a></span></td></tr>
+            </tbody></table>
+        """.trimIndent()
+        val result = SiteHtml.extract(page, htmlSpec, "https://news.ycombinator.com/")
+        assertEquals(2, result.notes.getInt("items_matched"))
+        assertEquals("第一条", result.items.getJSONObject(0).getString("title"))
+        assertEquals("https://a.example/1", result.items.getJSONObject(0).getString("link"))
+    }
+
     /**
      * 文档里的三份示例必须能被解析器接受：文档和实现一旦漂移，
      * 用户照着抄就会导入失败，这条测试就是防漂移的锚。

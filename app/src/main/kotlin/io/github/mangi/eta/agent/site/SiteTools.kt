@@ -77,6 +77,8 @@ internal class SiteTools(private val context: Context) {
         .put("manual", TEMPLATE_HINT)
         .put("error_fixes", SiteSpec.errorCodes())
         .put("template", SITE_TEMPLATE)
+        .put("examples", EXAMPLES)
+        .put("pitfalls", PITFALLS)
 
     /** 把一个站点导出成可编辑的 JSON，内置站点也能读——这是"改内置接口"的起点。 */
     private fun read(args: JSONObject): JSONObject {
@@ -420,6 +422,140 @@ private val SITE_TEMPLATE = JSONObject(
  * 用 `val` 而不是 `const val`：文本里要出现 `${参数}` 这种字面量，
  * const 只接受编译期常量，无法容纳转义后的模板语法。
  */
+/**
+ * 实测验证过的最小可用例子：每个都能直接 import 跑通。
+ *
+ * 放进来是因为模型只能看到 site_schema——文档在仓库里它读不到，
+ * 光有字段表没有可抄的形状，写出来的东西照样跑不通。
+ */
+internal val EXAMPLES = JSONArray(
+    """
+    [
+      {
+        "key": "html_list",
+        "use": "没有 JSON 接口的网页：正则把页面拆成数组",
+        "operation": {
+          "name": "html_list",
+          "title": "网页列表",
+          "description": "正则拆条目",
+          "request": {"mode": "http", "method": "GET", "url": "https://news.ycombinator.com/"},
+          "html": {
+            "items": "<tr class=\"athing[^\"]*\"[^>]*>(.*?)</tr>",
+            "fields": {
+              "title": "class=\"titleline\"[^>]*>\\s*<a[^>]*>(.*?)</a>",
+              "link": "class=\"titleline\"[^>]*>\\s*<a href=\"(.*?)\""
+            },
+            "resolve_links": true
+          },
+          "card": {"kind": "list", "item": {"title": "${'$'}{item.title}", "link": "${'$'}{item.link}"}},
+          "model_text": "共 ${'$'}{count} 条"
+        }
+      },
+      {
+        "key": "upload_file",
+        "use": "multipart 上传本地文件（文本字段在 form、文件在 files）",
+        "operation": {
+          "name": "upload_file",
+          "title": "上传文件",
+          "description": "multipart 上传",
+          "writes": true,
+          "parameters": {
+            "type": "object",
+            "properties": {"path": {"type": "string"}, "nick": {"type": "string", "default": "eta"}},
+            "required": ["path"]
+          },
+          "request": {
+            "mode": "http", "method": "POST", "url": "https://httpbin.org/post",
+            "body_format": "multipart",
+            "upload": {"fields": {"nickname": "${'$'}{p.nick}"}, "files": {"avatar": "arg:path"}}
+          },
+          "extract": "$",
+          "model_text": "文件：$.files，字段：$.form"
+        }
+      },
+      {
+        "key": "foreach_arg",
+        "use": "对调用参数里的数组逐个请求（单请求也能循环）",
+        "operation": {
+          "name": "batch_detail",
+          "title": "批量取详情",
+          "description": "逐个请求",
+          "parameters": {
+            "type": "object",
+            "properties": {"ids": {"type": "string", "description": "JSON 数组字符串"}},
+            "required": ["ids"]
+          },
+          "request": {
+            "mode": "http", "method": "GET",
+            "url": "https://api.github.com/repos/${'$'}{it}",
+            "foreach": "arg:ids"
+          },
+          "extract": "$[*]",
+          "model_text": "共 ${'$'}{count} 个"
+        }
+      },
+      {
+        "key": "capture_headers",
+        "use": "把响应头取成变量，后续步骤引用",
+        "operation": {
+          "name": "csrf_flow",
+          "title": "取响应头再请求",
+          "description": "两步 flow",
+          "request": {
+            "mode": "http",
+            "flow": [
+              {"id": "first", "method": "GET", "url": "https://httpbin.org/response-headers",
+               "query": {"x-csrf-token": "abc123"},
+               "capture_headers": {"csrf": "x-csrf-token"}},
+              {"id": "second", "method": "GET", "url": "https://httpbin.org/get",
+               "query": {"csrf": "${'$'}{v.csrf}"}}
+            ]
+          },
+          "extract": "$.args",
+          "model_text": "第二步带上的 csrf=$.args.csrf"
+        }
+      },
+      {
+        "key": "rate_limit",
+        "use": "站点限速 + 重试 + 超时",
+        "operation": {
+          "name": "limited_search",
+          "title": "限速搜索",
+          "description": "每分钟最多 20 次",
+          "parameters": {
+            "type": "object",
+            "properties": {"keyword": {"type": "string"}},
+            "required": ["keyword"]
+          },
+          "request": {
+            "mode": "http", "method": "GET",
+            "url": "https://api.github.com/search/repositories",
+            "query": {"q": "${'$'}{keyword}"},
+            "rate_limit_rpm": 20, "retry": 2, "timeout_ms": 8000
+          },
+          "extract": "$.items[*]",
+          "model_text": "共 ${'$'}{count} 个"
+        }
+      }
+    ]
+    """.trimIndent(),
+)
+
+/** 实测踩过的坑：写之前先看，能省一轮试错。 */
+private val PITFALLS = JSONArray(
+    """
+    [
+      {"trap": "foreach 元素是字符串数组时用 ${'$'}{it.id}", "right": "字符串直接用 ${'$'}{it}；元素是对象才用 ${'$'}{it.字段}"},
+      {"trap": "上传后只看 $.files 找文本字段", "right": "文本字段在 $.form，文件在 $.files"},
+      {"trap": "参数写在 required 里却期望 foreach/upload 的专属错误", "right": "缺参先报 SITE_ARGS_INVALID（参数校验更早）；想验专属 code 就把参数从 required 去掉"},
+      {"trap": "HTML 正则写死 class=\"athing\" 这类整值", "right": "站点改版就失效；先看 SITE_HTML_NO_ITEMS 的 detail.sample 再放宽正则"},
+      {"trap": "page 模式用 capture_headers", "right": "page 模式在页面里发请求，拿不到响应头；要用就改 mode=http"},
+      {"trap": "上传路径写 /workspace/...", "right": "那是 Linux 侧映射；Android 侧用 /data/local/tmp/eta/...，否则报 SITE_UPLOAD_FILE_MISSING"},
+      {"trap": "html 与 pagination 或 result_format=text 同时配", "right": "互斥，分别报 SITE_HTML_PAGINATION_UNSUPPORTED / SITE_HTML_CONFLICT"}
+    ]
+    """.trimIndent(),
+)
+
 private val TEMPLATE_HINT = """
 站点 = 一份 JSON。每个 operation 会变成一个工具 site_<id>_<name>。
 变量命名空间：${'$'}{p.x} 调用参数、${'$'}{secret.x} 密钥、${'$'}{v.x} 捕获/派生、${'$'}{item.x} 卡片当前条目。
