@@ -153,8 +153,24 @@ internal fun buildToolsState(context: Context): AgentToolsUiState =
                     ToolItemUi("list_directory", context.getString(R.string.tool_ui_list_directory_96e765), context.getString(R.string.tool_ui_list_directory_contents_feff30)),
                 ),
             ),
-        ) + presetGroups(context) + siteGroups(context),
+        ) + presetGroups(context) + skillsToolGroup(context) + siteGroups(context),
     )
+
+/** 技能工具分组：六个写死工具必须在列表里可见可开关，否则用户管不了。 */
+private fun skillsToolGroup(context: Context): List<ToolGroupUi> = listOf(
+    ToolGroupUi(
+        id = "skills",
+        title = context.getString(R.string.tool_group_skills),
+        tools = listOf(
+            ToolItemUi("skills_list", context.getString(R.string.tool_skills_list), context.getString(R.string.tool_skills_list_desc)),
+            ToolItemUi("skills_read", context.getString(R.string.tool_skills_read), context.getString(R.string.tool_skills_read_desc)),
+            ToolItemUi("skills_read_resource", context.getString(R.string.tool_skills_read_resource), context.getString(R.string.tool_skills_read_resource_desc)),
+            ToolItemUi("skills_list_curated", context.getString(R.string.tool_skills_list_curated), context.getString(R.string.tool_skills_list_curated_desc)),
+            ToolItemUi("skills_inspect_github", context.getString(R.string.tool_skills_inspect_github), context.getString(R.string.tool_skills_inspect_github_desc)),
+            ToolItemUi("skills_install_from_github", context.getString(R.string.tool_skills_install_from_github), context.getString(R.string.tool_skills_install_from_github_desc)),
+        ),
+    ),
+)
 
 /**
  * 站点工具分组：跟着「站点」总开关出现。

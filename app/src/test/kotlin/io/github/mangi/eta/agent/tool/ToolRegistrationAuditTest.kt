@@ -101,30 +101,24 @@ class ToolRegistrationAuditTest {
         return listOf(
             RegistrationSite(
                 label = "要求表 AgentToolRequirements.kt",
-                dynamicCatalogs = catalogsExpandedIn(requirements, EXPANDED_BY_FOREACH),
+                dynamicCatalogs = dynamicCatalogs(requirements, REQUIREMENTS_CHAIN),
             ) { name -> requirements.contains("\"$name\"") },
+            // 字面量出现在文件任何位置都算；名字还留在 companion 的开关集合里、when 分支却删了的情况看不出来。
             RegistrationSite(
                 label = "执行分支 AgentLocalTools.kt",
                 dynamicCatalogs = catalogsRoutedToBranches(execution),
             ) { name -> execution.contains("\"$name\"") },
             RegistrationSite(
                 label = "工具列表页 AgentToolsCatalogUi.kt",
-                dynamicCatalogs = catalogsExpandedIn(toolList, EXPANDED_TO_CARDS),
+                dynamicCatalogs = dynamicCatalogs(toolList, TOOL_LIST_CHAIN),
             ) { name ->
                 Regex("ToolItemUi\\(\\s*(?:id\\s*=\\s*)?\"${Regex.escape(name)}\"").containsMatchIn(toolList)
             },
         )
     }
 
-    /**
-     * 目录对象的名字成员和逐个展开的动作写在一起，才算动态登记。
-     * 按空行切块而不是按行：链式调用一换行，按行匹配就会把整批工具误报成缺口。
-     */
-    private fun catalogsExpandedIn(source: String, expansion: Regex): Set<String> =
-        source.split(BLANK_LINE)
-            .filter { expansion.containsMatchIn(it) }
-            .flatMap { block -> NAME_BEARING_MEMBER.findAll(block).map { it.groupValues[1] } }
-            .toSet()
+    private fun dynamicCatalogs(source: String, chain: Regex): Set<String> =
+        chain.findAll(source).mapTo(mutableSetOf()) { it.groupValues[1] }
 
     /** `in 集合 ->` 的集合可能由别的集合拼成，跟着 val 展开才能找到真正引用的目录。 */
     private fun catalogsRoutedToBranches(source: String): Set<String> {
@@ -154,13 +148,17 @@ class ToolRegistrationAuditTest {
 
         val DECLARED_NAME = Regex("\\bname\\s*=\\s*\"([^\"]+)\"")
         val NAME_BEARING_MEMBER = Regex("""(\w+)\.(?:entries|names|direct|reads|writes|searches)\b""")
-        val BLANK_LINE = Regex("""\n\s*\n""")
-        val EXPANDED_BY_FOREACH = Regex("""\.forEach\b""")
-        val EXPANDED_TO_CARDS = Regex("""ToolItemUi\(\s*\w+\.name""")
+        val IDENTIFIER = Regex("""\b(\w+)\b""")
+
+        // 要求表：`<目录>.entries.forEach { put(…) }`。forEach 必须是成员后面的第一个，
+        // 中间隔了别的 forEach 说明这条登记链已经不在原地。
+        val REQUIREMENTS_CHAIN = Regex("""(\w+)\.(?:entries|names)\b(?:(?!\.forEach\b)[\s\S]){0,80}?\.forEach\b""")
+        // 列表页：`<目录>.entries…map { ToolItemUi(it.name, …) }`。中间隔着别的卡片就说明这条链断了。
+        val TOOL_LIST_CHAIN =
+            Regex("""(\w+)\.(?:entries|names|searches)\b(?:(?!ToolItemUi\()[\s\S]){0,200}?ToolItemUi\(\s*\w+\.name""")
         val EXECUTION_SET_BRANCH = Regex("""in (\w+) ->""")
         val EXECUTION_CATALOG_BRANCH = Regex("""in (\w+)\.(?:entries|names|direct|reads|writes) ->""")
         val SET_INITIALIZER = Regex("""val (\w+) =([\s\S]*?)(?=\n\s*val \w+ =|\n\s*\}|\z)""")
-        val IDENTIFIER = Regex("""\b(\w+)\b""")
     }
 }
 

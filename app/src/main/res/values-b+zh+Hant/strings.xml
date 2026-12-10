@@ -1618,4 +1618,17 @@
     <string name="tool_capability_unbind_desc">解除接管，恢復內建實作</string>
     <string name="tool_capability_test">試跑能力</string>
     <string name="tool_capability_test_desc">試跑目前接管該能力的站台操作</string>
+    <string name="tool_group_skills">技能工具</string>
+    <string name="tool_skills_list">查看技能列表</string>
+    <string name="tool_skills_list_desc">列出已安裝的技能</string>
+    <string name="tool_skills_read">讀取技能</string>
+    <string name="tool_skills_read_desc">讀取技能定義</string>
+    <string name="tool_skills_read_resource">讀取技能資源</string>
+    <string name="tool_skills_read_resource_desc">讀取技能內的檔案</string>
+    <string name="tool_skills_list_curated">查看精選技能</string>
+    <string name="tool_skills_list_curated_desc">列出精選技能</string>
+    <string name="tool_skills_inspect_github">檢查 GitHub 技能</string>
+    <string name="tool_skills_inspect_github_desc">檢查 GitHub 上的技能包</string>
+    <string name="tool_skills_install_from_github">從 GitHub 安裝技能</string>
+    <string name="tool_skills_install_from_github_desc">從 GitHub 安裝技能</string>
 </resources>

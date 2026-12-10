@@ -18,7 +18,10 @@ internal object SiteJson {
      */
     fun encodeForRewrite(site: SiteDefinition): String = encode(site, includeSignSecret = true)
 
-    private fun encode(site: SiteDefinition, includeSignSecret: Boolean = false): String = JSONObject()
+    /** 给模型和编辑器看：sign_secret 只回"已配置"，不回明文。 */
+    fun encode(site: SiteDefinition): String = encode(site, includeSignSecret = false)
+
+    private fun encode(site: SiteDefinition, includeSignSecret: Boolean): String = JSONObject()
         .put("eta_site", 1)
         .put("id", site.id)
         .put("name", site.name)

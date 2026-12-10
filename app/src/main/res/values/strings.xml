@@ -1902,4 +1902,17 @@
     <string name="tool_capability_unbind_desc">Restore a built-in capability</string>
     <string name="tool_capability_test">Test a capability</string>
     <string name="tool_capability_test_desc">Run the site operation that currently provides a capability</string>
+    <string name="tool_group_skills">Skills tools</string>
+    <string name="tool_skills_list">List skills</string>
+    <string name="tool_skills_list_desc">List installed skills</string>
+    <string name="tool_skills_read">Read a skill</string>
+    <string name="tool_skills_read_desc">Read a skill definition</string>
+    <string name="tool_skills_read_resource">Read a skill resource</string>
+    <string name="tool_skills_read_resource_desc">Read a file inside a skill</string>
+    <string name="tool_skills_list_curated">List curated skills</string>
+    <string name="tool_skills_list_curated_desc">List curated skills</string>
+    <string name="tool_skills_inspect_github">Inspect a GitHub skill</string>
+    <string name="tool_skills_inspect_github_desc">Inspect a skill package on GitHub</string>
+    <string name="tool_skills_install_from_github">Install a skill from GitHub</string>
+    <string name="tool_skills_install_from_github_desc">Install a skill from GitHub</string>
 </resources>
