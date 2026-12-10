@@ -535,9 +535,10 @@ internal class SiteOperationRunner(
             }
             buildUpload(operation, spec, values)
         }
-        val response = when (mode) {
-            "page" -> fetchInPage(operation, prepared.url, prepared.body, prepared.method, prepared.contentType)
-            uploadBytes != null -> fetchDirect(
+        val upload = uploadBytes
+        val response = when {
+            mode == "page" -> fetchInPage(operation, prepared.url, prepared.body, prepared.method, prepared.contentType)
+            upload != null -> fetchDirect(
                 operation,
                 prepared.url,
                 null,
@@ -545,8 +546,8 @@ internal class SiteOperationRunner(
                 prepared.method,
                 "raw",
                 prepared.contentType,
-                bodyBytes = uploadBytes.first,
-                contentTypeOverride = uploadBytes.second,
+                bodyBytes = upload.first,
+                contentTypeOverride = upload.second,
             )
             else -> fetchDirect(
                 operation,
@@ -1263,10 +1264,7 @@ internal class SiteOperationRunner(
         val envelope = JSONObject()
             .put("ok", true)
             .put("engine", SiteSpec.ENGINE)
-            .apply {
-                rateLimitNote?.let { put("rate_limit", it) }
-                htmlNotes?.let { put("html_notes", it) }
-            }
+            .apply { rateLimitNote?.let { put("rate_limit", it) } }
             .put("site", operation.siteId)
             .put("operation", operation.name)
             .put("mode", "action")
@@ -1688,6 +1686,11 @@ internal class SiteOperationRunner(
         }
         val envelope = JSONObject()
             .put("ok", true)
+            .put("engine", SiteSpec.ENGINE)
+            .apply {
+                rateLimitNote?.let { put("rate_limit", it) }
+                htmlNotes?.let { put("html_notes", it) }
+            }
             .put("site", operation.siteId)
             .put("operation", operation.name)
             .put("http_status", payload.status)

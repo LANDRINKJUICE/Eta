@@ -170,10 +170,41 @@ internal object SiteHtml {
             // Kotlin 的 Regex 在不同版本上对编译失败可能再包一层，两种都收下。
             throw badRegex(field, pattern, error.message ?: "正则语法错误")
         }
-        if (regex.toPattern().groupCount() < 1) {
+        if (captureGroupCount(pattern) < 1) {
             throw badRegex(field, pattern, "没有捕获组：第 1 个捕获组才是要取的值")
         }
         return regex
+    }
+
+    /**
+     * 数捕获组。自己扫而不是调 `Pattern.groupCount()`：后者在本工程的编译目标上解析不到，
+     * 而空串探测又不可靠（很多正则不匹配空串，会把有捕获组的正则误判成没有）。
+     */
+    private fun captureGroupCount(pattern: String): Int {
+        var count = 0
+        var index = 0
+        var inClass = false
+        while (index < pattern.length) {
+            when (pattern[index]) {
+                '\\' -> index++
+                ']' -> if (inClass) inClass = false
+                '[' -> if (!inClass) inClass = true
+                '(' -> if (!inClass) {
+                    val next = pattern.getOrNull(index + 1)
+                    if (next != '?') {
+                        count++
+                    } else if (pattern.startsWith("(?<", index) &&
+                        !pattern.startsWith("(?<=", index) &&
+                        !pattern.startsWith("(?<!", index)
+                    ) {
+                        count++ // 命名捕获组
+                    }
+                }
+                else -> Unit
+            }
+            index++
+        }
+        return count
     }
 
     private fun findGroup(regex: Regex, record: String, field: String): String? = try {
