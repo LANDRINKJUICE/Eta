@@ -1169,6 +1169,7 @@ internal class SiteOperationRunner(
         }
         val envelope = JSONObject()
             .put("ok", true)
+            .put("engine", SiteSpec.ENGINE)
             .put("site", operation.siteId)
             .put("operation", operation.name)
             .put("mode", "action")
@@ -1648,6 +1649,7 @@ internal class SiteOperationRunner(
         val preview = text.take(PREVIEW_CHARS)
         return JSONObject()
             .put("ok", true)
+            .put("engine", SiteSpec.ENGINE)
             .put("site", operation.siteId)
             .put("operation", operation.name)
             .put("http_status", payload.status)
@@ -2010,6 +2012,7 @@ internal class SiteOperationRunner(
             .put("ok", false)
             .put("site", operation.siteId)
             .put("operation", operation.name)
+            .put("engine", SiteSpec.ENGINE)
             .put("code", code)
             // message 不允许为空：空的报错等于没报错，调用方只能猜。
             .put("message", message.ifBlank { "站点操作失败（$code），但没有更多信息" })
