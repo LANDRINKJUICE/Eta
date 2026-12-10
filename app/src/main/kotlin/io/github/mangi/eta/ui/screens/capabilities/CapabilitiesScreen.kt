@@ -116,8 +116,8 @@ internal fun CapabilitiesScreen(
                         hue = CapabilityKind.Image.hue,
                         icon = CapabilityKind.Image.icon,
                         name = stringResource(CapabilityKind.Image.titleRes),
-                        // 搜图还没有可配置的来源数据，先固定显示内置来源。
-                        source = stringResource(R.string.capability_tile_source_image),
+                        source = capturedSource(snapshot, "search_images")
+                            ?: stringResource(R.string.capability_tile_source_image),
                         state = available,
                         stateWarn = false,
                         onClick = { onOpenCapability(CapabilityKind.Image) },
@@ -150,7 +150,12 @@ internal fun CapabilitiesScreen(
 }
 
 @Composable
-private fun searchSource(snapshot: CapabilitySnapshot): String = stringResource(
+private fun capturedSource(snapshot: CapabilitySnapshot, key: String): String? =
+    snapshot.taken[key]?.let { stringResource(R.string.capability_tile_source_taken, it) }
+
+@Composable
+private fun searchSource(snapshot: CapabilitySnapshot): String = capturedSource(snapshot, "web_search")
+    ?: stringResource(
     when (snapshot.searchBackend) {
         WebToolBackend.BUILTIN -> R.string.capability_tile_source_search_builtin
         WebToolBackend.DEEPSEEK -> R.string.capability_row_deepseek
@@ -159,7 +164,8 @@ private fun searchSource(snapshot: CapabilitySnapshot): String = stringResource(
 )
 
 @Composable
-private fun readSource(snapshot: CapabilitySnapshot): String = stringResource(
+private fun readSource(snapshot: CapabilitySnapshot): String = capturedSource(snapshot, "fetch_url")
+    ?: stringResource(
     when (snapshot.fetchBackend) {
         WebToolBackend.BUILTIN -> R.string.capability_tile_source_read_builtin
         WebToolBackend.DEEPSEEK -> R.string.capability_row_deepseek

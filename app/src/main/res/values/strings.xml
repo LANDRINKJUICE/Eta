@@ -1852,14 +1852,15 @@
     <string name="capability_state_available">Available</string>
     <string name="capability_state_unconfigured">Not configured</string>
     <string name="capability_state_expired">%1$d expired</string>
-    <string name="capability_tile_source_search_builtin">Bing page parsing</string>
+    <string name="capability_tile_source_search_builtin">DuckDuckGo page parsing</string>
     <string name="capability_tile_source_read_builtin">Built-in · direct fetch and browser</string>
     <string name="capability_tile_source_image">Built-in Bing</string>
+    <string name="capability_tile_source_taken">Site: %1$s</string>
     <string name="capability_tile_sites_summary">%1$d sites · %2$d signed in</string>
     <string name="capability_load_failed">Could not load network capabilities: %1$s</string>
     <string name="capability_section_source">Source</string>
     <string name="capability_section_sites">Choose a site</string>
-    <string name="capability_row_builtin_bing">Built-in Bing</string>
+    <string name="capability_row_builtin_bing">Built-in DuckDuckGo</string>
     <string name="capability_row_builtin">Built-in</string>
     <string name="capability_row_deepseek">DeepSeek</string>
     <string name="capability_row_custom">Custom endpoint</string>

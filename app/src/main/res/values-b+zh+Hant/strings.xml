@@ -1568,14 +1568,15 @@
     <string name="capability_state_available">可用</string>
     <string name="capability_state_unconfigured">未設定</string>
     <string name="capability_state_expired">%1$d 個過期</string>
-    <string name="capability_tile_source_search_builtin">Bing 網頁解析</string>
+    <string name="capability_tile_source_search_builtin">DuckDuckGo 網頁解析</string>
     <string name="capability_tile_source_read_builtin">內建 · 直連與瀏覽器</string>
     <string name="capability_tile_source_image">內建 Bing</string>
+    <string name="capability_tile_source_taken">站點：%1$s</string>
     <string name="capability_tile_sites_summary">%1$d 個站點 · %2$d 已登入</string>
     <string name="capability_load_failed">讀取聯網能力失敗：%1$s</string>
     <string name="capability_section_source">來源</string>
     <string name="capability_section_sites">選擇站點</string>
-    <string name="capability_row_builtin_bing">內建 Bing</string>
+    <string name="capability_row_builtin_bing">內建 DuckDuckGo</string>
     <string name="capability_row_builtin">內建</string>
     <string name="capability_row_deepseek">DeepSeek</string>
     <string name="capability_row_custom">自訂介面</string>

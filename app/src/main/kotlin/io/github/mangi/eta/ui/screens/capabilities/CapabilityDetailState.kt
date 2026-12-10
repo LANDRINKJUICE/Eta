@@ -139,13 +139,22 @@ internal class CapabilityDetailState(
         } else {
             listOf(CapabilitySource.BuiltinRead, CapabilitySource.Custom)
         }
-        CapabilityKind.Image -> listOf(CapabilitySource.BuiltinBing, CapabilitySource.Sites)
+        // 有站点接管这个能力时把「站点」排前面：UI 要如实反映当前生效的来源。
+        CapabilityKind.Image -> if ("search_images" in snapshot.taken) {
+            listOf(CapabilitySource.Sites, CapabilitySource.BuiltinBing)
+        } else {
+            listOf(CapabilitySource.BuiltinBing, CapabilitySource.Sites)
+        }
     }
 
     private fun initialSource(snapshot: CapabilitySnapshot): CapabilitySource = when (capability) {
         CapabilityKind.Search -> snapshot.searchBackend.toSource(CapabilitySource.BuiltinBing)
         CapabilityKind.Read -> snapshot.fetchBackend.toSource(CapabilitySource.BuiltinRead)
-        CapabilityKind.Image -> CapabilitySource.BuiltinBing
+        CapabilityKind.Image -> if ("search_images" in snapshot.taken) {
+            CapabilitySource.Sites
+        } else {
+            CapabilitySource.BuiltinBing
+        }
     }
 
     private fun WebToolBackend.toSource(builtin: CapabilitySource): CapabilitySource = when (this) {

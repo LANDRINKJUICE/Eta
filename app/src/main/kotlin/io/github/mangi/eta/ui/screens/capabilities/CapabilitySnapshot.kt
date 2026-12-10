@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui.screens.capabilities
 
 import android.content.Context
+import io.github.mangi.eta.agent.site.SiteCapabilities
 import io.github.mangi.eta.agent.site.SiteCatalog
 import io.github.mangi.eta.agent.site.SiteOperation
 import io.github.mangi.eta.agent.site.SiteSessions
@@ -26,6 +27,8 @@ internal data class CapabilitySnapshot(
     val expiredCount: Int,
     /** 读 cookie 库失败时所有站点都按未登录算；不显示出来用户只会以为登录掉了。 */
     val sessionReadFailure: String?,
+    /** 被站点 capability 接管的能力 → 站点名/操作名；UI 据此显示"已由站点接管"。 */
+    val taken: Map<String, String>,
 )
 
 /** 一级宫格与二级页读同一份数据；文件与 cookie 都在调用方的 IO 线程里读。 */
@@ -51,5 +54,8 @@ internal suspend fun loadCapabilitySnapshot(context: Context): CapabilitySnapsho
         // 已删除的站点还留在过期表里，按目录里真实存在的算，否则宫格上的数字对不上站点页。
         expiredCount = expired.count { id -> sites.any { it.id == id } },
         sessionReadFailure = sessions.readFailure(),
+        taken = SiteCapabilities.providers(context).associate {
+            it.capability to "${it.siteName} · ${it.title}"
+        },
     )
 }

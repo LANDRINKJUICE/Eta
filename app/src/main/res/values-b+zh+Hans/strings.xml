@@ -1833,14 +1833,15 @@
     <string name="capability_state_available">可用</string>
     <string name="capability_state_unconfigured">未配置</string>
     <string name="capability_state_expired">%1$d 个过期</string>
-    <string name="capability_tile_source_search_builtin">Bing 网页解析</string>
+    <string name="capability_tile_source_search_builtin">DuckDuckGo 网页解析</string>
     <string name="capability_tile_source_read_builtin">内置 · 直连与浏览器</string>
     <string name="capability_tile_source_image">内置 Bing</string>
+    <string name="capability_tile_source_taken">站点：%1$s</string>
     <string name="capability_tile_sites_summary">%1$d 个站点 · %2$d 已登录</string>
     <string name="capability_load_failed">读取联网能力失败：%1$s</string>
     <string name="capability_section_source">来源</string>
     <string name="capability_section_sites">选择站点</string>
-    <string name="capability_row_builtin_bing">内置 Bing</string>
+    <string name="capability_row_builtin_bing">内置 DuckDuckGo</string>
     <string name="capability_row_builtin">内置</string>
     <string name="capability_row_deepseek">DeepSeek</string>
     <string name="capability_row_custom">自定义接口</string>
