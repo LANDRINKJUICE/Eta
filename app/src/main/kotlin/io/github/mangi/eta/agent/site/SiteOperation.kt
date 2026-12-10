@@ -31,6 +31,8 @@ internal data class SiteOperation(
      * 或 `"until": "$.data.list[0]"`（取到空数组即停）。
      */
     val pagination: JSONObject? = null,
+    /** 接管的内置能力：web_search / fetch_url / search_images；空表示普通站点操作。 */
+    val capability: String = "",
 )
 
 internal data class SiteRequest(
@@ -126,8 +128,6 @@ internal data class SiteRequest(
     val expectedStatus: JSONArray? = null,
     /** 成功判据表达式（与 success_criteria 等价）；单请求写在 request 里也生效。 */
     val successCriteria: String = "",
-    /** 接管的内置能力：web_search / fetch_url / search_images；空表示普通站点操作。 */
-    val capability: String = "",
 )
 
 /** 工具名：`site_<站点>_<操作>`，只保留安全字符。 */
@@ -313,8 +313,6 @@ internal object SiteOperationParser {
                 errors += "SITE_CAPABILITY_INVALID|operations[$index] 同时写了 capability 和 tool_name：capability 会直接把工具名设成能力名，两者互斥"
                 continue
             }
-                .ifBlank { item.optString("tool_name", "") }
-                .trim()
             if (customName.isNotEmpty() && !customName.matches(TOOL_NAME_PATTERN)) {
                 errors += "operations[$index].request.tool_name 只能是小写字母开头的 3–41 位小写字母/数字/下划线"
                 continue

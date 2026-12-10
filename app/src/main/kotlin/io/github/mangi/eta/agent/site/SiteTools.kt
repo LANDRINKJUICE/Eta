@@ -318,7 +318,7 @@ internal class SiteTools(private val context: Context) {
     ): JSONObject {
         val raw = message ?: "站点定义不合法"
         // 解析期的字段错误用 `CODE|说明` 前缀带回专属 code，模型能按 code 直接查 error_fixes。
-        val hasPrefix = raw.matches(Regex("^SITE_[A-Z_]+\|.*"))
+        val hasPrefix = raw.matches(Regex("""^SITE_[A-Z_]+\|.*"""))
         val actualCode = code ?: if (hasPrefix) raw.substringBefore("|") else "INVALID_SITE"
         return failure(tool, actualCode, if (hasPrefix) raw.substringAfter("|") else raw)
             .put("template", SITE_TEMPLATE)
