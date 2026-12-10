@@ -181,8 +181,6 @@ internal object SiteToolCatalog {
                 ).put("required", JSONArray().put("id")),
             ),
         )
-    }
-
         // 能力也像站点一样开放给模型：读、接管、解除、试跑，全是写死工具，必须进目录。
         tools.put(
             AgentToolSchema.function(
@@ -227,6 +225,8 @@ internal object SiteToolCatalog {
                 ),
             ),
         )
+    }
+
 
     private fun objectSchema(properties: JSONObject): JSONObject =
         JSONObject()
