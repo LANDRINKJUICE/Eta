@@ -64,6 +64,14 @@ internal object SiteStore {
             .filter { it in foreign }
             .distinct()
         if (conflicts.isNotEmpty()) {
+            val capabilityConflicts = conflicts.filter { it in SiteCapabilities.ALL }
+            if (capabilityConflicts.isNotEmpty()) {
+                throw SiteImportException(
+                    "能力「${capabilityConflicts.joinToString("、")}」已被其它站点接管；" +
+                        "同一个能力只能有一个来源，改掉 capability 或删掉原来的声明",
+                    "SITE_CAPABILITY_CONFLICT",
+                )
+            }
             throw SiteImportException(
                 "工具名与其它站点冲突：${conflicts.joinToString("、")}；改 tool_name 或 name 后再导入",
             )
@@ -178,4 +186,7 @@ internal object SiteStore {
     }
 }
 
-internal class SiteImportException(message: String) : IllegalArgumentException(message)
+internal class SiteImportException(
+    message: String,
+    val code: String = "INVALID_SITE",
+) : IllegalArgumentException(message)

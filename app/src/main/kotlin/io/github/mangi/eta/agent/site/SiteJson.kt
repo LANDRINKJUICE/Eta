@@ -39,6 +39,7 @@ internal object SiteJson {
         .put("writes", operation.writes)
         .put("parameters", JSONObject(operation.parametersJson))
         .apply { operation.request.html?.let { put("html", it) } }
+        .apply { if (operation.capability.isNotEmpty()) put("capability", operation.capability) }
         .put(
             "request",
             JSONObject()

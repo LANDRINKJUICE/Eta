@@ -809,6 +809,36 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `capability sets tool name and rejects invalid combinations`() {
+        val site = site("demo14", "演示14")
+        val good = JSONObject(
+            """{"operations":[{"name":"my_images","capability":"search_images",
+               "request":{"mode":"http","url":"https://demo14.com/images"}}]}""",
+        )
+        val errors = mutableListOf<String>()
+        val operation = SiteOperationParser.parse(site, good, errors).first()
+        assertEquals(emptyList<String>(), errors)
+        assertEquals("search_images", operation.toolName())
+        assertEquals("search_images", operation.capability)
+
+        val both = JSONObject(
+            """{"operations":[{"name":"x","capability":"web_search",
+               "tool_name":"my_search","request":{"mode":"http","url":"https://demo14.com/a"}}]}""",
+        )
+        val bothErrors = mutableListOf<String>()
+        SiteOperationParser.parse(site, both, bothErrors)
+        assertTrue(bothErrors.any { it.contains("SITE_CAPABILITY_INVALID") })
+
+        val bad = JSONObject(
+            """{"operations":[{"name":"x","capability":"nope",
+               "request":{"mode":"http","url":"https://demo14.com/a"}}]}""",
+        )
+        val badErrors = mutableListOf<String>()
+        SiteOperationParser.parse(site, bad, badErrors)
+        assertTrue(badErrors.any { it.contains("SITE_CAPABILITY_INVALID") })
+    }
+
+    @Test
     fun `external mode requires a command and needs no url`() {
         val site = site("demo13", "演示13")
         val good = JSONObject(

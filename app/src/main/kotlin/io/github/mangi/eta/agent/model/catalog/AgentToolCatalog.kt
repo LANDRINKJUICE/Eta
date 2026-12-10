@@ -39,7 +39,15 @@ internal object AgentToolCatalog {
                 sensitiveActionTools = deviceSensitiveActionTools,
             )
             if (browserTools) {
-                AgentWebToolCatalog.appendTo(tools, includeSearch = localWebSearch)
+                // 被站点 capability 接管的工具不再注册内置定义，避免同名工具出现两份。
+                val context = io.github.mangi.eta.core.AppStrings.contextOrNull
+                AgentWebToolCatalog.appendTo(
+                    tools,
+                    includeSearch = localWebSearch,
+                    taken = { name ->
+                        context != null && io.github.mangi.eta.agent.site.SiteCapabilities.isTaken(context, name)
+                    },
+                )
                 AgentBrowserToolCatalog.appendTo(tools)
             }
             AgentSkillToolCatalog.appendTo(

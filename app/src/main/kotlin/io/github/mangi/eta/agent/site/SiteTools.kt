@@ -130,7 +130,7 @@ internal class SiteTools(private val context: Context) {
                         },
                     )
             },
-            onFailure = { error -> invalidSite("site_update", error.message) },
+            onFailure = { error -> invalidSite("site_update", error.message, (error as? SiteImportException)?.code) },
         )
     }
 
@@ -226,7 +226,7 @@ internal class SiteTools(private val context: Context) {
                         put("template_hint", TEMPLATE_HINT)
                     }
             },
-            onFailure = { error -> invalidSite("site_add", error.message) },
+            onFailure = { error -> invalidSite("site_add", error.message, (error as? SiteImportException)?.code) },
         )
     }
 
@@ -311,11 +311,19 @@ internal class SiteTools(private val context: Context) {
      *
      * 之前只回一句"不合法"，导入站点得去翻源码才知道 operations 长什么样。
      */
-    private fun invalidSite(tool: String, message: String?): JSONObject = failure(
-        tool,
-        "INVALID_SITE",
-        message ?: "站点定义不合法",
-    ).put("template", SITE_TEMPLATE).put("template_hint", TEMPLATE_HINT)
+    private fun invalidSite(
+        tool: String,
+        message: String?,
+        code: String? = null,
+    ): JSONObject {
+        val raw = message ?: "站点定义不合法"
+        // 解析期的字段错误用 `CODE|说明` 前缀带回专属 code，模型能按 code 直接查 error_fixes。
+        val hasPrefix = raw.matches(Regex("^SITE_[A-Z_]+\|.*"))
+        val actualCode = code ?: if (hasPrefix) raw.substringBefore("|") else "INVALID_SITE"
+        return failure(tool, actualCode, if (hasPrefix) raw.substringAfter("|") else raw)
+            .put("template", SITE_TEMPLATE)
+            .put("template_hint", TEMPLATE_HINT)
+    }
 
     private fun failure(tool: String, code: String, message: String): JSONObject =
         JSONObject().put("ok", false).put("tool", tool).put("code", code).put("message", message)
@@ -558,6 +566,21 @@ internal val EXAMPLES = JSONArray(
           "extract": "$.items[*]",
           "model_text": "共 ${'$'}{count} 个"
         }
+      },
+      {
+        "key": "capability_image",
+        "use": "自定义搜图：接管内置 search_images，不用改设置页",
+        "operation": {
+          "name": "my_images",
+          "title": "我的搜图",
+          "description": "按关键词搜图，接管内置 search_images",
+          "capability": "search_images",
+          "parameters": {"type":"object","properties":{"query":{"type":"string"}},"required":["query"]},
+          "request": {"mode":"http","method":"GET","url":"https://api.example.com/images","query":{"q":"${'$'}{p.query}"}},
+          "extract": "${'$'}.data[*]",
+          "card": {"kind":"gallery","item":{"title":"${'$'}{item.title}","image":"${'$'}{item.url}","link":"${'$'}{item.page}"}},
+          "model_text": "共 ${'$'}{count} 张"
+        }
       }
     ]
     """.trimIndent(),
@@ -582,7 +605,9 @@ private val PITFALLS = JSONArray(
       {"trap": "单请求写 expected_status / successCriteria 以为不生效", "right": "现在 request 级也生效；不通过报 SITE_STATUS_UNEXPECTED / SITE_ASSERT_FAILED"},
       {"trap": "mode=external 的命令里把参数裸着放进 shell", "right": "参数加单引号：'${'$'}{p.url}'，防止 & ? 空格被 shell 解释"},
       {"trap": "extract 取单个对象（\"$\" / \"$.data\"）配 card 以为没反应", "right": "单对象会当成一条渲染（引擎自动包成数组）；card 没写 item 模板时返回 card_note 说明原因"},
-      {"trap": "mode=external 但容器里没装上游工具", "right": "先在 Linux 环境装：`uv pip install yt-dlp`（Python）或 `npm i -g rsshub`（Node）；报 SITE_EXTERNAL_NOT_FOUND 就是没装"}
+      {"trap": "mode=external 但容器里没装上游工具", "right": "先在 Linux 环境装：`uv pip install yt-dlp`（Python）或 `npm i -g rsshub`（Node）；报 SITE_EXTERNAL_NOT_FOUND 就是没装"},
+      {"trap": "同时写 capability 和 tool_name", "right": "两者互斥，报 SITE_CAPABILITY_INVALID；声明了 capability 就删掉 tool_name，工具名由能力名决定"},
+      {"trap": "两个站点都声明同一个 capability", "right": "报 SITE_CAPABILITY_CONFLICT；一个能力只能有一个来源，先删掉或改掉已存在的那份声明"}
     ]
     """.trimIndent(),
 )
@@ -614,6 +639,11 @@ private val TEMPLATE_HINT = """
   result_format: json（默认）| text —— text 时响应不当 JSON 解析，正文直出（抓网页/纯文本接口）
   output: card（默认）| text | links —— 卡片 / 纯文本 / 标题+链接列表
   tool_name: 覆盖生成的工具名（默认 site_<站点>_<操作>）
+
+【自定义内置能力】
+  操作里写 "capability": "web_search" | "fetch_url" | "search_images"，这个操作就接管对应的内置能力，工具名直接就是能力名。
+  声明了 capability 就不能再写 tool_name（两者互斥，报 SITE_CAPABILITY_INVALID）。
+  同一个能力全系统只能有一个声明者，第二个报 SITE_CAPABILITY_CONFLICT；没有声明者时照常走内置实现。
 
 【单请求】
   request.mode = http（直接请求）| page（在站点页面里请求，自带 UA/指纹/页面签名函数）
@@ -704,5 +734,4 @@ private val TEMPLATE_HINT = """
   失败信息里有 code（SITE_ARGS_MISSING / SITE_OUTPUTS_MISSING / SIGN_FAILED / SITE_STATUS_UNEXPECTED…），
   对着 site_schema 的 error_fixes 改对应字段即可，不需要改代码。
 """.trimIndent()
-
 

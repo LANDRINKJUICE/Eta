@@ -23,7 +23,7 @@ internal object SiteSpec {
      * 用来区分"代码没修好"和"手机装的还是旧包"——这两种情况以前分不清，
      * 导致同一个问题反复排查。site_schema 会返回它。
      */
-    const val ENGINE = "site-2026-12-10.16"
+    const val ENGINE = "site-2026-12-10.17"
 
     fun fields(): JSONObject = JSONObject()
         .put("site", rows(
@@ -121,6 +121,13 @@ internal object SiteSpec {
                 "tool_name", "string", false,
                 "覆盖工具名（默认 site_<站点>_<操作>），必须匹配 ^[a-z][a-z0-9_]{2,40}$ 且全站唯一。" +
                     "正式位置在 request，写在 operation 级也认（request 优先）",
+            ),
+            row(
+                "capability", "string", false,
+                "接管一个内置能力，取值只有 web_search / fetch_url / search_images（写别的值报 SITE_CAPABILITY_INVALID）。" +
+                    "声明后这个操作的工具名直接就是能力名，不能再写 tool_name（两者互斥）；" +
+                    "同一个能力全系统只能有一个声明者，第二个报 SITE_CAPABILITY_CONFLICT；" +
+                    "有声明者时内置实现被遮蔽，没有声明者时照常走内置实现",
             ),
         ))
         .put("request", rows(
@@ -429,6 +436,9 @@ internal object SiteSpec {
         "SITE_STEP_MISSING" to "mode=action 但 request.steps 是空的：在 request.steps 里写页面动作（每步要有 do）",
         "SITE_STEP_INVALID" to "action 步骤缺 do：每一步都要写 do（click / type / wait_for_selector / get_text / get_readable 等）",
         "SITE_STEP_FAILED" to "action 的某一步失败：看 failed_step 是第几步、step_code 是什么；选择器可能变了，或页面还没加载完（前面加一步 wait_for_selector）",
+        // ---- capability ----
+        "SITE_CAPABILITY_CONFLICT" to "同一个 capability 已经有声明者了（message 里写了 capability 名和已存在的站点/操作）：一个能力全系统只能有一个来源——要换来源就先删掉或改掉已存在的那份声明（site_list 找到它，site_remove 删除，或 site_update 去掉它的 capability）",
+        "SITE_CAPABILITY_INVALID" to "capability 取值非法，或和 tool_name 同时写了：取值只能是 web_search / fetch_url / search_images，按 message 里的实际值改；声明了 capability 就不写 tool_name（工具名已由能力名决定），两个只能留一个",
         // ---- external ----
         "SITE_EXTERNAL_EMPTY_COMMAND" to "mode=external 但这一步没写 command（或只有空白）：在 request.command（flow 步骤就写在步骤里）写要执行的命令；导入时缺 command 会被直接拦下",
         "SITE_EXTERNAL_UNAVAILABLE" to "外部执行环境不可用（Linux 环境没装好/rootfs 未就绪/proot 缺失/进程起不来）：让用户到「终端 → Linux 环境」安装或重新初始化环境后重试；不是站点定义写错",

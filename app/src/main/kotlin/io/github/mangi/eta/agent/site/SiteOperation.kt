@@ -126,10 +126,14 @@ internal data class SiteRequest(
     val expectedStatus: JSONArray? = null,
     /** 成功判据表达式（与 success_criteria 等价）；单请求写在 request 里也生效。 */
     val successCriteria: String = "",
+    /** 接管的内置能力：web_search / fetch_url / search_images；空表示普通站点操作。 */
+    val capability: String = "",
 )
 
 /** 工具名：`site_<站点>_<操作>`，只保留安全字符。 */
 internal fun SiteOperation.toolName(): String {
+    // capability 一旦声明，工具名就是能力名：模型侧看到的仍然是它熟悉的那几个工具。
+    if (capability in SiteCapabilities.ALL) return capability
     val custom = request.toolNameOverride.trim()
     if (custom.matches(TOOL_NAME_PATTERN)) return custom
     val site = siteId.filter { it.isLetterOrDigit() || it == '_' }.take(16)
@@ -297,7 +301,18 @@ internal object SiteOperationParser {
                     continue
                 }
             }
+            val capability = item.optString("capability", "").lowercase()
+            if (capability.isNotEmpty() && capability !in SiteCapabilities.ALL) {
+                errors += "SITE_CAPABILITY_INVALID|operations[$index].capability 只能是 web_search / fetch_url / search_images"
+                continue
+            }
             val customName = requestJson.optString("tool_name", "")
+                .ifBlank { item.optString("tool_name", "") }
+                .trim()
+            if (capability.isNotEmpty() && customName.isNotEmpty()) {
+                errors += "SITE_CAPABILITY_INVALID|operations[$index] 同时写了 capability 和 tool_name：capability 会直接把工具名设成能力名，两者互斥"
+                continue
+            }
                 .ifBlank { item.optString("tool_name", "") }
                 .trim()
             if (customName.isNotEmpty() && !customName.matches(TOOL_NAME_PATTERN)) {
@@ -413,7 +428,7 @@ internal object SiteOperationParser {
                     successCriteria = requestJson.optString("successCriteria", "")
                         .ifBlank { requestJson.optString("success_criteria", "") }
                         .trim(),
-
+                    capability = item.optString("capability", "").lowercase(),
                 ),
                 // 这几个字段正式位置在 operation 级；顺带接受写在 request 里的写法，
                 // 否则字段位置写错时模型只会看到"摘要变成正文"，完全不知道是自己放错了层。
