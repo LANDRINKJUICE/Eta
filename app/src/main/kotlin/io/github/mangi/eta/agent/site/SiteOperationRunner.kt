@@ -133,17 +133,30 @@ internal class SiteOperationRunner(
         } else {
             val condition = operation.request.ifExpr.trim()
             when {
-                operation.request.foreach.isNotBlank() -> kotlin.Result.failure(
-                    SiteOperationException(
-                        "SITE_FOREACH_NO_FLOW",
-                        "foreach 需要上一步的响应，只能写在 flow 的步骤里；单请求操作请改成两步",
-                    ),
-                )
+                operation.request.foreach.isNotBlank() &&
+                    !Template.apply(operation.request.foreach, values).trim().startsWith("arg:") ->
+                    kotlin.Result.failure(
+                        SiteOperationException(
+                            "SITE_FOREACH_NO_FLOW",
+                            "foreach 用 $.路径 时需要上一步的响应，只能写在 flow 的步骤里；" +
+                                "单请求操作请改成两步，或把 foreach 写成 arg:名字 从调用参数取数组",
+                        ),
+                    )
                 condition.isNotEmpty() && !conditionHolds(condition, values) -> kotlin.Result.failure(
                     SiteOperationException(
                         "SITE_SKIPPED",
                         "条件不成立，本次没有发请求：if「$condition」",
                     ),
+                )
+                operation.request.foreach.isNotBlank() -> runForeach(
+                    operation,
+                    site,
+                    stepFromRequest(operation.request),
+                    values,
+                    operation.request.mode,
+                    operation.request.foreach,
+                    null,
+                    traceSink,
                 )
                 else -> performStep(
                     operation,
@@ -768,24 +781,49 @@ internal class SiteOperationRunner(
         previous: PagePayload?,
         trace: MutableList<JSONObject>?,
     ): kotlin.Result<PagePayload> {
-        val source = previous
-            ?: return kotlin.Result.failure(
-                SiteOperationException("SITE_FOREACH_NO_SOURCE", "foreach 需要上一步的响应；把它放在 flow 的第二步或之后"),
-            )
-        val root = runCatching { JSONObject(source.text) }.getOrNull()
-            ?: runCatching { JSONArray(source.text) }.getOrNull()
-            ?: return kotlin.Result.failure(
-                SiteOperationException("SITE_FOREACH_NO_SOURCE", "上一步返回的不是 JSON，无法按 foreach 展开"),
-            )
         val path = Template.apply(loopPath, values)
-        val selected = JsonPath.select(root, path)
-            ?: return kotlin.Result.failure(
-                SiteOperationException("SITE_FOREACH_NOT_FOUND", "按 foreach「$path」在上一步响应里没找到数组"),
-            )
-        val array = selected as? JSONArray
-            ?: return kotlin.Result.failure(
-                SiteOperationException("SITE_FOREACH_NOT_ARRAY", "foreach「$path」取到的不是数组"),
-            )
+        // 数据源有两种：`arg:名字` 取调用参数（单请求也能循环）；`$.路径` 取上一步响应（flow 用）。
+        val array: JSONArray = if (path.startsWith("arg:")) {
+            val name = path.removePrefix("arg:").trim()
+            val raw = values["p.$name"]?.takeIf { it.isNotBlank() } ?: values[name]
+            if (raw.isNullOrBlank()) {
+                return kotlin.Result.failure(
+                    SiteOperationException(
+                        "SITE_FOREACH_ARG_MISSING",
+                        "foreach「$path」需要的参数「$name」没给；调用时把它作为 JSON 数组传入",
+                    ),
+                )
+            }
+            runCatching { JSONArray(raw) }.getOrNull()
+                ?: return kotlin.Result.failure(
+                    SiteOperationException(
+                        "SITE_FOREACH_ARG_NOT_ARRAY",
+                        "foreach「$path」：参数「$name」不是 JSON 数组（实际：${raw.take(60)}）",
+                    ),
+                )
+        } else {
+            val source = previous
+                ?: return kotlin.Result.failure(
+                    SiteOperationException(
+                        "SITE_FOREACH_NO_SOURCE",
+                        "foreach「$path」需要上一步的响应；把它放在 flow 的第二步或之后，" +
+                            "或者改用 arg:名字 从调用参数取数组",
+                    ),
+                )
+            val root = runCatching { JSONObject(source.text) }.getOrNull()
+                ?: runCatching { JSONArray(source.text) }.getOrNull()
+                ?: return kotlin.Result.failure(
+                    SiteOperationException("SITE_FOREACH_NO_SOURCE", "上一步返回的不是 JSON，无法按 foreach 展开"),
+                )
+            val selected = JsonPath.select(root, path)
+                ?: return kotlin.Result.failure(
+                    SiteOperationException("SITE_FOREACH_NOT_FOUND", "按 foreach「$path」在上一步响应里没找到数组"),
+                )
+            selected as? JSONArray
+                ?: return kotlin.Result.failure(
+                    SiteOperationException("SITE_FOREACH_NOT_ARRAY", "foreach「$path」取到的不是数组"),
+                )
+        }
         if (array.length() == 0) {
             return kotlin.Result.failure(
                 SiteOperationException("SITE_FOREACH_EMPTY", "foreach「$path」是空数组，没有可执行的条目"),
@@ -794,7 +832,7 @@ internal class SiteOperationRunner(
         val prefix = step.optString("as", "it").trim().ifBlank { "it" }
         val merged = JSONArray()
         for (index in 0 until array.length()) {
-            val bound = bindElement(step, array.opt(index), prefix)
+            val bound = bindElement(step, array.opt(index), prefix, index, array.length())
             val payload = performStep(operation, site, bound, values, mode, trace = trace)
                 .getOrElse { error -> return kotlin.Result.failure(error) }
             val parsed = runCatching { JSONObject(payload.text) }.getOrNull()
@@ -809,18 +847,32 @@ internal class SiteOperationRunner(
             JSONObject()
                 .put("step", step.optString("id").ifBlank { "foreach" })
                 .put("foreach", path)
+                .put("source", if (path.startsWith("arg:")) "argument" else "previous_step")
                 .put("items", array.length()),
         )
         return kotlin.Result.success(PagePayload(200, merged.toString()))
     }
 
     /** 深拷贝步骤并把 `${prefix.路径}` 换成元素里的值（只改字符串字段，不动结构）。 */
-    private fun bindElement(step: JSONObject, element: Any?, prefix: String): JSONObject {
+    private fun bindElement(
+        step: JSONObject,
+        element: Any?,
+        prefix: String,
+        index: Int = 0,
+        total: Int = 0,
+    ): JSONObject {
         val marker = Regex("""\$\{""" + Regex.escape(prefix) + """((?:\.[^}]*)?)\}""")
-        fun render(text: String): String = if (!text.contains("\${")) {
-            text
-        } else {
-            marker.replace(text) { match -> scalarToString(JsonPath.select(element, "$" + match.groupValues[1])) }
+        val prefixIndex = prefix + "_index"
+        val prefixCount = prefix + "_count"
+        fun render(text: String): String {
+            if (!text.contains("\${")) return text
+            // ${it_index} / ${it_count} 是内置量，不走 JsonPath。
+            val withIndex = text
+                .replace("\${" + prefixIndex + "}", index.toString())
+                .replace("\${" + prefixCount + "}", total.toString())
+            return marker.replace(withIndex) { match ->
+                scalarToString(JsonPath.select(element, "$" + match.groupValues[1]))
+            }
         }
         val copy = JSONObject(step.toString())
         copy.keys().forEach { key ->

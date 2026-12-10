@@ -642,6 +642,19 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `foreach accepts arg source and is parsed`() {
+        val site = site("demo12", "演示12")
+        val json = JSONObject(
+            """{"operations":[{"name":"f","request":{"mode":"http","url":"https://demo12.com/a/${'$'}{it.id}",
+               "foreach":"arg:ids"}}]}""",
+        )
+        val errors = mutableListOf<String>()
+        val operation = SiteOperationParser.parse(site, json, errors).first()
+        assertEquals(emptyList<String>(), errors)
+        assertEquals("arg:ids", operation.request.foreach)
+    }
+
+    @Test
     fun `output and result_format also work at operation level`() {
         val site = site("demo11", "演示11")
         val json = JSONObject(

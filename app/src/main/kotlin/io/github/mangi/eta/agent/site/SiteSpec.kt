@@ -19,7 +19,7 @@ internal object SiteSpec {
      * 用来区分"代码没修好"和"手机装的还是旧包"——这两种情况以前分不清，
      * 导致同一个问题反复排查。site_schema 会返回它。
      */
-    const val ENGINE = "site-2026-12-10.9"
+    const val ENGINE = "site-2026-12-10.10"
 
     fun fields(): JSONObject = JSONObject()
         .put("site", rows(
@@ -77,7 +77,11 @@ internal object SiteSpec {
             row("retry", "int", false, "失败重试次数 0–5，默认 1（只重试超时/网络错误）"),
             row("timeout_ms", "long", false, "单次请求超时毫秒，0=默认 30 秒"),
             row("if", "string", false, "条件为假时跳过；支持 ==、!=、前置 !、非空即真"),
-            row("foreach", "string", false, "上一步响应里的数组路径；逐个执行，元素用 \${it.字段}"),
+            row(
+                "foreach", "string", false,
+                "逐个执行本步。`$.路径` 取上一步响应（只能写在 flow 里）；`arg:名字` 取调用参数里的 JSON 数组（单请求也能用）。" +
+                    "元素用 \${it.字段} 引用，另可用 \${it_index} / \${it_count}",
+            ),
             row("as", "string", false, "foreach 元素前缀，默认 it"),
             row("capture_headers", "object", false, "{变量名: 响应头名}，如 {\"csrf\":\"x-csrf-token\"}"),
         ))
