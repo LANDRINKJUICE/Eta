@@ -19,7 +19,7 @@ internal object SiteSpec {
      * 用来区分"代码没修好"和"手机装的还是旧包"——这两种情况以前分不清，
      * 导致同一个问题反复排查。site_schema 会返回它。
      */
-    const val ENGINE = "site-2026-12-10.11"
+    const val ENGINE = "site-2026-12-10.12"
 
     fun fields(): JSONObject = JSONObject()
         .put("site", rows(
@@ -83,9 +83,17 @@ internal object SiteSpec {
                     "元素用 \${it.字段} 引用，另可用 \${it_index} / \${it_count}",
             ),
             row("as", "string", false, "foreach 元素前缀，默认 it"),
-            row("capture_headers", "object", false, "{变量名: 响应头名}，如 {\"csrf\":\"x-csrf-token\"}"),
+            row(
+                "capture_headers", "object", false,
+                "{变量名: 响应头名}，如 {\"csrf\":\"x-csrf-token\"}；头名不分大小写，" +
+                    "可取任意响应头；page 模式拿不到响应头，会在 capture_headers_missing 里注明",
+            ),
             row("html", "object", false, "HTML 提取：{items: 正则, fields: {名: 正则}, resolve_links}；配了就不按 JSON 解析"),
-            row("rate_limit_rpm", "int", false, "同一站点所有操作共用的限速（每分钟请求数，0–600）；超限等待并返回 waited_ms"),
+            row(
+                "rate_limit_rpm", "int", false,
+                "同一站点所有操作共用的限速（每分钟请求数，0–600）；超限等待并返回 rate_limit.waited_ms。" +
+                    "试跑与正式调用共用同一个窗口",
+            ),
             row("upload", "object", false, "multipart 上传：{fields: {名: 值}, files: {字段名: \"arg:参数名\"}}，需配 body_format=multipart"),
         ))
         .put("step", rows(

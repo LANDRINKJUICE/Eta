@@ -581,15 +581,24 @@ internal class SiteOperationRunner(
             val missing = mutableListOf<String>()
             capture.keys().forEach { key ->
                 val headerName = capture.optString(key).lowercase()
-                val value = payload.headers[headerName]
+                val value = payload.allHeaders[headerName]
                 if (value.isNullOrBlank()) {
-                    missing += "$key→$headerName"
+                    missing += if (mode == "page") {
+                        "$key→$headerName（page 模式在页面里发请求，拿不到响应头）"
+                    } else {
+                        "$key→$headerName"
+                    }
                 } else {
                     values[key] = value
                     values["v.$key"] = value
                 }
             }
-            captureHeaderFailure = if (missing.isEmpty()) null else missing.joinToString("、")
+            // 多步都要累积：后一步捕获成功不能把前一步的缺失抹掉。
+            if (missing.isNotEmpty()) {
+                val previous = captureHeaderFailure
+                captureHeaderFailure = listOfNotNull(previous, missing.joinToString("、"))
+                    .joinToString("；")
+            }
         }
         return runCatching {
             checkExpectedStatus(step, payload)
@@ -1095,6 +1104,7 @@ internal class SiteOperationRunner(
                 response.bytes.toString(Charsets.UTF_8),
                 response.diagnosticHeaders,
                 response.finalUrl,
+                response.headers,
             )
         }
         val attempts = (retry + 1).coerceIn(1, 6)
@@ -2214,8 +2224,11 @@ internal class SiteOperationRunner(
     private data class PagePayload(
         val status: Int,
         val text: String,
+        /** 诊断用响应头（限流/鉴权），失败时写进返回。 */
         val headers: Map<String, String> = emptyMap(),
         val finalUrl: String = "",
+        /** 全部响应头（键小写）：capture_headers 按名字取任意头。 */
+        val allHeaders: Map<String, String> = emptyMap(),
     )
 
     @Volatile
@@ -2292,8 +2305,8 @@ internal class SiteOperationRunner(
         else -> "application/octet-stream"
     }
 
-    /** 站点级限速器：同一站点的所有操作共用一个窗口。 */
-    private val rateLimiter = SiteRateLimiter()
+    /** 站点级限速器：同一站点的所有操作共用一个窗口（进程内共用，见 companion）。 */
+    private val rateLimiter: SiteRateLimiter get() = sharedRateLimiter
 
     /** 本次被限速等待的情况；写进返回，让模型知道"慢是因为限速"而不是网络。 */
     @Volatile
@@ -2323,6 +2336,14 @@ internal class SiteOperationRunner(
     private val tokenCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     private companion object {
+        /**
+         * 进程内共用的限速器。
+         *
+         * 试跑（site_test）每次都会新建 runner；限速器放在实例上会让两条通道各算各的窗口，
+         * 表现为"试跑不限速、正式调用才限速"。
+         */
+        internal val sharedRateLimiter = SiteRateLimiter()
+
         /**
          * 嵌在文本里的 JSON 路径：`$.a.b`、`$.a[0]`、`$.a[*]`。
          *

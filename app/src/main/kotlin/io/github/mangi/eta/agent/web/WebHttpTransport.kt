@@ -29,6 +29,13 @@ internal data class WebHttpResponse(
     val truncated: Boolean,
     /** 只挑诊断用的响应头：限流、鉴权挑战，帮助判断 403 是限流还是没带登录态。 */
     val diagnosticHeaders: Map<String, String> = emptyMap(),
+    /**
+     * 全部响应头（键统一小写）。
+     *
+     * 站点的 capture_headers 要按名字取任意头（X-CSRF-Token 之类），
+     * 只给诊断白名单的话永远取不到——这是"响应里明明有这个头却报没捕获"的根因。
+     */
+    val headers: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -39,6 +46,9 @@ internal class WebHttpTransport(
     baseClient: OkHttpClient,
     cookieJar: CookieJar = CookieJar.NO_COOKIES,
 ) : Closeable {
+    private fun allHeaders(response: okhttp3.Response): Map<String, String> =
+        response.headers.toMap().entries.associate { (key, value) -> key.lowercase() to value }
+
     private fun diagnosticHeaders(response: okhttp3.Response): Map<String, String> = buildMap {
         response.header("WWW-Authenticate")?.let { put("www-authenticate", it.take(200)) }
         response.header("Retry-After")?.let { put("retry-after", it) }
@@ -163,6 +173,7 @@ internal class WebHttpTransport(
                                 preview,
                                 false,
                                 diagnosticHeaders(response),
+                                allHeaders(response),
                             )
                         }
                         val responseBody = response.body
@@ -192,6 +203,7 @@ internal class WebHttpTransport(
                             output.toByteArray(),
                             truncated,
                             diagnosticHeaders(response),
+                            allHeaders(response),
                         )
                     }
                 }
