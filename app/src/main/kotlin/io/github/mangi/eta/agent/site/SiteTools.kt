@@ -431,6 +431,10 @@ private val TEMPLATE_HINT = """
   foreach: 上一步响应里的数组路径；逐个执行本步，元素用 `${'$'}{it.字段}` 引用
   as: 循环元素前缀，默认 it
 
+【会话与响应头】
+  站点登录后，http 请求会自动带上该站点的 cookie（只限站点声明的域名）
+  capture_headers: {"csrf":"x-csrf-token"} —— 把响应头取进 ${'$'}{v.csrf}，供后续步骤用
+
 【结果形态】
   result_format: json（默认）| text —— text 时响应不当 JSON 解析，正文直出（抓网页/纯文本接口）
   output: card（默认）| text | links —— 卡片 / 纯文本 / 标题+链接列表

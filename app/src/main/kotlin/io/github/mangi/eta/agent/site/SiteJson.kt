@@ -82,6 +82,11 @@ internal object SiteJson {
                 .put("retry", operation.request.retry)
                 .put("timeout_ms", operation.request.timeoutMs)
                 .apply {
+                    if (operation.request.captureHeaders.isNotEmpty()) {
+                        put("capture_headers", JSONObject().also { obj ->
+                            operation.request.captureHeaders.forEach { (k, v) -> obj.put(k, v) }
+                        })
+                    }
                     if (operation.request.ifExpr.isNotEmpty()) put("if", operation.request.ifExpr)
                     if (operation.request.foreach.isNotEmpty()) put("foreach", operation.request.foreach)
                     if (operation.request.foreachAs != "it") put("as", operation.request.foreachAs)

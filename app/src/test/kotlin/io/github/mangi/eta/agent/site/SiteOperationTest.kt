@@ -642,6 +642,27 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `capture_headers is parsed and validated`() {
+        val site = site("demo10", "演示10")
+        val json = JSONObject(
+            """{"operations":[{"name":"h","request":{"mode":"http","url":"https://demo10.com/a",
+               "capture_headers":{"csrf":"x-csrf-token"}}}]}""",
+        )
+        val errors = mutableListOf<String>()
+        val operation = SiteOperationParser.parse(site, json, errors).first()
+        assertEquals(emptyList<String>(), errors)
+        assertEquals("x-csrf-token", operation.request.captureHeaders["csrf"])
+
+        val bad = JSONObject(
+            """{"operations":[{"name":"h2","request":{"mode":"http","url":"https://demo10.com/b",
+               "capture_headers":{"BAD-KEY":"x"}}}]}""",
+        )
+        val badErrors = mutableListOf<String>()
+        SiteOperationParser.parse(site, bad, badErrors)
+        assertTrue(badErrors.any { it.contains("capture_headers") })
+    }
+
+    @Test
     fun `operation level fields also work when written inside request`() {
         val site = site("demo9", "演示9")
         val json = JSONObject(

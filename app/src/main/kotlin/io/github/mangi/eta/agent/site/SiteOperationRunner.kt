@@ -320,6 +320,9 @@ internal class SiteOperationRunner(
         if (request.ifExpr.isNotBlank()) put("if", request.ifExpr)
         if (request.foreach.isNotBlank()) put("foreach", request.foreach)
         put("as", request.foreachAs)
+        if (request.captureHeaders.isNotEmpty()) {
+            put("capture_headers", JSONObject().also { obj -> request.captureHeaders.forEach { (k, v) -> obj.put(k, v) } })
+        }
     }
 
     /** 每步重新算派生量：时间戳、随机串、方法、路径、query 串、body。 */
@@ -521,6 +524,21 @@ internal class SiteOperationRunner(
             )
         }
 
+        // 响应头捕获：token 常放在 header 里（X-CSRF-Token 之类），先于后续步骤写进变量。
+        (step.optJSONObject("capture_headers"))?.let { capture ->
+            val missing = mutableListOf<String>()
+            capture.keys().forEach { key ->
+                val headerName = capture.optString(key).lowercase()
+                val value = payload.headers[headerName]
+                if (value.isNullOrBlank()) {
+                    missing += "$key→$headerName"
+                } else {
+                    values[key] = value
+                    values["v.$key"] = value
+                }
+            }
+            captureHeaderFailure = if (missing.isEmpty()) null else missing.joinToString("、")
+        }
         return runCatching {
             checkExpectedStatus(step, payload)
             checkSuccessCriteria(step, payload)
@@ -931,6 +949,26 @@ internal class SiteOperationRunner(
         else -> "这个签名需要 sign_target（query:名 或 header:名），站点定义里没给"
     }
 
+    /** 站点声明的域名才允许带 cookie，别的域名一律不带。 */
+    private fun domainAllowed(site: SiteDefinition?, url: String): Boolean {
+        if (site == null || site.domains.isEmpty()) return false
+        val host = runCatching { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
+        if (host.isEmpty()) return false
+        return site.domains.any { domain ->
+            val d = domain.lowercase().removePrefix(".")
+            host == d || host.endsWith(".$d")
+        }
+    }
+
+    private fun siteCookieHeader(url: String): String? = runCatching {
+        android.webkit.CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotBlank() }
+    }.getOrElse { error ->
+        io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_cookie_unavailable") {
+            "读取站点 cookie 失败：${error.javaClass.simpleName}: ${error.message}"
+        }
+        null
+    }
+
     private fun fetchDirect(
         operation: SiteOperation,
         url: String,
@@ -944,11 +982,17 @@ internal class SiteOperationRunner(
     ): Result<PagePayload> {
         // 只重试瞬时错误（超时/网络），HTTP 4xx/5xx 和参数错误重试没有意义。
         // 次数由站点声明：request.retry（0–5），默认 1 次，保持原行为。
+        val siteForCookie = sites.firstOrNull { it.id == currentSiteId }
+        val cookieHeader = if (domainAllowed(siteForCookie, url)) siteCookieHeader(url) else null
         fun once(): Result<PagePayload> = runCatching {
             val response = transport().request(
                 rawUrl = url,
                 method = method,
-                headers = headers,
+                headers = if (cookieHeader != null && headers.keys.none { it.equals("Cookie", true) }) {
+                    headers + ("Cookie" to cookieHeader)
+                } else {
+                    headers
+                },
                 body = encodeBody(body, bodyFormat),
                 contentType = effectiveContentType(bodyFormat, contentType),
                 timeoutMs = timeoutMs,
@@ -1560,6 +1604,9 @@ internal class SiteOperationRunner(
         }
         // 不静默：token 取不到、翻页提前停止，都要在返回里说清楚。
         // 否则模型只会看到一个 401/403 或者"怎么只有这么几条"，根本无从排查。
+        captureHeaderFailure?.let { reason ->
+            envelope.put("capture_headers_missing", reason)
+        }
         tokenFailure?.let { reason ->
             envelope.put("token_missing", true)
                 .put("token_note", "$reason；这次请求没有带上 token，站点多半会返回 401/403")
@@ -2016,6 +2063,10 @@ internal class SiteOperationRunner(
 
     @Volatile
     private var currentSiteId: String = ""
+
+    /** capture_headers 没取到的那些；写进返回，避免"变量是空的但不知道为什么"。 */
+    @Volatile
+    private var captureHeaderFailure: String? = null
 
     /** until 条件失效的原因；非空时写进返回结果，不静默。 */
     @Volatile

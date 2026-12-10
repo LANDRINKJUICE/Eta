@@ -79,6 +79,7 @@ internal object SiteSpec {
             row("if", "string", false, "条件为假时跳过；支持 ==、!=、前置 !、非空即真"),
             row("foreach", "string", false, "上一步响应里的数组路径；逐个执行，元素用 \${it.字段}"),
             row("as", "string", false, "foreach 元素前缀，默认 it"),
+            row("capture_headers", "object", false, "{变量名: 响应头名}，如 {\"csrf\":\"x-csrf-token\"}"),
         ))
         .put("step", rows(
             row("id", "string", false, "步骤名，报错时用来定位"),

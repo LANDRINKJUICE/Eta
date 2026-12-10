@@ -112,6 +112,8 @@ internal data class SiteRequest(
     val foreach: String = "",
     /** 循环元素前缀，默认 `it`。 */
     val foreachAs: String = "it",
+    /** 从响应头取值到变量：`{"csrf":"x-csrf-token"}` → `${v.csrf}`。 */
+    val captureHeaders: Map<String, String> = emptyMap(),
 )
 
 /** 工具名：`site_<站点>_<操作>`，只保留安全字符。 */
@@ -216,6 +218,23 @@ internal object SiteOperationParser {
                 errors += "operations[$index].request.as 只能是小写字母开头的变量名"
                 continue
             }
+            val headerCapture = requestJson.optJSONObject("capture_headers")
+            if (headerCapture != null) {
+                val badKey = headerCapture.keys().asSequence().firstOrNull {
+                    !it.matches(Regex("^[a-z][a-z0-9_]{0,15}$"))
+                }
+                if (badKey != null) {
+                    errors += "operations[$index].request.capture_headers 的变量名「$badKey」不合法（小写字母开头）"
+                    continue
+                }
+                val blankValue = headerCapture.keys().asSequence().firstOrNull {
+                    headerCapture.optString(it).isBlank()
+                }
+                if (blankValue != null) {
+                    errors += "operations[$index].request.capture_headers「$blankValue」缺少响应头名字"
+                    continue
+                }
+            }
             val customName = requestJson.optString("tool_name", "")
                 .ifBlank { item.optString("tool_name", "") }
                 .trim()
@@ -316,6 +335,9 @@ internal object SiteOperationParser {
                     ifExpr = requestJson.optString("if", "").trim(),
                     foreach = requestJson.optString("foreach", "").trim(),
                     foreachAs = requestJson.optString("as", "it").trim().ifBlank { "it" },
+                    captureHeaders = requestJson.optJSONObject("capture_headers")?.let { obj ->
+                        buildMap { obj.keys().forEach { key -> put(key, obj.optString(key)) } }
+                    }.orEmpty(),
 
                 ),
                 // 这几个字段正式位置在 operation 级；顺带接受写在 request 里的写法，
