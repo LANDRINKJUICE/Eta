@@ -101,6 +101,8 @@ internal fun iconForTool(toolId: String): ImageVector = when (toolId) {
     "skills_list", "skills_read", "skills_read_resource",
     "skills_list_curated", "skills_inspect_github", "skills_install_from_github",
         -> Icons.Rounded.Extension
+    "capability_list", "capability_bind", "capability_unbind", "capability_test" ->
+        Icons.Rounded.Hub
     "set_alarm", "set_timer", "list_alarms", "list_active_timers" ->
         Icons.Rounded.Alarm
     "device_status", "set_device_state", "get_device_environment" ->

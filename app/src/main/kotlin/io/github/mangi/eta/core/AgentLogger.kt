@@ -18,16 +18,25 @@ internal interface AgentLogger {
 internal object AndroidAgentLogger : AgentLogger {
     private val logThrottle = LogThrottle()
 
+    // JVM 单测里 android.util.Log 是抛异常的 stub；日志失败不能让业务逻辑失败。
+    private fun log(level: String, write: () -> Unit) {
+        runCatching(write).getOrElse {
+            if (System.getProperty("eta.unit.test") != null) {
+                println("Eta/$level: ${it.message?.take(160)}")
+            }
+        }
+    }
+
     override fun debug(message: () -> String) {
-        Log.d(ModuleConfig.TAG, message())
+        log("D") { Log.d(ModuleConfig.TAG, message()) }
     }
 
     override fun info(message: String) {
-        Log.i(ModuleConfig.TAG, message)
+        log("I") { Log.i(ModuleConfig.TAG, message) }
     }
 
     override fun warn(message: String) {
-        Log.w(ModuleConfig.TAG, message)
+        log("W") { Log.w(ModuleConfig.TAG, message) }
     }
 
     fun warnThrottled(
@@ -41,10 +50,12 @@ internal object AndroidAgentLogger : AgentLogger {
     }
 
     override fun error(message: String, throwable: Throwable?) {
-        if (throwable == null) {
-            Log.e(ModuleConfig.TAG, message)
-        } else {
-            Log.e(ModuleConfig.TAG, message, throwable)
+        log("E") {
+            if (throwable == null) {
+                Log.e(ModuleConfig.TAG, message)
+            } else {
+                Log.e(ModuleConfig.TAG, message, throwable)
+            }
         }
     }
 

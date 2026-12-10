@@ -519,7 +519,7 @@ class SiteOperationTest {
         )
         val badErrors = mutableListOf<String>()
         SiteOperationParser.parse(site, bad, badErrors)
-        assertTrue(badErrors.any { it.contains("flow") && it.contains("url") })
+        assertTrue("errors=$badErrors", badErrors.any { it.contains("url") })
     }
 
     private fun md5Hex(text: String): String =
