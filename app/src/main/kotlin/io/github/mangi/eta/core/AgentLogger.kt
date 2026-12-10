@@ -44,8 +44,9 @@ internal object AndroidAgentLogger : AgentLogger {
         windowMs: Long = ModuleConfig.HOT_PATH_LOG_WINDOW_MS,
         message: () -> String
     ) {
-        if (logThrottle.shouldLog("warn:$key", windowMs)) {
-            warn(message())
+        // 节流器用 SystemClock，JVM 单测里是抛异常的 stub；日志链路整体不能影响业务。
+        runCatching {
+            if (logThrottle.shouldLog("warn:$key", windowMs)) warn(message())
         }
     }
 
@@ -65,8 +66,8 @@ internal object AndroidAgentLogger : AgentLogger {
         windowMs: Long = ModuleConfig.HOT_PATH_LOG_WINDOW_MS,
         message: () -> String
     ) {
-        if (logThrottle.shouldLog("error:$key", windowMs)) {
-            error(message(), throwable)
+        runCatching {
+            if (logThrottle.shouldLog("error:$key", windowMs)) error(message(), throwable)
         }
     }
 }
