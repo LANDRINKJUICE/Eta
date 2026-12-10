@@ -1,6 +1,8 @@
 package io.github.mangi.eta.ui.components.chat
 
 import android.graphics.BitmapFactory
+import kotlin.math.roundToInt
+import android.graphics.ImageDecoder
 import android.util.Base64
 import android.util.LruCache
 import androidx.compose.animation.AnimatedVisibility
@@ -133,7 +135,9 @@ import io.github.mangi.eta.ui.components.label
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-private val chatImageBitmapCache = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
+private val chatImageBitmapCache = object : LruCache<String, ImageBitmap>(
+    ((Runtime.getRuntime().maxMemory() / 8).coerceIn(48L * 1024 * 1024, 160L * 1024 * 1024)).toInt(),
+) {
     override fun sizeOf(key: String, value: ImageBitmap): Int =
         (value.width * value.height * 4).coerceAtLeast(1)
 }
@@ -187,22 +191,42 @@ internal fun decodeDataUrlBitmap(dataUrl: String): ImageBitmap? {
 private fun decodeLocalFileBitmap(source: String, maxDimensionPx: Int): ImageBitmap? {
     val file = File(source.removePrefix("file://").trim())
     if (!file.isFile) return null
-    return runCatching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        val w = bounds.outWidth
-        val h = bounds.outHeight
-        if (w <= 0 || h <= 0) return null
-        var sample = 1
-        val limit = maxDimensionPx.coerceAtLeast(256)
-        while ((w / sample) > limit || (h / sample) > limit) {
-            sample *= 2
+    val limit = maxDimensionPx.coerceAtLeast(256)
+    // ImageDecoder 一次解到目标尺寸（硬件加速、双线性缩放），比 BitmapFactory 的
+    // inSampleSize（2 的幂，常把整张 1200² 全解出来）省一半以上内存和时间。
+    return runCatching { decodeWithImageDecoder(file, limit) }
+        .recoverCatching { decodeWithBitmapFactory(file, limit) }
+        .getOrNull()
+}
+
+private fun decodeWithImageDecoder(file: File, limit: Int): ImageBitmap =
+    ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+        val w = info.size.width
+        val h = info.size.height
+        val longest = maxOf(w, h)
+        if (longest > limit) {
+            val scale = limit.toFloat() / longest
+            decoder.setTargetSize(
+                (w * scale).roundToInt().coerceAtLeast(1),
+                (h * scale).roundToInt().coerceAtLeast(1),
+            )
         }
-        BitmapFactory.decodeFile(
-            file.absolutePath,
-            BitmapFactory.Options().apply { inSampleSize = sample },
-        )?.asImageBitmap()
-    }.getOrNull()
+    }.asImageBitmap()
+
+private fun decodeWithBitmapFactory(file: File, limit: Int): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    val w = bounds.outWidth
+    val h = bounds.outHeight
+    if (w <= 0 || h <= 0) return null
+    var sample = 1
+    while ((w / sample) > limit || (h / sample) > limit) {
+        sample *= 2
+    }
+    return BitmapFactory.decodeFile(
+        file.absolutePath,
+        BitmapFactory.Options().apply { inSampleSize = sample },
+    )?.asImageBitmap()
 }
 
 /**

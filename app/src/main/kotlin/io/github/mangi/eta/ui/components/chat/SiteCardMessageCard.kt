@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -207,6 +208,10 @@ private fun SiteGalleryCard(
     val pagerState = rememberPagerState(pageCount = { imagePaths.size })
     val index = pagerState.currentPage.coerceIn(0, (imagePaths.size - 1).coerceAtLeast(0))
     val haptics = LocalHapticFeedback.current
+    // 按屏幕密度算解码尺寸：够显示即可，避免固定 1024 在 3x 屏上多解 40%。
+    val density = LocalDensity.current
+    val heroPx = with(density) { 240.dp.roundToPx() }
+    val thumbPx = with(density) { 64.dp.roundToPx() }
     // 反馈要在"滑过一张的瞬间"，不是松手后：currentPage 在中途越过中点时就会变。
     var lastHapticPage by remember(imagePaths.firstOrNull()) { mutableStateOf(-1) }
     LaunchedEffect(index) {
@@ -257,7 +262,7 @@ private fun SiteGalleryCard(
                 beyondViewportPageCount = 1,
             ) { page ->
                 val path = imagePaths.getOrNull(page)
-                val bitmap = rememberChatImageBitmap(path.orEmpty(), maxDimensionPx = 1024)
+                val bitmap = rememberChatImageBitmap(path.orEmpty(), maxDimensionPx = heroPx)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -392,7 +397,7 @@ private fun SiteGalleryCard(
                     val thumbBorder by animateColorAsState(
                         targetValue = if (selectedThumb) MiuixTheme.colorScheme.primary else outline,
                     )
-                    val thumb = rememberChatImageBitmap(imagePaths[position], maxDimensionPx = 160)
+                    val thumb = rememberChatImageBitmap(imagePaths[position], maxDimensionPx = thumbPx)
                     Box(
                         modifier = Modifier
                             .size(width = 48.dp, height = 64.dp)
