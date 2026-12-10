@@ -234,6 +234,12 @@ private fun ChatImageViewerOverlay(
     }
 
     var zoomedPage by remember { mutableIntStateOf(-1) }
+    // 低内存机型维持 2560，避免放大看图时被系统杀掉；其余默认 4096 更清楚。
+    val previewContext = LocalContext.current
+    val previewMaxPx = remember(previewContext) {
+        val activityManager = previewContext.getSystemService(android.app.ActivityManager::class.java)
+        if (activityManager?.isLowRamDevice == false) 4096 else 2560
+    }
     val sourceCornerPx = with(LocalDensity.current) { request.sourceCornerRadius.toPx() }
 
     Box(
@@ -244,7 +250,7 @@ private fun ChatImageViewerOverlay(
             },
     ) {
         if (request.images.size == 1) {
-            val bitmap = rememberChatImageBitmap(request.images[0], maxDimensionPx = 2560)
+            val bitmap = rememberChatImageBitmap(request.images[0], maxDimensionPx = previewMaxPx)
             val sourceRect = request.sourceBoundsProvider?.invoke(0)?.translate(
                 translateX = -hostWindowOffset.x,
                 translateY = -hostWindowOffset.y,
@@ -277,7 +283,7 @@ private fun ChatImageViewerOverlay(
                 userScrollEnabled = pagerScrollEnabled,
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
-                val bitmap = rememberChatImageBitmap(request.images[page], maxDimensionPx = 2560)
+                val bitmap = rememberChatImageBitmap(request.images[page], maxDimensionPx = previewMaxPx)
                 val sourceRect = if (pagerState.currentPage == page) {
                     request.sourceBoundsProvider?.invoke(page)?.translate(
                         translateX = -hostWindowOffset.x,

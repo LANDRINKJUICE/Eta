@@ -189,6 +189,7 @@ internal object AgentPromptBuilder {
             messages.put(
                 systemMessage(
                     "站点是「带用户登录态访问某个网站」的通道：site_list 查看有哪些站点、是否已登录、能做什么；" +
+                        "写或改站点 JSON 之前先调 site_schema，字段名、默认值与可选值以它为准（配图下载参数也在里面）；" +
                         "site_add 用一份站点 JSON 增加自定义站点；site_set_enabled 开关；site_remove 删除站点（内置站点也能删）；" +
                         "内置站点接口失效时不必让用户等发版：site_read 取出当前定义，改掉 request.url / extract / card，" +
                         "再 site_update 写回覆盖，然后 site_test 验证；改坏了用 site_restore 还原成默认。" +

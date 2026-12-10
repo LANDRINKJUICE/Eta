@@ -169,7 +169,15 @@ internal fun rememberChatImageBitmap(
     LaunchedEffect(cacheKey) {
         if (asyncBitmap != null || source.isBlank() || source.startsWith("data:", ignoreCase = true)) return@LaunchedEffect
         val decoded = withContext(Dispatchers.IO) {
-            decodeLocalFileBitmap(source, maxDimensionPx)
+            val startedAt = System.currentTimeMillis()
+            decodeLocalFileBitmap(source, maxDimensionPx)?.also {
+                val cost = System.currentTimeMillis() - startedAt
+                if (cost >= 120) {
+                    io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("chat_image_decode_slow") {
+                        "图片解码偏慢 ${cost}ms（目标 ${maxDimensionPx}px）：${source.take(120)}"
+                    }
+                }
+            }
         }
         if (decoded != null) {
             chatImageBitmapCache.put(cacheKey, decoded)
