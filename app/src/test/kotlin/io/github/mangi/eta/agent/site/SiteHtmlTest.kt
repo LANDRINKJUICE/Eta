@@ -1,0 +1,253 @@
+package io.github.mangi.eta.agent.site
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** HTML 提取：拆条、取字段、补相对地址、把「没拿到」写进 notes 或异常。 */
+class SiteHtmlTest {
+    private fun spec(json: String) = JSONObject(json)
+
+    private fun failure(html: String, spec: JSONObject, baseUrl: String = "https://example.com/"): SiteHtmlException =
+        assertThrows(SiteHtmlException::class.java) { SiteHtml.extract(html, spec, baseUrl) }
+
+    @Test
+    fun `extracts several items with several fields across newlines`() {
+        val html = """
+            <ul class="list">
+              <li class="item">
+                <a href="/p/1">第一条</a>
+                <img src="//cdn.example.com/1.jpg">
+              </li>
+              <li class="item">
+                <a href="/p/2">第二条</a>
+                <img src="//cdn.example.com/2.jpg">
+              </li>
+            </ul>
+        """.trimIndent()
+        val result = SiteHtml.extract(
+            html,
+            spec(
+                """{"items":"<li class=\"item\">(.*?)</li>",
+                   "fields":{"title":"<a[^>]*>(.*?)</a>","link":"href=\"(.*?)\"","image":"src=\"(.*?)\""}}""",
+            ),
+            "https://example.com/news/",
+        )
+
+        assertEquals(2, result.items.length())
+        assertEquals(2, result.notes.getInt("items_matched"))
+        val first = result.items.getJSONObject(0)
+        assertEquals("第一条", first.getString("title"))
+        assertEquals("https://example.com/p/1", first.getString("link"))
+        assertEquals("https://cdn.example.com/1.jpg", first.getString("image"))
+        assertEquals("第二条", result.items.getJSONObject(1).getString("title"))
+        // 字段齐全时这两个桶恒存在但是空对象：调用方不用判 key 在不在，只看长度
+        assertEquals(0, result.notes.getJSONObject("fields_missing").length())
+        assertEquals(0, result.notes.getJSONObject("empty_fields").length())
+    }
+
+    @Test
+    fun `field missing in one item is counted and left out of that item`() {
+        val html = """<li><a href="/a">A</a><img src="/i.jpg"></li><li><a href="/b">B</a></li>"""
+        val result = SiteHtml.extract(
+            html,
+            spec("""{"items":"<li>(.*?)</li>","fields":{"title":"<a[^>]*>(.*?)</a>","image":"src=\"(.*?)\""}}"""),
+            "https://example.com/",
+        )
+
+        assertEquals(2, result.items.length())
+        assertTrue(result.items.getJSONObject(0).has("image"))
+        // 缺字段不写进这条记录：写空串会变成「有这个字段但内容是空」，和「没这个字段」是两件事
+        assertFalse(result.items.getJSONObject(1).has("image"))
+        val missing = result.notes.getJSONObject("fields_missing")
+        assertEquals(1, missing.getInt("image"))
+        assertFalse(missing.has("title"))
+    }
+
+    @Test
+    fun `relative urls are resolved and absolute urls stay untouched`() {
+        val html = """<i>//cdn.example.com/a.jpg</i><i>/p/1</i><i>../img/x.png</i>""" +
+            """<i>./same/x</i><i>https://other.com/y</i><i>http://other.com/y</i>"""
+        val result = SiteHtml.extract(
+            html,
+            spec("""{"items":"<i>(.*?)</i>","fields":{"value":"^(.*)$"}}"""),
+            "https://example.com/news/2024/list.html",
+        )
+
+        val values = (0 until result.items.length()).map { result.items.getJSONObject(it).getString("value") }
+        assertEquals(
+            listOf(
+                "https://cdn.example.com/a.jpg",
+                "https://example.com/p/1",
+                // ../ 要吃掉一层目录，而不是原样拼在末尾
+                "https://example.com/news/img/x.png",
+                "https://example.com/news/2024/same/x",
+                "https://other.com/y",
+                "http://other.com/y",
+            ),
+            values,
+        )
+    }
+
+    @Test
+    fun `protocol relative urls inherit the page scheme`() {
+        // CardText.clean 会把 // 硬写成 https；页面本身是 http 时那样图片就挂了
+        val result = SiteHtml.extract(
+            """<i>//cdn.example.com/a.jpg</i>""",
+            spec("""{"items":"<i>(.*?)</i>","fields":{"image":"(.*)"}}"""),
+            "http://example.com/list",
+        )
+        assertEquals("http://cdn.example.com/a.jpg", result.items.getJSONObject(0).getString("image"))
+    }
+
+    @Test
+    fun `plain text is not treated as a relative path`() {
+        val result = SiteHtml.extract(
+            """<i>12月8日 光遇 季蜡位置</i>""",
+            spec("""{"items":"<i>(.*?)</i>","fields":{"title":"(.*)"}}"""),
+            "https://example.com/news/",
+        )
+        assertEquals("12月8日 光遇 季蜡位置", result.items.getJSONObject(0).getString("title"))
+    }
+
+    @Test
+    fun `entities are decoded and leftover tags stripped`() {
+        val result = SiteHtml.extract(
+            """<i><em class="keyword">光遇</em> &amp; 季蜡 &lt;b&gt;粗&lt;/b&gt;</i>""",
+            spec("""{"items":"<i>(.*?)</i>","fields":{"title":"(.*)"}}"""),
+            "https://example.com/",
+        )
+        assertEquals("光遇 & 季蜡 粗", result.items.getJSONObject(0).getString("title"))
+    }
+
+    @Test
+    fun `empty value after cleaning is written but counted`() {
+        val html = """<i>   </i><i>有内容</i>"""
+        val result = SiteHtml.extract(
+            html,
+            spec("""{"items":"<i>(.*?)</i>","fields":{"title":"(.*)"}}"""),
+            "https://example.com/",
+        )
+
+        assertEquals("", result.items.getJSONObject(0).getString("title"))
+        assertEquals(1, result.notes.getJSONObject("empty_fields").getInt("title"))
+        assertEquals(0, result.notes.getJSONObject("fields_missing").length())
+    }
+
+    @Test
+    fun `items matching nothing fails with a page sample`() {
+        val html = "<div>登录后才能查看</div>"
+        val error = failure(html, spec("""{"items":"<li>(.*?)</li>","fields":{"title":"(.*)"}}"""))
+
+        assertEquals("SITE_HTML_NO_ITEMS", error.code)
+        assertEquals("items_not_matched", error.detail.getString("reason"))
+        assertEquals("<li>(.*?)</li>", error.detail.getString("regex"))
+        assertEquals(html.length, error.detail.getInt("html_length"))
+        assertTrue(error.detail.getString("sample").contains("登录后才能查看"))
+        assertTrue(error.message!!.contains("一条都没匹配到"))
+    }
+
+    @Test
+    fun `missing or blank items is reported as a config problem not as a changed site`() {
+        val absent = failure("<li>a</li>", spec("""{"fields":{"title":"(.*)"}}"""))
+        assertEquals("SITE_HTML_NO_ITEMS", absent.code)
+        assertEquals("items_not_configured", absent.detail.getString("reason"))
+        assertTrue(absent.message!!.contains("没配"))
+
+        val blank = failure("<li>a</li>", spec("""{"items":"","fields":{"title":"(.*)"}}"""))
+        assertEquals("SITE_HTML_NO_ITEMS", blank.code)
+        assertEquals("items_not_configured", blank.detail.getString("reason"))
+    }
+
+    @Test
+    fun `json null items counts as not configured instead of a literal null regex`() {
+        // 编辑站点时清空值会写成 JSON null，optString 给出的是字符串 "null"：
+        // 那样会被当成一条合法正则，最后报成"没匹配到"，把配置问题说成站点改版
+        val error = failure("<li>a</li>", spec("""{"items":null,"fields":{"title":"(.*)"}}"""))
+
+        assertEquals("SITE_HTML_NO_ITEMS", error.code)
+        assertEquals("items_not_configured", error.detail.getString("reason"))
+        assertEquals("", error.detail.getString("regex"))
+    }
+
+    @Test
+    fun `invalid field regex names the offending field`() {
+        val error = failure("<li>a</li>", spec("""{"items":"<li>(.*?)</li>","fields":{"image":"([a-z"}}"""))
+
+        assertEquals("SITE_HTML_BAD_REGEX", error.code)
+        assertEquals("image", error.detail.getString("field"))
+        assertEquals("([a-z", error.detail.getString("regex"))
+        assertTrue(error.detail.getString("reason").isNotEmpty())
+    }
+
+    @Test
+    fun `invalid items regex is reported as items`() {
+        val error = failure("<li>a</li>", spec("""{"items":"<li>((.*?)</li>","fields":{"title":"(.*)"}}"""))
+
+        assertEquals("SITE_HTML_BAD_REGEX", error.code)
+        assertEquals("items", error.detail.getString("field"))
+    }
+
+    @Test
+    fun `regex without capture group is rejected instead of silently matching nothing`() {
+        val items = failure("<li>a</li>", spec("""{"items":"<li>.*?</li>","fields":{"title":"(.*)"}}"""))
+        assertEquals("SITE_HTML_BAD_REGEX", items.code)
+        assertEquals("items", items.detail.getString("field"))
+
+        val field = failure("<li>a</li>", spec("""{"items":"<li>(.*?)</li>","fields":{"title":".*"}}"""))
+        assertEquals("SITE_HTML_BAD_REGEX", field.code)
+        assertEquals("title", field.detail.getString("field"))
+
+        // 空字段名就是空 key，下游按名字取不到，不能悄悄丢掉
+        val blankName = failure("<li>a</li>", spec("""{"items":"<li>(.*?)</li>","fields":{"":"(.*)"}}"""))
+        assertEquals("SITE_HTML_BAD_REGEX", blankName.code)
+        assertTrue(blankName.detail.getString("reason").contains("字段名"))
+    }
+
+    @Test
+    fun `fields not configured fails instead of returning empty objects`() {
+        val error = failure("<li>a</li>", spec("""{"items":"<li>(.*?)</li>"}"""))
+
+        assertEquals("SITE_HTML_NO_FIELDS", error.code)
+        assertEquals("fields_not_configured", error.detail.getString("reason"))
+    }
+
+    @Test
+    fun `resolve_links false keeps relative urls as they are`() {
+        val result = SiteHtml.extract(
+            """<i>/p/1</i><i>//cdn.example.com/a.jpg</i>""",
+            spec("""{"items":"<i>(.*?)</i>","fields":{"value":"(.*)"},"resolve_links":false}"""),
+            "https://example.com/news/",
+        )
+
+        assertEquals("/p/1", result.items.getJSONObject(0).getString("value"))
+        // resolve_links 只管「要不要拼 baseUrl」；协议相对地址仍会被 CardText.clean 补成 https，
+        // 那是卡片层依赖的既有行为，不归这个开关管
+        assertEquals("https://cdn.example.com/a.jpg", result.items.getJSONObject(1).getString("value"))
+        assertFalse(result.notes.has("resolve_links_skipped"))
+    }
+
+    @Test
+    fun `unusable base url is reported instead of silently keeping relative paths`() {
+        val result = SiteHtml.extract(
+            """<i>/p/1</i>""",
+            spec("""{"items":"<i>(.*?)</i>","fields":{"link":"(.*)"}}"""),
+            "",
+        )
+
+        assertEquals("/p/1", result.items.getJSONObject(0).getString("link"))
+        assertTrue(result.notes.has("resolve_links_skipped"))
+        assertTrue(result.notes.getString("resolve_links_skipped").contains("baseUrl"))
+    }
+
+    @Test
+    fun `page sample is truncated to two hundred characters`() {
+        val html = "a".repeat(500)
+        val error = failure(html, spec("""{"items":"<li>(.*?)</li>","fields":{"title":"(.*)"}}"""))
+        assertEquals(500, error.detail.getInt("html_length"))
+        assertEquals(200, error.detail.getString("sample").length)
+    }
+}

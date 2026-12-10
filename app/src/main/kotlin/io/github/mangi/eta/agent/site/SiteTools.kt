@@ -436,6 +436,13 @@ private val TEMPLATE_HINT = """
   站点登录后，http 请求会自动带上该站点的 cookie（只限站点声明的域名）
   capture_headers: {"csrf":"x-csrf-token"} —— 把响应头取进 ${'$'}{v.csrf}，供后续步骤用
 
+【HTML 提取 / 限速 / 上传】
+  html: {items: 正则(捕获组=一条记录), fields: {名: 正则}, resolve_links}
+        配了就不按 JSON 解析响应，产出数组后照常走 extract / card / output
+  rate_limit_rpm: 0–600，同一站点所有操作共用；超限会等待，返回里带 rate_limit.waited_ms
+  upload: {fields: {名: 值}, files: {字段名: "arg:参数名"}}，需同时写 body_format: "multipart"
+          files 的参数值是本地文件路径；只支持 mode=http
+
 【结果形态】
   result_format: json（默认）| text —— text 时响应不当 JSON 解析，正文直出（抓网页/纯文本接口）
   output: card（默认）| text | links —— 卡片 / 纯文本 / 标题+链接列表

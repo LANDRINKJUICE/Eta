@@ -79,6 +79,11 @@ internal object SiteJson {
                 })
                 .apply { operation.request.signOptions?.let { put("sign_options", it) } }
                 .apply { operation.request.capture?.let { put("outputs", it) } }
+                .put("rate_limit_rpm", operation.request.rateLimitRpm)
+                .apply {
+                    operation.request.html?.let { put("html", it) }
+                    operation.request.upload?.let { put("upload", it) }
+                }
                 .put("retry", operation.request.retry)
                 .put("timeout_ms", operation.request.timeoutMs)
                 .apply {

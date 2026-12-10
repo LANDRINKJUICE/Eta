@@ -1,7 +1,7 @@
 package io.github.mangi.eta.agent.site
 
 import org.json.JSONObject
-import java.security.SecureRandom
+import kotlin.random.Random
 
 /** 上传接口上的普通文本字段：站点通常还要 token、说明、相册名之类。 */
 internal data class MultipartPart(
@@ -51,17 +51,15 @@ internal object SiteMultipart {
 
     private val HEX = "0123456789abcdef".toCharArray()
 
-    // 共用一份即可，SecureRandom 本身线程安全。
-    private val random = SecureRandom()
+    // 共用一份即可：Random.Default 线程安全，且不引入 kotlin 标准库之外的依赖。
+    private val random = Random.Default
 
     /** 随机 boundary（含前缀，便于识别），每次调用都不同。 */
     fun boundary(): String {
-        val bytes = ByteArray(BOUNDARY_RANDOM_BYTES)
-        random.nextBytes(bytes)
         return buildString(BOUNDARY_PREFIX.length + 1 + BOUNDARY_RANDOM_BYTES * 2) {
             append(BOUNDARY_PREFIX).append('-')
-            bytes.forEach { byte ->
-                val value = byte.toInt() and 0xFF
+            repeat(BOUNDARY_RANDOM_BYTES) {
+                val value = random.nextInt(256)
                 append(HEX[value ushr 4]).append(HEX[value and 0x0F])
             }
         }
@@ -98,22 +96,22 @@ internal object SiteMultipart {
 
         val chunks = ArrayList<ByteArray>(fields.size * 4 + files.size * 5 + 1)
         fields.forEach { field ->
-            chunks += "--$boundary$CRLF".toByteArray(Charsets.UTF_8)
+            chunks.add("--$boundary$CRLF".toByteArray(Charsets.UTF_8))
             val headers = "Content-Disposition: form-data; name=\"${quoted(field.name)}\"$CRLF$CRLF"
-            chunks += headers.toByteArray(Charsets.UTF_8)
-            chunks += field.value.toByteArray(Charsets.UTF_8)
-            chunks += CRLF.toByteArray(Charsets.UTF_8)
+            chunks.add(headers.toByteArray(Charsets.UTF_8))
+            chunks.add(field.value.toByteArray(Charsets.UTF_8))
+            chunks.add(CRLF.toByteArray(Charsets.UTF_8))
         }
         files.forEach { file ->
-            chunks += "--$boundary$CRLF".toByteArray(Charsets.UTF_8)
+            chunks.add("--$boundary$CRLF".toByteArray(Charsets.UTF_8))
             val headers = "Content-Disposition: form-data; name=\"${quoted(file.name)}\"; " +
                 "filename=\"${quoted(file.fileName)}\"$CRLF" +
                 "Content-Type: ${file.contentType}$CRLF$CRLF"
-            chunks += headers.toByteArray(Charsets.UTF_8)
-            chunks += file.bytes
-            chunks += CRLF.toByteArray(Charsets.UTF_8)
+            chunks.add(headers.toByteArray(Charsets.UTF_8))
+            chunks.add(file.bytes)
+            chunks.add(CRLF.toByteArray(Charsets.UTF_8))
         }
-        chunks += "--$boundary--$CRLF".toByteArray(Charsets.UTF_8)
+        chunks.add("--$boundary--$CRLF".toByteArray(Charsets.UTF_8))
         return concat(chunks)
     }
 

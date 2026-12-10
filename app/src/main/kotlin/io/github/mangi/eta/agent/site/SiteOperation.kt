@@ -114,6 +114,12 @@ internal data class SiteRequest(
     val foreachAs: String = "it",
     /** 从响应头取值到变量：`{"csrf":"x-csrf-token"}` → `${v.csrf}`。 */
     val captureHeaders: Map<String, String> = emptyMap(),
+    /** HTML 结构化提取：`{items, fields, resolve_links}`；配了就不按 JSON 解析响应。 */
+    val html: JSONObject? = null,
+    /** 同一站点所有操作共用的限速（每分钟请求数）；0 表示不限。 */
+    val rateLimitRpm: Int = 0,
+    /** multipart 上传：`{fields: {名: 值}, files: {字段名: "arg:参数名"}}`；需配合 body_format=multipart。 */
+    val upload: JSONObject? = null,
 )
 
 /** 工具名：`site_<站点>_<操作>`，只保留安全字符。 */
@@ -239,6 +245,44 @@ internal object SiteOperationParser {
                     continue
                 }
             }
+            if (requestJson.has("html") && requestJson.optJSONObject("html") == null) {
+                errors += "operations[$index].request.html 必须是对象：{items, fields, resolve_links}"
+                continue
+            }
+            val htmlSpec = requestJson.optJSONObject("html")
+            if (htmlSpec != null && htmlSpec.optString("items").isBlank()) {
+                errors += "operations[$index].request.html.items 是必填正则（捕获组=一条记录）"
+                continue
+            }
+            val rateLimitRpm = requestJson.optInt("rate_limit_rpm", 0)
+            if (rateLimitRpm < 0 || rateLimitRpm > 600) {
+                errors += "operations[$index].request.rate_limit_rpm 只能是 0–600"
+                continue
+            }
+            val uploadSpec = requestJson.optJSONObject("upload")
+            if (requestJson.has("upload") && uploadSpec == null) {
+                errors += "operations[$index].request.upload 必须是对象：{fields, files}"
+                continue
+            }
+            if (uploadSpec != null) {
+                val bodyFormat = requestJson.optString("body_format", "json").lowercase()
+                if (bodyFormat != "multipart") {
+                    errors += "operations[$index].request.upload 需要同时写 body_format: \"multipart\""
+                    continue
+                }
+                val hasFields = uploadSpec.optJSONObject("fields")?.length()?.let { it > 0 } == true
+                val hasFiles = uploadSpec.optJSONObject("files")?.length()?.let { it > 0 } == true
+                if (!hasFields && !hasFiles) {
+                    errors += "operations[$index].request.upload 的 fields 与 files 不能同时为空"
+                    continue
+                }
+                val badFile = uploadSpec.optJSONObject("files")?.keys()?.asSequence()
+                    ?.firstOrNull { !uploadSpec.getJSONObject("files").optString(it).startsWith("arg:") }
+                if (badFile != null) {
+                    errors += "operations[$index].request.upload.files「$badFile」的值要写成 arg:参数名（本地文件路径）"
+                    continue
+                }
+            }
             val customName = requestJson.optString("tool_name", "")
                 .ifBlank { item.optString("tool_name", "") }
                 .trim()
@@ -346,6 +390,9 @@ internal object SiteOperationParser {
                     captureHeaders = requestJson.optJSONObject("capture_headers")?.let { obj ->
                         buildMap { obj.keys().forEach { key -> put(key, obj.optString(key)) } }
                     }.orEmpty(),
+                    html = requestJson.optJSONObject("html"),
+                    rateLimitRpm = requestJson.optInt("rate_limit_rpm", 0).coerceIn(0, 600),
+                    upload = requestJson.optJSONObject("upload"),
 
                 ),
                 // 这几个字段正式位置在 operation 级；顺带接受写在 request 里的写法，

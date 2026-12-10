@@ -59,6 +59,9 @@ internal class SiteOperationRunner(
         paginationStop = null
         untilWarning = null
         paginationPages = 0
+        // 这两个同样是"本次调用"的诊断量：runner 是长生命周期单例，不清零会串到下一个操作。
+        rateLimitNote = null
+        captureHeaderFailure = null
         // 先按 schema 校验：声明了 type/minimum/maximum 就要真的执行，
         // 否则 limit:"abc" 或超上限都能发出去，站点那边只会给个看不懂的错。
         SiteArguments.validate(operation, args)?.let { problem ->
@@ -328,6 +331,8 @@ internal class SiteOperationRunner(
         request.signOptions?.let { put("sign_options", it) }
         put("headers", JSONObject().also { obj -> request.headers.forEach { (k, v) -> obj.put(k, v) } })
         request.capture?.let { put("outputs", it) }
+        request.html?.let { put("html", it) }
+        request.upload?.let { put("upload", it) }
         put("retry", request.retry)
         put("timeout_ms", request.timeoutMs)
         if (request.ifExpr.isNotBlank()) put("if", request.ifExpr)
@@ -508,8 +513,41 @@ internal class SiteOperationRunner(
     ): kotlin.Result<PagePayload> {
         val prepared = prepareStep(operation, site, step, values, inheritQuery)
             .getOrElse { return kotlin.Result.failure(it) }
+        if (operation.request.rateLimitRpm > 0) {
+            val waited = rateLimiter.acquire(operation.siteId, operation.request.rateLimitRpm)
+            if (waited > 0) {
+                rateLimitNote = rateLimiter.snapshot(operation.siteId, operation.request.rateLimitRpm)
+                    .put("waited_ms", waited)
+                io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_rate_limited") {
+                    "站点限速等待 ${waited}ms：${operation.siteId}/${operation.name}"
+                }
+            }
+        }
+        val uploadBytes = step.optJSONObject("upload")?.let { spec ->
+            if (mode == "page") {
+                return kotlin.Result.failure(
+                    SiteOperationException(
+                        "SITE_UPLOAD_PAGE_UNSUPPORTED",
+                        "multipart 上传只支持 mode=http；page 模式请改用 http，或在页面里用浏览器动作上传",
+                        "precheck",
+                    ),
+                )
+            }
+            buildUpload(operation, spec, values)
+        }
         val response = when (mode) {
             "page" -> fetchInPage(operation, prepared.url, prepared.body, prepared.method, prepared.contentType)
+            uploadBytes != null -> fetchDirect(
+                operation,
+                prepared.url,
+                null,
+                prepared.headers,
+                prepared.method,
+                "raw",
+                prepared.contentType,
+                bodyBytes = uploadBytes.first,
+                contentTypeOverride = uploadBytes.second,
+            )
             else -> fetchDirect(
                 operation,
                 prepared.url,
@@ -1031,6 +1069,8 @@ internal class SiteOperationRunner(
         contentType: String = operation.request.contentType,
         retry: Int = operation.request.retry,
         timeoutMs: Long = operation.request.timeoutMs,
+        bodyBytes: ByteArray? = null,
+        contentTypeOverride: String? = null,
     ): Result<PagePayload> {
         // 只重试瞬时错误（超时/网络），HTTP 4xx/5xx 和参数错误重试没有意义。
         // 次数由站点声明：request.retry（0–5），默认 1 次，保持原行为。
@@ -1045,14 +1085,15 @@ internal class SiteOperationRunner(
                 } else {
                     headers
                 },
-                body = encodeBody(body, bodyFormat),
-                contentType = effectiveContentType(bodyFormat, contentType),
+                body = bodyBytes ?: encodeBody(body, bodyFormat),
+                contentType = contentTypeOverride ?: effectiveContentType(bodyFormat, contentType),
                 timeoutMs = timeoutMs,
             )
             PagePayload(
                 response.status,
                 response.bytes.toString(Charsets.UTF_8),
                 response.diagnosticHeaders,
+                response.finalUrl,
             )
         }
         val attempts = (retry + 1).coerceIn(1, 6)
@@ -1222,6 +1263,10 @@ internal class SiteOperationRunner(
         val envelope = JSONObject()
             .put("ok", true)
             .put("engine", SiteSpec.ENGINE)
+            .apply {
+                rateLimitNote?.let { put("rate_limit", it) }
+                htmlNotes?.let { put("html_notes", it) }
+            }
             .put("site", operation.siteId)
             .put("operation", operation.name)
             .put("mode", "action")
@@ -1540,12 +1585,45 @@ internal class SiteOperationRunner(
             return failure(operation, "SITE_EMPTY_BODY", "站点返回了空内容")
                 .put("http_status", payload.status)
         }
+        if (operation.request.resultFormat == "text" && operation.request.html != null) {
+            return failure(
+                operation,
+                "SITE_HTML_CONFLICT",
+                "html 与 result_format=text 互斥：html 已经把页面拆成字段，text 会把整页当正文",
+                "extract",
+            ).put("http_status", payload.status)
+        }
         if (operation.request.resultFormat == "text") {
             return textEnvelope(operation, payload, values, payload.text)
         }
-        val parsed = runCatching { JSONObject(payload.text) }.getOrNull()
-            ?: runCatching { JSONArray(payload.text) }.getOrNull()
-            ?: run {
+        // 配了 html 就不按 JSON 解析：把页面按正则拆成数组，之后照常走 extract / card / output。
+        var htmlNotes: JSONObject? = null
+        val htmlSpec = operation.request.html
+        if (htmlSpec != null && operation.pagination != null) {
+            return failure(
+                operation,
+                "SITE_HTML_PAGINATION_UNSUPPORTED",
+                "html 提取暂不支持翻页（翻页会按 JSON 解析第二页）；" +
+                    "请去掉 pagination，或在 flow 里用 foreach 逐页取",
+                "extract",
+            ).put("http_status", payload.status)
+        }
+        val parsed: Any? = if (htmlSpec != null) {
+            val baseUrl = payload.finalUrl.ifBlank { operation.request.url }
+            try {
+                val extracted = SiteHtml.extract(payload.text, htmlSpec, baseUrl)
+                htmlNotes = extracted.notes
+                extracted.items
+            } catch (error: SiteHtmlException) {
+                return failure(operation, error.code, error.message ?: error.code, "extract")
+                    .put("http_status", payload.status)
+                    .put("body_preview", payload.text.take(400))
+                    .apply { if (error.detail.length() > 0) put("detail", error.detail) }
+            }
+        } else {
+            runCatching { JSONObject(payload.text) }.getOrNull()
+                ?: runCatching { JSONArray(payload.text) }.getOrNull()
+                ?: run {
                 captchaMarker(payload.text)?.let { marker ->
                     return failure(
                         operation,
@@ -1555,13 +1633,14 @@ internal class SiteOperationRunner(
                         .put("body_preview", payload.text.take(400))
                         .put("needs_user", true)
                 }
-                return failure(
-                    operation,
-                    "SITE_NOT_JSON",
-                    "站点返回的不是 JSON（可能是登录页、风控页或接口已改版）",
-                ).put("http_status", payload.status)
-                    .put("body_preview", payload.text.take(400))
-            }
+                    return failure(
+                        operation,
+                        "SITE_NOT_JSON",
+                        "站点返回的不是 JSON（可能是登录页、风控页或接口已改版）",
+                    ).put("http_status", payload.status)
+                        .put("body_preview", payload.text.take(400))
+                }
+        }
         // 有些站点把错误放在 HTTP 200 的 body 里（例如 {code:429,error:"1023",message:"too many requests"}）。
         // 不认出来就会表现成"extract 取不到值"，看不出是限流。
         if (parsed is JSONObject) {
@@ -2072,6 +2151,7 @@ internal class SiteOperationRunner(
             .put("site", operation.siteId)
             .put("operation", operation.name)
             .put("engine", SiteSpec.ENGINE)
+            .apply { rateLimitNote?.let { put("rate_limit", it) } }
             .put("code", code)
             // message 不允许为空：空的报错等于没报错，调用方只能猜。
             .put("message", message.ifBlank { "站点操作失败（$code），但没有更多信息" })
@@ -2132,10 +2212,89 @@ internal class SiteOperationRunner(
         val status: Int,
         val text: String,
         val headers: Map<String, String> = emptyMap(),
+        val finalUrl: String = "",
     )
 
     @Volatile
     private var currentSiteId: String = ""
+
+    /**
+     * 构造 multipart 请求体。返回 (字节, Content-Type)。
+     *
+     * files 的值写成 `arg:参数名`，参数值是本地文件路径；文件读不到就报明确原因，
+     * 不发一个空 body 让站点回 400 让人猜。
+     */
+    private fun buildUpload(
+        operation: SiteOperation,
+        spec: JSONObject,
+        values: Map<String, String>,
+    ): Pair<ByteArray, String> {
+        val fields = spec.optJSONObject("fields")
+        val files = spec.optJSONObject("files")
+        val parts = mutableListOf<MultipartPart>()
+        val fileParts = mutableListOf<MultipartFilePart>()
+        fields?.keys()?.forEach { key ->
+            val raw = fields.optString(key)
+            parts += MultipartPart(key, Template.apply(raw, values))
+        }
+        files?.keys()?.forEach { key ->
+            val argName = files.optString(key).removePrefix("arg:").trim()
+            val path = values["p.$argName"]?.takeIf { it.isNotBlank() } ?: values[argName]
+            if (path.isNullOrBlank()) {
+                throw SiteOperationException(
+                    "SITE_UPLOAD_ARG_MISSING",
+                    "upload.files「$key」要用的参数「$argName」没给；调用时传本地文件路径",
+                    "precheck",
+                )
+            }
+            val file = File(path.removePrefix("file://").trim())
+            if (!file.isFile) {
+                throw SiteOperationException(
+                    "SITE_UPLOAD_FILE_MISSING",
+                    "upload.files「$key」指向的文件不存在：${file.absolutePath}",
+                    "precheck",
+                )
+            }
+            val bytes = runCatching { file.readBytes() }.getOrElse { error ->
+                throw SiteOperationException(
+                    "SITE_UPLOAD_FILE_UNREADABLE",
+                    "upload.files「$key」读取失败：${error.javaClass.simpleName}: ${error.message}",
+                    "precheck",
+                )
+            }
+            fileParts += MultipartFilePart(
+                name = key,
+                fileName = file.name,
+                contentType = uploadContentType(file.name),
+                bytes = bytes,
+            )
+        }
+        val boundary = SiteMultipart.boundary()
+        return try {
+            SiteMultipart.build(boundary, parts, fileParts) to SiteMultipart.contentType(boundary)
+        } catch (error: SiteMultipartException) {
+            throw SiteOperationException(error.code, error.message ?: error.code, "precheck")
+        }
+    }
+
+    private fun uploadContentType(fileName: String): String = when (fileName.substringAfterLast('.', "").lowercase()) {
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "mp4" -> "video/mp4"
+        "pdf" -> "application/pdf"
+        "txt" -> "text/plain"
+        "json" -> "application/json"
+        else -> "application/octet-stream"
+    }
+
+    /** 站点级限速器：同一站点的所有操作共用一个窗口。 */
+    private val rateLimiter = SiteRateLimiter()
+
+    /** 本次被限速等待的情况；写进返回，让模型知道"慢是因为限速"而不是网络。 */
+    @Volatile
+    private var rateLimitNote: JSONObject? = null
 
     /** capture_headers 没取到的那些；写进返回，避免"变量是空的但不知道为什么"。 */
     @Volatile
