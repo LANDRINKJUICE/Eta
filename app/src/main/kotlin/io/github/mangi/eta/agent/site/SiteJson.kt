@@ -38,6 +38,7 @@ internal object SiteJson {
         .put("description", operation.description)
         .put("writes", operation.writes)
         .put("parameters", JSONObject(operation.parametersJson))
+        .apply { operation.request.html?.let { put("html", it) } }
         .put(
             "request",
             JSONObject()
@@ -81,7 +82,6 @@ internal object SiteJson {
                 .apply { operation.request.capture?.let { put("outputs", it) } }
                 .put("rate_limit_rpm", operation.request.rateLimitRpm)
                 .apply {
-                    operation.request.html?.let { put("html", it) }
                     operation.request.upload?.let { put("upload", it) }
                 }
                 .put("retry", operation.request.retry)

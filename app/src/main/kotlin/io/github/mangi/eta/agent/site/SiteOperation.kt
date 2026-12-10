@@ -245,11 +245,11 @@ internal object SiteOperationParser {
                     continue
                 }
             }
-            if (requestJson.has("html") && requestJson.optJSONObject("html") == null) {
-                errors += "operations[$index].request.html 必须是对象：{items, fields, resolve_links}"
+            val htmlSpec = item.optJSONObject("html") ?: requestJson.optJSONObject("html")
+            if ((item.has("html") || requestJson.has("html")) && htmlSpec == null) {
+                errors += "operations[$index].html 必须是对象：{items, fields, resolve_links}"
                 continue
             }
-            val htmlSpec = requestJson.optJSONObject("html")
             if (htmlSpec != null && htmlSpec.optString("items").isBlank()) {
                 errors += "operations[$index].request.html.items 是必填正则（捕获组=一条记录）"
                 continue
@@ -390,7 +390,8 @@ internal object SiteOperationParser {
                     captureHeaders = requestJson.optJSONObject("capture_headers")?.let { obj ->
                         buildMap { obj.keys().forEach { key -> put(key, obj.optString(key)) } }
                     }.orEmpty(),
-                    html = requestJson.optJSONObject("html"),
+                    // html 与 model_text/extract/card 一样，正式位置在 operation 级，request 里也认。
+                    html = item.optJSONObject("html") ?: requestJson.optJSONObject("html"),
                     rateLimitRpm = requestJson.optInt("rate_limit_rpm", 0).coerceIn(0, 600),
                     upload = requestJson.optJSONObject("upload"),
 

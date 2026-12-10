@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.site
 
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -738,6 +739,37 @@ class SiteOperationTest {
         assertEquals("b", (items.opt(1) as JSONObject).optString("t"))
         assertEquals("a", JsonPath.select(items.opt(0), "$.t"))
         assertNull(JsonPath.select(root, "$.data.missing"))
+    }
+
+    /**
+     * 文档里的三份示例必须能被解析器接受：文档和实现一旦漂移，
+     * 用户照着抄就会导入失败，这条测试就是防漂移的锚。
+     */
+    @Test
+    fun `documented examples stay parseable`() {
+        val doc = File("../docs/站点示例.md")
+        assertTrue("找不到 ${doc.absolutePath}；示例文档挪了位置就改这里的路径", doc.isFile)
+        val text = doc.readText()
+        val blocks = Regex("```json\\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(text)
+            .map { it.groupValues[1] }
+            .toList()
+        assertEquals("示例文档应当正好三份站点 JSON", 3, blocks.size)
+        blocks.forEachIndexed { index, block ->
+            val json = JSONObject(block)
+            assertEquals("第 ${index + 1} 份示例的 eta_site 必须是 1", 1, json.optInt("eta_site"))
+            assertTrue("第 ${index + 1} 份示例缺 id", json.optString("id").isNotBlank())
+            assertTrue("第 ${index + 1} 份示例缺 domains", json.optJSONArray("domains")?.length()?.let { it > 0 } == true)
+            val operations = json.optJSONArray("operations")
+            assertTrue("第 ${index + 1} 份示例没有 operations", operations != null && operations.length() > 0)
+            val errors = mutableListOf<String>()
+            val parsed = SiteOperationParser.parse(
+                site(json.getString("id"), json.getString("name")),
+                json,
+                errors,
+            )
+            assertEquals("第 ${index + 1} 份示例解析报错：$errors", emptyList<String>(), errors)
+            assertTrue("第 ${index + 1} 份示例解析后没有操作", parsed.isNotEmpty())
+        }
     }
 
     private fun site(id: String, name: String) = SiteDefinition(
