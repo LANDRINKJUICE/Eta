@@ -128,7 +128,7 @@ internal object AgentToolRequirements {
     fun find(name: String): LocalToolRequirement? =
         definitions[PersonalSearchTools.canonical(name)]
             ?: siteRequirement(name)
-            ?: dynamicSiteTools[name]?.let { LocalToolRequirement(RootRequirement.NONE) }
+            ?: if (name in dynamicSiteTools) LocalToolRequirement(RootRequirement.NONE) else null
 
     /** 站点操作工具：与 fetch_url 同级（需要出网、不需要 root）。 */
     private fun siteRequirement(name: String): LocalToolRequirement? =
