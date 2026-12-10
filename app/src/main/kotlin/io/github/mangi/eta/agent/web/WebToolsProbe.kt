@@ -43,7 +43,7 @@ internal object WebToolsProbe {
                 .put("message", "只支持 $WEB_SEARCH / $FETCH_URL / $SEARCH_IMAGES，当前是 $capability")
         }
         return try {
-            runProbe(context, capability, started)
+            runProbe(context, capability, started, runtimeConfig)
         } catch (failure: Exception) {
             val name = failure.javaClass.simpleName
             base(capability, SystemClock.elapsedRealtime() - started)
@@ -52,7 +52,12 @@ internal object WebToolsProbe {
         }
     }
 
-    private fun runProbe(context: Context, capability: String, started: Long): JSONObject {
+    private fun runProbe(
+        context: Context,
+        capability: String,
+        started: Long,
+        runtimeConfig: () -> WebToolsRuntimeConfig,
+    ): JSONObject {
         val sessions = SiteSessions.current(context)
         val transport = WebHttpTransport(AgentHttpClient.client, sessions.cookieJar())
         var webTools: AgentWebTools? = null

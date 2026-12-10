@@ -176,20 +176,25 @@ internal fun CapabilityDetailScreen(
                         }
                     }
                 }
-                item(key = "form_note") {
-                    FooterHint(
-                        stringResource(
-                            when (activeSource) {
-                                CapabilitySource.DeepSeek -> if (form.hasProviderDeepSeekKey && form.credentials.deepSeekApiKey.isBlank()) {
-                                    R.string.web_tools_deepseek_linked_note
-                                } else {
-                                    R.string.web_tools_deepseek_note
-                                }
-                                capability == CapabilityKind.Search -> R.string.web_tools_custom_search_note
-                                else -> R.string.web_tools_custom_fetch_note
-                            },
-                        ),
-                    )
+                if (activeSource == CapabilitySource.DeepSeek || activeSource == CapabilitySource.Custom) {
+                    item(key = "form_note") {
+                        FooterHint(
+                            stringResource(
+                                when (activeSource) {
+                                    CapabilitySource.DeepSeek -> if (form.hasProviderDeepSeekKey && form.credentials.deepSeekApiKey.isBlank()) {
+                                        R.string.web_tools_deepseek_linked_note
+                                    } else {
+                                        R.string.web_tools_deepseek_note
+                                    }
+                                    else -> if (capability == CapabilityKind.Search) {
+                                        R.string.web_tools_custom_search_note
+                                    } else {
+                                        R.string.web_tools_custom_fetch_note
+                                    }
+                                },
+                            ),
+                        )
+                    }
                 }
                 item(key = "form_save") {
                     CapabilitySaveButton(

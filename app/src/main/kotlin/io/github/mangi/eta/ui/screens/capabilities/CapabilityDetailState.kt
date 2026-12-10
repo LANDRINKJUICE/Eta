@@ -132,7 +132,7 @@ internal class CapabilityDetailState(
         if (selectedSource == CapabilitySource.Sites) select(CapabilitySource.Sites)
     }
 
-    private fun persist(source: CapabilitySource) {
+    private suspend fun persist(source: CapabilitySource) {
         if (source == CapabilitySource.Sites) {
             val site = sites.firstOrNull { it.id == selectedSiteId }
                 ?: throw IllegalStateException("没有可接管的站点：先在站点页添加一个站点")
@@ -190,17 +190,12 @@ internal class CapabilityDetailState(
                         // 结果卡会骗人。
                         val useConfigured = selectedSource == CapabilitySource.DeepSeek ||
                             selectedSource == CapabilitySource.Custom
-                        WebToolsProbe.probe(
-                            context,
-                            capabilityName,
-                            runtimeConfig = {
-                                if (useConfigured) {
-                                    WebToolsSettingsRepository.resolveRuntimeConfig(context)
-                                } else {
-                                    io.github.mangi.eta.agent.web.WebToolsRuntimeConfig()
-                                }
-                            },
-                        )
+                        val config = if (useConfigured) {
+                            WebToolsSettingsRepository.resolveRuntimeConfig(context)
+                        } else {
+                            io.github.mangi.eta.agent.web.WebToolsRuntimeConfig()
+                        }
+                        WebToolsProbe.probe(context, capabilityName, runtimeConfig = { config })
                     }
                 }
                 result = probeResult(response, SystemClock.elapsedRealtime() - started)
