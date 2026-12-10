@@ -1538,8 +1538,17 @@ internal class SiteOperationRunner(
             "links" -> linkLines(operation, items, values)
             else -> if (items == null) "" else items.toString()
         }
-        if (operation.request.output == "links" && operation.card?.optJSONObject("item") == null) {
-            envelope.put("output_note", "output=links 需要 card.item 提供 title/link 模板，已回退为原始数据")
+        if (operation.request.output == "links") {
+            when {
+                rawData.isNotBlank() -> Unit
+                // 空结果分两种：没写模板，或者模板在但一条也没取到。都要说清楚，不能交个空字符串。
+                operation.card?.optJSONObject("item") == null ->
+                    envelope.put("output_note", "output=links 需要 card.item 提供 title/link 模板，已回退为原始数据")
+                else -> envelope.put(
+                    "output_note",
+                    "output=links 没有产出内容：extract 没取到条目，或 card.item 的 title/link 路径不对",
+                )
+            }
         }
         envelope.put("data", if (rawData.isEmpty()) JSONObject.NULL else rawData.take(6_000))
         // 直接给一份 preview 与完整长度：调用方（site_test / 界面）不必再去猜字段名。
@@ -1722,6 +1731,16 @@ internal class SiteOperationRunner(
                         },
                     )
                 }
+                val urlByIndex = pendingImages.associate { it.first to it.third.first }
+                val imageFailures = JSONArray()
+                fun noteImageFailure(index: Int, reason: String) {
+                    if (imageFailures.length() >= 5) return
+                    imageFailures.put(
+                        JSONObject()
+                            .put("url", (urlByIndex[index] ?: "").take(160))
+                            .put("reason", reason),
+                    )
+                }
                 val deadline = System.currentTimeMillis() + imageWallClockMs
                 futures.forEach { (index, future) ->
                     // 单张超时/失败只影响那一张；整卡也有墙钟上限，慢图不拖住整张卡片。
@@ -1747,20 +1766,29 @@ internal class SiteOperationRunner(
                         ImageFetch.TooLarge -> {
                             item.remove("image")
                             tooLargeImages += 1
+                            noteImageFailure(index, "超过单张上限")
                         }
                         ImageFetch.OverBudget -> {
                             item.remove("image")
                             overBudgetImages += 1
+                            noteImageFailure(index, "预算不足")
                         }
                         ImageFetch.Failed -> {
                             item.remove("image")
                             failedImages += 1
+                            noteImageFailure(index, "下载失败")
                         }
-                        null -> item.remove("image")
+                        null -> {
+                            item.remove("image")
+                            noteImageFailure(index, "超时或异常")
+                        }
                     }
                 }
                 pool.shutdown()
                 budgetLeft = budget.get()
+                if (imageFailures.length() > 0) {
+                    output.put("image_failures", imageFailures)
+                }
             }
             output.put("items", rendered)
             if (items.length() > MAX_CARD_ITEMS) {

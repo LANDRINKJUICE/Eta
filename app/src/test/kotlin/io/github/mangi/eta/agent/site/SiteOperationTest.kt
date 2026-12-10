@@ -642,6 +642,19 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `operation level fields also work when written inside request`() {
+        val site = site("demo9", "演示9")
+        val json = JSONObject(
+            """{"operations":[{"name":"t","request":{"mode":"http","url":"https://demo9.com/a",
+               "model_text":"抓到了 ${'$'}{count} 字"}}]}""",
+        )
+        val errors = mutableListOf<String>()
+        val operation = SiteOperationParser.parse(site, json, errors).first()
+        assertEquals(emptyList<String>(), errors)
+        assertEquals("抓到了 ${'$'}{count} 字", operation.modelText)
+    }
+
+    @Test
     fun `flow control fields are parsed and bounded`() {
         val site = site("demo7", "演示7")
         val json = JSONObject(

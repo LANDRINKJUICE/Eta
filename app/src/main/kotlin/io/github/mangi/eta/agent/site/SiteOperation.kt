@@ -318,10 +318,14 @@ internal object SiteOperationParser {
                     foreachAs = requestJson.optString("as", "it").trim().ifBlank { "it" },
 
                 ),
-                extract = item.optString("extract", ""),
-                card = item.optJSONObject("card"),
-                modelText = item.optString("model_text", ""),
-                pagination = item.optJSONObject("pagination")?.takeIf { it.length() > 0 },
+                // 这几个字段正式位置在 operation 级；顺带接受写在 request 里的写法，
+                // 否则字段位置写错时模型只会看到"摘要变成正文"，完全不知道是自己放错了层。
+                extract = item.optString("extract", "").ifBlank { requestJson.optString("extract", "") },
+                card = item.optJSONObject("card") ?: requestJson.optJSONObject("card"),
+                modelText = item.optString("model_text", "")
+                    .ifBlank { requestJson.optString("model_text", "") },
+                pagination = (item.optJSONObject("pagination") ?: requestJson.optJSONObject("pagination"))
+                    ?.takeIf { it.length() > 0 },
             )
         }
         // 同站点内工具名必须唯一：重名会让后一个操作永远调不到。
