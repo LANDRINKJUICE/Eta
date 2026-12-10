@@ -179,11 +179,11 @@ internal object SiteSpec {
                     "stdout 当 JSON 喂给后续 extract / card / output；值支持模板；退出码 0 才算成功；" +
                     "超时默认 30 秒、上限 120 秒（timeout_ms）；stdout 超过 2MB 会被截断（截断后不是合法 JSON 会报 SITE_NOT_JSON）；" +
                     "mode=external 时必填（缺了导入就失败），其它模式不用",
+            ),
             row("expected_status", "int[]", false, "期望状态码，如 [200,201]；不符报 SITE_STATUS_UNEXPECTED（单请求也生效）"),
             row(
                 "successCriteria", "object", false,
                 "成功判据（别名 success_criteria）；不通过报 SITE_ASSERT_FAILED（单请求也生效）",
-            ),
             ),
             row("flow", "object[]", false, "多步流程（等价 operation.steps；mode=action 时不认）"),
             row("steps", "object[]", false, "mode=action 时的页面动作（见 action_step 组）；其它模式下等价 flow"),
@@ -287,8 +287,8 @@ internal object SiteSpec {
             row(
                 "successCriteria", "object", false,
                 "{status:[...], json:{'\$.path':{not_empty:true|equals:'x'}}}（别名 success_criteria）；不通过报 SITE_ASSERT_FAILED",
-            row("success_criteria", "object", false, "successCriteria 的别名（等价）"),
             ),
+            row("success_criteria", "object", false, "successCriteria 的别名（等价）"),
             row("if", "string", false, "这一步为假就跳过（记进 trace）；flow 里每步都可能被跳过，全跳过报 SITE_FLOW_SKIPPED"),
             row(
                 "foreach", "string", false,
