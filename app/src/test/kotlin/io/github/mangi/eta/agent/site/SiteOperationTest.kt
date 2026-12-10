@@ -727,8 +727,9 @@ class SiteOperationTest {
                "sign_target":"header:X-Sig"}}]}""",
         )
         val errors = mutableListOf<String>()
-        val operation = SiteOperationParser.parse(site, json, errors).firstOrNull()
-        assertTrue("errors=$errors", operation != null)
+        val operation = requireNotNull(SiteOperationParser.parse(site, json, errors).firstOrNull()) {
+            "errors=$errors"
+        }
         val message = SitePrecheck.signInputsProblem(
             operation,
             stepOf(operation),
@@ -764,8 +765,9 @@ class SiteOperationTest {
                "result_format":"text","output":"links","tool_name":"web_read_page"}}]}""",
         )
         val errors = mutableListOf<String>()
-        val operation = SiteOperationParser.parse(site, json, errors).firstOrNull()
-        assertTrue("errors=$errors", operation != null)
+        val operation = requireNotNull(SiteOperationParser.parse(site, json, errors).firstOrNull()) {
+            "errors=$errors"
+        }
         assertTrue("errors=$errors", errors.isEmpty())
         assertEquals("text", operation.request.resultFormat)
         assertEquals("links", operation.request.output)
@@ -791,8 +793,9 @@ class SiteOperationTest {
                "request":{"mode":"http","url":"https://demo8.com/a"}}]}""",
         )
         val errors = mutableListOf<String>()
-        val operation = SiteOperationParser.parse(site, json, errors).firstOrNull()
-        assertTrue("errors=$errors", operation != null)
+        val operation = requireNotNull(SiteOperationParser.parse(site, json, errors).firstOrNull()) {
+            "errors=$errors"
+        }
         assertTrue("errors=$errors", errors.isEmpty())
         assertEquals("my_demo_tool", operation.toolName())
     }
@@ -818,8 +821,9 @@ class SiteOperationTest {
                "foreach":"arg:ids"}}]}""",
         )
         val errors = mutableListOf<String>()
-        val operation = SiteOperationParser.parse(site, json, errors).firstOrNull()
-        assertTrue("errors=$errors", operation != null)
+        val operation = requireNotNull(SiteOperationParser.parse(site, json, errors).firstOrNull()) {
+            "errors=$errors"
+        }
         assertTrue("errors=$errors", errors.isEmpty())
         assertEquals("arg:ids", operation.request.foreach)
     }
@@ -832,8 +836,9 @@ class SiteOperationTest {
                "request":{"mode":"http","url":"https://demo11.com/a"}}]}""",
         )
         val errors = mutableListOf<String>()
-        val operation = SiteOperationParser.parse(site, json, errors).firstOrNull()
-        assertTrue("errors=$errors", operation != null)
+        val operation = requireNotNull(SiteOperationParser.parse(site, json, errors).firstOrNull()) {
+            "errors=$errors"
+        }
         assertTrue("errors=$errors", errors.isEmpty())
         assertEquals("links", operation.request.output)
         assertEquals("text", operation.request.resultFormat)
@@ -847,8 +852,9 @@ class SiteOperationTest {
                "capture_headers":{"csrf":"x-csrf-token"}}}]}""",
         )
         val errors = mutableListOf<String>()
-        val operation = SiteOperationParser.parse(site, json, errors).firstOrNull()
-        assertTrue("errors=$errors", operation != null)
+        val operation = requireNotNull(SiteOperationParser.parse(site, json, errors).firstOrNull()) {
+            "errors=$errors"
+        }
         assertTrue("errors=$errors", errors.isEmpty())
         assertEquals("x-csrf-token", operation.request.captureHeaders["csrf"])
 
@@ -869,8 +875,9 @@ class SiteOperationTest {
                "model_text":"抓到了 ${'$'}{count} 字"}}]}""",
         )
         val errors = mutableListOf<String>()
-        val operation = SiteOperationParser.parse(site, json, errors).firstOrNull()
-        assertTrue("errors=$errors", operation != null)
+        val operation = requireNotNull(SiteOperationParser.parse(site, json, errors).firstOrNull()) {
+            "errors=$errors"
+        }
         assertTrue("errors=$errors", errors.isEmpty())
         assertEquals("抓到了 ${'$'}{count} 字", operation.modelText)
     }
@@ -884,8 +891,9 @@ class SiteOperationTest {
                "as":"row"}}]}""",
         )
         val errors = mutableListOf<String>()
-        val operation = SiteOperationParser.parse(site, json, errors).firstOrNull()
-        assertTrue("errors=$errors", operation != null)
+        val operation = requireNotNull(SiteOperationParser.parse(site, json, errors).firstOrNull()) {
+            "errors=$errors"
+        }
         assertTrue("errors=$errors", errors.isEmpty())
         assertEquals(2, operation.request.retry)
         assertEquals(5000L, operation.request.timeoutMs)
