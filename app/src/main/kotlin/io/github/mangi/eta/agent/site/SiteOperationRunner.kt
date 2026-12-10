@@ -1857,11 +1857,21 @@ internal class SiteOperationRunner(
         /** 卡片配图下载并发数：8 能更吃满带宽；单张失败不影响其它。 */
         const val IMAGE_DOWNLOAD_CONCURRENCY = 8
 
-        /** 单张图最长等待；超时就跳过，不拖累整张卡片。 */
-        const val IMAGE_DOWNLOAD_TIMEOUT_MS = 3_000L
+        /**
+         * 单张图最长等待。
+         *
+         * 3 秒对国内图床够，但梯子慢时会误杀（12MB 的图可能只下了三分之一）。
+         * 5 秒在"慢网也能拿到图"和"不无限等"之间取中；主图排在最前，先拿到的就是它。
+         */
+        const val IMAGE_DOWNLOAD_TIMEOUT_MS = 5_000L
 
-        /** 整卡配图总墙钟上限；到点就返回已有的图。 */
-        const val CARD_IMAGE_WALL_CLOCK_MS = 6_000L
+        /**
+         * 整卡配图总墙钟上限。
+         *
+         * 到点先出卡片，没下完的条目在 image_note 里标原因。
+         * 8 秒是上限而不是常态：正常网络 1–2 秒就全部完成。
+         */
+        const val CARD_IMAGE_WALL_CLOCK_MS = 8_000L
     }
 }
 
