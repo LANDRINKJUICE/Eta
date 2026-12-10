@@ -534,7 +534,7 @@ internal val EXAMPLES = JSONArray(
             "kind": "gallery",
             "item": {"title": "${'$'}{item.title}", "image": "${'$'}{item.thumbnail}", "link": "${'$'}{item.webpage_url}"}
           },
-          "model_text": "视频：${'$'}{item.title}"
+          "model_text": "视频：$.title"
         }
       },
       {
@@ -581,6 +581,7 @@ private val PITFALLS = JSONArray(
       {"trap": "html 选择器抓不到表格外的裸 <tr>", "right": "Jsoup 按 HTML 规范建树，表格外的裸 tr 会被丢弃；确认页面结构，或改用 re: 正则"},
       {"trap": "单请求写 expected_status / successCriteria 以为不生效", "right": "现在 request 级也生效；不通过报 SITE_STATUS_UNEXPECTED / SITE_ASSERT_FAILED"},
       {"trap": "mode=external 的命令里把参数裸着放进 shell", "right": "参数加单引号：'${'$'}{p.url}'，防止 & ? 空格被 shell 解释"},
+      {"trap": "extract 取单个对象（\"$\" / \"$.data\"）配 card 以为没反应", "right": "单对象会当成一条渲染（引擎自动包成数组）；card 没写 item 模板时返回 card_note 说明原因"},
       {"trap": "mode=external 但容器里没装上游工具", "right": "先在 Linux 环境装：`uv pip install yt-dlp`（Python）或 `npm i -g rsshub`（Node）；报 SITE_EXTERNAL_NOT_FOUND 就是没装"}
     ]
     """.trimIndent(),

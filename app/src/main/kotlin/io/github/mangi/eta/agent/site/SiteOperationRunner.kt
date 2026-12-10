@@ -1734,7 +1734,10 @@ internal class SiteOperationRunner(
             )
         if (operation.request.output == "card") {
             operation.card?.let { card ->
-                envelope.put("card", buildCard(card, items, values))
+                val built = buildCard(card, items, values)
+                envelope.put("card", built)
+                // 卡片没渲染出条目时在顶层也说一声：不然模型只看到一张空卡片，不知道是配置问题。
+                built.optString("card_note").takeIf { it.isNotEmpty() }?.let { envelope.put("card_note", it) }
             }
         }
         val rawData = when (operation.request.output) {
@@ -1859,7 +1862,23 @@ internal class SiteOperationRunner(
             output.put("subtitle", Template.apply(it, values))
         }
         val itemTemplate = card.optJSONObject("item")
-        if (itemTemplate != null && items is JSONArray) {
+        // extract 指向单个对象（"$" / "$.data"）时也要出卡片：把它当成一条。
+        // 以前只认数组，结果是 card 静默没有 items——用户只看到一张空卡片。
+        val list: JSONArray? = when (items) {
+            is JSONArray -> items
+            is JSONObject -> JSONArray().put(items)
+            else -> null
+        }
+        if (itemTemplate == null) {
+            output.put("card_note", "card 没写 item 模板，不会渲染条目；补上 card.item 才能出卡片")
+        } else if (list == null) {
+            output.put(
+                "card_note",
+                "card.item 已配置但没有可渲染的数据：extract 取到的是 " +
+                    (items?.javaClass?.simpleName ?: "null") + "（既不是数组也不是对象）",
+            )
+        }
+        if (itemTemplate != null && list != null) {
             val rendered = JSONArray()
             // 配图参数都可由卡片声明；不写就用引擎默认值。
             // 这样调优只改站点 JSON，不用动源码。
@@ -1890,8 +1909,8 @@ internal class SiteOperationRunner(
             var budgetLeft = budgetTotal
             // 先只拼文本、记下要下载的图，稍后并发下载：串行时 20 张图就是 20 个 RTT。
             val pendingImages = mutableListOf<Triple<Int, JSONObject, Pair<String, String>>>()
-            for (index in 0 until minOf(items.length(), MAX_CARD_ITEMS)) {
-                val element = items.opt(index)
+            for (index in 0 until minOf(list.length(), MAX_CARD_ITEMS)) {
+                val element = list.opt(index)
                 val scoped = values + mapOf(
                     "i" to index.toString(),
                     "item" to elementToString(element),
@@ -2012,8 +2031,8 @@ internal class SiteOperationRunner(
                 }
             }
             output.put("items", rendered)
-            if (items.length() > MAX_CARD_ITEMS) {
-                output.put("truncated", true).put("total", items.length())
+            if (list.length() > MAX_CARD_ITEMS) {
+                output.put("truncated", true).put("total", list.length())
             }
             // 把"为什么有的条目没图"说清楚：不然用户只看到一堆文字，不知道是策略还是失败。
             val missingImage = rendered.length() - downloadedImages
