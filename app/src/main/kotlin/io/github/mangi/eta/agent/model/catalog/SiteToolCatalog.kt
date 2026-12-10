@@ -26,10 +26,12 @@ internal object SiteToolCatalog {
 
     /** 每个站点声明的能力各变成一个工具：`site_<站点>_<操作>`。 */
     private fun appendOperations(tools: JSONArray, context: android.content.Context) {
+        val generatedNames = mutableListOf<String>()
         SiteCatalog.all(context)
             .filter { it.operations.isNotEmpty() }
             .forEach { site ->
                 site.operations.forEach { operation ->
+                    generatedNames += operation.toolName()
                     tools.put(
                         AgentToolSchema.function(
                             name = operation.toolName(),
@@ -43,6 +45,8 @@ internal object SiteToolCatalog {
                     )
                 }
             }
+        io.github.mangi.eta.agent.tool.AgentToolRequirements.registerDynamicSiteTools(generatedNames)
+
     }
 
     private fun appendManagement(tools: JSONArray) {

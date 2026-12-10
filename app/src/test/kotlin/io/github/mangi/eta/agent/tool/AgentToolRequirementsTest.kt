@@ -7,6 +7,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -115,4 +117,15 @@ class AgentToolRequirementsTest {
     private fun JSONArray.properties(name: String): JSONObject = (0 until length())
         .map { getJSONObject(it).getJSONObject("function") }
         .single { it.getString("name") == name }.getJSONObject("parameters").getJSONObject("properties")
+
+    @Test
+    fun `custom site tool names are recognized after registration`() {
+        AgentToolRequirements.registerDynamicSiteTools(listOf("my_demo_search"))
+        val requirement = AgentToolRequirements.find("my_demo_search")
+        assertNotNull(requirement)
+        assertEquals(RootRequirement.NONE, requirement.rootRequirement)
+        // 未登记的陌生名字仍然要被当成未知工具，不能一律放行。
+        assertNull(AgentToolRequirements.find("not_registered_tool"))
+        AgentToolRequirements.registerDynamicSiteTools(emptyList())
+    }
 }

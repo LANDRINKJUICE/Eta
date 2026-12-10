@@ -114,8 +114,21 @@ internal object AgentToolRequirements {
      * 站点声明的操作工具（`site_<站点>_<操作>`）在运行期才知道名字，注册不进 [definitions]
      * （那里的 put 会做重名检查）。这里给它们一条显式通道：不要求 root，也不参与能力裁剪。
      */
+    /**
+     * 站点操作工具名可以是自定义的（`tool_name`），不一定带 `site_` 前缀。
+     * 这些名字由目录生成时动态登记，否则会被当成未知工具直接抛异常。
+     */
+    private val dynamicSiteTools = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun registerDynamicSiteTools(names: Collection<String>) {
+        dynamicSiteTools.clear()
+        dynamicSiteTools.addAll(names)
+    }
+
     fun find(name: String): LocalToolRequirement? =
-        definitions[PersonalSearchTools.canonical(name)] ?: siteRequirement(name)
+        definitions[PersonalSearchTools.canonical(name)]
+            ?: siteRequirement(name)
+            ?: dynamicSiteTools[name]?.let { LocalToolRequirement(RootRequirement.NONE) }
 
     /** 站点操作工具：与 fetch_url 同级（需要出网、不需要 root）。 */
     private fun siteRequirement(name: String): LocalToolRequirement? =
