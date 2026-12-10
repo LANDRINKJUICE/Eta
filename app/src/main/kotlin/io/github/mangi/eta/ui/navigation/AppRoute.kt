@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.navigation
 
 import kotlinx.serialization.Serializable
 import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
+import io.github.mangi.eta.ui.screens.capabilities.CapabilityKind
 import top.yukonga.miuix.kmp.nav.core.NavKey
 
 @Serializable
@@ -26,6 +27,10 @@ sealed interface AppRoute : NavKey {
 
     @Serializable
     data object WebToolsSettings : AppRoute
+
+    /** 联网能力：null 是一级宫格，带 capability 时是三张二级页之一。 */
+    @Serializable
+    data class Capabilities(val capability: CapabilityKind? = null) : AppRoute
 
     @Serializable
     data object ImageGenSettings : AppRoute

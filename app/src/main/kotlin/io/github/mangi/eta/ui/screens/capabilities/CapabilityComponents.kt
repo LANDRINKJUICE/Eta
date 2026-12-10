@@ -1,0 +1,417 @@
+package io.github.mangi.eta.ui.screens.capabilities
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.mangi.eta.R
+import io.github.mangi.eta.ui.components.EtaMonospace
+import io.github.mangi.eta.ui.components.StatusSuccess
+import io.github.mangi.eta.ui.components.StatusWarning
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.glass.Add
+import top.yukonga.miuix.kmp.icon.glass.ChevronForward
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+internal val CapabilityKind.hue: Color
+    get() = when (this) {
+        CapabilityKind.Search -> Color(122, 167, 255)
+        CapabilityKind.Read -> Color(95, 208, 192)
+        CapabilityKind.Image -> Color(183, 156, 255)
+    }
+
+internal val CapabilityKind.icon: ImageVector
+    get() = when (this) {
+        CapabilityKind.Search -> Icons.Rounded.Search
+        CapabilityKind.Read -> Icons.Rounded.Article
+        CapabilityKind.Image -> Icons.Rounded.Image
+    }
+
+/** 站点格不走二级页，色相和图标单独放在这里，不为它造一个能力枚举项。 */
+internal val SitesHue: Color = Color(240, 184, 110)
+
+/** 二级页分组容器：26dp 圆角 + 1dp 描边；分隔线内缩由每行自己画。 */
+@Composable
+internal fun CapabilityGroup(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(colors.surfaceContainer)
+            .border(1.dp, colors.outline.copy(alpha = 0.06f), RoundedCornerShape(26.dp)),
+        content = content,
+    )
+}
+
+/** 单选 / 站点行：选中态只染色该行，分隔线从单选点右侧开始。 */
+@Composable
+internal fun CapabilityRow(
+    selected: Boolean,
+    hue: Color,
+    title: String,
+    summary: String,
+    showDivider: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tag: String? = null,
+    tagColor: Color = Color.Unspecified,
+    trailing: @Composable () -> Unit = {},
+) {
+    val colors = MiuixTheme.colorScheme
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(if (selected) hue.copy(alpha = 0.055f) else Color.Transparent),
+    ) {
+        if (showDivider) CapabilityDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 18.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp),
+        ) {
+            CapabilityRadio(selected = selected, hue = hue)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MiuixTheme.textStyles.body1.copy(fontSize = 15.5.sp, fontWeight = FontWeight.W600),
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = summary,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
+                    color = colors.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
+            if (tag != null) {
+                Text(
+                    text = tag,
+                    style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp),
+                    color = tagColor,
+                    maxLines = 1,
+                )
+            }
+            trailing()
+        }
+    }
+}
+
+@Composable
+internal fun CapabilityAddRow(
+    hue: Color,
+    text: String,
+    showDivider: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (showDivider) CapabilityDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 18.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp),
+        ) {
+            Icon(
+                imageVector = MiuixIcons.Glass.Add,
+                contentDescription = null,
+                tint = hue,
+                modifier = Modifier.size(19.dp),
+            )
+            Text(
+                text = text,
+                style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp, fontWeight = FontWeight.W500),
+                color = hue,
+            )
+        }
+    }
+}
+
+/** 箭头是单独的点击目标，热区放大到 40dp，避免 15dp 图标难按。 */
+@Composable
+internal fun CapabilityChevron(contentDescription: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier.size(40.dp).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = MiuixIcons.Glass.ChevronForward,
+            contentDescription = contentDescription,
+            tint = MiuixTheme.colorScheme.disabledOnSecondaryVariant,
+            modifier = Modifier.size(15.dp),
+        )
+    }
+}
+
+@Composable
+internal fun CapabilityTestButton(
+    hue: Color,
+    text: String,
+    testing: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .clip(RoundedCornerShape(23.dp))
+            .background(hue.copy(alpha = 0.14f))
+            .clickable(enabled = !testing, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (testing) {
+            InfiniteProgressIndicator(size = 17.dp)
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.ArrowForward,
+                contentDescription = null,
+                tint = hue,
+                modifier = Modifier.size(17.dp),
+            )
+        }
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.button.copy(fontSize = 15.sp, fontWeight = FontWeight.W600),
+            color = hue,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+    }
+}
+
+@Composable
+internal fun CapabilityResultCard(
+    result: CapabilityTestResult,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MiuixTheme.colorScheme
+    val line = colors.outline.copy(alpha = 0.06f)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(colors.surfaceContainer)
+            .border(1.dp, line, RoundedCornerShape(26.dp)),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(if (result.ok) StatusSuccess else StatusWarning),
+            )
+            Text(
+                text = stringResource(if (result.ok) R.string.capability_test_success else R.string.capability_test_failed),
+                style = MiuixTheme.textStyles.body2.copy(fontSize = 14.sp, fontWeight = FontWeight.W600),
+                color = colors.onSurface,
+            )
+            Text(
+                text = stringResource(if (result.sample) R.string.capability_test_sample else R.string.capability_test_just_now),
+                style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp),
+                color = colors.disabledOnSecondaryVariant,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(line))
+        result.metrics.forEach { metric ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(metric.keyRes),
+                    style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
+                    color = colors.disabledOnSecondaryVariant,
+                    modifier = Modifier.width(44.dp),
+                )
+                Text(
+                    text = metric.value,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
+                    color = colors.onSurface,
+                )
+            }
+        }
+        result.preview?.let { preview ->
+            Text(
+                text = preview,
+                style = MiuixTheme.textStyles.footnote2.copy(
+                    fontSize = 11.sp,
+                    fontFamily = EtaMonospace,
+                    lineHeight = 17.6.sp,
+                ),
+                color = colors.onSurfaceVariantSummary,
+                modifier = Modifier
+                    .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.background)
+                    .border(1.dp, line, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 13.dp, vertical = 11.dp),
+            )
+        }
+        result.hint?.let { hint ->
+            Text(
+                text = hint,
+                style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp, lineHeight = 19.2.sp),
+                color = colors.onSurfaceVariantSummary,
+                modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 16.dp),
+            )
+        }
+    }
+}
+
+/** 宫格：光晕画在 tile 自己的裁剪里，既贴原型右上角，也不会越界压到邻格。 */
+@Composable
+internal fun CapabilityTile(
+    hue: Color,
+    icon: ImageVector,
+    name: String,
+    source: String,
+    state: String,
+    stateWarn: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MiuixTheme.colorScheme
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        modifier = modifier
+            .height(176.dp)
+            .clip(shape)
+            .background(colors.surfaceContainer)
+            .border(1.dp, colors.outline.copy(alpha = 0.06f), shape)
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 34.dp, y = (-34).dp)
+                .size(132.dp)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(hue.copy(alpha = 0.20f), Color.Transparent),
+                    ),
+                ),
+        )
+        // 光晕贴着 tile 外沿放，文字和图标另走一层 18dp 内边距，两者互不影响。
+        Box(modifier = Modifier.matchParentSize().padding(18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = hue,
+                    modifier = Modifier.size(26.dp),
+                )
+                Text(
+                    text = state,
+                    style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp),
+                    color = if (stateWarn) StatusWarning else colors.disabledOnSecondaryVariant,
+                    maxLines = 1,
+                )
+            }
+            Column(modifier = Modifier.align(Alignment.BottomStart)) {
+                Text(
+                    text = name,
+                    style = MiuixTheme.textStyles.body1.copy(fontSize = 17.5.sp, fontWeight = FontWeight.W600),
+                    color = colors.onSurface,
+                    maxLines = 1,
+                )
+                Text(
+                    text = source,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
+                    color = colors.onSurfaceVariantSummary,
+                    maxLines = 2,
+                    modifier = Modifier.padding(top = 5.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CapabilityDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 52.dp)
+            .height(1.dp)
+            .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.06f)),
+    )
+}
+
+@Composable
+private fun CapabilityRadio(selected: Boolean, hue: Color) {
+    val colors = MiuixTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .size(19.dp)
+            .border(
+                1.5.dp,
+                if (selected) hue else colors.onSurface.copy(alpha = 0.2f),
+                CircleShape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(hue),
+            )
+        }
+    }
+}

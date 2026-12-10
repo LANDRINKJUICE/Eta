@@ -1,0 +1,196 @@
+package io.github.mangi.eta.ui.screens.capabilities
+
+import android.content.Context
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.site.SiteArguments
+import io.github.mangi.eta.agent.site.SiteOperation
+import io.github.mangi.eta.agent.site.SiteTester
+import io.github.mangi.eta.data.model.WebToolBackend
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/** 二级页里可选的来源；每个能力只列自己支持的那几个。 */
+internal enum class CapabilitySource { BuiltinBing, BuiltinRead, DeepSeek, Custom, Sites }
+
+internal class CapabilityDetailState(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val capability: CapabilityKind,
+) {
+    var loaded by mutableStateOf(false)
+        private set
+    var failure by mutableStateOf<String?>(null)
+        private set
+    var sources by mutableStateOf<List<CapabilitySource>>(emptyList())
+        private set
+    var selectedSource by mutableStateOf<CapabilitySource?>(null)
+        private set
+    var deepSeekConfigured by mutableStateOf(false)
+        private set
+    var sites by mutableStateOf<List<CapabilitySite>>(emptyList())
+        private set
+    var selectedSiteId by mutableStateOf<String?>(null)
+        private set
+    var testing by mutableStateOf(false)
+        private set
+    var result by mutableStateOf<CapabilityTestResult?>(null)
+        private set
+
+    // 页面内选过就不再被磁盘状态覆盖：来源切换目前只改界面状态，还没接内部路由。
+    private var sourcePicked = false
+    private var sitePicked = false
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        scope.launch {
+            try {
+                val snapshot = withContext(Dispatchers.IO) { loadCapabilitySnapshot(context) }
+                sources = sourcesFor(snapshot)
+                if (!sourcePicked) selectedSource = initialSource(snapshot)
+                deepSeekConfigured = snapshot.deepSeekConfigured
+                sites = snapshot.sites.filter { it.gallery != null }
+                if (!sitePicked || sites.none { it.id == selectedSiteId }) {
+                    selectedSiteId = sites.firstOrNull()?.id
+                }
+                failure = null
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                failure = error.message ?: error.javaClass.simpleName
+            } finally {
+                loaded = true
+            }
+        }
+    }
+
+    fun select(source: CapabilitySource) {
+        selectedSource = source
+        sourcePicked = true
+        result = null
+    }
+
+    fun selectSite(siteId: String) {
+        selectedSiteId = siteId
+        sitePicked = true
+        result = null
+    }
+
+    fun test(probeKeyword: String, sample: CapabilityTestResult) {
+        if (testing) return
+        val site = sites.firstOrNull { it.id == selectedSiteId }
+        val operation = site?.gallery
+        // 只有落到具体站点操作时才真发请求；内置来源还没有可直接调用的连通性探针。
+        if (selectedSource != CapabilitySource.Sites || site == null || operation == null) {
+            result = sample
+            return
+        }
+        testing = true
+        scope.launch {
+            val started = SystemClock.elapsedRealtime()
+            try {
+                val response = withContext(Dispatchers.IO) {
+                    SiteTester.test(context, site.id, operation.name, probeArguments(operation, probeKeyword))
+                }
+                result = siteTestResult(response, SystemClock.elapsedRealtime() - started)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // 试跑器已经兜住引擎异常，这里只兜构造参数这类它碰不到的失败。
+                result = CapabilityTestResult(
+                    ok = false,
+                    sample = false,
+                    metrics = listOf(
+                        CapabilityMetric(
+                            R.string.capability_kv_elapsed,
+                            formatElapsed(SystemClock.elapsedRealtime() - started),
+                        ),
+                    ),
+                    preview = null,
+                    hint = error.message ?: error.javaClass.simpleName,
+                )
+            } finally {
+                testing = false
+            }
+        }
+    }
+
+    private fun sourcesFor(snapshot: CapabilitySnapshot): List<CapabilitySource> = when (capability) {
+        CapabilityKind.Search -> listOf(
+            CapabilitySource.BuiltinBing,
+            CapabilitySource.DeepSeek,
+            CapabilitySource.Custom,
+            CapabilitySource.Sites,
+        )
+        // 读取也支持 DeepSeek 后端；只在真的选了它时才多出这一行，否则页面会显示"内置"而实际不是。
+        CapabilityKind.Read -> if (snapshot.fetchBackend == WebToolBackend.DEEPSEEK) {
+            listOf(CapabilitySource.BuiltinRead, CapabilitySource.DeepSeek, CapabilitySource.Custom)
+        } else {
+            listOf(CapabilitySource.BuiltinRead, CapabilitySource.Custom)
+        }
+        CapabilityKind.Image -> listOf(CapabilitySource.BuiltinBing, CapabilitySource.Sites)
+    }
+
+    private fun initialSource(snapshot: CapabilitySnapshot): CapabilitySource = when (capability) {
+        CapabilityKind.Search -> snapshot.searchBackend.toSource(CapabilitySource.BuiltinBing)
+        CapabilityKind.Read -> snapshot.fetchBackend.toSource(CapabilitySource.BuiltinRead)
+        CapabilityKind.Image -> CapabilitySource.BuiltinBing
+    }
+
+    private fun WebToolBackend.toSource(builtin: CapabilitySource): CapabilitySource = when (this) {
+        WebToolBackend.BUILTIN -> builtin
+        WebToolBackend.DEEPSEEK -> CapabilitySource.DeepSeek
+        WebToolBackend.CUSTOM -> CapabilitySource.Custom
+    }
+
+    /** 试跑要真发一次请求：必填参数没有默认值的按类型填探针值，否则引擎直接报缺参。 */
+    private fun probeArguments(operation: SiteOperation, keyword: String): JSONObject {
+        val properties = runCatching {
+            JSONObject(operation.parametersJson).optJSONObject("properties")
+        }.getOrNull()
+        val defaults = SiteArguments.defaults(operation)
+        val arguments = JSONObject()
+        SiteArguments.required(operation).forEach { name ->
+            if (name in defaults) return@forEach
+            when (properties?.optJSONObject(name)?.optString("type")) {
+                "integer", "number" -> arguments.put(name, 1)
+                "boolean" -> arguments.put(name, false)
+                else -> arguments.put(name, keyword)
+            }
+        }
+        return arguments
+    }
+
+    private fun siteTestResult(response: JSONObject, elapsedMs: Long): CapabilityTestResult {
+        val ok = response.optBoolean("ok", false)
+        val status = response.optInt("http_status", 0).takeIf { it > 0 }
+        val code = response.optString("code").takeIf { it.isNotBlank() }
+        val preview = response.optString("preview").takeIf { it.isNotBlank() }
+        val message = response.optString("message").takeIf { it.isNotBlank() }
+        return CapabilityTestResult(
+            ok = ok,
+            sample = false,
+            metrics = buildList {
+                code?.let { add(CapabilityMetric(R.string.capability_kv_code, it)) }
+                status?.let { add(CapabilityMetric(R.string.capability_kv_http, it.toString())) }
+                add(CapabilityMetric(R.string.capability_kv_elapsed, formatElapsed(elapsedMs)))
+            },
+            preview = preview.takeIf { ok },
+            hint = message.takeIf { !ok },
+        )
+    }
+}
+
+private fun formatElapsed(ms: Long): String =
+    if (ms < 1_000) "${ms}ms" else String.format(Locale.US, "%.1fs", ms / 1_000.0)
