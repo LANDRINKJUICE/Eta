@@ -413,21 +413,24 @@ internal class AgentLocalTools(
                     textResult(appLaunchTools.openUri(args))
                 }
                 "browser_use" -> browserUse(args, toolCall.id)
-                // capability 接管：工具名与内置相同，但交给站点操作执行。
-                // when 分支不能给逗号列表加 guard，写成布尔条件。
-                toolCall.name in listOf("search_images", "web_search", "fetch_url") &&
-                    io.github.mangi.eta.agent.site.SiteCapabilities.providerOf(context, toolCall.name) != null ->
-                    runSiteOperation(toolCall.name, args)
+                // capability 接管：工具名相同但交给站点操作；没有接管者时走内置实现。
                 "search_images" -> {
-                    if (!browserToolsEnabled()) {
+                    if (io.github.mangi.eta.agent.site.SiteCapabilities.providerOf(context, "search_images") != null) {
+                        runSiteOperation(toolCall.name, args)
+                    } else if (!browserToolsEnabled()) {
                         textResult(errorResult("BROWSER_TOOLS_DISABLED", "请先启用网页搜索、读取与浏览器工具"))
                     } else {
                         imageSearchResult(args)
                     }
                 }
                 "web_search", "fetch_url" -> {
-                    if (!browserToolsEnabled()) textResult(errorResult("BROWSER_TOOLS_DISABLED", "请先启用网页搜索、读取与浏览器工具"))
-                    else textResult(webTools.execute(toolCall.name, args))
+                    if (io.github.mangi.eta.agent.site.SiteCapabilities.providerOf(context, toolCall.name) != null) {
+                        runSiteOperation(toolCall.name, args)
+                    } else if (!browserToolsEnabled()) {
+                        textResult(errorResult("BROWSER_TOOLS_DISABLED", "请先启用网页搜索、读取与浏览器工具"))
+                    } else {
+                        textResult(webTools.execute(toolCall.name, args))
+                    }
                 }
                 "observe_screen" -> guiTools.observeScreen(args, guiGeneration)
                 "release_gui" -> {
