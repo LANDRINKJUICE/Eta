@@ -131,14 +131,29 @@ internal class SiteOperationRunner(
         val executed: kotlin.Result<PagePayload> = if (operation.request.flow.isNotEmpty()) {
             runFlow(operation, site, values, traceSink)
         } else {
-            performStep(
-                operation,
-                site,
-                stepFromRequest(operation.request),
-                values,
-                operation.request.mode,
-                trace = traceSink,
-            )
+            val condition = operation.request.ifExpr.trim()
+            when {
+                operation.request.foreach.isNotBlank() -> kotlin.Result.failure(
+                    SiteOperationException(
+                        "SITE_FOREACH_NO_FLOW",
+                        "foreach 需要上一步的响应，只能写在 flow 的步骤里；单请求操作请改成两步",
+                    ),
+                )
+                condition.isNotEmpty() && !conditionHolds(condition, values) -> kotlin.Result.failure(
+                    SiteOperationException(
+                        "SITE_SKIPPED",
+                        "条件不成立，本次没有发请求：if「$condition」",
+                    ),
+                )
+                else -> performStep(
+                    operation,
+                    site,
+                    stepFromRequest(operation.request),
+                    values,
+                    operation.request.mode,
+                    trace = traceSink,
+                )
+            }
         }
         return executed.fold(
             onSuccess = { payload ->
@@ -298,6 +313,11 @@ internal class SiteOperationRunner(
         request.signOptions?.let { put("sign_options", it) }
         put("headers", JSONObject().also { obj -> request.headers.forEach { (k, v) -> obj.put(k, v) } })
         request.capture?.let { put("outputs", it) }
+        put("retry", request.retry)
+        put("timeout_ms", request.timeoutMs)
+        if (request.ifExpr.isNotBlank()) put("if", request.ifExpr)
+        if (request.foreach.isNotBlank()) put("foreach", request.foreach)
+        put("as", request.foreachAs)
     }
 
     /** 每步重新算派生量：时间戳、随机串、方法、路径、query 串、body。 */
@@ -480,6 +500,8 @@ internal class SiteOperationRunner(
                 prepared.method,
                 prepared.bodyFormat,
                 prepared.contentType,
+                retry = step.optInt("retry", operation.request.retry),
+                timeoutMs = step.optLong("timeout_ms", operation.request.timeoutMs),
             )
         }
         val payload = response.getOrElse { error ->
@@ -645,9 +667,27 @@ internal class SiteOperationRunner(
         trace: MutableList<JSONObject>? = null,
     ): kotlin.Result<PagePayload> {
         var last: PagePayload? = null
+        var executed = 0
         operation.request.flow.forEachIndexed { index, step ->
             val mode = step.optString("mode").ifBlank { operation.request.mode }
-            val result = performStep(operation, site, step, values, mode, trace = trace)
+            // 条件不成立就跳过这一步；记进 trace，不静默。
+            val condition = step.optString("if", "").trim()
+            if (condition.isNotEmpty() && !conditionHolds(condition, values)) {
+                trace?.add(
+                    JSONObject()
+                        .put("step", step.optString("id").ifBlank { "#${index + 1}" })
+                        .put("skipped", true)
+                        .put("reason", "if 不成立：$condition"),
+                )
+                return@forEachIndexed
+            }
+            executed += 1
+            val loop = step.optString("foreach", "").trim()
+            val result = if (loop.isNotEmpty()) {
+                runForeach(operation, site, step, values, mode, loop, last, trace)
+            } else {
+                performStep(operation, site, step, values, mode, trace = trace)
+            }
             val payload = result.getOrElse { error ->
                 val id = step.optString("id").ifBlank { "#${index + 1}" }
                 val message = "第 ${index + 1} 步（$id）失败：${error.message ?: error.javaClass.simpleName}"
@@ -658,8 +698,114 @@ internal class SiteOperationRunner(
             }
             last = payload
         }
+        if (executed == 0) {
+            return kotlin.Result.failure(
+                SiteOperationException("SITE_FLOW_SKIPPED", "flow 的每一步都被 if 条件跳过；检查 if 表达式或 token 是否已拿到"),
+            )
+        }
         return last?.let { kotlin.Result.success(it) }
             ?: kotlin.Result.failure(SiteOperationException("SITE_FLOW_EMPTY", "flow 里没有任何步骤"))
+    }
+
+    /** 条件表达式：`${v.x}` 先做模板替换，支持 `==`、`!=`、前置 `!`、以及"非空即真"。 */
+    private fun conditionHolds(expr: String, values: Map<String, String>): Boolean {
+        val text = Template.apply(expr, values).trim()
+        if (text.startsWith("!") && !text.startsWith("!=")) {
+            return !truthy(text.substring(1).trim())
+        }
+        val notEqual = text.indexOf("!=")
+        if (notEqual >= 0) {
+            return text.substring(0, notEqual).trim() != text.substring(notEqual + 2).trim()
+        }
+        val equal = text.indexOf("==")
+        if (equal >= 0) {
+            return text.substring(0, equal).trim() == text.substring(equal + 2).trim()
+        }
+        return truthy(text)
+    }
+
+    private fun truthy(value: String): Boolean {
+        val v = value.trim()
+        return v.isNotEmpty() && !v.equals("false", true) && v != "0" && v != "null" && v != "{}" && v != "[]"
+    }
+
+    /** `foreach`：对"上一步响应"里按路径取数组，逐个把元素绑到 `${it.字段}` 后执行本步骤。 */
+    private fun runForeach(
+        operation: SiteOperation,
+        site: SiteDefinition?,
+        step: JSONObject,
+        values: MutableMap<String, String>,
+        mode: String,
+        loopPath: String,
+        previous: PagePayload?,
+        trace: MutableList<JSONObject>?,
+    ): kotlin.Result<PagePayload> {
+        val source = previous
+            ?: return kotlin.Result.failure(
+                SiteOperationException("SITE_FOREACH_NO_SOURCE", "foreach 需要上一步的响应；把它放在 flow 的第二步或之后"),
+            )
+        val root = runCatching { JSONObject(source.text) }.getOrNull()
+            ?: runCatching { JSONArray(source.text) }.getOrNull()
+            ?: return kotlin.Result.failure(
+                SiteOperationException("SITE_FOREACH_NO_SOURCE", "上一步返回的不是 JSON，无法按 foreach 展开"),
+            )
+        val path = Template.apply(loopPath, values)
+        val selected = JsonPath.select(root, path)
+            ?: return kotlin.Result.failure(
+                SiteOperationException("SITE_FOREACH_NOT_FOUND", "按 foreach「$path」在上一步响应里没找到数组"),
+            )
+        val array = selected as? JSONArray
+            ?: return kotlin.Result.failure(
+                SiteOperationException("SITE_FOREACH_NOT_ARRAY", "foreach「$path」取到的不是数组"),
+            )
+        if (array.length() == 0) {
+            return kotlin.Result.failure(
+                SiteOperationException("SITE_FOREACH_EMPTY", "foreach「$path」是空数组，没有可执行的条目"),
+            )
+        }
+        val prefix = step.optString("as", "it").trim().ifBlank { "it" }
+        val merged = JSONArray()
+        for (index in 0 until array.length()) {
+            val bound = bindElement(step, array.opt(index), prefix)
+            val payload = performStep(operation, site, bound, values, mode, trace = trace)
+                .getOrElse { error -> return kotlin.Result.failure(error) }
+            val parsed = runCatching { JSONObject(payload.text) }.getOrNull()
+                ?: runCatching { JSONArray(payload.text) }.getOrNull()
+            when {
+                parsed is JSONArray -> for (i in 0 until parsed.length()) merged.put(parsed.opt(i))
+                parsed != null -> merged.put(parsed)
+                else -> merged.put(payload.text)
+            }
+        }
+        trace?.add(
+            JSONObject()
+                .put("step", step.optString("id").ifBlank { "foreach" })
+                .put("foreach", path)
+                .put("items", array.length()),
+        )
+        return kotlin.Result.success(PagePayload(200, merged.toString()))
+    }
+
+    /** 深拷贝步骤并把 `${prefix.路径}` 换成元素里的值（只改字符串字段，不动结构）。 */
+    private fun bindElement(step: JSONObject, element: Any?, prefix: String): JSONObject {
+        val marker = Regex("\$\{" + Regex.escape(prefix) + "((?:\.[^}]*)?)\}")
+        fun render(text: String): String = if (!text.contains("\${")) {
+            text
+        } else {
+            marker.replace(text) { match -> scalarToString(JsonPath.select(element, "$" + match.groupValues[1])) }
+        }
+        val copy = JSONObject(step.toString())
+        copy.keys().forEach { key ->
+            when (val value = copy.opt(key)) {
+                is String -> copy.put(key, render(value))
+                is JSONObject -> value.keys().forEach { sub ->
+                    val raw = value.optString(sub, "")
+                    if (raw.isNotEmpty()) value.put(sub, render(raw))
+                }
+                else -> Unit
+            }
+        }
+        return copy
     }
 
     /** 站点级登录：有缓存且未过期就直接用，否则跑一次 auth 并把 outputs 持久化。 */
@@ -783,10 +929,11 @@ internal class SiteOperationRunner(
         method: String = operation.request.method,
         bodyFormat: String = operation.request.bodyFormat,
         contentType: String = operation.request.contentType,
+        retry: Int = operation.request.retry,
+        timeoutMs: Long = operation.request.timeoutMs,
     ): Result<PagePayload> {
-        // 网络抖动重试一次：WEB_TIMEOUT / WEB_NETWORK_ERROR 是瞬时的，
-        // 一次失败就报错会让"偶尔打不开"变成"这个站点不能用"。
-        // 只重试这两类，HTTP 4xx/5xx 和参数错误重试没有意义。
+        // 只重试瞬时错误（超时/网络），HTTP 4xx/5xx 和参数错误重试没有意义。
+        // 次数由站点声明：request.retry（0–5），默认 1 次，保持原行为。
         fun once(): Result<PagePayload> = runCatching {
             val response = transport().request(
                 rawUrl = url,
@@ -794,29 +941,32 @@ internal class SiteOperationRunner(
                 headers = headers,
                 body = encodeBody(body, bodyFormat),
                 contentType = effectiveContentType(bodyFormat, contentType),
+                timeoutMs = timeoutMs,
             )
             PagePayload(response.status, response.bytes.toString(Charsets.UTF_8))
         }
-        val first = once()
-        val error = first.exceptionOrNull()
-        val retriable = error is WebRequestException &&
-            error.code in setOf("WEB_TIMEOUT", "WEB_NETWORK_ERROR")
-        if (!retriable) return first
-        io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_fetch_retry") {
-            "站点请求失败，重试一次：${operation.siteId}/${operation.name} -> ${error?.code}"
+        val attempts = (retry + 1).coerceIn(1, 6)
+        var last = once()
+        var attempt = 1
+        while (attempt < attempts) {
+            val error = last.exceptionOrNull() ?: return last
+            val retriable = error is WebRequestException &&
+                error.code in setOf("WEB_TIMEOUT", "WEB_NETWORK_ERROR")
+            if (!retriable) return last
+            attempt += 1
+            io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_fetch_retry") {
+                "站点请求失败，第 $attempt 次尝试：${operation.siteId}/${operation.name} -> ${error.code}"
+            }
+            last = once()
         }
-        val second = once()
-        if (second.isFailure) {
-            // 两次都失败：把"已重试过"写进错误信息，免得用户以为是单次抖动。
-            val reason = second.exceptionOrNull()?.message ?: "未知原因"
-            return Result.failure(
-                WebRequestException(
-                    (second.exceptionOrNull() as? WebRequestException)?.code ?: "SITE_REQUEST_FAILED",
-                    "$reason（已自动重试 1 次；持续失败多为网络或站点暂时不可达）",
-                ),
-            )
-        }
-        return second
+        val error = last.exceptionOrNull() ?: return last
+        val reason = error.message ?: "未知原因"
+        return Result.failure(
+            WebRequestException(
+                (error as? WebRequestException)?.code ?: "SITE_REQUEST_FAILED",
+                "$reason（已尝试 $attempts 次；持续失败多为网络或站点暂时不可达）",
+            ),
+        )
     }
 
     private fun fetchInPage(

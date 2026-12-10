@@ -102,6 +102,16 @@ internal data class SiteRequest(
     val output: String = "card",
     /** 覆盖工具名；留空用 `site_<站点>_<操作>`。 */
     val toolNameOverride: String = "",
+    /** 失败重试次数（0–5）；默认 1，只对超时/网络错误生效。 */
+    val retry: Int = 1,
+    /** 单次请求超时毫秒；0 表示用默认 30 秒。 */
+    val timeoutMs: Long = 0,
+    /** 条件：为假时跳过（flow 步骤或单请求）。支持 `${v.x}`、`==`、`!=`、取反 `!`。 */
+    val ifExpr: String = "",
+    /** 循环：对"上一步响应"按路径取数组，逐个执行本步骤；元素用 `${it.字段}` 引用。 */
+    val foreach: String = "",
+    /** 循环元素前缀，默认 `it`。 */
+    val foreachAs: String = "it",
 )
 
 /** 工具名：`site_<站点>_<操作>`，只保留安全字符。 */
@@ -189,6 +199,21 @@ internal object SiteOperationParser {
             val output = requestJson.optString("output", "card").lowercase()
             if (output !in setOf("card", "text", "links")) {
                 errors += "operations[$index].request.output 只能是 card、text 或 links"
+                continue
+            }
+            val retry = requestJson.optInt("retry", 1)
+            if (retry !in 0..5) {
+                errors += "operations[$index].request.retry 只能是 0–5"
+                continue
+            }
+            val timeoutMs = requestJson.optLong("timeout_ms", 0L)
+            if (timeoutMs < 0 || timeoutMs > 120_000) {
+                errors += "operations[$index].request.timeout_ms 只能是 0–120000"
+                continue
+            }
+            val foreachAs = requestJson.optString("as", "it").trim().ifBlank { "it" }
+            if (!foreachAs.matches(Regex("^[a-z][a-z0-9_]{0,15}$"))) {
+                errors += "operations[$index].request.as 只能是小写字母开头的变量名"
                 continue
             }
             val customName = requestJson.optString("tool_name", "").trim()
@@ -282,6 +307,12 @@ internal object SiteOperationParser {
                     resultFormat = requestJson.optString("result_format", "json").lowercase(),
                     output = requestJson.optString("output", "card").lowercase(),
                     toolNameOverride = requestJson.optString("tool_name", "").trim(),
+                    retry = requestJson.optInt("retry", 1).coerceIn(0, 5),
+                    timeoutMs = requestJson.optLong("timeout_ms", 0L).coerceIn(0L, 120_000L),
+                    ifExpr = requestJson.optString("if", "").trim(),
+                    foreach = requestJson.optString("foreach", "").trim(),
+                    foreachAs = requestJson.optString("as", "it").trim().ifBlank { "it" },
+
                 ),
                 extract = item.optString("extract", ""),
                 card = item.optJSONObject("card"),

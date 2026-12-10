@@ -74,6 +74,11 @@ internal object SiteSpec {
             row("result_format", "string", false, "json（默认）| text：text 不做 JsonPath，正文直出"),
             row("output", "string", false, "card（默认）| text | links：结果怎么给模型"),
             row("tool_name", "string", false, "覆盖工具名，默认 site_<站点>_<操作>"),
+            row("retry", "int", false, "失败重试次数 0–5，默认 1（只重试超时/网络错误）"),
+            row("timeout_ms", "long", false, "单次请求超时毫秒，0=默认 30 秒"),
+            row("if", "string", false, "条件为假时跳过；支持 ==、!=、前置 !、非空即真"),
+            row("foreach", "string", false, "上一步响应里的数组路径；逐个执行，元素用 \${it.字段}"),
+            row("as", "string", false, "foreach 元素前缀，默认 it"),
         ))
         .put("step", rows(
             row("id", "string", false, "步骤名，报错时用来定位"),

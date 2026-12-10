@@ -71,6 +71,7 @@ internal class WebHttpTransport(
         body: ByteArray? = null,
         contentType: String? = null,
         maxBytes: Int = MAX_RESPONSE_BYTES,
+        timeoutMs: Long = 0,
     ): WebHttpResponse {
         require(maxBytes in 1..MAX_IMAGE_BYTES)
         val normalizedMethod = method.trim().uppercase(Locale.ROOT)
@@ -82,7 +83,11 @@ internal class WebHttpTransport(
         var currentMethod = normalizedMethod
         var currentBody = if (normalizedMethod in METHODS_WITH_BODY) body ?: byteArrayOf() else null
         val visited = hashSetOf<String>()
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+        val deadline = System.nanoTime() + if (timeoutMs > 0) {
+            TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        } else {
+            TimeUnit.SECONDS.toNanos(30)
+        }
         repeat(MAX_REDIRECTS + 1) { redirectCount ->
             ensureActive()
             if (!visited.add("$currentMethod:${url}")) throw WebRequestException("WEB_REDIRECT_LOOP", "网页重定向形成循环")

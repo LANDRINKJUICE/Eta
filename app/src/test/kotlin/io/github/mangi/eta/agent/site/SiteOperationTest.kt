@@ -629,6 +629,31 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `flow control fields are parsed and bounded`() {
+        val site = site("demo7", "演示7")
+        val json = JSONObject(
+            """{"operations":[{"name":"ctl","request":{"mode":"http","url":"https://demo7.com/a",
+               "retry":2,"timeout_ms":5000,"if":"${'$'}{v.token} != ''","foreach":"$.data[*]",
+               "as":"row"}}]}""",
+        )
+        val errors = mutableListOf<String>()
+        val operation = SiteOperationParser.parse(site, json, errors).first()
+        assertEquals(emptyList<String>(), errors)
+        assertEquals(2, operation.request.retry)
+        assertEquals(5000L, operation.request.timeoutMs)
+        assertEquals("${'$'}{v.token} != ''", operation.request.ifExpr)
+        assertEquals("$.data[*]", operation.request.foreach)
+        assertEquals("row", operation.request.foreachAs)
+
+        val bad = JSONObject(
+            """{"operations":[{"name":"bad","request":{"mode":"http","url":"https://demo7.com/b","retry":9}}]}""",
+        )
+        val badErrors = mutableListOf<String>()
+        SiteOperationParser.parse(site, bad, badErrors)
+        assertTrue(badErrors.any { it.contains("retry") })
+    }
+
+    @Test
     fun `json path selects nested fields and arrays`() {
         val root = JSONObject(
             """{"data":{"items":[{"t":"a"},{"t":"b"}]}}""",

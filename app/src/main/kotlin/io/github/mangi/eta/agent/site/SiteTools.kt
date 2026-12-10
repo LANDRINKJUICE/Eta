@@ -424,6 +424,13 @@ private val TEMPLATE_HINT = """
 站点 = 一份 JSON。每个 operation 会变成一个工具 site_<id>_<name>。
 变量命名空间：${'$'}{p.x} 调用参数、${'$'}{secret.x} 密钥、${'$'}{v.x} 捕获/派生、${'$'}{item.x} 卡片当前条目。
 
+【流程控制】
+  retry: 0–5，失败重试次数（只重试超时/网络错误，默认 1 次）
+  timeout_ms: 单次请求超时，0=默认 30 秒
+  if: 条件，为假则跳过。支持 `${'$'}{v.x}`、`==`、`!=`、前置 `!`、非空即真
+  foreach: 上一步响应里的数组路径；逐个执行本步，元素用 `${'$'}{it.字段}` 引用
+  as: 循环元素前缀，默认 it
+
 【结果形态】
   result_format: json（默认）| text —— text 时响应不当 JSON 解析，正文直出（抓网页/纯文本接口）
   output: card（默认）| text | links —— 卡片 / 纯文本 / 标题+链接列表

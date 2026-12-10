@@ -79,6 +79,13 @@ internal object SiteJson {
                 })
                 .apply { operation.request.signOptions?.let { put("sign_options", it) } }
                 .apply { operation.request.capture?.let { put("outputs", it) } }
+                .put("retry", operation.request.retry)
+                .put("timeout_ms", operation.request.timeoutMs)
+                .apply {
+                    if (operation.request.ifExpr.isNotEmpty()) put("if", operation.request.ifExpr)
+                    if (operation.request.foreach.isNotEmpty()) put("foreach", operation.request.foreach)
+                    if (operation.request.foreachAs != "it") put("as", operation.request.foreachAs)
+                }
                 .put("result_format", operation.request.resultFormat)
                 .put("output", operation.request.output)
                 .apply {
