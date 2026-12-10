@@ -216,7 +216,9 @@ internal object SiteOperationParser {
                 errors += "operations[$index].request.as 只能是小写字母开头的变量名"
                 continue
             }
-            val customName = requestJson.optString("tool_name", "").trim()
+            val customName = requestJson.optString("tool_name", "")
+                .ifBlank { item.optString("tool_name", "") }
+                .trim()
             if (customName.isNotEmpty() && !customName.matches(TOOL_NAME_PATTERN)) {
                 errors += "operations[$index].request.tool_name 只能是小写字母开头的 3–41 位小写字母/数字/下划线"
                 continue
@@ -306,7 +308,9 @@ internal object SiteOperationParser {
                         ?: requestJson.optJSONObject("outputs"),
                     resultFormat = requestJson.optString("result_format", "json").lowercase(),
                     output = requestJson.optString("output", "card").lowercase(),
-                    toolNameOverride = requestJson.optString("tool_name", "").trim(),
+                    toolNameOverride = requestJson.optString("tool_name", "")
+                        .ifBlank { item.optString("tool_name", "") }
+                        .trim(),
                     retry = requestJson.optInt("retry", 1).coerceIn(0, 5),
                     timeoutMs = requestJson.optLong("timeout_ms", 0L).coerceIn(0L, 120_000L),
                     ifExpr = requestJson.optString("if", "").trim(),

@@ -19,7 +19,7 @@ internal object SiteSpec {
      * 用来区分"代码没修好"和"手机装的还是旧包"——这两种情况以前分不清，
      * 导致同一个问题反复排查。site_schema 会返回它。
      */
-    const val ENGINE = "site-2026-12-09.4"
+    const val ENGINE = "site-2026-12-10.6"
 
     fun fields(): JSONObject = JSONObject()
         .put("site", rows(

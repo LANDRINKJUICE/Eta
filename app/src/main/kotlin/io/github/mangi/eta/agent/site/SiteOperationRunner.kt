@@ -180,7 +180,9 @@ internal class SiteOperationRunner(
                     operation,
                     code,
                     error.message ?: "站点请求失败",
-                    (error as? SiteOperationException)?.stage,
+                    (error as? SiteOperationException)?.stage
+                        ?: stageForCode(code)
+                        ?: "request",
                 )
             },
         )
@@ -709,17 +711,25 @@ internal class SiteOperationRunner(
 
     /** 条件表达式：`${v.x}` 先做模板替换，支持 `==`、`!=`、前置 `!`、以及"非空即真"。 */
     private fun conditionHolds(expr: String, values: Map<String, String>): Boolean {
+        fun unquote(raw: String): String {
+            val v = raw.trim()
+            return if (v.length >= 2 && (v.first() == '\'' || v.first() == '"') && v.last() == v.first()) {
+                v.substring(1, v.length - 1)
+            } else {
+                v
+            }
+        }
         val text = Template.apply(expr, values).trim()
         if (text.startsWith("!") && !text.startsWith("!=")) {
             return !truthy(text.substring(1).trim())
         }
         val notEqual = text.indexOf("!=")
         if (notEqual >= 0) {
-            return text.substring(0, notEqual).trim() != text.substring(notEqual + 2).trim()
+            return unquote(text.substring(0, notEqual)) != unquote(text.substring(notEqual + 2))
         }
         val equal = text.indexOf("==")
         if (equal >= 0) {
-            return text.substring(0, equal).trim() == text.substring(equal + 2).trim()
+            return unquote(text.substring(0, equal)) == unquote(text.substring(equal + 2))
         }
         return truthy(text)
     }
@@ -969,6 +979,16 @@ internal class SiteOperationRunner(
         )
     }
 
+    /** 浏览器可能还没初始化：这里最多等 4 秒，别让站点操作直接失败。 */
+    private fun awaitBrowser(): AgentBrowserSession? {
+        browser()?.let { return it }
+        repeat(40) {
+            Thread.sleep(100)
+            browser()?.let { return it }
+        }
+        return null
+    }
+
     private fun fetchInPage(
         operation: SiteOperation,
         url: String,
@@ -976,7 +996,10 @@ internal class SiteOperationRunner(
         method: String = operation.request.method,
         contentType: String = operation.request.contentType,
     ): Result<PagePayload> = runCatching {
-        val session = browser() ?: throw SiteOperationException("BROWSER_UNAVAILABLE", "浏览器还没准备好，稍后重试")
+        val session = awaitBrowser() ?: throw SiteOperationException(
+            "BROWSER_UNAVAILABLE",
+            "浏览器还没准备好（已等待 4 秒）。先在 App 里打开一次浏览器，再重试这个操作",
+        )
         val signExpression = operation.request.sign
             .takeIf { it.startsWith("page:") }
             ?.removePrefix("page:")
@@ -1016,7 +1039,12 @@ internal class SiteOperationRunner(
             return failure(operation, "SITE_STEP_MISSING", "mode=action 需要在 request.steps 里写操作步骤")
         }
         val session = runCatching { browser() }.getOrNull()
-            ?: return failure(operation, "BROWSER_UNAVAILABLE", "浏览器还没准备好，稍后重试")
+            ?: return failure(
+                operation,
+                "BROWSER_UNAVAILABLE",
+                "浏览器还没准备好（已等待 4 秒）。先在 App 里打开一次浏览器，再重试这个操作",
+                "browser",
+            )
         val performed = JSONArray()
         var readContent = ""
 
@@ -1558,7 +1586,7 @@ internal class SiteOperationRunner(
                 resolveValue(
                     operation.modelText,
                     null,
-                    values + mapOf("count" to "0", "status" to payload.status.toString()),
+                    values + mapOf("count" to text.length.toString(), "status" to payload.status.toString()),
                 ).ifBlank { preview.take(200) },
             )
             .put("text", text.take(6_000))
@@ -1915,8 +1943,11 @@ internal class SiteOperationRunner(
     private fun hintFor(code: String): String? = when (code) {
         "SITE_DISABLED" -> "到「设置 → 工具 → 站点」打开这个站点的开关"
         "SITE_LOGIN_REQUIRED", "SITE_FORBIDDEN" ->
-            "到「设置 → 工具 → 站点」点这一行重新登录；移动版登录不了时先在浏览器「···」开桌面版网站"
+            "403/401 常见原因：未登录或登录态过期、缺 UA/Referer、接口限流。" +
+                "先看 site_list 的登录态；仍 403 就用 site_test 跑同一接口对比，" +
+                "两个通道结果不同说明是请求头/登录态没带上"
         "SITE_RATE_LIMITED" -> "站点限流了，等一会儿再试，或减少调用频率"
+
         "SITE_TOKEN_MISSING" ->
             "定义里引用了 \${token} 但没取到值：检查 token_source（secret:名字 或页面 JS 表达式），" +
                 "或改用 headers 里直接写 \${secret.x}"
@@ -1935,7 +1966,7 @@ internal class SiteOperationRunner(
         "SITE_EMPTY_BODY" -> "站点返回空内容；稍后重试或换接口"
         "SIGN_FN_NOT_FOUND" -> "页面里没有这个签名函数：站点改版了，改用内置签名器或换接口"
         "PAGE_FETCH_TIMEOUT" -> "页面内请求超时：确认页面能正常打开，或改用 mode=http"
-        "BROWSER_UNAVAILABLE" -> "浏览器还没准备好，稍后重试"
+        "BROWSER_UNAVAILABLE" -> "先在 App 里打开一次浏览器再重试；这个站点要在页面里执行请求"
         "SITE_WRITE_FAILED" -> "开关没落盘；检查存储权限后重试"
         "SITE_NOT_BUILTIN" -> "这不是内置站点，没有可还原的默认定义"
         else -> null
@@ -2031,7 +2062,7 @@ internal class SiteOperationRunner(
          * 3 秒对国内图床够，但梯子慢时会误杀（12MB 的图可能只下了三分之一）。
          * 5 秒在"慢网也能拿到图"和"不无限等"之间取中；主图排在最前，先拿到的就是它。
          */
-        const val IMAGE_DOWNLOAD_TIMEOUT_MS = 5_000L
+        const val IMAGE_DOWNLOAD_TIMEOUT_MS = 8_000L
 
         /**
          * 整卡配图总墙钟上限。
@@ -2039,7 +2070,7 @@ internal class SiteOperationRunner(
          * 到点先出卡片，没下完的条目在 image_note 里标原因。
          * 8 秒是上限而不是常态：正常网络 1–2 秒就全部完成。
          */
-        const val CARD_IMAGE_WALL_CLOCK_MS = 8_000L
+        const val CARD_IMAGE_WALL_CLOCK_MS = 12_000L
     }
 }
 
