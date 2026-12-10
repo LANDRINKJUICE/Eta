@@ -1764,16 +1764,23 @@ internal class SiteOperationRunner(
                     index to pool.submit(
                         java.util.concurrent.Callable {
                             val primary = budget.get()
-                            if (primary > 0L) {
-                                val first = fetchImage(urls.first, primary, imageMaxBytes)
-                                if (first is ImageFetch.Ok) {
-                                    budget.addAndGet(-first.bytes)
-                                    return@Callable first
-                                }
+                            val first = if (primary > 0L) {
+                                fetchImage(urls.first, primary, imageMaxBytes)
+                            } else {
+                                ImageFetch.Failed(0, "预算已用尽")
+                            }
+                            if (first is ImageFetch.Ok) {
+                                budget.addAndGet(-first.bytes)
+                                return@Callable first
+                            }
+                            // 没有"原地址"可回退时，必须把首次的真实原因（超上限/HTTP 状态）带回去。
+                            // 以前这里一律返回"预算已用尽"，把真正的归因盖掉了。
+                            if (urls.second.isBlank() || urls.second == urls.first) {
+                                return@Callable first
                             }
                             val fallback = budget.get()
-                            if (fallback <= 0L || urls.second.isBlank() || urls.second == urls.first) {
-                                return@Callable ImageFetch.Failed(0, "预算已用尽")
+                            if (fallback <= 0L) {
+                                return@Callable ImageFetch.Failed(0, "预算已用尽（回退前剩 ${fallback}B）")
                             }
                             val second = fetchImage(urls.second, fallback, imageMaxBytes)
                             if (second is ImageFetch.Ok) {
