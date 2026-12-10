@@ -93,6 +93,13 @@ internal object SiteJson {
                 })
                 .apply { operation.request.signOptions?.let { put("sign_options", it) } }
                 .apply { operation.request.capture?.let { put("outputs", it) } }
+                // 漏导出这两个字段会让"绑定能力时重写定义"把它们静默抹掉。
+                .apply { operation.request.expectedStatus?.let { put("expected_status", it) } }
+                .apply {
+                    if (operation.request.successCriteria.isNotEmpty()) {
+                        put("successCriteria", operation.request.successCriteria)
+                    }
+                }
                 .put("rate_limit_rpm", operation.request.rateLimitRpm)
                 .apply {
                     operation.request.upload?.let { put("upload", it) }

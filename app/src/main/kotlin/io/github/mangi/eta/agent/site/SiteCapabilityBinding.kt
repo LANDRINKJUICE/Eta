@@ -63,7 +63,11 @@ internal object SiteCapabilityBinding {
 
     /** 读出站点定义、改 operations、再写回；失败把底层原因带出来，不静默。 */
     private fun rewrite(context: Context, site: SiteDefinition, edit: (List<JSONObject>) -> Unit) {
-        val json = JSONObject(SiteJson.encodeForRewrite(site))
+        // 磁盘上有原始定义就基于它改：重新序列化会丢掉解析器尚未建模的字段。
+        val json = SiteStore.rawDefinition(context, site.id)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { JSONObject(it) }.getOrNull() }
+            ?: JSONObject(SiteJson.encodeForRewrite(site))
         val operations = json.optJSONArray("operations") ?: JSONArray()
         val list = (0 until operations.length()).mapNotNull { operations.optJSONObject(it) }
         edit(list)

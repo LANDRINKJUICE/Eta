@@ -37,7 +37,13 @@ internal object CapabilityTools {
                         .put("source", provider?.siteId ?: "builtin")
                         .put("site", provider?.siteId ?: JSONObject.NULL)
                         .put("operation", provider?.operation ?: JSONObject.NULL)
-                        .put("title", provider?.title ?: "内置实现"),
+                        .put("title", provider?.title ?: "内置实现")
+                        .put(
+                            "enabled",
+                            provider == null ||
+                                io.github.mangi.eta.data.repository.SiteSettingsRepository
+                                    .isEnabled(context, provider.siteId),
+                        ),
                 )
             }
         }

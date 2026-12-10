@@ -113,6 +113,17 @@ internal object SiteStore {
         File(dir, site.id + ".removed").takeIf { it.isFile }?.delete()
     }
 
+    /**
+     * 读磁盘上的原始定义；没有覆盖文件时返回 null。
+     *
+     * 改写定义要优先基于原始 JSON：按模型重新序列化会丢掉解析器还没建模的字段。
+     */
+    fun rawDefinition(context: Context, siteId: String): String? {
+        val file = File(directory(context), siteId + FILE_SUFFIX)
+        if (!file.isFile) return null
+        return runCatching { file.readText() }.getOrNull()
+    }
+
     /** 这个站点是否有一份用户覆盖文件（内置站点被改过时成立）。 */
     fun isOverridden(context: Context, siteId: String): Boolean =
         File(directory(context), siteId + FILE_SUFFIX).isFile
