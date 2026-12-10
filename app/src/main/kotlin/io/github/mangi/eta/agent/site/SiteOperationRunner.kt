@@ -788,7 +788,7 @@ internal class SiteOperationRunner(
 
     /** 深拷贝步骤并把 `${prefix.路径}` 换成元素里的值（只改字符串字段，不动结构）。 */
     private fun bindElement(step: JSONObject, element: Any?, prefix: String): JSONObject {
-        val marker = Regex("\$\{" + Regex.escape(prefix) + "((?:\.[^}]*)?)\}")
+        val marker = Regex("""\$\{""" + Regex.escape(prefix) + """((?:\.[^}]*)?)\}""")
         fun render(text: String): String = if (!text.contains("\${")) {
             text
         } else {
