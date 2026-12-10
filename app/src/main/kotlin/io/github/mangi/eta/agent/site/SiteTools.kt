@@ -516,6 +516,28 @@ internal val EXAMPLES = JSONArray(
         }
       },
       {
+        "key": "external_ytdlp",
+        "use": "跑成熟上游（yt-dlp）：站点规则交给上游维护，我们只接管输出",
+        "operation": {
+          "name": "video_info",
+          "title": "视频信息",
+          "description": "用容器里的 yt-dlp 取视频元数据",
+          "writes": false,
+          "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]},
+          "request": {
+            "mode": "external",
+            "command": "yt-dlp -J --no-playlist '${'$'}{p.url}'",
+            "timeout_ms": 60000
+          },
+          "extract": "$",
+          "card": {
+            "kind": "gallery",
+            "item": {"title": "${'$'}{item.title}", "image": "${'$'}{item.thumbnail}", "link": "${'$'}{item.webpage_url}"}
+          },
+          "model_text": "视频：${'$'}{item.title}"
+        }
+      },
+      {
         "key": "rate_limit",
         "use": "站点限速 + 重试 + 超时",
         "operation": {
@@ -557,7 +579,9 @@ private val PITFALLS = JSONArray(
       {"trap": "action 步骤的坐标/数量写成字符串", "right": "数值必须写数字（coordinate_x: 100），写成字符串会 INVALID_ARGUMENT"},
       {"trap": "html 选择器带括号（:not(.x) / :nth-child(2)）被当成正则", "right": "加 css: 前缀强制按选择器；正则用 re: 前缀"},
       {"trap": "html 选择器抓不到表格外的裸 <tr>", "right": "Jsoup 按 HTML 规范建树，表格外的裸 tr 会被丢弃；确认页面结构，或改用 re: 正则"},
-      {"trap": "单请求写 expected_status / successCriteria 以为不生效", "right": "现在 request 级也生效；不通过报 SITE_STATUS_UNEXPECTED / SITE_ASSERT_FAILED"}
+      {"trap": "单请求写 expected_status / successCriteria 以为不生效", "right": "现在 request 级也生效；不通过报 SITE_STATUS_UNEXPECTED / SITE_ASSERT_FAILED"},
+      {"trap": "mode=external 的命令里把参数裸着放进 shell", "right": "参数加单引号：'${'$'}{p.url}'，防止 & ? 空格被 shell 解释"},
+      {"trap": "mode=external 但容器里没装上游工具", "right": "先在 Linux 环境装：`uv pip install yt-dlp`（Python）或 `npm i -g rsshub`（Node）；报 SITE_EXTERNAL_NOT_FOUND 就是没装"}
     ]
     """.trimIndent(),
 )
