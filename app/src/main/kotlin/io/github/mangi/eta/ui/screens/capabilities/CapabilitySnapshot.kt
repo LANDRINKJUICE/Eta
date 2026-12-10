@@ -5,18 +5,23 @@ import io.github.mangi.eta.agent.site.SiteCapabilities
 import io.github.mangi.eta.agent.site.SiteCatalog
 import io.github.mangi.eta.agent.site.SiteOperation
 import io.github.mangi.eta.agent.site.SiteSessions
+import io.github.mangi.eta.agent.site.SiteStore
 import io.github.mangi.eta.data.model.WebToolBackend
 import io.github.mangi.eta.data.repository.SiteAuthHealthRepository
+import io.github.mangi.eta.data.repository.SiteSettingsRepository
 import io.github.mangi.eta.data.repository.WebToolsSettingsRepository
 
 internal data class CapabilitySite(
     val id: String,
     val name: String,
-    /** 第一个带图集卡片的操作；搜图的站点列表只收有它的站点。 */
+    /** 第一个带图集卡片的操作；搜图用它。 */
     val gallery: SiteOperation?,
-    /** 第一个非写操作；搜索/读取接管用它。 */
+    /** 第一个非写操作；搜索/读取用它。 */
     val primary: SiteOperation?,
+    /** 这个站点声明过的所有能力，便于界面显示它将被接管成什么。 */
+    val capabilities: List<String>,
     val loggedIn: Boolean,
+    val enabled: Boolean,
 )
 
 internal data class CapabilitySnapshot(
@@ -29,20 +34,34 @@ internal data class CapabilitySnapshot(
     val expiredCount: Int,
     /** 读 cookie 库失败时所有站点都按未登录算；不显示出来用户只会以为登录掉了。 */
     val sessionReadFailure: String?,
-    /** 被站点 capability 接管的能力 → 站点名/操作名；UI 据此显示"已由站点接管"。 */
+    /** 被站点 capability 接管的能力 → 站点名 · 操作名。 */
     val taken: Map<String, String>,
+    /** 能力 → 接管站点 id / 操作名；试跑必须用真正生效的这一对，不能随便取列表第一个。 */
+    val takenSite: Map<String, String>,
+    val takenOperation: Map<String, String>,
+    /** 同一能力被多个操作声明；UI 与执行取同一个，但要让用户看到异常。 */
+    val duplicateWarnings: List<String>,
+    /** 定义文件损坏而被目录丢弃的站点。 */
+    val brokenWarnings: List<String>,
 )
 
 /** 一级宫格与二级页读同一份数据；文件与 cookie 都在调用方的 IO 线程里读。 */
 internal suspend fun loadCapabilitySnapshot(context: Context): CapabilitySnapshot {
     val settings = WebToolsSettingsRepository.settings()
+    val credentials = runCatching { WebToolsSettingsRepository.credentials(context) }.getOrNull()
     val sites = SiteCatalog.all(context)
     val expired = SiteAuthHealthRepository.expiredSiteIds(context)
     val sessions = SiteSessions.load(sites, expired)
+    val providers = SiteCapabilities.providers(context)
+    val providerOf = SiteCapabilities.ALL.associateWith { name ->
+        providers.firstOrNull { it.capability == name }
+    }
     return CapabilitySnapshot(
         searchBackend = settings.searchBackend,
         fetchBackend = settings.fetchBackend,
-        deepSeekConfigured = WebToolsSettingsRepository.deepSeekProviderCredentials() != null,
+        // 运行时优先网页工具专用密钥，其次模型提供商密钥；UI 判定必须与之一致。
+        deepSeekConfigured = credentials?.deepSeekApiKey?.isNotBlank() == true ||
+            WebToolsSettingsRepository.deepSeekProviderCredentials() != null,
         customSearchConfigured = settings.customSearch.url.isNotBlank(),
         customFetchConfigured = settings.customFetch.url.isNotBlank(),
         sites = sites.map { site ->
@@ -51,14 +70,22 @@ internal suspend fun loadCapabilitySnapshot(context: Context): CapabilitySnapsho
                 name = site.name,
                 gallery = site.operations.firstOrNull { it.card?.optString("kind") == "gallery" },
                 primary = site.operations.firstOrNull { !it.writes },
+                capabilities = site.operations.mapNotNull { it.capability.takeIf { c -> c.isNotBlank() } },
                 loggedIn = sessions.isLoggedIn(site),
+                enabled = SiteSettingsRepository.isEnabled(context, site.id),
             )
         },
-        // 已删除的站点还留在过期表里，按目录里真实存在的算，否则宫格上的数字对不上站点页。
         expiredCount = expired.count { id -> sites.any { it.id == id } },
         sessionReadFailure = sessions.readFailure(),
-        taken = SiteCapabilities.providers(context).associate {
-            it.capability to "${it.siteName} · ${it.title}"
+        taken = providerOf.mapValues { (_, provider) -> provider?.let { "${it.siteName} · ${it.title}" } ?: "" }
+            .filterValues { it.isNotEmpty() },
+        takenSite = providerOf.mapValues { (_, provider) -> provider?.siteId.orEmpty() }
+            .filterValues { it.isNotEmpty() },
+        takenOperation = providerOf.mapValues { (_, provider) -> provider?.operation.orEmpty() }
+            .filterValues { it.isNotEmpty() },
+        duplicateWarnings = SiteCapabilities.duplicates(context).map { (name, list) ->
+            "$name 被 ${list.size} 个操作同时声明，实际生效：${list.first().siteName} · ${list.first().title}"
         },
+        brokenWarnings = SiteStore.broken(context).map { (file, reason) -> "$file：$reason" },
     )
 }

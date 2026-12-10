@@ -24,7 +24,6 @@ class AppRouteSerializationTest {
             AppRoute.Browser("conversation-b"),
             AppRoute.Terminal,
             AppRoute.Tools,
-            AppRoute.WebToolsSettings,
             AppRoute.ImageGenSettings,
             AppRoute.ImageGenGallery,
             AppRoute.Skills,

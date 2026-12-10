@@ -11,17 +11,18 @@ import org.json.JSONObject
  */
 internal object SiteJson {
     /**
-     * 内部改写用：保留 sign_secret。
+     * 内部改写用（绑定能力这类"读出定义 → 改一个字段 → 写回"的链路）。
      *
-     * site_read / 编辑器必须继续走 encode()，否则密钥会回显给模型；
-     * 但 capability 绑定只是改一个字段并写回，不能把原有 sign_secret 抹掉。
+     * 调用方只在**没有本地定义文件**时才会走到这里（拿不到可改的原始 JSON）。
+     * 以前它保留 sign_secret 再落盘，等于把源码里的密钥写进 filesDir/sites/<id>.json；
+     * 所以这里直接抛错、不写盘，让调用方提示用户先在站点页保存一次定义。
      */
-    fun encodeForRewrite(site: SiteDefinition): String = encode(site, includeSignSecret = true)
+    fun encodeForRewrite(site: SiteDefinition): String = throw SiteImportException(
+        "站点「${site.name}」（${site.id}）没有本地定义文件，无法安全改写；请先在站点页保存一次定义",
+    )
 
     /** 给模型和编辑器看：sign_secret 只回"已配置"，不回明文。 */
-    fun encode(site: SiteDefinition): String = encode(site, includeSignSecret = false)
-
-    private fun encode(site: SiteDefinition, includeSignSecret: Boolean): String = JSONObject()
+    fun encode(site: SiteDefinition): String = JSONObject()
         .put("eta_site", 1)
         .put("id", site.id)
         .put("name", site.name)
@@ -38,12 +39,12 @@ internal object SiteJson {
         .put(
             "operations",
             JSONArray().also { array ->
-                site.operations.forEach { operation -> array.put(encodeOperation(operation, includeSignSecret)) }
+                site.operations.forEach { operation -> array.put(encodeOperation(operation)) }
             },
         )
         .toString(2)
 
-    private fun encodeOperation(operation: SiteOperation, includeSignSecret: Boolean): JSONObject = JSONObject()
+    private fun encodeOperation(operation: SiteOperation): JSONObject = JSONObject()
         .put("name", operation.name)
         .put("title", operation.title)
         .put("description", operation.description)
@@ -66,15 +67,12 @@ internal object SiteJson {
                 .put("sign", operation.request.sign)
                 .put("sign_source", operation.request.signSource)
                 .put("sign_target", operation.request.signTarget)
-                // sign_secret 不导出：它会被 site_read 直接回给模型，等于明文泄密。
+                // sign_secret 不导出：它会被 site_read 直接回给模型，等于明文泄密；
+                // 写回磁盘同样不行（密钥会离开代码库）。
                 // 需要密钥的签名请用 sign_expr + ${'$'}{secret.x}（密钥存在独立文件里）。
                 .apply {
                     if (operation.request.signSecret.isNotEmpty()) {
-                        if (includeSignSecret) {
-                            put("sign_secret", operation.request.signSecret)
-                        } else {
-                            put("sign_secret_configured", true)
-                        }
+                        put("sign_secret_configured", true)
                     }
                 }
                 .put("headers", JSONObject().also { headers ->
@@ -84,12 +82,20 @@ internal object SiteJson {
                 .put("token_source", operation.request.tokenSource)
                 .put("token_header", operation.request.tokenHeader)
                 .put("token_prefix", operation.request.tokenPrefix)
-                .put("steps", JSONArray().also { steps ->
-                    operation.request.steps.forEach { step -> steps.put(step) }
-                })
-                .put("flow", JSONArray().also { flow ->
-                    operation.request.flow.forEach { step -> flow.put(step) }
-                })
+                // 空数组不能写：解析器把"声明了空数组"当成没声明，
+                // 写回去会被判成错，"读出定义 → 改 → 写回"整条链路会断（内置站点没有覆盖文件时必踩）。
+                .apply {
+                    if (operation.request.steps.isNotEmpty()) {
+                        put("steps", JSONArray().also { steps ->
+                            operation.request.steps.forEach { step -> steps.put(step) }
+                        })
+                    }
+                    if (operation.request.flow.isNotEmpty()) {
+                        put("flow", JSONArray().also { flow ->
+                            operation.request.flow.forEach { step -> flow.put(step) }
+                        })
+                    }
+                }
                 .put("sign_expr", operation.request.signExpr)
                 .put("sign_inputs", JSONObject().also { inputs ->
                     operation.request.signInputs.forEach { (key, value) -> inputs.put(key, value) }

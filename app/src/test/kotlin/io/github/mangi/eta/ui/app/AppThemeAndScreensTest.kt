@@ -56,6 +56,8 @@ import io.github.mangi.eta.ui.screens.browser.AgentBrowserScreen
 import io.github.mangi.eta.ui.screens.characters.CharacterLibraryScreen
 import io.github.mangi.eta.ui.screens.characters.CharacterMemoryScreen
 import io.github.mangi.eta.ui.screens.characters.CharacterPersonaScreen
+import io.github.mangi.eta.ui.screens.capabilities.CapabilityDetailScreen
+import io.github.mangi.eta.ui.screens.capabilities.CapabilityKind
 import io.github.mangi.eta.ui.screens.enhance.SystemEnhanceScreen
 import io.github.mangi.eta.ui.screens.mcp.McpServersScreen
 import io.github.mangi.eta.ui.screens.memory.AgentMemoryScreen
@@ -69,7 +71,6 @@ import io.github.mangi.eta.ui.screens.terminal.LinuxFilesScreen
 import io.github.mangi.eta.ui.screens.terminal.SharedFoldersScreen
 import io.github.mangi.eta.ui.screens.terminal.WorkspaceScreen
 import io.github.mangi.eta.ui.screens.tools.AgentToolsScreen
-import io.github.mangi.eta.ui.screens.tools.WebToolsSettingsScreen
 import io.github.mangi.eta.ui.screens.voice.SpeechOssScreen
 import io.github.mangi.eta.ui.screens.voice.SpeechRecognitionScreen
 import io.github.mangi.eta.ui.screens.voice.SpeechSettingsScreen
@@ -254,7 +255,11 @@ class AppThemeAndScreensTest {
                                 onBack = { backPressedCount++ },
                             )
                             4 -> AgentToolsScreen(state = toolsState, onAction = {})
-                            5 -> WebToolsSettingsScreen(onBack = { backPressedCount++ })
+                            5 -> CapabilityDetailScreen(
+                                capability = CapabilityKind.Search,
+                                onBack = { backPressedCount++ },
+                                onCreateSite = {},
+                            )
                             6 -> AgentSkillsScreen(state = skillsState, onAction = {})
                             7 -> SubagentSettingsScreen(onBack = { backPressedCount++ })
                             8 -> McpServersScreen(onNavigate = {}, onBack = { backPressedCount++ })

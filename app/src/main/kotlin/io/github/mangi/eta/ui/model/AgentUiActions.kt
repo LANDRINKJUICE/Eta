@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui.model
 
 import io.github.mangi.eta.data.model.ReasoningEffort
+import io.github.mangi.eta.ui.screens.capabilities.CapabilityKind
 
 sealed interface AgentHomeAction {
     data object LoadEarlierMessages : AgentHomeAction
@@ -47,7 +48,8 @@ sealed interface AgentToolsAction {
     data object OpenPermissions : AgentToolsAction
     data object NavigateBack : AgentToolsAction
     data object OpenBrowser : AgentToolsAction
-    data object OpenWebToolsSettings : AgentToolsAction
+    /** 工具卡按能力直跳联网能力二级页，不再经过合并掉的网页工具设置页。 */
+    data class OpenCapability(val capability: CapabilityKind) : AgentToolsAction
     data object OpenImageGenSettings : AgentToolsAction
 }
 

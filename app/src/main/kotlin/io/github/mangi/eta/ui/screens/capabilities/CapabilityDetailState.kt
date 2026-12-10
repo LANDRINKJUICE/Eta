@@ -10,6 +10,7 @@ import io.github.mangi.eta.agent.site.SiteArguments
 import io.github.mangi.eta.agent.site.SiteCapabilityBinding
 import io.github.mangi.eta.agent.site.SiteOperation
 import io.github.mangi.eta.agent.site.SiteTester
+import io.github.mangi.eta.agent.web.WebToolsProbe
 import io.github.mangi.eta.data.model.WebToolBackend
 import io.github.mangi.eta.data.repository.WebToolsSettingsRepository
 import java.util.Locale
@@ -17,6 +18,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -32,11 +35,15 @@ internal class CapabilityDetailState(
         private set
     var failure by mutableStateOf<String?>(null)
         private set
+    var warnings by mutableStateOf<List<String>>(emptyList())
+        private set
     var sources by mutableStateOf<List<CapabilitySource>>(emptyList())
         private set
     var selectedSource by mutableStateOf<CapabilitySource?>(null)
         private set
     var deepSeekConfigured by mutableStateOf(false)
+        private set
+    var customConfigured by mutableStateOf(false)
         private set
     var sites by mutableStateOf<List<CapabilitySite>>(emptyList())
         private set
@@ -47,9 +54,15 @@ internal class CapabilityDetailState(
     var result by mutableStateOf<CapabilityTestResult?>(null)
         private set
 
-    // 页面内选过就不再被磁盘状态覆盖：来源切换目前只改界面状态，还没接内部路由。
-    private var sourcePicked = false
-    private var sitePicked = false
+    /** 写盘必须串行：连点不同来源时，最后落盘的必须对应最后一次点击。 */
+    private val writeLock = Mutex()
+    private var snapshot: CapabilitySnapshot? = null
+
+    private val capabilityName: String = when (capability) {
+        CapabilityKind.Search -> "web_search"
+        CapabilityKind.Read -> "fetch_url"
+        CapabilityKind.Image -> "search_images"
+    }
 
     init {
         refresh()
@@ -58,14 +71,7 @@ internal class CapabilityDetailState(
     fun refresh() {
         scope.launch {
             try {
-                val snapshot = withContext(Dispatchers.IO) { loadCapabilitySnapshot(context) }
-                sources = sourcesFor(snapshot)
-                if (!sourcePicked) selectedSource = initialSource(snapshot)
-                deepSeekConfigured = snapshot.deepSeekConfigured
-                sites = snapshot.sites.filter { it.gallery != null }
-                if (!sitePicked || sites.none { it.id == selectedSiteId }) {
-                    selectedSiteId = sites.firstOrNull()?.id
-                }
+                apply(withContext(Dispatchers.IO) { loadCapabilitySnapshot(context) })
                 failure = null
             } catch (error: CancellationException) {
                 throw error
@@ -77,93 +83,132 @@ internal class CapabilityDetailState(
         }
     }
 
+    private fun apply(next: CapabilitySnapshot) {
+        snapshot = next
+        sources = sourcesFor(next)
+        selectedSource = initialSource(next)
+        deepSeekConfigured = next.deepSeekConfigured
+        customConfigured = when (capability) {
+            CapabilityKind.Search -> next.customSearchConfigured
+            CapabilityKind.Read -> next.customFetchConfigured
+            CapabilityKind.Image -> false
+        }
+        sites = next.sites.filter { operationFor(it) != null }
+        val boundSite = next.takenSite[capabilityName]
+        selectedSiteId = boundSite ?: selectedSiteId?.takeIf { id -> sites.any { it.id == id } }
+            ?: sites.firstOrNull()?.id
+        warnings = next.duplicateWarnings + next.brokenWarnings
+    }
+
+    /** 站点在当前能力下用哪个操作接管：搜图优先图集卡片，搜索/读取优先非写操作。 */
+    private fun operationFor(site: CapabilitySite): SiteOperation? = when (capability) {
+        CapabilityKind.Image -> site.gallery ?: site.primary
+        else -> site.primary ?: site.gallery
+    }
+
     fun select(source: CapabilitySource) {
-        selectedSource = source
-        sourcePicked = true
         result = null
-        persistSource(source)
-    }
-
-    fun selectSite(siteId: String) {
-        selectedSiteId = siteId
-        sitePicked = true
-        result = null
-        if (selectedSource == CapabilitySource.Sites) persistSource(CapabilitySource.Sites)
-    }
-
-    /**
-     * 来源切换必须真的生效：内置/DeepSeek/自定义写回 WebToolsSettings；
-     * 站点来源把 capability 写进站点操作；切回内置就清掉声明。
-     */
-    private fun persistSource(source: CapabilitySource) {
         scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    val capabilityName = when (capability) {
-                        CapabilityKind.Search -> "web_search"
-                        CapabilityKind.Read -> "fetch_url"
-                        CapabilityKind.Image -> "search_images"
-                    }
-                    if (source == CapabilitySource.Sites) {
-                        val site = sites.firstOrNull { it.id == selectedSiteId }
-                        val operation = site?.gallery ?: site?.primary
-                        if (site != null && operation != null) {
-                            SiteCapabilityBinding.bind(context, capabilityName, site.id, operation.name)
-                        }
-                    } else {
-                        // 先清掉站点接管，否则内置来源会被遮蔽。
-                        SiteCapabilityBinding.bind(context, capabilityName, null, null)
-                        if (capability != CapabilityKind.Image) {
-                            val settings = WebToolsSettingsRepository.settings()
-                            val backend = when (source) {
-                                CapabilitySource.DeepSeek -> WebToolBackend.DEEPSEEK
-                                CapabilitySource.Custom -> WebToolBackend.CUSTOM
-                                else -> WebToolBackend.BUILTIN
-                            }
-                            WebToolsSettingsRepository.save(
-                                if (capability == CapabilityKind.Search) {
-                                    settings.copy(searchBackend = backend)
-                                } else {
-                                    settings.copy(fetchBackend = backend)
-                                },
-                            )
-                        }
-                    }
+            writeLock.withLock {
+                try {
+                    withContext(Dispatchers.IO) { persist(source) }
+                    // 落盘后必须从磁盘重算，不能信任本地选中态。
+                    apply(withContext(Dispatchers.IO) { loadCapabilitySnapshot(context) })
+                    failure = null
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    failure = error.message ?: error.javaClass.simpleName
+                    // 失败要把界面拉回磁盘真实值，否则显示"已选择"但实际没变。
+                    runCatching { apply(withContext(Dispatchers.IO) { loadCapabilitySnapshot(context) }) }
                 }
-                failure = null
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                // 写回失败必须让用户看见：否则界面显示"已切换"但实际没变。
-                failure = error.message ?: error.javaClass.simpleName
             }
         }
     }
 
-    fun test(probeKeyword: String, sample: CapabilityTestResult) {
-        if (testing) return
-        val site = sites.firstOrNull { it.id == selectedSiteId }
-        val operation = site?.gallery
-        // 只有落到具体站点操作时才真发请求；内置来源还没有可直接调用的连通性探针。
-        if (selectedSource != CapabilitySource.Sites || site == null || operation == null) {
-            result = sample
+    fun selectSite(siteId: String) {
+        selectedSiteId = siteId
+        result = null
+        if (selectedSource == CapabilitySource.Sites) select(CapabilitySource.Sites)
+    }
+
+    private fun persist(source: CapabilitySource) {
+        if (source == CapabilitySource.Sites) {
+            val site = sites.firstOrNull { it.id == selectedSiteId }
+                ?: throw IllegalStateException("没有可接管的站点：先在站点页添加一个站点")
+            val operation = operationFor(site)
+                ?: throw IllegalStateException("站点「${site.name}」没有可用于接管的读取操作")
+            SiteCapabilityBinding.bind(context, capabilityName, site.id, operation.name)
             return
         }
+        // 先清掉站点接管，否则内置来源会被遮蔽。
+        SiteCapabilityBinding.bind(context, capabilityName, null, null)
+        if (capability == CapabilityKind.Image) return
+        val settings = WebToolsSettingsRepository.settings()
+        val backend = when (source) {
+            CapabilitySource.DeepSeek -> WebToolBackend.DEEPSEEK
+            CapabilitySource.Custom -> WebToolBackend.CUSTOM
+            else -> WebToolBackend.BUILTIN
+        }
+        if (backend == WebToolBackend.CUSTOM) {
+            val configured = if (capability == CapabilityKind.Search) {
+                settings.customSearch.url.isNotBlank()
+            } else {
+                settings.customFetch.url.isNotBlank()
+            }
+            if (!configured) throw IllegalStateException("自定义接口还没填地址：先在下面填好并保存")
+        }
+        WebToolsSettingsRepository.save(
+            if (capability == CapabilityKind.Search) {
+                settings.copy(searchBackend = backend)
+            } else {
+                settings.copy(fetchBackend = backend)
+            },
+        )
+    }
+
+    fun test(probeKeyword: String) {
+        if (testing) return
         testing = true
+        result = null
         scope.launch {
             val started = SystemClock.elapsedRealtime()
             try {
                 val response = withContext(Dispatchers.IO) {
-                    SiteTester.test(context, site.id, operation.name, probeArguments(operation, probeKeyword))
+                    val current = snapshot ?: loadCapabilitySnapshot(context)
+                    val boundSite = current.takenSite[capabilityName]
+                    val boundOperation = current.takenOperation[capabilityName]
+                    if (selectedSource == CapabilitySource.Sites && boundSite != null && boundOperation != null) {
+                        SiteTester.test(
+                            context,
+                            boundSite,
+                            boundOperation,
+                            JSONObject(),
+                        )
+                    } else {
+                        // 探针必须按当前选中的后端跑：否则选 DeepSeek/自定义时测的是内置，
+                        // 结果卡会骗人。
+                        val useConfigured = selectedSource == CapabilitySource.DeepSeek ||
+                            selectedSource == CapabilitySource.Custom
+                        WebToolsProbe.probe(
+                            context,
+                            capabilityName,
+                            runtimeConfig = {
+                                if (useConfigured) {
+                                    WebToolsSettingsRepository.resolveRuntimeConfig(context)
+                                } else {
+                                    io.github.mangi.eta.agent.web.WebToolsRuntimeConfig()
+                                }
+                            },
+                        )
+                    }
                 }
-                result = siteTestResult(response, SystemClock.elapsedRealtime() - started)
+                result = probeResult(response, SystemClock.elapsedRealtime() - started)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                // 试跑器已经兜住引擎异常，这里只兜构造参数这类它碰不到的失败。
                 result = CapabilityTestResult(
                     ok = false,
-                    sample = false,
                     metrics = listOf(
                         CapabilityMetric(
                             R.string.capability_kv_elapsed,
@@ -186,27 +231,23 @@ internal class CapabilityDetailState(
             CapabilitySource.Custom,
             CapabilitySource.Sites,
         )
-        // 读取也支持 DeepSeek 后端；只在真的选了它时才多出这一行，否则页面会显示"内置"而实际不是。
-        CapabilityKind.Read -> if (snapshot.fetchBackend == WebToolBackend.DEEPSEEK) {
-            listOf(CapabilitySource.BuiltinRead, CapabilitySource.DeepSeek, CapabilitySource.Custom)
-        } else {
-            listOf(CapabilitySource.BuiltinRead, CapabilitySource.Custom)
-        }
-        // 有站点接管这个能力时把「站点」排前面：UI 要如实反映当前生效的来源。
-        CapabilityKind.Image -> if ("search_images" in snapshot.taken) {
-            listOf(CapabilitySource.Sites, CapabilitySource.BuiltinBing)
-        } else {
-            listOf(CapabilitySource.BuiltinBing, CapabilitySource.Sites)
-        }
+        // 读取页以前没有「站点」来源，导致接管后无法在界面上显示或解除。
+        CapabilityKind.Read -> listOf(
+            CapabilitySource.BuiltinRead,
+            CapabilitySource.DeepSeek,
+            CapabilitySource.Custom,
+            CapabilitySource.Sites,
+        )
+        CapabilityKind.Image -> listOf(CapabilitySource.BuiltinBing, CapabilitySource.Sites)
     }
 
-    private fun initialSource(snapshot: CapabilitySnapshot): CapabilitySource = when (capability) {
-        CapabilityKind.Search -> snapshot.searchBackend.toSource(CapabilitySource.BuiltinBing)
-        CapabilityKind.Read -> snapshot.fetchBackend.toSource(CapabilitySource.BuiltinRead)
-        CapabilityKind.Image -> if ("search_images" in snapshot.taken) {
-            CapabilitySource.Sites
-        } else {
-            CapabilitySource.BuiltinBing
+    /** 站点接管优先：以前只看后端，站点接管时界面仍显示内置，用户以为没生效。 */
+    private fun initialSource(snapshot: CapabilitySnapshot): CapabilitySource {
+        if (capabilityName in snapshot.taken) return CapabilitySource.Sites
+        return when (capability) {
+            CapabilityKind.Search -> snapshot.searchBackend.toSource(CapabilitySource.BuiltinBing)
+            CapabilityKind.Read -> snapshot.fetchBackend.toSource(CapabilitySource.BuiltinRead)
+            CapabilityKind.Image -> CapabilitySource.BuiltinBing
         }
     }
 
@@ -216,36 +257,19 @@ internal class CapabilityDetailState(
         WebToolBackend.CUSTOM -> CapabilitySource.Custom
     }
 
-    /** 试跑要真发一次请求：必填参数没有默认值的按类型填探针值，否则引擎直接报缺参。 */
-    private fun probeArguments(operation: SiteOperation, keyword: String): JSONObject {
-        val properties = runCatching {
-            JSONObject(operation.parametersJson).optJSONObject("properties")
-        }.getOrNull()
-        val defaults = SiteArguments.defaults(operation)
-        val arguments = JSONObject()
-        SiteArguments.required(operation).forEach { name ->
-            if (name in defaults) return@forEach
-            when (properties?.optJSONObject(name)?.optString("type")) {
-                "integer", "number" -> arguments.put(name, 1)
-                "boolean" -> arguments.put(name, false)
-                else -> arguments.put(name, keyword)
-            }
-        }
-        return arguments
-    }
-
-    private fun siteTestResult(response: JSONObject, elapsedMs: Long): CapabilityTestResult {
+    private fun probeResult(response: JSONObject, elapsedMs: Long): CapabilityTestResult {
         val ok = response.optBoolean("ok", false)
         val status = response.optInt("http_status", 0).takeIf { it > 0 }
         val code = response.optString("code").takeIf { it.isNotBlank() }
         val preview = response.optString("preview").takeIf { it.isNotBlank() }
         val message = response.optString("message").takeIf { it.isNotBlank() }
+        val count = response.optInt("count", -1).takeIf { it >= 0 }
         return CapabilityTestResult(
             ok = ok,
-            sample = false,
             metrics = buildList {
                 code?.let { add(CapabilityMetric(R.string.capability_kv_code, it)) }
                 status?.let { add(CapabilityMetric(R.string.capability_kv_http, it.toString())) }
+                count?.let { add(CapabilityMetric(R.string.capability_kv_parsed, it.toString())) }
                 add(CapabilityMetric(R.string.capability_kv_elapsed, formatElapsed(elapsedMs)))
             },
             preview = preview.takeIf { ok },

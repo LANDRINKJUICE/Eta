@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.site
 
+import io.github.mangi.eta.agent.tool.AgentToolRequirements
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -143,7 +144,24 @@ internal fun SiteOperation.toolName(): String {
 
 internal val TOOL_NAME_PATTERN = Regex("^[a-z][a-z0-9_]{2,40}$")
 
+/**
+ * 声明了空数组等于没声明。
+ *
+ * 老定义文件与写回的定义都可能带 `steps: []` / `flow: []`；把它们当成错误，
+ * 会让"读出定义 → 改一个字段 → 写回"整条链路对没有覆盖文件的内置站点必然失败。
+ */
+private fun JSONArray?.orNullIfEmpty(): JSONArray? = this?.takeIf { it.length() > 0 }
+
 internal object SiteOperationParser {
+    /**
+     * 内置工具名全集，直接取 [AgentToolRequirements] 的登记表，不手写清单。
+     *
+     * 目录里的工具必须先登记才发布（AgentToolCatalog 走 AgentToolRequirements.project，
+     * 没登记的名字会直接抛异常），所以这张表就是模型能看到的内置工具名的真相来源；
+     * 手写清单一定会漏掉以后新加的工具。
+     */
+    private val builtinToolNames: Set<String> by lazy { AgentToolRequirements.toolNames }
+
     /** 解析失败返回 null 并把原因写进 [errors]，导入时一次性告诉用户。 */
     fun parse(site: SiteDefinition, json: JSONObject, errors: MutableList<String>): List<SiteOperation> {
         val array = json.optJSONArray("operations") ?: return emptyList()
@@ -162,13 +180,13 @@ internal object SiteOperationParser {
                 continue
             }
             // action 的 steps 是"页面动作"；其余模式的 steps 是"多步请求流程"。
-            val actionSteps = if (mode == "action") requestJson.optJSONArray("steps") else null
+            val actionSteps = if (mode == "action") requestJson.optJSONArray("steps").orNullIfEmpty() else null
             // 多步流程的取法：operation 顶层 steps（文档写法）> request.flow > request.steps。
             // 步骤里允许再嵌一层 request：{"id":"x","request":{"url":...},"outputs":{...}}。
             val rawFlow = if (mode == "action") null else (
-                item.optJSONArray("steps")
-                    ?: requestJson.optJSONArray("flow")
-                    ?: requestJson.optJSONArray("steps")
+                item.optJSONArray("steps").orNullIfEmpty()
+                    ?: requestJson.optJSONArray("flow").orNullIfEmpty()
+                    ?: requestJson.optJSONArray("steps").orNullIfEmpty()
                 )
             val flow = rawFlow
                 ?.let { array -> (0 until array.length()).mapNotNull { normalizeStep(array.optJSONObject(it)) } }
@@ -205,8 +223,9 @@ internal object SiteOperationParser {
                     continue
                 }
             }
+            // 空数组已经在上面当成"没声明"放行；走到这里说明数组非空但里面没有能用的步骤对象。
             if (rawFlow != null && flow.isEmpty()) {
-                errors += "operations[$index] 的 steps 不能是空数组"
+                errors += "operations[$index] 的 steps 里没有可用的步骤（每一步都必须是对象）"
                 continue
             }
             if (flow.isNotEmpty()) {
@@ -315,6 +334,15 @@ internal object SiteOperationParser {
             }
             if (customName.isNotEmpty() && !customName.matches(TOOL_NAME_PATTERN)) {
                 errors += "operations[$index].request.tool_name 只能是小写字母开头的 3–41 位小写字母/数字/下划线"
+                continue
+            }
+            // 撞内置工具名：目录里会出现两份同名工具，而执行时永远命中内置实现，
+            // 这份自定义操作就静默不可达了。
+            if (customName.isNotEmpty() && customName in builtinToolNames) {
+                errors += "operations[$index] 的 tool_name「$customName」与内置工具同名：" +
+                    "内置工具由引擎注册，站点操作抢同一个名字只会在目录里出现两份，" +
+                    "执行时永远命中内置实现，这份操作永远调不到；" +
+                    "换一个不冲突的名字（建议 site_<站点>_<操作>）"
                 continue
             }
             val signExpr = requestJson.optString("sign_expr", "").trim()

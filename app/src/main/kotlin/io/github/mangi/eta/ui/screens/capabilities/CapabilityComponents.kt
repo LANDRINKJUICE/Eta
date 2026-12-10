@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,7 +44,6 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.icon.glass.ChevronForward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val CapabilityKind.hue: Color
@@ -92,7 +92,6 @@ internal fun CapabilityRow(
     modifier: Modifier = Modifier,
     tag: String? = null,
     tagColor: Color = Color.Unspecified,
-    trailing: @Composable () -> Unit = {},
 ) {
     val colors = MiuixTheme.colorScheme
     Column(
@@ -135,7 +134,6 @@ internal fun CapabilityRow(
                     maxLines = 1,
                 )
             }
-            trailing()
         }
     }
 }
@@ -173,22 +171,6 @@ internal fun CapabilityAddRow(
     }
 }
 
-/** 箭头是单独的点击目标，热区放大到 40dp，避免 15dp 图标难按。 */
-@Composable
-internal fun CapabilityChevron(contentDescription: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier.size(40.dp).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = MiuixIcons.Glass.ChevronForward,
-            contentDescription = contentDescription,
-            tint = MiuixTheme.colorScheme.disabledOnSecondaryVariant,
-            modifier = Modifier.size(15.dp),
-        )
-    }
-}
-
 @Composable
 internal fun CapabilityTestButton(
     hue: Color,
@@ -197,21 +179,63 @@ internal fun CapabilityTestButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    CapabilityActionButton(
+        hue = hue,
+        text = text,
+        busy = testing,
+        enabled = true,
+        icon = Icons.Rounded.ArrowForward,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+/** 保存与测试连接共用同一套按钮骨架，只有图标和忙碌态不同。 */
+@Composable
+internal fun CapabilitySaveButton(
+    hue: Color,
+    text: String,
+    saving: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    CapabilityActionButton(
+        hue = hue,
+        text = text,
+        busy = saving,
+        enabled = enabled,
+        icon = Icons.Rounded.Save,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun CapabilityActionButton(
+    hue: Color,
+    text: String,
+    busy: Boolean,
+    enabled: Boolean,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(46.dp)
             .clip(RoundedCornerShape(23.dp))
-            .background(hue.copy(alpha = 0.14f))
-            .clickable(enabled = !testing, onClick = onClick),
+            .background(hue.copy(alpha = if (enabled) 0.14f else 0.06f))
+            .clickable(enabled = enabled && !busy, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        if (testing) {
+        if (busy) {
             InfiniteProgressIndicator(size = 17.dp)
         } else {
             Icon(
-                imageVector = Icons.Rounded.ArrowForward,
+                imageVector = icon,
                 contentDescription = null,
                 tint = hue,
                 modifier = Modifier.size(17.dp),
@@ -220,10 +244,54 @@ internal fun CapabilityTestButton(
         Text(
             text = text,
             style = MiuixTheme.textStyles.button.copy(fontSize = 15.sp, fontWeight = FontWeight.W600),
-            color = hue,
+            color = if (enabled) hue else hue.copy(alpha = 0.5f),
             modifier = Modifier.padding(start = 8.dp),
         )
     }
+}
+
+/** 失败与告警必须一眼看见：色点 + 文字进带描边的容器，不塞进页脚小字。 */
+@Composable
+internal fun CapabilityNotice(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(color.copy(alpha = 0.10f))
+            .border(1.dp, color.copy(alpha = 0.28f), RoundedCornerShape(26.dp))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 5.dp)
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp, lineHeight = 19.2.sp),
+            color = MiuixTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/** 表单控件在 26dp 分组容器里的统一内边距与间距，字段不再各自算位置。 */
+@Composable
+internal fun CapabilityFormColumn(
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
 }
 
 @Composable
@@ -257,7 +325,7 @@ internal fun CapabilityResultCard(
                 color = colors.onSurface,
             )
             Text(
-                text = stringResource(if (result.sample) R.string.capability_test_sample else R.string.capability_test_just_now),
+                text = stringResource(R.string.capability_test_just_now),
                 style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp),
                 color = colors.disabledOnSecondaryVariant,
                 textAlign = TextAlign.End,

@@ -46,12 +46,15 @@ jobs:
             | base64 --decode \
             > "$RUNNER_TEMP/eta-release.jks"
 
-      # 只跑预设相关用例：全量测试里有两处上游既有失败（Alpine 安装器、Gemini 内置合并），
-      # 与预设无关，放在这里会让构建长期变红；全量测试由 PR Check 负责。
+      # 排除两处上游既有失败（Alpine 安装器、Gemini 内置合并），
+      # 其余站点/工具/UI 用例必须跑——之前只跑预设，导致站点测试全绿假象。
       - name: 运行预设单元测试
         run: |
           ./gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest \
-            --tests "io.github.mangi.eta.agent.preset.*"
+            --tests "io.github.mangi.eta.agent.preset.*" \
+            --tests "io.github.mangi.eta.agent.site.*" \
+            --tests "io.github.mangi.eta.agent.tool.*" \
+            --tests "io.github.mangi.eta.ui.*"
 
       - name: 构建 Debug 与 Release APK
         env:

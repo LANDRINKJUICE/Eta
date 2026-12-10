@@ -4,6 +4,7 @@ import io.github.mangi.eta.agent.tool.AgentToolCapabilities
 import io.github.mangi.eta.agent.tool.AgentToolRequirements
 import io.github.mangi.eta.agent.tool.LocalToolRequirement
 import io.github.mangi.eta.agent.tool.RootRequirement
+import io.github.mangi.eta.ui.screens.capabilities.CapabilityKind
 
 /** 浏览器的几个说明卡展示同一工具的不同操作，要求仍来自实际执行工具。 */
 internal fun toolCardRequirement(id: String): LocalToolRequirement {
@@ -33,7 +34,8 @@ internal fun toolCardAction(id: String, capabilities: AgentToolCapabilities): Ag
     return when (capabilities.unavailableCode(actualToolName(id))) {
         "ROOT_REQUIRED", "DEVICE_UNSUPPORTED" -> AgentToolsAction.OpenEnhancements
         null -> when {
-            id == "web_search" || id == "fetch_url" -> AgentToolsAction.OpenWebToolsSettings
+            id == "web_search" -> AgentToolsAction.OpenCapability(CapabilityKind.Search)
+            id == "fetch_url" -> AgentToolsAction.OpenCapability(CapabilityKind.Read)
             id == "generate_image" -> AgentToolsAction.OpenImageGenSettings
             id.startsWith("browser_") -> AgentToolsAction.OpenBrowser
             !capabilities.rootAvailable && requirement.rootRequirement == RootRequirement.PARTIAL ->

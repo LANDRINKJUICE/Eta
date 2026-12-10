@@ -136,6 +136,171 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `encode output parses back for every operation shape`() {
+        // "读出定义 → 改一个字段 → 写回"以前必断：encode 无条件写 steps/flow 空数组，
+        // 解析器把"声明了空数组"当错误，内置站点没有覆盖文件时每次都会踩到。
+        fun request(mode: String, url: String) = SiteRequest(
+            mode = mode,
+            page = "https://demo.com/",
+            method = "GET",
+            url = url,
+            query = emptyMap(),
+            body = null,
+            contentType = "application/json",
+            sign = "",
+        )
+        fun operation(name: String, request: SiteRequest) = SiteOperation(
+            siteId = "demo",
+            name = name,
+            title = name,
+            description = name,
+            writes = false,
+            parametersJson = """{"type":"object","properties":{},"additionalProperties":false}""",
+            request = request,
+            extract = "${'$'}",
+            card = null,
+            modelText = "",
+        )
+        val site = SiteDefinition(
+            id = "demo",
+            name = "演示",
+            domains = listOf("demo.com"),
+            loginUrl = "https://demo.com/login",
+            loginCookie = "sid",
+            referer = "https://demo.com/",
+            operations = listOf(
+                operation("single", request("http", "https://demo.com/a")),
+                operation(
+                    "two_step",
+                    request("http", "https://demo.com/list").copy(
+                        flow = listOf(
+                            JSONObject().put("id", "one").put("method", "GET").put("url", "https://demo.com/list"),
+                            JSONObject().put("id", "two").put("method", "GET").put("url", "https://demo.com/detail"),
+                        ),
+                    ),
+                ),
+                operation(
+                    "like",
+                    request("action", "https://demo.com/item").copy(
+                        steps = listOf(JSONObject().put("do", "click").put("selector", "#like")),
+                    ),
+                ),
+                operation("plain", request("page", "https://demo.com/page")),
+            ),
+        )
+        val raw = SiteJson.encode(site)
+        val encoded = JSONObject(raw)
+        val requests = (0 until encoded.getJSONArray("operations").length()).map { index ->
+            encoded.getJSONArray("operations").getJSONObject(index).getJSONObject("request")
+        }
+        assertFalse(requests[0].has("steps"))
+        assertFalse(requests[0].has("flow"))
+        assertFalse(requests[3].has("steps"))
+        assertFalse(requests[3].has("flow"))
+
+        val parsed = SiteStore.parse(raw)
+        assertEquals(4, parsed.operations.size)
+        assertEquals("http", parsed.operations[0].request.mode)
+        assertEquals(2, parsed.operations[1].request.flow.size)
+        assertEquals(1, parsed.operations[2].request.steps.size)
+        assertEquals("click", parsed.operations[2].request.steps.first().optString("do"))
+        assertTrue(parsed.operations[3].request.steps.isEmpty())
+        assertTrue(parsed.operations[3].request.flow.isEmpty())
+    }
+
+    @Test
+    fun `declared empty steps and flow are treated as not declared`() {
+        // 题面给的原文里 name 只有 1 位，会先被既有的 2–32 位规则拦下（与空数组无关）：
+        // 这里同时钉死"不再报步骤错误"和"合法名字零错误"两件事。
+        val given = JSONObject(
+            """{"operations":[{"name":"x","request":{"mode":"http","url":"https://a.com","steps":[],"flow":[]}}]}""",
+        )
+        val errors = mutableListOf<String>()
+        SiteOperationParser.parse(site("example", "示例"), given, errors)
+        assertTrue("空数组不该报成步骤错误：$errors", errors.none { it.contains("steps") || it.contains("空数组") })
+        assertTrue("1 位名字仍按既有规则拦：$errors", errors.any { it.contains("name") })
+
+        val json = JSONObject(
+            """{"operations":[{"name":"xx","request":{"mode":"http","url":"https://a.com","steps":[],"flow":[]}}]}""",
+        )
+        val validErrors = mutableListOf<String>()
+        val parsed = SiteOperationParser.parse(site("example", "示例"), json, validErrors)
+        assertEquals(emptyList<String>(), validErrors)
+        assertEquals(1, parsed.size)
+        assertTrue(parsed.first().request.steps.isEmpty())
+        assertTrue(parsed.first().request.flow.isEmpty())
+
+        // 完整写回路径同样要放行老文件里的空数组
+        val full = SiteStore.parse(
+            """{"eta_site":1,"id":"example","name":"示例","domains":["example.com"],
+               "operations":[{"name":"xx","request":{"mode":"http","url":"https://a.com","steps":[],"flow":[]}}]}""",
+        )
+        assertEquals("xx", full.operations.single().name)
+    }
+
+    @Test
+    fun `tool name colliding with a builtin tool is rejected`() {
+        val errors = mutableListOf<String>()
+        SiteOperationParser.parse(
+            site("demo15", "演示15"),
+            JSONObject(
+                """{"operations":[{"name":"xx","request":{"mode":"http",
+                   "url":"https://demo15.com/a","tool_name":"web_search"}}]}""",
+            ),
+            errors,
+        )
+        assertTrue(
+            "必须点名冲突的工具名：$errors",
+            errors.any { it.contains("web_search") && it.contains("内置工具") },
+        )
+
+        val error = runCatching {
+            SiteStore.parse(
+                """{"eta_site":1,"id":"demo15","name":"演示15","domains":["demo15.com"],
+                   "operations":[{"name":"xx","request":{"mode":"http",
+                   "url":"https://demo15.com/a","tool_name":"web_search"}}]}""",
+            )
+        }.exceptionOrNull()
+        assertTrue(error is SiteImportException)
+        assertTrue(error!!.message.orEmpty().contains("web_search"))
+    }
+
+    @Test
+    fun `rewrite encode refuses to emit a plaintext sign secret`() {
+        val site = site("secret_site", "密钥站点").copy(
+            operations = listOf(
+                SiteOperation(
+                    siteId = "secret_site",
+                    name = "signed",
+                    title = "签名请求",
+                    description = "签名请求",
+                    writes = false,
+                    parametersJson = """{"type":"object","properties":{}}""",
+                    request = SiteRequest(
+                        mode = "http",
+                        page = "https://secret_site.com/",
+                        method = "GET",
+                        url = "https://secret_site.com/a",
+                        query = emptyMap(),
+                        body = null,
+                        contentType = "application/json",
+                        sign = "",
+                        signSecret = "PLAINTEXT_SECRET",
+                    ),
+                    extract = "",
+                    card = null,
+                    modelText = "",
+                ),
+            ),
+        )
+        val error = runCatching { SiteJson.encodeForRewrite(site) }.exceptionOrNull()
+        assertTrue(error is SiteImportException)
+        assertTrue(error!!.message.orEmpty().contains("没有本地定义文件"))
+        assertFalse(error.message.orEmpty().contains("PLAINTEXT_SECRET"))
+        assertFalse(SiteJson.encode(site).contains("PLAINTEXT_SECRET"))
+    }
+
+    @Test
     fun `item marker compiles on strict regex engines`() {
         // 真实事故：模式末尾的 } 没转义，Java 能容忍、Android 的 ICU 直接抛
         // "Syntax error in regexp pattern near index 19"（模式长度正好 19），

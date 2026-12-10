@@ -116,7 +116,6 @@ import io.github.mangi.eta.ui.screens.terminal.WorkspaceScreen
 import io.github.mangi.eta.ui.screens.imagegen.ImageGenGalleryScreen
 import io.github.mangi.eta.ui.screens.imagegen.ImageGenSettingsScreen
 import io.github.mangi.eta.ui.screens.tools.AgentToolsScreen
-import io.github.mangi.eta.ui.screens.tools.WebToolsSettingsScreen
 import io.github.mangi.eta.ui.screens.voice.SpeechOssScreen
 import io.github.mangi.eta.ui.screens.voice.SpeechRecognitionScreen
 import io.github.mangi.eta.ui.screens.voice.SpeechSettingsScreen
@@ -708,16 +707,14 @@ fun AgentAppRoot(
                                 when (action) {
                                     AgentToolsAction.NavigateBack -> popRoute()
                                     AgentToolsAction.OpenBrowser -> openConversationBrowser()
-                                    AgentToolsAction.OpenWebToolsSettings -> pushRoute(AppRoute.WebToolsSettings)
+                                    is AgentToolsAction.OpenCapability ->
+                                        pushRoute(AppRoute.Capabilities(action.capability))
                                     AgentToolsAction.OpenImageGenSettings -> pushRoute(AppRoute.ImageGenSettings)
                                     AgentToolsAction.OpenEnhancements -> pushRoute(AppRoute.SystemEnhance)
                                     AgentToolsAction.OpenPermissions -> pushRoute(AppRoute.Permissions)
                                 }
                             },
                         )
-                    }
-                    entry<AppRoute.WebToolsSettings>(swipeDismiss = activeSwipeDismiss) {
-                        WebToolsSettingsScreen(onBack = ::popRoute)
                     }
                     entry<AppRoute.Capabilities>(swipeDismiss = activeSwipeDismiss) { route ->
                         val capability = route.capability
@@ -731,8 +728,6 @@ fun AgentAppRoot(
                             CapabilityDetailScreen(
                                 capability = capability,
                                 onBack = ::popRoute,
-                                onOpenWebToolsSettings = { pushRoute(AppRoute.WebToolsSettings) },
-                                onOpenSites = { pushRoute(AppRoute.Sites) },
                                 // TODO: 待站点编辑器路由（预填 capability）落地后替换；现在只能落到站点页的导入入口。
                                 onCreateSite = { pushRoute(AppRoute.Sites) },
                             )

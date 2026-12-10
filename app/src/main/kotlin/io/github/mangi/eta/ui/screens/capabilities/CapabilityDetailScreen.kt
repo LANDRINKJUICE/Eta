@@ -7,47 +7,61 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
+import io.github.mangi.eta.data.model.WebHttpMethod
 import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.ListEmptyState
 import io.github.mangi.eta.ui.components.ScaffoldPage
+import io.github.mangi.eta.ui.components.SettingsTextField
+import io.github.mangi.eta.ui.components.StatusError
 import io.github.mangi.eta.ui.components.StatusSuccess
 import io.github.mangi.eta.ui.components.StatusWarning
+import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 三张二级页共用：来源单选、搜图站点列表、测试连接与结果卡。 */
+/** 三张二级页共用：来源单选、来源自己的配置表单、站点单选、测试连接与结果卡。 */
 @Composable
 internal fun CapabilityDetailScreen(
     capability: CapabilityKind,
     onBack: () -> Unit,
-    onOpenWebToolsSettings: () -> Unit,
-    onOpenSites: () -> Unit,
     onCreateSite: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state = remember(capability) { CapabilityDetailState(context, scope, capability) }
+    val form = remember(capability) {
+        if (capability == CapabilityKind.Image) null else CapabilityEndpointFormState(context, scope, capability)
+    }
+    var pendingSource by remember(capability) { mutableStateOf<CapabilitySource?>(null) }
     val hue = capability.hue
     val probeKeyword = stringResource(R.string.capability_test_probe_keyword)
-    val sample = sampleResultFor(capability)
-    val configureDescription = stringResource(R.string.capability_configure)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, state) {
         val observer = LifecycleEventObserver { _, event ->
-            // 配置页回到这里要立刻看到「未配置」消失，站点登录态同理。
-            if (event == Lifecycle.Event.ON_RESUME) state.refresh()
+            // 配置与站点登录都发生在别的页面；回来必须重读，否则「未配置」和登录态都是旧的。
+            if (event == Lifecycle.Event.ON_RESUME) {
+                pendingSource = null
+                state.refresh()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -77,13 +91,17 @@ internal fun CapabilityDetailScreen(
             return@ScaffoldPage
         }
 
+        val activeSource = pendingSource ?: state.selectedSource
         item(key = "source_title") { SmallTitle(stringResource(R.string.capability_section_source)) }
         item(key = "source_group") {
             CapabilityGroup(modifier = Modifier.padding(horizontal = 16.dp)) {
                 state.sources.forEachIndexed { index, source ->
-                    val unavailable = source == CapabilitySource.DeepSeek && !state.deepSeekConfigured
                     val selected = source == state.selectedSource
-                    val configAction = source.configAction(capability, onOpenWebToolsSettings, onOpenSites)
+                    val unavailable = when (source) {
+                        CapabilitySource.DeepSeek -> !state.deepSeekConfigured
+                        CapabilitySource.Custom -> !state.customConfigured
+                        else -> false
+                    }
                     CapabilityRow(
                         selected = selected,
                         hue = hue,
@@ -96,14 +114,119 @@ internal fun CapabilityDetailScreen(
                             else -> null
                         },
                         tagColor = if (unavailable) StatusWarning else hue,
-                        trailing = { configAction?.let { CapabilityChevron(configureDescription, it) } },
-                        onClick = { state.select(source) },
+                        onClick = {
+                            // select() 落盘失败会把选中态拉回磁盘值；记住正在配置的来源，
+                            // 否则首次填自定义接口地址时表单会在点下去的瞬间消失。
+                            pendingSource = source.takeIf { it.hasEndpointForm() }
+                            state.select(source)
+                        },
                     )
                 }
             }
         }
 
-        if (capability == CapabilityKind.Image) {
+        if (failure != null) {
+            item(key = "failure_notice") {
+                CapabilityNotice(
+                    text = failure,
+                    color = StatusError,
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(top = 14.dp),
+                )
+            }
+        }
+        state.warnings.forEachIndexed { index, warning ->
+            item(key = "warning_$index") {
+                CapabilityNotice(
+                    text = warning,
+                    color = StatusWarning,
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(top = if (index == 0) 14.dp else 8.dp),
+                )
+            }
+        }
+
+        if (form != null && activeSource != null && activeSource.hasEndpointForm()) {
+            if (!form.loaded) {
+                form.message?.let { message ->
+                    item(key = "form_load_failure") {
+                        CapabilityNotice(
+                            text = message,
+                            color = StatusError,
+                            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 14.dp),
+                        )
+                    }
+                }
+            } else {
+                item(key = "form_title") {
+                    SmallTitle(
+                        stringResource(
+                            when {
+                                activeSource == CapabilitySource.DeepSeek -> R.string.capability_row_deepseek
+                                capability == CapabilityKind.Search -> R.string.web_tools_group_custom_search
+                                else -> R.string.web_tools_group_custom_fetch
+                            },
+                        ),
+                    )
+                }
+                item(key = "form_group") {
+                    CapabilityGroup(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        when (activeSource) {
+                            CapabilitySource.DeepSeek -> DeepSeekFields(form)
+                            CapabilitySource.Custom -> CustomFields(form, capability)
+                            else -> Unit
+                        }
+                    }
+                }
+                item(key = "form_note") {
+                    FooterHint(
+                        stringResource(
+                            when (activeSource) {
+                                CapabilitySource.DeepSeek -> if (form.hasProviderDeepSeekKey && form.credentials.deepSeekApiKey.isBlank()) {
+                                    R.string.web_tools_deepseek_linked_note
+                                } else {
+                                    R.string.web_tools_deepseek_note
+                                }
+                                capability == CapabilityKind.Search -> R.string.web_tools_custom_search_note
+                                else -> R.string.web_tools_custom_fetch_note
+                            },
+                        ),
+                    )
+                }
+                item(key = "form_save") {
+                    CapabilitySaveButton(
+                        hue = hue,
+                        text = stringResource(if (form.saving) R.string.speech_saving else R.string.speech_save),
+                        saving = form.saving,
+                        enabled = true,
+                        onClick = {
+                            // 保存成功再真正切换来源：自定义接口的地址校验在 select() 里也会做一次。
+                            form.save(activeSource) { state.select(activeSource) }
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp),
+                    )
+                }
+                form.message?.let { message ->
+                    item(key = "form_message") {
+                        if (form.messageIsError) {
+                            CapabilityNotice(
+                                text = message,
+                                color = StatusError,
+                                modifier = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp),
+                            )
+                        } else {
+                            Text(
+                                text = message,
+                                style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, lineHeight = 18.sp),
+                                color = StatusSuccess,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (capability == CapabilityKind.Image || activeSource == CapabilitySource.Sites) {
             item(key = "sites_title") { SmallTitle(stringResource(R.string.capability_section_sites)) }
             item(key = "sites_group") {
                 CapabilityGroup(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -112,28 +235,32 @@ internal fun CapabilityDetailScreen(
                             selected = site.id == state.selectedSiteId,
                             hue = hue,
                             title = site.name,
-                            summary = stringResource(
-                                R.string.capability_site_gallery_sub,
-                                site.gallery?.name.orEmpty(),
-                            ),
+                            summary = site.summary(capability),
                             showDivider = index > 0,
-                            tag = stringResource(
-                                if (site.loggedIn) R.string.sites_login_state else R.string.sites_logout_state,
-                            ),
-                            tagColor = if (site.loggedIn) {
-                                StatusSuccess
+                            tag = if (!site.enabled) {
+                                stringResource(R.string.status_disabled)
                             } else {
-                                MiuixTheme.colorScheme.disabledOnSecondaryVariant
+                                stringResource(
+                                    if (site.loggedIn) R.string.sites_login_state else R.string.sites_logout_state,
+                                )
+                            },
+                            tagColor = when {
+                                !site.enabled -> StatusWarning
+                                site.loggedIn -> StatusSuccess
+                                else -> MiuixTheme.colorScheme.disabledOnSecondaryVariant
                             },
                             onClick = { state.selectSite(site.id) },
                         )
                     }
-                    CapabilityAddRow(
-                        hue = hue,
-                        text = stringResource(R.string.capability_add_site),
-                        showDivider = state.sites.isNotEmpty(),
-                        onClick = onCreateSite,
-                    )
+                    // 新建入口只对搜图有意义：新建的站点只声明图集卡片，文案也是「搜图站点」。
+                    if (capability == CapabilityKind.Image) {
+                        CapabilityAddRow(
+                            hue = hue,
+                            text = stringResource(R.string.capability_add_site),
+                            showDivider = state.sites.isNotEmpty(),
+                            onClick = onCreateSite,
+                        )
+                    }
                 }
             }
         }
@@ -143,7 +270,7 @@ internal fun CapabilityDetailScreen(
                 hue = hue,
                 text = stringResource(R.string.capability_test_connection),
                 testing = state.testing,
-                onClick = { state.test(probeKeyword, sample) },
+                onClick = { state.test(probeKeyword) },
                 modifier = Modifier.padding(horizontal = 16.dp).padding(top = 26.dp),
             )
         }
@@ -156,9 +283,11 @@ internal fun CapabilityDetailScreen(
                 )
             }
         }
-        if (failure != null) item(key = "refresh_failure") { FooterHint(failure) }
     }
 }
+
+private fun CapabilitySource.hasEndpointForm(): Boolean =
+    this == CapabilitySource.DeepSeek || this == CapabilitySource.Custom
 
 @Composable
 private fun CapabilitySource.title(): String = stringResource(
@@ -185,53 +314,158 @@ private fun CapabilitySource.summary(capability: CapabilityKind): String = strin
     },
 )
 
-/** 箭头意味着"这一项还有配置"：DeepSeek / 自定义接口去网页工具设置，搜索的站点去站点页。 */
-private fun CapabilitySource.configAction(
-    capability: CapabilityKind,
-    onOpenWebToolsSettings: () -> Unit,
-    onOpenSites: () -> Unit,
-): (() -> Unit)? = when (this) {
-    CapabilitySource.DeepSeek, CapabilitySource.Custom -> onOpenWebToolsSettings
-    CapabilitySource.Sites -> onOpenSites.takeIf { capability == CapabilityKind.Search }
-    CapabilitySource.BuiltinBing, CapabilitySource.BuiltinRead -> null
+@Composable
+private fun CapabilitySite.summary(capability: CapabilityKind): String {
+    // 接管哪个操作由 CapabilityDetailState.operationFor 决定；这里只按同一规则挑展示文案。
+    val operation = when (capability) {
+        CapabilityKind.Image -> gallery ?: primary
+        else -> primary ?: gallery
+    }
+    return if (capability == CapabilityKind.Image && gallery != null) {
+        stringResource(R.string.capability_site_gallery_sub, gallery.name)
+    } else {
+        operation?.title.orEmpty()
+    }
 }
 
-/**
- * 内置来源还没有界面可调用的连通性探针，先用定稿原型里的样例卡占位；
- * 引擎接上探针后只需替换这里，真实试跑仍走下面的 SiteTester 路径。
- */
 @Composable
-private fun sampleResultFor(capability: CapabilityKind): CapabilityTestResult = when (capability) {
-    CapabilityKind.Search -> CapabilityTestResult(
-        ok = false,
-        sample = true,
-        metrics = listOf(
-            CapabilityMetric(R.string.capability_kv_code, stringResource(R.string.capability_sample_search_code)),
-            CapabilityMetric(R.string.capability_kv_http, "401"),
-        ),
-        preview = null,
-        hint = stringResource(R.string.capability_sample_search_hint),
-    )
-    CapabilityKind.Read -> CapabilityTestResult(
-        ok = true,
-        sample = true,
-        metrics = listOf(
-            CapabilityMetric(R.string.capability_kv_http, "200"),
-            CapabilityMetric(R.string.capability_kv_body, stringResource(R.string.capability_sample_body_value)),
-            CapabilityMetric(R.string.capability_kv_elapsed, "780ms"),
-        ),
-        preview = stringResource(R.string.capability_sample_read_preview),
-        hint = null,
-    )
-    CapabilityKind.Image -> CapabilityTestResult(
-        ok = true,
-        sample = true,
-        metrics = listOf(
-            CapabilityMetric(R.string.capability_kv_http, "200"),
-            CapabilityMetric(R.string.capability_kv_parsed, stringResource(R.string.capability_sample_parsed_value)),
-            CapabilityMetric(R.string.capability_kv_elapsed, "1.8s"),
-        ),
-        preview = stringResource(R.string.capability_sample_image_preview),
-        hint = null,
-    )
+private fun DeepSeekFields(form: CapabilityEndpointFormState) {
+    val settings = form.settings
+    val credentials = form.credentials
+    CapabilityFormColumn {
+        SettingsTextField(
+            label = stringResource(R.string.capability_deepseek_base_url),
+            value = settings.deepSeek.baseUrl,
+            onChange = { form.edit(settings.copy(deepSeek = settings.deepSeek.copy(baseUrl = it.trim()))) },
+        )
+        SettingsTextField(
+            label = stringResource(
+                if (form.hasProviderDeepSeekKey) R.string.web_tools_api_key_optional
+                else R.string.capability_api_key_required,
+            ),
+            value = credentials.deepSeekApiKey,
+            secret = true,
+            onChange = { form.editCredentials(credentials.copy(deepSeekApiKey = it.trim())) },
+        )
+    }
+}
+
+@Composable
+private fun CustomFields(form: CapabilityEndpointFormState, capability: CapabilityKind) {
+    val settings = form.settings
+    val credentials = form.credentials
+    val methods = WebHttpMethod.entries.map { it.name }
+    if (capability == CapabilityKind.Search) {
+        val config = settings.customSearch
+        GlassDropdownPreference(
+            title = stringResource(R.string.web_tools_http_method),
+            items = methods,
+            selectedIndex = config.method.ordinal,
+            backdrop = currentGlassOverlayBackdrop(),
+            onSelectedIndexChange = { index ->
+                WebHttpMethod.entries.getOrNull(index)?.let { method ->
+                    form.edit(settings.copy(customSearch = config.copy(method = method)))
+                }
+            },
+        )
+        CapabilityFormColumn {
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_endpoint_url),
+                value = config.url,
+                onChange = { form.edit(settings.copy(customSearch = config.copy(url = it.trim()))) },
+            )
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_api_key_optional),
+                value = credentials.customSearchApiKey,
+                secret = true,
+                onChange = { form.editCredentials(credentials.copy(customSearchApiKey = it.trim())) },
+            )
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_custom_headers),
+                value = config.headersText,
+                singleLine = false,
+                onChange = { form.edit(settings.copy(customSearch = config.copy(headersText = it))) },
+            )
+            // GET 不发请求体，模板显示出来也不会生效。
+            if (config.method == WebHttpMethod.POST) {
+                SettingsTextField(
+                    label = stringResource(R.string.web_tools_body_template),
+                    value = config.bodyTemplate,
+                    singleLine = false,
+                    onChange = { form.edit(settings.copy(customSearch = config.copy(bodyTemplate = it))) },
+                )
+            }
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_results_path),
+                value = config.resultsPath,
+                onChange = { form.edit(settings.copy(customSearch = config.copy(resultsPath = it.trim()))) },
+            )
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_title_field),
+                value = config.titleField,
+                onChange = { form.edit(settings.copy(customSearch = config.copy(titleField = it.trim()))) },
+            )
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_url_field),
+                value = config.urlField,
+                onChange = { form.edit(settings.copy(customSearch = config.copy(urlField = it.trim()))) },
+            )
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_snippet_field),
+                value = config.snippetField,
+                onChange = { form.edit(settings.copy(customSearch = config.copy(snippetField = it.trim()))) },
+            )
+        }
+    } else {
+        val config = settings.customFetch
+        GlassDropdownPreference(
+            title = stringResource(R.string.web_tools_http_method),
+            items = methods,
+            selectedIndex = config.method.ordinal,
+            backdrop = currentGlassOverlayBackdrop(),
+            onSelectedIndexChange = { index ->
+                WebHttpMethod.entries.getOrNull(index)?.let { method ->
+                    form.edit(settings.copy(customFetch = config.copy(method = method)))
+                }
+            },
+        )
+        CapabilityFormColumn {
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_endpoint_url),
+                value = config.url,
+                onChange = { form.edit(settings.copy(customFetch = config.copy(url = it.trim()))) },
+            )
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_api_key_optional),
+                value = credentials.customFetchApiKey,
+                secret = true,
+                onChange = { form.editCredentials(credentials.copy(customFetchApiKey = it.trim())) },
+            )
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_custom_headers),
+                value = config.headersText,
+                singleLine = false,
+                onChange = { form.edit(settings.copy(customFetch = config.copy(headersText = it))) },
+            )
+            // GET 不发请求体，模板显示出来也不会生效。
+            if (config.method == WebHttpMethod.POST) {
+                SettingsTextField(
+                    label = stringResource(R.string.web_tools_body_template),
+                    value = config.bodyTemplate,
+                    singleLine = false,
+                    onChange = { form.edit(settings.copy(customFetch = config.copy(bodyTemplate = it))) },
+                )
+            }
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_content_field),
+                value = config.contentField,
+                onChange = { form.edit(settings.copy(customFetch = config.copy(contentField = it.trim()))) },
+            )
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_title_field),
+                value = config.titleField,
+                onChange = { form.edit(settings.copy(customFetch = config.copy(titleField = it.trim()))) },
+            )
+        }
+    }
 }

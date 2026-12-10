@@ -3,6 +3,7 @@ package io.github.mangi.eta.ui.model
 import io.github.mangi.eta.agent.tool.AgentToolCapabilities
 import io.github.mangi.eta.agent.tool.AgentToolRequirements
 import io.github.mangi.eta.agent.tool.RootRequirement
+import io.github.mangi.eta.ui.screens.capabilities.CapabilityKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,8 +46,14 @@ class ToolCapabilityProjectionTest {
         assertEquals(AgentToolsAction.OpenPermissions, toolCardAction("recent_notifications", capabilities))
         assertEquals(AgentToolsAction.OpenEnhancements, toolCardAction("terminal", capabilities))
         assertEquals(AgentToolsAction.OpenBrowser, toolCardAction("browser_read", capabilities))
-        assertEquals(AgentToolsAction.OpenWebToolsSettings, toolCardAction("web_search", capabilities))
-        assertEquals(AgentToolsAction.OpenWebToolsSettings, toolCardAction("fetch_url", capabilities))
+        assertEquals(
+            AgentToolsAction.OpenCapability(CapabilityKind.Search),
+            toolCardAction("web_search", capabilities),
+        )
+        assertEquals(
+            AgentToolsAction.OpenCapability(CapabilityKind.Read),
+            toolCardAction("fetch_url", capabilities),
+        )
         assertEquals(AgentToolsAction.OpenEnhancements,
             toolCardAction("search_coloros_memories", capabilities.copy(rootAvailable = true, colorOs = false)))
     }

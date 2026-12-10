@@ -411,7 +411,7 @@ internal object SiteSpec {
         "SITE_SKIPPED" to "单请求的 if 条件不成立，本次没发请求（不是故障）：要发请求就改 if 表达式或去掉 if",
         "SITE_DRY_RUN_FAILED" to "dry_run 拼第 N 步时抛了非站点异常（多半是定义里的值类型不对）：看 message 指出的字段；真跑一次会给出更具体的 code",
         "SITE_FLOW_SKIPPED" to "flow 的每一步都被 if 跳过，一条都没执行：检查每步的 if 和它依赖的 v.x / token 是否已拿到",
-        "SITE_FLOW_EMPTY" to "flow 里没有任何步骤（steps 写了空数组）：补步骤；空数组在导入时也会被拦下",
+        "SITE_FLOW_EMPTY" to "flow/steps 里没有可用步骤：每一步都必须是对象；空的数组现在按没声明处理",
         "SITE_OUTPUTS_INVALID" to "要按 outputs 取值，但这一步的响应不是 JSON（登录页/风控页/HTML）：先确认登录态，或给这一步配 html 提取、改 result_format=text",
         "SITE_OUTPUTS_MISSING" to "outputs 的路径在这一步响应里取不到值：先用 site_test 看真实结构，再改 outputs（别名 capture）里的 \$.路径",
         "SITE_HTTP_ERROR" to "站点返回非 2xx 且不是 401/403/404/429：看 http_status 与 body_preview，接口多半改版或被拦；用 site_test 确认请求没拼错",
@@ -441,6 +441,8 @@ internal object SiteSpec {
         "CAPABILITY_ARGUMENT_INVALID" to "能力工具参数不对：capability 只能是 web_search / fetch_url / search_images；bind 还要 site 与 operation",
         "SITE_CAPABILITY_BUILTIN" to "这个能力当前由内置实现提供，没有站点定义可试跑；要试内置接口请直接调用能力工具本身",
         "SITE_CAPABILITY_FAILED" to "能力接管/解除失败：看 message 里的实际原因（站点不存在、操作不存在、定义写回失败）",
+        "SITE_CAPABILITY_UNSAFE" to "该站点没有本地定义文件，改写会把源码里的 sign_secret 写进存储；先在站点页保存一次定义再接管",
+        "UNKNOWN_TOOL" to "工具名不在目录里：如果是站点操作，检查 tool_name 是否拼错，或该站点已被删除",
         "SITE_CAPABILITY_INVALID" to "capability 取值非法，或和 tool_name 同时写了：取值只能是 web_search / fetch_url / search_images，按 message 里的实际值改；声明了 capability 就不写 tool_name（工具名已由能力名决定），两个只能留一个",
         // ---- external ----
         "SITE_EXTERNAL_EMPTY_COMMAND" to "mode=external 但这一步没写 command（或只有空白）：在 request.command（flow 步骤就写在步骤里）写要执行的命令；导入时缺 command 会被直接拦下",
