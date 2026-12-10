@@ -72,7 +72,7 @@ internal class WebHttpTransport(
         contentType: String? = null,
         maxBytes: Int = MAX_RESPONSE_BYTES,
     ): WebHttpResponse {
-        require(maxBytes in 1..MAX_RESPONSE_BYTES)
+        require(maxBytes in 1..MAX_IMAGE_BYTES)
         val normalizedMethod = method.trim().uppercase(Locale.ROOT)
         if (normalizedMethod !in SUPPORTED_METHODS) {
             throw WebRequestException("INVALID_ARGUMENT", "仅支持 GET/POST/PUT/PATCH/DELETE 请求方式")
@@ -176,6 +176,14 @@ internal class WebHttpTransport(
 
     companion object {
         const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+
+        /**
+         * 图片下载上限（单独放宽）。
+         *
+         * 正文接口 2MB 足够；但图片超过 2MB 会被截断，截断后解码失败，
+         * 那张图就直接丢了——这是"超清图经常下载失败"的主因。
+         */
+        const val MAX_IMAGE_BYTES = 12 * 1024 * 1024
         private val SUPPORTED_METHODS = setOf("GET", "POST", "PUT", "PATCH", "DELETE")
         private val METHODS_WITH_BODY = setOf("POST", "PUT", "PATCH")
         private const val MAX_REDIRECTS = 5
