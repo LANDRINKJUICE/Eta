@@ -83,6 +83,7 @@ internal object SiteJson {
                 .put("rate_limit_rpm", operation.request.rateLimitRpm)
                 .apply {
                     operation.request.upload?.let { put("upload", it) }
+                    if (operation.request.command.isNotEmpty()) put("command", operation.request.command)
                 }
                 .put("retry", operation.request.retry)
                 .put("timeout_ms", operation.request.timeoutMs)

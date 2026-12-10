@@ -511,7 +511,7 @@ internal val EXAMPLES = JSONArray(
                "query": {"csrf": "${'$'}{v.csrf}"}}
             ]
           },
-          "extract": "$.args",
+          "extract": "$",
           "model_text": "第二步带上的 csrf=$.args.csrf"
         }
       },
@@ -551,7 +551,13 @@ private val PITFALLS = JSONArray(
       {"trap": "HTML 正则写死 class=\"athing\" 这类整值", "right": "站点改版就失效；先看 SITE_HTML_NO_ITEMS 的 detail.sample 再放宽正则"},
       {"trap": "page 模式用 capture_headers", "right": "page 模式在页面里发请求，拿不到响应头；要用就改 mode=http"},
       {"trap": "上传路径写 /workspace/...", "right": "那是 Linux 侧映射；Android 侧用 /data/local/tmp/eta/...，否则报 SITE_UPLOAD_FILE_MISSING"},
-      {"trap": "html 与 pagination 或 result_format=text 同时配", "right": "互斥，分别报 SITE_HTML_PAGINATION_UNSUPPORTED / SITE_HTML_CONFLICT"}
+      {"trap": "html 与 pagination 或 result_format=text 同时配", "right": "互斥，分别报 SITE_HTML_PAGINATION_UNSUPPORTED / SITE_HTML_CONFLICT"},
+      {"trap": "参数用裸名 ${'$'}{keyword}", "right": "裸名会被派生量（path/method/body/host/ts/nonce/token/i/item 等）顶掉；参数一律写 ${'$'}{p.keyword}"},
+      {"trap": "action 步骤写 do:read", "right": "read 会自动当成 get_readable；浏览器只认 click/type/wait_for_selector/get_text/get_readable 等"},
+      {"trap": "action 步骤的坐标/数量写成字符串", "right": "数值必须写数字（coordinate_x: 100），写成字符串会 INVALID_ARGUMENT"},
+      {"trap": "html 选择器带括号（:not(.x) / :nth-child(2)）被当成正则", "right": "加 css: 前缀强制按选择器；正则用 re: 前缀"},
+      {"trap": "html 选择器抓不到表格外的裸 <tr>", "right": "Jsoup 按 HTML 规范建树，表格外的裸 tr 会被丢弃；确认页面结构，或改用 re: 正则"},
+      {"trap": "单请求写 expected_status / successCriteria 以为不生效", "right": "现在 request 级也生效；不通过报 SITE_STATUS_UNEXPECTED / SITE_ASSERT_FAILED"}
     ]
     """.trimIndent(),
 )

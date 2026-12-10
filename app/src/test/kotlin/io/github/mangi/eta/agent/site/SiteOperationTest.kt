@@ -741,6 +741,94 @@ class SiteOperationTest {
         assertNull(JsonPath.select(root, "$.data.missing"))
     }
 
+    /**
+     * 闭环一：引擎抛得出的每个失败码都必须有修复建议。
+     *
+     * 模型只能看 site_schema；没写进 ERROR_FIXES 的 code 等于"报了错但 AI 不知道怎么改"。
+     * 扫描源码字面量而不是维护清单——清单会漂移，扫描不会。
+     */
+    @Test
+    fun `every failure code thrown in the engine is documented`() {
+        val prefixes = listOf(
+            "SITE_", "WEB_", "SIGN_", "PAGE_", "BROWSER_", "TEST_", "INVALID_", "UNKNOWN_",
+            "NAVIGATION_", "SCRIPT_", "ACTION_", "ELEMENT_", "USER_CONTROL_", "MAIN_THREAD_",
+            "HTTP_", "URL_CREDENTIALS_",
+        )
+        val pattern = Regex(
+            "\"((?:" + prefixes.joinToString("|") { Regex.escape(it) } + ")[A-Z0-9_]+|CANCELLED|NO_PAGE)\"",
+        )
+        // 只扫站点引擎会返回的 code 所在目录：site（本引擎）、browser（page/action 透传）、
+        // web/WebHttpTransport（传输层）。其它 agent 目录的 code 不属于站点引擎。
+        val root = File("src/main/kotlin/io/github/mangi/eta/agent")
+        val files = (root.resolve("site").listFiles()?.toList().orEmpty() +
+            root.resolve("browser").listFiles()?.toList().orEmpty() +
+            listOf(root.resolve("web/WebHttpTransport.kt")))
+            .filter { it.isFile && it.extension == "kt" }
+        assertTrue("没扫到源码，检查工作目录：${File(".").absolutePath}", files.size > 10)
+        val thrown = files.flatMap { file -> pattern.findAll(file.readText()).map { it.groupValues[1] } }.toSet()
+        val documented = SiteSpec.documentedErrorCodes()
+        val missing = thrown - documented
+        assertEquals(
+            "这些失败码抛得出但 site_schema 没有修复建议（模型看到也不知道怎么改）：$missing",
+            emptySet<String>(),
+            missing,
+        )
+    }
+
+    /**
+     * 闭环二：解析器/步骤里读的每个字段都必须在字段表里。
+     *
+     * 字段表是模型写站点 JSON 的唯一依据；读了没写等于"引擎支持但 AI 不知道"。
+     */
+    @Test
+    fun `every field the parser reads is in the field table`() {
+        val fields = SiteSpec.fields()
+        val documented = fields.keys().asSequence().flatMap { group ->
+            val rows = fields.optJSONArray(group) ?: JSONArray()
+            (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optString("name") }
+        }.toSet()
+        val parser = File("src/main/kotlin/io/github/mangi/eta/agent/site/SiteOperation.kt").readText()
+        val runner = File("src/main/kotlin/io/github/mangi/eta/agent/site/SiteOperationRunner.kt").readText()
+        // 解析器里的 item 是「operation JSON」；runner 里的 item 是「卡片条目」，
+        // 同名不同物，所以 runner 只认 step / auth。
+        val parserPattern = Regex(
+            "\\b(requestJson|item)\\.(optString|optJSONObject|optJSONArray|optInt|optLong|optBoolean|optDouble|has)\\(\\s*\"([a-z_][a-z0-9_]*)\"",
+        )
+        val runnerPattern = Regex(
+            "\\b(step|auth)\\.(optString|optJSONObject|optJSONArray|optInt|optLong|optBoolean|optDouble|has)\\(\\s*\"([a-z_][a-z0-9_]*)\"",
+        )
+        val read = (parserPattern.findAll(parser).map { it.groupValues[3] } +
+            runnerPattern.findAll(runner).map { it.groupValues[3] }).toSet()
+        assertTrue("没扫到字段读取，检查正则或文件路径", read.size > 20)
+        val missing = read - documented
+        assertEquals(
+            "这些字段引擎会读但字段表没列（模型看不到，等于不支持）：$missing",
+            emptySet<String>(),
+            missing,
+        )
+    }
+
+    @Test
+    fun `external mode requires a command and needs no url`() {
+        val site = site("demo13", "演示13")
+        val good = JSONObject(
+            """{"operations":[{"name":"ext","request":{"mode":"external",
+               "command":"yt-dlp -J ${'$'}{p.url}","timeout_ms":20000}}]}""",
+        )
+        val errors = mutableListOf<String>()
+        val operation = SiteOperationParser.parse(site, good, errors).first()
+        assertEquals(emptyList<String>(), errors)
+        assertEquals("external", operation.request.mode)
+        assertEquals("yt-dlp -J ${'$'}{p.url}", operation.request.command)
+
+        val missing = JSONObject(
+            """{"operations":[{"name":"ext2","request":{"mode":"external"}}]}""",
+        )
+        val missingErrors = mutableListOf<String>()
+        SiteOperationParser.parse(site, missing, missingErrors)
+        assertTrue(missingErrors.any { it.contains("command") })
+    }
+
     /** site_schema 里给模型抄的例子必须真的能解析，否则模型照抄就导入失败。 */
     @Test
     fun `schema examples stay parseable`() {

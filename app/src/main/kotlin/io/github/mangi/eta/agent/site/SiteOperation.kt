@@ -120,6 +120,12 @@ internal data class SiteRequest(
     val rateLimitRpm: Int = 0,
     /** multipart 上传：`{fields: {名: 值}, files: {字段名: "arg:参数名"}}`；需配合 body_format=multipart。 */
     val upload: JSONObject? = null,
+    /** `mode=external` 时要执行的命令（在 Linux 环境里跑），stdout 当 JSON 喂给后续管线。 */
+    val command: String = "",
+    /** 期望的状态码数组；不符就当失败。单请求写在 request 里也生效（flow 步骤各写各的）。 */
+    val expectedStatus: JSONArray? = null,
+    /** 成功判据表达式（与 success_criteria 等价）；单请求写在 request 里也生效。 */
+    val successCriteria: String = "",
 )
 
 /** 工具名：`site_<站点>_<操作>`，只保留安全字符。 */
@@ -147,8 +153,8 @@ internal object SiteOperationParser {
             }
             val requestJson = item.optJSONObject("request") ?: JSONObject()
             val mode = requestJson.optString("mode", "http").lowercase()
-            if (mode !in setOf("http", "page", "action")) {
-                errors += "operations[$index].request.mode 只能是 http、page 或 action"
+            if (mode !in setOf("http", "page", "action", "external")) {
+                errors += "operations[$index].request.mode 只能是 http、page、action 或 external"
                 continue
             }
             // action 的 steps 是"页面动作"；其余模式的 steps 是"多步请求流程"。
@@ -167,11 +173,19 @@ internal object SiteOperationParser {
             val url = requestJson.optString("url").trim()
             val path = requestJson.optString("path").trim()
             // action 靠 steps 干活；多步流程靠 flow 干活——这两种都不需要顶层 url。
-            val needsUrl = mode != "action" && flow.isEmpty()
+            // external 靠 command 干活，不需要 url；action 靠 steps；多步流程靠 flow。
+            val needsUrl = mode != "action" && mode != "external" && flow.isEmpty()
             if (needsUrl && url.isEmpty() && path.isEmpty()) {
                 errors += "operations[$index] 缺少 request.url 或 request.path" +
                     "（多步流程请把 steps 写在 operation 顶层，或写在 request.flow）"
                 continue
+            }
+            if (mode == "external") {
+                val command = requestJson.optString("command", "").trim()
+                if (command.isEmpty()) {
+                    errors += "operations[$index] mode=external 必须在 request.command 里写要执行的命令"
+                    continue
+                }
             }
             if (mode == "action") {
                 if (actionSteps == null || actionSteps.length() == 0) {
@@ -251,7 +265,7 @@ internal object SiteOperationParser {
                 continue
             }
             if (htmlSpec != null && htmlSpec.optString("items").isBlank()) {
-                errors += "operations[$index].request.html.items 是必填正则（捕获组=一条记录）"
+                errors += "operations[$index].html.items 必填：CSS 选择器（推荐）或 re: 正则（捕获组=一条记录）"
                 continue
             }
             val rateLimitRpm = requestJson.optInt("rate_limit_rpm", 0)
@@ -394,6 +408,11 @@ internal object SiteOperationParser {
                     html = item.optJSONObject("html") ?: requestJson.optJSONObject("html"),
                     rateLimitRpm = requestJson.optInt("rate_limit_rpm", 0).coerceIn(0, 600),
                     upload = requestJson.optJSONObject("upload"),
+                    command = requestJson.optString("command", "").trim(),
+                    expectedStatus = requestJson.optJSONArray("expected_status"),
+                    successCriteria = requestJson.optString("successCriteria", "")
+                        .ifBlank { requestJson.optString("success_criteria", "") }
+                        .trim(),
 
                 ),
                 // 这几个字段正式位置在 operation 级；顺带接受写在 request 里的写法，

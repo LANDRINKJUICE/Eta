@@ -333,6 +333,11 @@ internal class SiteOperationRunner(
         request.capture?.let { put("outputs", it) }
         request.html?.let { put("html", it) }
         request.upload?.let { put("upload", it) }
+        if (request.command.isNotEmpty()) put("command", request.command)
+        // 单请求也要能声明期望状态码与成功判据：以前只有 flow 步骤认这两个字段，
+        // 写在 request 里既不生效也不报错——典型的静默失败。
+        request.expectedStatus?.let { put("expected_status", it) }
+        if (request.successCriteria.isNotEmpty()) put("successCriteria", request.successCriteria)
         put("retry", request.retry)
         put("timeout_ms", request.timeoutMs)
         if (request.ifExpr.isNotBlank()) put("if", request.ifExpr)
@@ -537,6 +542,7 @@ internal class SiteOperationRunner(
         }
         val upload = uploadBytes
         val response = when {
+            mode == "external" -> runExternal(operation, step, values, trace)
             mode == "page" -> fetchInPage(operation, prepared.url, prepared.body, prepared.method, prepared.contentType)
             upload != null -> fetchDirect(
                 operation,
@@ -1229,11 +1235,20 @@ internal class SiteOperationRunner(
             // 每步的参数都可以引用 ${keyword} 这类模板。
             val step = JSONObject()
             raw.keys().forEach { key ->
-                step.put(key, Template.apply(raw.optString(key), values))
+                when (val value = raw.opt(key)) {
+                    is String -> step.put(key, Template.apply(value, values))
+                    // 数值/布尔必须原样传：浏览器按 Number 取坐标与数量，
+                    // 一律转成字符串会得到 INVALID_ARGUMENT（坐标点击一直用不了就是这个原因）。
+                    is Number, is Boolean -> step.put(key, value)
+                    else -> step.put(key, Template.apply(raw.optString(key), values))
+                }
             }
-            val action = step.optString("do").ifBlank {
+            val rawAction = step.optString("do").ifBlank {
                 return failure(operation, "SITE_STEP_INVALID", "第 ${index + 1} 步缺 do")
             }
+            // read 是 get_readable 的别名：浏览器只认 get_text / get_readable，写 read 会 INVALID_ACTION。
+            val action = if (rawAction == "read") "get_readable" else rawAction
+            if (action != rawAction) step.put("do", action)
             // userInitiated 的意思是"用户亲自点的"，和 writes 无关。
             // 站点操作永远是 agent 发起的，所以传 false：用户正在接管浏览器时就应该让路，
             // 而不是因为它是写操作反而获得更高权限。
@@ -1263,7 +1278,7 @@ internal class SiteOperationRunner(
                 ).put("failed_step", index + 1)
                     .put("step_code", payload.optString("code"))
             }
-            if (action == "read" || action == "get_text" || action == "get_readable") {
+            if (action == "get_text" || action == "get_readable") {
                 // 浏览器 get_text / get_readable 返回的字段名是 text，不是 content。
                 // 读错名字不会报错，只会静默拿到空串——这一步差点又踩同一个坑。
                 readContent = payload.optString("text")
@@ -2189,37 +2204,9 @@ internal class SiteOperationRunner(
         else -> null
     }
 
-    private fun hintFor(code: String): String? = when (code) {
-        "SITE_DISABLED" -> "到「设置 → 工具 → 站点」打开这个站点的开关"
-        "SITE_LOGIN_REQUIRED", "SITE_FORBIDDEN" ->
-            "403/401 常见原因：未登录或登录态过期、缺 UA/Referer、接口限流。" +
-                "先看 site_list 的登录态；仍 403 就用 site_test 跑同一接口对比，" +
-                "两个通道结果不同说明是请求头/登录态没带上"
-        "SITE_RATE_LIMITED" -> "站点限流了，等一会儿再试，或减少调用频率"
+    /** 修复建议只有一份：SiteSpec。引擎里不再各写一张表，避免两边漂移。 */
+    private fun hintFor(code: String): String? = SiteSpec.errorFix(code)
 
-        "SITE_TOKEN_MISSING" ->
-            "定义里引用了 \${token} 但没取到值：检查 token_source（secret:名字 或页面 JS 表达式），" +
-                "或改用 headers 里直接写 \${secret.x}"
-        "SITE_NOT_FOUND" -> "接口路径可能变了；检查站点 JSON 里的 request.url/path"
-        "SITE_ARGS_MISSING" -> "把提示里列出的参数补齐再调用"
-        "SITE_ARGS_INVALID" -> "按提示把参数改成合法值；参数的类型与范围写在站点定义的 parameters 里"
-        "SITE_NOT_JSON" -> "多半返回了登录页或风控页：先确认已登录，再考虑换接口"
-        "SITE_API_ERROR" -> "站点返回了业务错误（body 里的 code/error）：按 message 改参数，或确认密钥/登录态"
-        "SITE_STEP_MISSING" -> "mode=action 要在 request.steps 里写步骤，例如 [{&quot;do&quot;:&quot;click&quot;,&quot;selector&quot;:&quot;#like&quot;}]"
-        "SITE_STEP_INVALID" -> "每步都要有 do；可用的动作：click / type / wait_for_selector / get_text / get_readable"
-        "SITE_STEP_FAILED" -> "看 failed_step 是第几步；选择器可能变了，或页面还没加载完（加一步 wait_for_selector）"
-        "SITE_CAPTCHA" ->
-            "这是验证/风控页，不是接口数据。调用 present_to_user 把当前浏览器画面交给用户，" +
-                "等用户过完验证再重试；不要反复重试，会加重风控"
-        "SITE_EXTRACT_MISSING" -> "接口结构可能改了；用 site_test 看预览，再修 extract 路径"
-        "SITE_EMPTY_BODY" -> "站点返回空内容；稍后重试或换接口"
-        "SIGN_FN_NOT_FOUND" -> "页面里没有这个签名函数：站点改版了，改用内置签名器或换接口"
-        "PAGE_FETCH_TIMEOUT" -> "页面内请求超时：确认页面能正常打开，或改用 mode=http"
-        "BROWSER_UNAVAILABLE" -> "先在 App 里打开一次浏览器再重试；这个站点要在页面里执行请求"
-        "SITE_WRITE_FAILED" -> "开关没落盘；检查存储权限后重试"
-        "SITE_NOT_BUILTIN" -> "这不是内置站点，没有可还原的默认定义"
-        else -> null
-    }
 
     private data class PagePayload(
         val status: Int,
@@ -2303,6 +2290,48 @@ internal class SiteOperationRunner(
         "txt" -> "text/plain"
         "json" -> "application/json"
         else -> "application/octet-stream"
+    }
+
+    /**
+     * `mode=external`：在 Linux 环境执行命令，stdout 当 JSON 喂给后续 extract / card / output。
+     *
+     * 这是"用成熟上游（yt-dlp / RSSHub 等）而不是自己造规则"的出口：
+     * 上游更新只要升级包，不用改这里的代码。
+     */
+    private fun runExternal(
+        operation: SiteOperation,
+        step: JSONObject,
+        values: Map<String, String>,
+        trace: MutableList<JSONObject>?,
+    ): kotlin.Result<PagePayload> {
+        val raw = step.optString("command").trim()
+        if (raw.isEmpty()) {
+            return kotlin.Result.failure(
+                SiteOperationException("SITE_EXTERNAL_EMPTY_COMMAND", "mode=external 但这一步没有 command", "precheck"),
+            )
+        }
+        val command = Template.apply(raw, values)
+        val timeoutMs = step.optLong("timeout_ms", operation.request.timeoutMs)
+        val result = SiteExternalRunner.run(context, command, timeoutMs)
+        trace?.add(
+            JSONObject()
+                .put("step", step.optString("id").ifBlank { "external" })
+                .put("mode", "external")
+                .put("command", result.command)
+                .put("exit_code", result.exitCode)
+                .put("duration_ms", result.durationMs)
+                .put("ok", result.ok),
+        )
+        if (!result.ok) {
+            return kotlin.Result.failure(
+                SiteOperationException(
+                    result.failureCode,
+                    result.failureMessage,
+                    if (result.timedOut) "request" else "transport",
+                ),
+            )
+        }
+        return kotlin.Result.success(PagePayload(200, result.stdout))
     }
 
     /** 站点级限速器：同一站点的所有操作共用一个窗口（进程内共用，见 companion）。 */
