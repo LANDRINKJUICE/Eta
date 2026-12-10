@@ -49,6 +49,7 @@ internal object AgentToolRequirements {
             "site_read", "site_update", "site_restore",
             // 这三个之前只靠 site_ 前缀兜底：能用，但依赖表里没登记。
             "site_test", "site_schema", "site_set_secret",
+            "capability_list", "capability_bind", "capability_unbind", "capability_test",
         )
         register(
             RootRequirement.PARTIAL,

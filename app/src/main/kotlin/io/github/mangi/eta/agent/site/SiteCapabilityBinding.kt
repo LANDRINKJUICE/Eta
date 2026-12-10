@@ -1,6 +1,7 @@
 package io.github.mangi.eta.agent.site
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -62,7 +63,7 @@ internal object SiteCapabilityBinding {
 
     /** 读出站点定义、改 operations、再写回；失败把底层原因带出来，不静默。 */
     private fun rewrite(context: Context, site: SiteDefinition, edit: (List<JSONObject>) -> Unit) {
-        val json = JSONObject(SiteJson.encode(site))
+        val json = JSONObject(SiteJson.encodeForRewrite(site))
         val operations = json.optJSONArray("operations") ?: JSONArray()
         val list = (0 until operations.length()).mapNotNull { operations.optJSONObject(it) }
         edit(list)

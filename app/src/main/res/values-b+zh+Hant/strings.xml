@@ -1610,4 +1610,12 @@
     <string name="capability_sample_parsed_value">20 筆 · 20 張圖</string>
     <string name="capability_sample_read_preview">Example Domain — This domain is for use in documentation examples without needing permission…</string>
     <string name="capability_sample_image_preview">{"title":"星空","image":"https://i.pximg.net/img-master/…","link":"https://www.pixiv.net/artworks/…"}</string>
+    <string name="tool_capability_list">查看能力來源</string>
+    <string name="tool_capability_list_desc">查看搜尋、讀取、搜圖目前是內建還是由站台提供</string>
+    <string name="tool_capability_bind">接管能力</string>
+    <string name="tool_capability_bind_desc">讓某個站台操作接管一個內建能力</string>
+    <string name="tool_capability_unbind">解除能力接管</string>
+    <string name="tool_capability_unbind_desc">解除接管，恢復內建實作</string>
+    <string name="tool_capability_test">試跑能力</string>
+    <string name="tool_capability_test_desc">試跑目前接管該能力的站台操作</string>
 </resources>

@@ -183,6 +183,51 @@ internal object SiteToolCatalog {
         )
     }
 
+        // 能力也像站点一样开放给模型：读、接管、解除、试跑，全是写死工具，必须进目录。
+        tools.put(
+            AgentToolSchema.function(
+                name = "capability_list",
+                description = "查看 web_search / fetch_url / search_images 三个能力当前由谁提供（内置或某个站点操作）。" +
+                    "改能力本身用 site_read / site_update，改归属用 capability_bind / capability_unbind，验证用 capability_test。",
+                parameters = objectSchema(JSONObject()),
+            ),
+        )
+        tools.put(
+            AgentToolSchema.function(
+                name = "capability_bind",
+                description = "把某个内置能力交给一个站点操作，模型就能像管理站点一样自定义该能力的接口、登录、签名与卡片。" +
+                    "需要 capability（web_search|fetch_url|search_images）、site（站点 id）、operation（操作名）。" +
+                    "同一个能力全局只能有一个来源，冲突会明确报错。",
+                parameters = objectSchema(
+                    JSONObject()
+                        .put("capability", JSONObject().put("type", "string").put("description", "能力名：web_search / fetch_url / search_images"))
+                        .put("site", JSONObject().put("type", "string").put("description", "站点 id"))
+                        .put("operation", JSONObject().put("type", "string").put("description", "站点里的操作名")),
+                ),
+            ),
+        )
+        tools.put(
+            AgentToolSchema.function(
+                name = "capability_unbind",
+                description = "解除某个能力的站点接管，回到内置实现。需要 capability。",
+                parameters = objectSchema(
+                    JSONObject().put("capability", JSONObject().put("type", "string").put("description", "能力名：web_search / fetch_url / search_images")),
+                ),
+            ),
+        )
+        tools.put(
+            AgentToolSchema.function(
+                name = "capability_test",
+                description = "试跑某个能力当前绑定的站点操作；内置来源不支持试跑（直接调用能力本身即可）。" +
+                    "需要 capability，arguments 是传给该站点操作的参数对象。",
+                parameters = objectSchema(
+                    JSONObject()
+                        .put("capability", JSONObject().put("type", "string").put("description", "能力名：web_search / fetch_url / search_images"))
+                        .put("arguments", JSONObject().put("type", "object").put("description", "传给站点操作的参数")),
+                ),
+            ),
+        )
+
     private fun objectSchema(properties: JSONObject): JSONObject =
         JSONObject()
             .put("type", "object")

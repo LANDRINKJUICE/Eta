@@ -23,7 +23,7 @@ internal object SiteSpec {
      * 用来区分"代码没修好"和"手机装的还是旧包"——这两种情况以前分不清，
      * 导致同一个问题反复排查。site_schema 会返回它。
      */
-    const val ENGINE = "site-2026-12-10.17"
+    const val ENGINE = "site-2026-12-10.19"
 
     fun fields(): JSONObject = JSONObject()
         .put("site", rows(
@@ -438,6 +438,9 @@ internal object SiteSpec {
         "SITE_STEP_FAILED" to "action 的某一步失败：看 failed_step 是第几步、step_code 是什么；选择器可能变了，或页面还没加载完（前面加一步 wait_for_selector）",
         // ---- capability ----
         "SITE_CAPABILITY_CONFLICT" to "同一个 capability 已经有声明者了（message 里写了 capability 名和已存在的站点/操作）：一个能力全系统只能有一个来源——要换来源就先删掉或改掉已存在的那份声明（site_list 找到它，site_remove 删除，或 site_update 去掉它的 capability）",
+        "CAPABILITY_ARGUMENT_INVALID" to "能力工具参数不对：capability 只能是 web_search / fetch_url / search_images；bind 还要 site 与 operation",
+        "SITE_CAPABILITY_BUILTIN" to "这个能力当前由内置实现提供，没有站点定义可试跑；要试内置接口请直接调用能力工具本身",
+        "SITE_CAPABILITY_FAILED" to "能力接管/解除失败：看 message 里的实际原因（站点不存在、操作不存在、定义写回失败）",
         "SITE_CAPABILITY_INVALID" to "capability 取值非法，或和 tool_name 同时写了：取值只能是 web_search / fetch_url / search_images，按 message 里的实际值改；声明了 capability 就不写 tool_name（工具名已由能力名决定），两个只能留一个",
         // ---- external ----
         "SITE_EXTERNAL_EMPTY_COMMAND" to "mode=external 但这一步没写 command（或只有空白）：在 request.command（flow 步骤就写在步骤里）写要执行的命令；导入时缺 command 会被直接拦下",

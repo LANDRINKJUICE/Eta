@@ -191,7 +191,9 @@ internal object AgentPromptBuilder {
                     "站点是「带用户登录态访问某个网站」的通道：site_list 查看有哪些站点、是否已登录、能做什么；" +
                         "写或改站点 JSON 之前先调 site_schema，字段名、默认值与可选值以它为准（配图下载参数也在里面）；" +
                         "site_add 用一份站点 JSON 增加自定义站点；site_set_enabled 开关；site_remove 删除站点（内置站点也能删）；" +
-                        "想自定义搜索/网页读取/搜图，不必改设置页：用 site_add 写站点 JSON 时加 `capability`（web_search / fetch_url / search_images）即可接管对应内置能力；同一个能力只能有一个声明者。" +
+                        "能力也能像站点一样由模型管理，不必改设置页：capability_list 看来源，" +
+                        "capability_bind 让某个站点操作接管 web_search / fetch_url / search_images，" +
+                        "capability_unbind 恢复内置，capability_test 试跑；接管后照常用 site_read / site_update 改接口与卡片。" +
                         "内置站点接口失效时不必让用户等发版：site_read 取出当前定义，改掉 request.url / extract / card，" +
                         "再 site_update 写回覆盖，然后 site_test 验证；改坏了用 site_restore 还原成默认。" +
                         "站点定义的 request.mode 有 http 与 page 两种：http 直接请求接口；" +

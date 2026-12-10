@@ -398,6 +398,10 @@ internal class AgentLocalTools(
                 "site_read", "site_update", "site_restore", "site_schema", "site_set_secret" ->
                     textResult(siteTools.execute(toolCall.name, args).toString())
                 "site_test" -> textResult(runSiteTest(args))
+                "capability_list", "capability_bind", "capability_unbind", "capability_test" ->
+                    textResult(
+                        io.github.mangi.eta.agent.site.CapabilityTools.execute(context, toolCall.name, args).toString(),
+                    )
                 "get_current_context" -> textResult(DeviceContextTool.current(context))
                 "search_apps" -> textResult(appLaunchTools.searchApps(args))
                 "launch_app" -> {

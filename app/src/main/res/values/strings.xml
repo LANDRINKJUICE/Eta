@@ -1894,4 +1894,12 @@
     <string name="capability_sample_parsed_value">20 results · 20 images</string>
     <string name="capability_sample_read_preview">Example Domain — This domain is for use in documentation examples without needing permission…</string>
     <string name="capability_sample_image_preview">{"title":"星空","image":"https://i.pximg.net/img-master/…","link":"https://www.pixiv.net/artworks/…"}</string>
+    <string name="tool_capability_list">List capabilities</string>
+    <string name="tool_capability_list_desc">See whether search, fetch and image search are built-in or provided by a site</string>
+    <string name="tool_capability_bind">Bind a capability</string>
+    <string name="tool_capability_bind_desc">Let a site operation provide one built-in capability</string>
+    <string name="tool_capability_unbind">Unbind a capability</string>
+    <string name="tool_capability_unbind_desc">Restore a built-in capability</string>
+    <string name="tool_capability_test">Test a capability</string>
+    <string name="tool_capability_test_desc">Run the site operation that currently provides a capability</string>
 </resources>

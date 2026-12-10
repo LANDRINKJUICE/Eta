@@ -10,7 +10,15 @@ import org.json.JSONObject
  * 写回时仍走 [SiteStore] 的校验，保证"导入"和"覆盖"是同一种格式、同一套规则。
  */
 internal object SiteJson {
-    fun encode(site: SiteDefinition): String = JSONObject()
+    /**
+     * 内部改写用：保留 sign_secret。
+     *
+     * site_read / 编辑器必须继续走 encode()，否则密钥会回显给模型；
+     * 但 capability 绑定只是改一个字段并写回，不能把原有 sign_secret 抹掉。
+     */
+    fun encodeForRewrite(site: SiteDefinition): String = encode(site, includeSignSecret = true)
+
+    private fun encode(site: SiteDefinition, includeSignSecret: Boolean = false): String = JSONObject()
         .put("eta_site", 1)
         .put("id", site.id)
         .put("name", site.name)
@@ -27,12 +35,12 @@ internal object SiteJson {
         .put(
             "operations",
             JSONArray().also { array ->
-                site.operations.forEach { operation -> array.put(encodeOperation(operation)) }
+                site.operations.forEach { operation -> array.put(encodeOperation(operation, includeSignSecret)) }
             },
         )
         .toString(2)
 
-    private fun encodeOperation(operation: SiteOperation): JSONObject = JSONObject()
+    private fun encodeOperation(operation: SiteOperation, includeSignSecret: Boolean): JSONObject = JSONObject()
         .put("name", operation.name)
         .put("title", operation.title)
         .put("description", operation.description)
@@ -59,7 +67,11 @@ internal object SiteJson {
                 // 需要密钥的签名请用 sign_expr + ${'$'}{secret.x}（密钥存在独立文件里）。
                 .apply {
                     if (operation.request.signSecret.isNotEmpty()) {
-                        put("sign_secret_configured", true)
+                        if (includeSignSecret) {
+                            put("sign_secret", operation.request.signSecret)
+                        } else {
+                            put("sign_secret_configured", true)
+                        }
                     }
                 }
                 .put("headers", JSONObject().also { headers ->
