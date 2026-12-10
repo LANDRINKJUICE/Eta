@@ -193,12 +193,16 @@ internal object SiteOperationParser {
                     continue
                 }
             }
-            val resultFormat = requestJson.optString("result_format", "json").lowercase()
+            val resultFormat = requestJson.optString("result_format", "")
+                .ifBlank { item.optString("result_format", "json") }
+                .lowercase()
             if (resultFormat !in setOf("json", "text")) {
                 errors += "operations[$index].request.result_format 只能是 json 或 text"
                 continue
             }
-            val output = requestJson.optString("output", "card").lowercase()
+            val output = requestJson.optString("output", "")
+                .ifBlank { item.optString("output", "card") }
+                .lowercase()
             if (output !in setOf("card", "text", "links")) {
                 errors += "operations[$index].request.output 只能是 card、text 或 links"
                 continue
@@ -325,8 +329,12 @@ internal object SiteOperationParser {
                     signOptions = requestJson.optJSONObject("sign_options"),
                     capture = requestJson.optJSONObject("capture")
                         ?: requestJson.optJSONObject("outputs"),
-                    resultFormat = requestJson.optString("result_format", "json").lowercase(),
-                    output = requestJson.optString("output", "card").lowercase(),
+                    resultFormat = requestJson.optString("result_format", "")
+                        .ifBlank { item.optString("result_format", "json") }
+                        .lowercase(),
+                    output = requestJson.optString("output", "")
+                        .ifBlank { item.optString("output", "card") }
+                        .lowercase(),
                     toolNameOverride = requestJson.optString("tool_name", "")
                         .ifBlank { item.optString("tool_name", "") }
                         .trim(),

@@ -1582,6 +1582,12 @@ internal class SiteOperationRunner(
             "links" -> linkLines(operation, items, values)
             else -> if (items == null) "" else items.toString()
         }
+        if (rawData.isBlank() && operation.request.output != "text") {
+            envelope.put(
+                "output_note",
+                "结果为空：extract 没取到条目（检查路径），或接口返回了空数组",
+            )
+        }
         if (operation.request.output == "links") {
             when {
                 rawData.isNotBlank() -> Unit
@@ -1765,7 +1771,7 @@ internal class SiteOperationRunner(
                             }
                             val fallback = budget.get()
                             if (fallback <= 0L || urls.second.isBlank() || urls.second == urls.first) {
-                                return@Callable ImageFetch.Failed
+                                return@Callable ImageFetch.Failed(0, "预算已用尽")
                             }
                             val second = fetchImage(urls.second, fallback, imageMaxBytes)
                             if (second is ImageFetch.Ok) {
@@ -1810,20 +1816,20 @@ internal class SiteOperationRunner(
                             item.put("image", result.path)
                             downloadedImages += 1
                         }
-                        ImageFetch.TooLarge -> {
+                        is ImageFetch.TooLarge -> {
                             item.remove("image")
                             tooLargeImages += 1
-                            noteImageFailure(index, "超过单张上限")
+                            noteImageFailure(index, "超过单张上限（${result.bytes}B）")
                         }
-                        ImageFetch.OverBudget -> {
+                        is ImageFetch.OverBudget -> {
                             item.remove("image")
                             overBudgetImages += 1
-                            noteImageFailure(index, "预算不足")
+                            noteImageFailure(index, "预算不足（${result.bytes}B > 剩 ${result.budget}B）")
                         }
-                        ImageFetch.Failed -> {
+                        is ImageFetch.Failed -> {
                             item.remove("image")
                             failedImages += 1
-                            noteImageFailure(index, "下载失败")
+                            noteImageFailure(index, "下载失败（${result.detail}）")
                         }
                         null -> {
                             item.remove("image")
@@ -1915,13 +1921,15 @@ internal class SiteOperationRunner(
      */
     private sealed interface ImageFetch {
         data class Ok(val path: String, val bytes: Long) : ImageFetch
-        data object TooLarge : ImageFetch
-        data object OverBudget : ImageFetch
-        data object Failed : ImageFetch
+        data class TooLarge(val bytes: Int) : ImageFetch
+        data class OverBudget(val bytes: Int, val budget: Long) : ImageFetch
+        data class Failed(val status: Int, val detail: String) : ImageFetch
     }
 
     private fun fetchImage(url: String, budgetLeft: Long, maxBytes: Int): ImageFetch {
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return ImageFetch.Failed
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            return ImageFetch.Failed(0, "不是 http(s) 地址")
+        }
         return runCatching {
             val site = sites.firstOrNull { it.id == currentSiteId }
             val headers = site?.let {
@@ -1937,14 +1945,17 @@ internal class SiteOperationRunner(
                 io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_card_image_too_large") {
                     "卡片图片超过上限被截断，跳过：${url.take(120)}"
                 }
-                return ImageFetch.TooLarge
+                return ImageFetch.TooLarge(response.bytes.size)
             }
-            if (response.status !in 200..299 || response.bytes.isEmpty()) return ImageFetch.Failed
+            if (response.status !in 200..299) {
+                return ImageFetch.Failed(response.status, "HTTP ${response.status}")
+            }
+            if (response.bytes.isEmpty()) return ImageFetch.Failed(response.status, "响应为空")
             if (response.bytes.size > budgetLeft) {
                 io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_card_image_budget") {
                     "卡片图片超出预算跳过：${url.take(120)}（${response.bytes.size}B）"
                 }
-                return ImageFetch.OverBudget
+                return ImageFetch.OverBudget(response.bytes.size, budgetLeft)
             }
             val directory = File(context.filesDir, "site-cards").apply { mkdirs() }
             val extension = when (response.contentType?.substringBefore(';')?.trim()?.lowercase()) {
@@ -1960,7 +1971,7 @@ internal class SiteOperationRunner(
             io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_card_image_failed") {
                 "卡片图片下载失败：${url.take(120)} -> ${error.javaClass.simpleName}: ${error.message}"
             }
-            ImageFetch.Failed
+            ImageFetch.Failed(0, "${error.javaClass.simpleName}: ${error.message}".take(160))
         }
     }
 

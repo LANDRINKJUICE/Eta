@@ -642,6 +642,20 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `output and result_format also work at operation level`() {
+        val site = site("demo11", "演示11")
+        val json = JSONObject(
+            """{"operations":[{"name":"o","output":"links","result_format":"text",
+               "request":{"mode":"http","url":"https://demo11.com/a"}}]}""",
+        )
+        val errors = mutableListOf<String>()
+        val operation = SiteOperationParser.parse(site, json, errors).first()
+        assertEquals(emptyList<String>(), errors)
+        assertEquals("links", operation.request.output)
+        assertEquals("text", operation.request.resultFormat)
+    }
+
+    @Test
     fun `capture_headers is parsed and validated`() {
         val site = site("demo10", "演示10")
         val json = JSONObject(
