@@ -123,7 +123,7 @@ class AgentToolRequirementsTest {
         AgentToolRequirements.registerDynamicSiteTools(listOf("my_demo_search"))
         val requirement = AgentToolRequirements.find("my_demo_search")
         assertNotNull(requirement)
-        assertEquals(RootRequirement.NONE, requirement.rootRequirement)
+        assertEquals(RootRequirement.NONE, requireNotNull(requirement).rootRequirement)
         // 未登记的陌生名字仍然要被当成未知工具，不能一律放行。
         assertNull(AgentToolRequirements.find("not_registered_tool"))
         AgentToolRequirements.registerDynamicSiteTools(emptyList())
