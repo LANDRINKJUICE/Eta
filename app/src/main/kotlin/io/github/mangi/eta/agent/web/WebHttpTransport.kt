@@ -27,6 +27,8 @@ internal data class WebHttpResponse(
     val contentType: String?,
     val bytes: ByteArray,
     val truncated: Boolean,
+    /** 只挑诊断用的响应头：限流、鉴权挑战，帮助判断 403 是限流还是没带登录态。 */
+    val diagnosticHeaders: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -37,6 +39,14 @@ internal class WebHttpTransport(
     baseClient: OkHttpClient,
     cookieJar: CookieJar = CookieJar.NO_COOKIES,
 ) : Closeable {
+    private fun diagnosticHeaders(response: okhttp3.Response): Map<String, String> = buildMap {
+        response.header("WWW-Authenticate")?.let { put("www-authenticate", it.take(200)) }
+        response.header("Retry-After")?.let { put("retry-after", it) }
+        response.header("X-RateLimit-Remaining")?.let { put("ratelimit-remaining", it) }
+        response.header("X-RateLimit-Limit")?.let { put("ratelimit-limit", it) }
+        response.header("X-RateLimit-Reset")?.let { put("ratelimit-reset", it) }
+    }
+
     private val client = baseClient.newBuilder()
         .cookieJar(cookieJar)
         .cache(null)
@@ -133,7 +143,28 @@ internal class WebHttpTransport(
                     } else {
                         val status = response.code
                         // 错误响应不读取正文，避免认证信息和服务器回显进入日志或错误说明。
-                        if (!response.isSuccessful) return WebHttpResponse(initial.toString(), url.toString(), status, response.header("Content-Type"), byteArrayOf(), false)
+                        if (!response.isSuccessful) {
+                            // 失败也要留一小段正文：403/429 的原因通常只写在 body 里，
+                            // 全丢掉就只能猜。截断到 512 字节，足够看出"限流/未登录/风控"。
+                            val preview = response.body?.let { body ->
+                                runCatching {
+                                    body.byteStream().use { input ->
+                                        val buffer = ByteArray(512)
+                                        val read = input.read(buffer)
+                                        if (read > 0) buffer.copyOf(read) else byteArrayOf()
+                                    }
+                                }.getOrDefault(byteArrayOf())
+                            } ?: byteArrayOf()
+                            return WebHttpResponse(
+                                initial.toString(),
+                                url.toString(),
+                                status,
+                                response.header("Content-Type"),
+                                preview,
+                                false,
+                                diagnosticHeaders(response),
+                            )
+                        }
                         val responseBody = response.body
                         val output = ByteArrayOutputStream(minOf(maxBytes, 16_384))
                         var truncated = false
@@ -153,7 +184,15 @@ internal class WebHttpTransport(
                             }
                         }
                         ensureActive()
-                        return WebHttpResponse(initial.toString(), url.toString(), status, response.header("Content-Type"), output.toByteArray(), truncated)
+                        return WebHttpResponse(
+                            initial.toString(),
+                            url.toString(),
+                            status,
+                            response.header("Content-Type"),
+                            output.toByteArray(),
+                            truncated,
+                            diagnosticHeaders(response),
+                        )
                     }
                 }
             } catch (failure: WebRequestException) {

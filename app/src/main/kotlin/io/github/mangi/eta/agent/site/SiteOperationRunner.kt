@@ -953,7 +953,11 @@ internal class SiteOperationRunner(
                 contentType = effectiveContentType(bodyFormat, contentType),
                 timeoutMs = timeoutMs,
             )
-            PagePayload(response.status, response.bytes.toString(Charsets.UTF_8))
+            PagePayload(
+                response.status,
+                response.bytes.toString(Charsets.UTF_8),
+                response.diagnosticHeaders,
+            )
         }
         val attempts = (retry + 1).coerceIn(1, 6)
         var last = once()
@@ -1428,8 +1432,12 @@ internal class SiteOperationRunner(
                 operation,
                 statusCode(payload.status),
                 "站点返回 HTTP ${payload.status}",
+                "request",
             ).put("http_status", payload.status)
                 .put("body_preview", payload.text.take(400))
+                .apply {
+                    if (payload.headers.isNotEmpty()) put("response_headers", JSONObject(payload.headers))
+                }
         }
         if (payload.text.isBlank()) {
             return failure(operation, "SITE_EMPTY_BODY", "站点返回了空内容")
@@ -1972,7 +1980,11 @@ internal class SiteOperationRunner(
         else -> null
     }
 
-    private data class PagePayload(val status: Int, val text: String)
+    private data class PagePayload(
+        val status: Int,
+        val text: String,
+        val headers: Map<String, String> = emptyMap(),
+    )
 
     @Volatile
     private var currentSiteId: String = ""

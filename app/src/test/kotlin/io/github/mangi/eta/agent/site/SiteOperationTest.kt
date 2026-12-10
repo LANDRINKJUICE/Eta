@@ -616,6 +616,19 @@ class SiteOperationTest {
     }
 
     @Test
+    fun `tool name works at operation level too`() {
+        val site = site("demo8", "演示8")
+        val json = JSONObject(
+            """{"operations":[{"name":"t","tool_name":"my_demo_tool",
+               "request":{"mode":"http","url":"https://demo8.com/a"}}]}""",
+        )
+        val errors = mutableListOf<String>()
+        val operation = SiteOperationParser.parse(site, json, errors).first()
+        assertEquals(emptyList<String>(), errors)
+        assertEquals("my_demo_tool", operation.toolName())
+    }
+
+    @Test
     fun `duplicate tool names are rejected`() {
         val site = site("demo6", "演示6")
         val json = JSONObject(
