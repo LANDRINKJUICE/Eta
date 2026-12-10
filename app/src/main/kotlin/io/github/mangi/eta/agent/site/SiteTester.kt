@@ -38,31 +38,16 @@ internal object SiteTester {
             // 参数与模型调用走同一条解析：定义里的 default 会先填上，再被 arguments 覆盖。
             // 之前这里固定传空对象，导致"定义写着可选、试跑却报必填"。
             val result = runner.run(operation, arguments, dryRun = dryRun, trace = trace)
-            JSONObject()
-                .put("ok", result.optBoolean("ok", false))
-                .put("http_status", result.optInt("http_status", 0))
-                .put("code", result.optString("code"))
-                .put("message", result.optString("message"))
-                .put("model_text", result.optString("model_text"))
-                // Runner 已经给出 preview / preview_chars，直接透传。
-                // 之前这里读 data 自己截，而 runSiteTest 又读 preview，字段名断了两次。
-                .put("preview_chars", result.optInt("preview_chars", 0))
-                .put("preview", result.optString("preview"))
-                // 诊断字段必须透传：不带上的话，试跑界面和模型都看不到
-                // "token 没取到""翻页为什么停"，只能靠猜。
-                .apply {
-                    listOf("token_missing", "token_note", "pagination_stop", "until_warning")
-                        .forEach { key ->
-                            if (result.has(key)) put(key, result.opt(key))
-                        }
-                    if (result.has("pages_fetched")) {
-                        put("pages_fetched", result.optInt("pages_fetched", 0))
-                    }
-                    if (result.has("dry_run")) put("dry_run", result.optBoolean("dry_run", false))
-                    if (result.has("requests")) put("requests", result.optJSONArray("requests"))
-                    if (result.has("trace")) put("trace", result.optJSONArray("trace"))
-                    if (result.has("note")) put("note", result.optString("note"))
-                }
+            // 整份透传：引擎新增的诊断字段（output_note / image_note / image_failures /
+            // capture_headers_missing / engine …）以前被白名单裁掉，导致"引擎写了、试跑看不到"，
+            // 测试报告只能看到一句 message。
+            JSONObject(result.toString()).apply {
+                put("ok", result.optBoolean("ok", false))
+                put("http_status", result.optInt("http_status", 0))
+                if (!has("preview")) put("preview", result.optString("preview"))
+                if (!has("preview_chars")) put("preview_chars", result.optInt("preview_chars", 0))
+                if (!has("model_text")) put("model_text", result.optString("model_text"))
+            }
         } catch (error: Throwable) {
             failure("TEST_FAILED", error.message ?: "试跑失败")
         } finally {

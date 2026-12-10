@@ -333,34 +333,15 @@ internal class AgentLocalTools(
         val trace = args.optBoolean("trace", false)
         // 与界面「试跑」共用 SiteTester：两条路径必须给出同样结果，包括默认值的处理。
         val result = SiteTester.test(context, siteId, operationName, arguments, dryRun = dryRun, trace = trace)
-        return JSONObject()
-            .put("ok", result.optBoolean("ok", false))
-            .put("tool", "site_test")
-            .put("site", siteId)
-            .put("operation", operationName)
-            .put("http_status", result.optInt("http_status", 0))
-            .put("code", result.optString("code"))
-            .put("message", result.optString("message"))
-            .put("model_text", result.optString("model_text"))
-            // 定义里声明了哪些参数、哪些必填、默认值是什么：试跑失败时一眼看出是不是参数没给对。
-            .put("declared_parameters", JSONObject(SiteArguments.defaults(operation)))
-            .put("required_parameters", JSONArray(SiteArguments.required(operation)))
-            // SiteTester 返回的字段名是 preview / preview_chars，不是 data。
-            // 原来这里读 data，所以 preview 永远是空串、preview_chars 却因为
-            // SiteTester 内部算过而有值——两个字段自相矛盾。
-            .put("preview", result.optString("preview"))
-            .put("preview_chars", result.optInt("preview_chars", 0))
-            // 诊断字段：token 没取到 / 翻页为什么停 / until 条件失效，都要让模型看得到。
-            .apply {
-                listOf("token_missing", "token_note", "pagination_stop", "until_warning")
-                    .forEach { key -> if (result.has(key)) put(key, result.opt(key)) }
-                if (result.has("pages_fetched")) put("pages_fetched", result.optInt("pages_fetched", 0))
-                if (result.has("dry_run")) put("dry_run", result.optBoolean("dry_run", false))
-                if (result.has("requests")) put("requests", result.optJSONArray("requests"))
-                if (result.has("trace")) put("trace", result.optJSONArray("trace"))
-                if (result.has("note")) put("note", result.optString("note"))
-            }
-            .toString()
+        // 整份透传：诊断字段（output_note / image_note / image_failures / engine …）
+        // 以前被白名单裁掉，模型和测试只能看到 message，等于把排查入口堵死。
+        return JSONObject(result.toString()).apply {
+            put("tool", "site_test")
+            put("site", siteId)
+            put("operation", operationName)
+            put("declared_parameters", JSONObject(SiteArguments.defaults(operation)))
+            put("required_parameters", JSONArray(SiteArguments.required(operation)))
+        }.toString()
     }
 
     private fun executeLocal(
