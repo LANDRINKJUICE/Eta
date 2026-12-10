@@ -42,7 +42,11 @@ internal object SiteSpec {
             row("request", "object", false, "单请求配置；actions 用 mode=action"),
             row("steps", "object[]", false, "多步流程（推荐写这里，等价 request.flow）"),
             row("extract", "string", false, "JSON 路径：$.a.b、$.a[*]、$.a[0:20]，逗号可多取"),
-            row("card", "object", false, "卡片渲染；支持 image_rewrite 正则改写图片地址"),
+            row(
+                "card", "object", false,
+                "卡片渲染；image_rewrite 改写图片地址；image_budget_mb / image_max_bytes / " +
+                    "image_timeout_ms / image_wall_clock_ms / image_concurrency 调下载策略",
+            ),
             row("model_text", "string", false, "摘要文本，可引用 $ 字段与 \${count}"),
             row("pagination", "object", false, "{param,start,max_pages,until}"),
         ))

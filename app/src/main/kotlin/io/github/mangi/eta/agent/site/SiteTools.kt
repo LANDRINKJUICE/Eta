@@ -468,6 +468,8 @@ private val TEMPLATE_HINT = """
   也可 until 只给路径（取到空/false/0 就停）；数组长度用 ${'$'}.data.list.length。
 
 【图片/媒体】
+  配图下载参数也在卡片里，不用改源码：image_budget_mb / image_max_bytes /
+  image_timeout_ms / image_wall_clock_ms / image_concurrency（不写用默认值）
   card.image_rewrite 用正则改写地址，站点相关知识写在 JSON 里而不是代码里：
     "image_rewrite":[{"from":"/c/\\d+x\\d+/","to":"/"},{"from":"_square1200","to":"_master1200"}]
 

@@ -1452,7 +1452,26 @@ internal class SiteOperationRunner(
         val itemTemplate = card.optJSONObject("item")
         if (itemTemplate != null && items is JSONArray) {
             val rendered = JSONArray()
-            // 卡片可声明 image_budget_mb；不写就用默认的 24MB。
+            // 配图参数都可由卡片声明；不写就用引擎默认值。
+            // 这样调优只改站点 JSON，不用动源码。
+            val imageMaxBytes = card.optLong("image_max_bytes", 0L)
+                .takeIf { it > 0 }
+                ?.coerceAtMost(WebHttpTransport.MAX_IMAGE_BYTES.toLong())
+                ?.toInt()
+                ?: WebHttpTransport.MAX_IMAGE_BYTES
+            val imageTimeoutMs = card.optLong("image_timeout_ms", 0L)
+                .takeIf { it > 0 }
+                ?.coerceIn(500L, 30_000L)
+                ?: IMAGE_DOWNLOAD_TIMEOUT_MS
+            val imageWallClockMs = card.optLong("image_wall_clock_ms", 0L)
+                .takeIf { it > 0 }
+                ?.coerceIn(500L, 60_000L)
+                ?: CARD_IMAGE_WALL_CLOCK_MS
+            val imageConcurrency = card.optInt("image_concurrency", 0)
+                .takeIf { it > 0 }
+                ?.coerceIn(1, 16)
+                ?: IMAGE_DOWNLOAD_CONCURRENCY
+            // 卡片可声明 image_budget_mb；不写就用默认的 40MB。
             val budgetMb = card.optDouble("image_budget_mb", 0.0)
             val budgetTotal = if (budgetMb > 0.0) {
                 (budgetMb * 1024 * 1024).toLong()
@@ -1489,14 +1508,14 @@ internal class SiteOperationRunner(
             if (pendingImages.isNotEmpty()) {
                 val budget = java.util.concurrent.atomic.AtomicLong(budgetLeft)
                 val pool = java.util.concurrent.Executors.newFixedThreadPool(
-                    minOf(IMAGE_DOWNLOAD_CONCURRENCY, pendingImages.size),
+                    minOf(imageConcurrency, pendingImages.size),
                 )
                 val futures = pendingImages.map { (index, _, urls) ->
                     index to pool.submit(
                         java.util.concurrent.Callable {
                             val primary = budget.get()
                             if (primary > 0L) {
-                                val first = fetchImage(urls.first, primary)
+                                val first = fetchImage(urls.first, primary, imageMaxBytes)
                                 if (first is ImageFetch.Ok) {
                                     budget.addAndGet(-first.bytes)
                                     return@Callable first
@@ -1506,7 +1525,7 @@ internal class SiteOperationRunner(
                             if (fallback <= 0L || urls.second.isBlank() || urls.second == urls.first) {
                                 return@Callable ImageFetch.Failed
                             }
-                            val second = fetchImage(urls.second, fallback)
+                            val second = fetchImage(urls.second, fallback, imageMaxBytes)
                             if (second is ImageFetch.Ok) {
                                 budget.addAndGet(-second.bytes)
                                 io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_image_fallback") {
@@ -1517,11 +1536,11 @@ internal class SiteOperationRunner(
                         },
                     )
                 }
-                val deadline = System.currentTimeMillis() + CARD_IMAGE_WALL_CLOCK_MS
+                val deadline = System.currentTimeMillis() + imageWallClockMs
                 futures.forEach { (index, future) ->
                     // 单张超时/失败只影响那一张；整卡也有墙钟上限，慢图不拖住整张卡片。
                     val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(0L)
-                    val waitMs = minOf(IMAGE_DOWNLOAD_TIMEOUT_MS, remaining)
+                    val waitMs = minOf(imageTimeoutMs, remaining)
                     val result = runCatching {
                         future.get(waitMs, java.util.concurrent.TimeUnit.MILLISECONDS)
                     }.getOrElse { error ->
@@ -1640,7 +1659,7 @@ internal class SiteOperationRunner(
         data object Failed : ImageFetch
     }
 
-    private fun fetchImage(url: String, budgetLeft: Long): ImageFetch {
+    private fun fetchImage(url: String, budgetLeft: Long, maxBytes: Int): ImageFetch {
         if (!url.startsWith("http://") && !url.startsWith("https://")) return ImageFetch.Failed
         return runCatching {
             val site = sites.firstOrNull { it.id == currentSiteId }
@@ -1651,8 +1670,7 @@ internal class SiteOperationRunner(
                 rawUrl = url,
                 method = "GET",
                 headers = headers,
-                // 图片单独放宽到 12MB：正文接口仍是 2MB。超过会被截断，截断后解码失败等于丢图。
-                maxBytes = WebHttpTransport.MAX_IMAGE_BYTES,
+                maxBytes = maxBytes,
             )
             if (response.truncated) {
                 io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_card_image_too_large") {
