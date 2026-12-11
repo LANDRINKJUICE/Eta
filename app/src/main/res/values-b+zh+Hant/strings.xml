@@ -1661,4 +1661,21 @@
   <string name="capability_endpoint_missing">這個介面已經不在了，儲存會新增一份</string>
   <string name="capability_field_key">API Key</string>
   <string name="capability_placeholder_deepseek_key">sk-...</string>
+  <string name="trace_arg_site_list">查看站台</string>
+  <string name="trace_arg_site_read">讀取站台定義</string>
+  <string name="trace_arg_site_add">新增站台</string>
+  <string name="trace_arg_site_update">更新站台定義</string>
+  <string name="trace_arg_site_remove">刪除站台</string>
+  <string name="trace_arg_site_restore">還原內建站台</string>
+  <string name="trace_arg_site_set_enabled">啟停站台</string>
+  <string name="trace_arg_site_set_secret">設定站台金鑰</string>
+  <string name="trace_arg_site_schema">查看站台欄位手冊</string>
+  <string name="trace_arg_site_test">試跑站台操作</string>
+  <string name="trace_arg_capability_list">查看能力來源</string>
+  <string name="trace_arg_capability_bind">接管能力</string>
+  <string name="trace_arg_capability_unbind">解除能力接管</string>
+  <string name="trace_arg_capability_test">試跑能力</string>
+  <string name="trace_arg_web_search_config">設定搜尋介面</string>
+  <string name="trace_arg_fetch_url_config">設定讀取介面</string>
+  <string name="trace_arg_search_images_config">設定搜圖介面</string>
 </resources>

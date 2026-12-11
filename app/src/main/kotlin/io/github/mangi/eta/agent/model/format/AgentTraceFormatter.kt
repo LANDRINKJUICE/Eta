@@ -116,6 +116,51 @@ internal class AgentTraceFormatter {
             "skills_list_curated" -> AppStrings.get(R.string.trace_arg_skills_list_curated, "浏览精选技能")
             "skills_inspect_github" -> AppStrings.get(R.string.trace_arg_skills_inspect_github, "查看技能详情")
             "skills_install_from_github" -> AppStrings.get(R.string.trace_arg_skills_install_from_github, "安装技能")
+            // 站点管理工具是写死的静态工具，以前被下面的 `site_` 动态兜底当成
+            // 「list · list」这种鬼标签，等于没有信息。
+            "site_list" -> AppStrings.get(R.string.trace_arg_site_list, "查看站点")
+            "site_read" -> AppStrings.get(R.string.trace_arg_site_read, "读取站点定义")
+            "site_add" -> AppStrings.get(R.string.trace_arg_site_add, "添加站点")
+            "site_update" -> AppStrings.get(R.string.trace_arg_site_update, "更新站点定义")
+            "site_remove" -> AppStrings.get(R.string.trace_arg_site_remove, "删除站点")
+            "site_restore" -> AppStrings.get(R.string.trace_arg_site_restore, "还原内置站点")
+            "site_set_enabled" -> AppStrings.get(R.string.trace_arg_site_set_enabled, "启停站点")
+            "site_set_secret" -> AppStrings.get(R.string.trace_arg_site_set_secret, "设置站点密钥")
+            "site_schema" -> AppStrings.get(R.string.trace_arg_site_schema, "查看站点字段手册")
+            "site_test" -> AppStrings.get(R.string.trace_arg_site_test, "试跑站点操作")
+            "capability_list" -> AppStrings.get(R.string.trace_arg_capability_list, "查看能力来源")
+            "capability_bind", "capability_unbind", "capability_test" ->
+                summarizeCapabilityArguments(
+                    AppStrings.get(
+                        when (toolCall.name) {
+                            "capability_bind" -> R.string.trace_arg_capability_bind
+                            "capability_unbind" -> R.string.trace_arg_capability_unbind
+                            else -> R.string.trace_arg_capability_test
+                        },
+                        when (toolCall.name) {
+                            "capability_bind" -> "接管能力"
+                            "capability_unbind" -> "解除能力接管"
+                            else -> "试跑能力"
+                        },
+                    ),
+                    toolCall.argumentsJson,
+                )
+            "web_search_config", "fetch_url_config", "search_images_config" ->
+                summarizeEndpointConfigArguments(
+                    AppStrings.get(
+                        when (toolCall.name) {
+                            "web_search_config" -> R.string.trace_arg_web_search_config
+                            "fetch_url_config" -> R.string.trace_arg_fetch_url_config
+                            else -> R.string.trace_arg_search_images_config
+                        },
+                        when (toolCall.name) {
+                            "web_search_config" -> "配置搜索接口"
+                            "fetch_url_config" -> "配置读取接口"
+                            else -> "配置搜图接口"
+                        },
+                    ),
+                    toolCall.argumentsJson,
+                )
             else -> {
                 val label = DEVICE_ACTION_LABELS[toolCall.name]?.resolve()
                     ?: AgentPhoneToolCatalog.entries.firstOrNull { it.name == toolCall.name }?.title
@@ -145,6 +190,28 @@ internal class AgentTraceFormatter {
             }
         }
 
+    /** 能力工具：把 capability 带出来，否则轨迹上只看到"接管能力"不知道接管哪个。 */
+    private fun summarizeCapabilityArguments(label: String, argumentsJson: String?): String {
+        val capability = runCatching {
+            argumentsJson?.let { JSONObject(it).optString("capability").takeIf { name -> name.isNotBlank() } }
+        }.getOrNull() ?: return label
+        return "$label · $capability"
+    }
+
+    /**
+     * 配置工具：带出 action 和接口名。
+     *
+     * status / list 这类只读动作和 set / delete 这类写动作在轨迹上应该一眼分得开，
+     * 否则"它到底改没改我的配置"要靠猜。
+     */
+    private fun summarizeEndpointConfigArguments(label: String, argumentsJson: String?): String {
+        val json = runCatching { argumentsJson?.let { JSONObject(it) } }.getOrNull() ?: return label
+        val action = json.optString("action").takeIf { it.isNotBlank() } ?: return label
+        val name = json.optString("name").takeIf { it.isNotBlank() }
+            ?: json.optString("endpoint_id").takeIf { it.isNotBlank() }
+        return if (name != null) "$label · $action $name" else "$label · $action"
+    }
+
     /**
      * 站点工具的可见标签：优先用参数里的 operation 名，其次用工具名本身。
      *
@@ -157,9 +224,11 @@ internal class AgentTraceFormatter {
         }.getOrNull()
         if (fromArgs != null) return fromArgs
         // 去掉 site_ 前缀后按 _ 分段，最后一段通常是操作名。
+        // 只有 `site_<站点>_<操作>` 才拆得开；拆不出操作名时退回"站点操作"，
+        // 不要退化成 `list · list` 这种把站点名当操作名的鬼标签。
         val body = name.removePrefix("site_")
         val site = body.substringBefore('_')
-        val operation = body.substringAfter('_', "").ifBlank { body }
+        val operation = body.substringAfter('_', "")
         return if (site.isNotBlank() && operation.isNotBlank()) "$site · $operation" else "站点操作"
     }
 

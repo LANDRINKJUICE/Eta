@@ -1945,4 +1945,21 @@
   <string name="capability_endpoint_missing">This endpoint no longer exists. Saving creates a new one.</string>
   <string name="capability_field_key">API Key</string>
   <string name="capability_placeholder_deepseek_key">sk-...</string>
+  <string name="trace_arg_site_list">查看站点</string>
+  <string name="trace_arg_site_read">读取站点定义</string>
+  <string name="trace_arg_site_add">添加站点</string>
+  <string name="trace_arg_site_update">更新站点定义</string>
+  <string name="trace_arg_site_remove">删除站点</string>
+  <string name="trace_arg_site_restore">还原内置站点</string>
+  <string name="trace_arg_site_set_enabled">启停站点</string>
+  <string name="trace_arg_site_set_secret">设置站点密钥</string>
+  <string name="trace_arg_site_schema">查看站点字段手册</string>
+  <string name="trace_arg_site_test">试跑站点操作</string>
+  <string name="trace_arg_capability_list">查看能力来源</string>
+  <string name="trace_arg_capability_bind">接管能力</string>
+  <string name="trace_arg_capability_unbind">解除能力接管</string>
+  <string name="trace_arg_capability_test">试跑能力</string>
+  <string name="trace_arg_web_search_config">配置搜索接口</string>
+  <string name="trace_arg_fetch_url_config">配置读取接口</string>
+  <string name="trace_arg_search_images_config">配置搜图接口</string>
 </resources>
