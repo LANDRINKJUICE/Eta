@@ -120,10 +120,20 @@ internal fun CapabilityDetailScreen(
                         onSelect = { index ->
                             val source = endpointSources.getOrNull(index) ?: return@CapabilityEndpointBlock
                             testBlocked = false
-                            // 只有自定义接口需要先把表单留在屏幕上；DeepSeek 缺密钥时
-                            // 落盘会失败，不能让表单跟着 pending 跑而圆点留在原位。
-                            pendingSource = source.takeIf { it == CapabilitySource.Custom }
-                            state.select(source)
+                            // 未配置的来源先进入"待配置"：只展开表单，不改生效来源。
+                            // 已配置的来源点一下就切换，失败时界面与表单一起留在原位。
+                            val ready = when (source) {
+                                CapabilitySource.DeepSeek -> state.deepSeekConfigured
+                                CapabilitySource.Custom -> state.customConfigured
+                                else -> true
+                            }
+                            if (ready) {
+                                pendingSource = null
+                                state.select(source)
+                            } else {
+                                pendingSource = source
+                                state.clearResult()
+                            }
                         },
                         showDivider = false,
                         warning = when (currentEndpoint) {
@@ -173,6 +183,19 @@ internal fun CapabilityDetailScreen(
                     }
                 }
             } else {
+                if (activeSource != state.selectedSource && state.selectedSource != null) {
+                    item(key = "pending_notice") {
+                        CapabilityNotice(
+                            text = stringResource(
+                                R.string.capability_pending_notice,
+                                activeSource?.title(capability).orEmpty(),
+                                state.selectedSource?.title(capability).orEmpty(),
+                            ),
+                            color = StatusWarning,
+                            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 14.dp),
+                        )
+                    }
+                }
                 item(key = "form_title") {
                     SmallTitle(
                         stringResource(

@@ -1931,4 +1931,5 @@
   <string name="ui_misc_web_text_too_long">%1$s cannot exceed %2$d characters (currently %3$d)</string>
   <string name="capability_error_unknown_placeholder">capability_error_unknown_placeholder</string>
   <string name="capability_row_endpoint">Endpoint</string>
+  <string name="capability_pending_notice">Configuring %1$s. It takes effect after saving; %2$s is currently active.</string>
 </resources>

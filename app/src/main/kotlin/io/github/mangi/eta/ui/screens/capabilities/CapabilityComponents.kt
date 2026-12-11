@@ -476,7 +476,7 @@ internal fun CapabilityTile(
 }
 
 @Composable
-private fun CapabilityDivider() {
+internal fun CapabilityDivider() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -508,6 +508,9 @@ private fun CapabilityRadio(selected: Boolean, hue: Color) {
             )
         }
     }
+
+
+}
 
 /**
  * 内置 / DeepSeek / 自定义合并成一行「接口」，在这里横向选。
@@ -577,5 +580,4 @@ internal fun CapabilityEndpointBlock(
             }
         }
     }
-}
 }
