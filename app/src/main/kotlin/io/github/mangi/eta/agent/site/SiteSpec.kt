@@ -447,7 +447,7 @@ internal object SiteSpec {
         "IMAGE_CONFIG_INVALID" to "自定义搜图配置无效：看 message 里点名的 resultsPath / 字段名与实际响应键名，改完再试",
         "IMAGE_BACKEND_UNSUPPORTED" to "搜图没有 DeepSeek 协议：把 imageBackend 改成 BUILTIN 或 CUSTOM",
         "CAPABILITY_ARGUMENT_INVALID" to "能力工具参数不对：capability 只能是 web_search / fetch_url / search_images；bind 还要 site 与 operation",
-        "SITE_CAPABILITY_BUILTIN" to "这个能力当前由内置实现提供，没有站点定义可试跑；要试内置接口请直接调用能力工具本身",
+        "SITE_CAPABILITY_BUILTIN" to "这个能力当前由内置实现提供（已不再返回：现在会直接试跑当前后端）",
         "SITE_CAPABILITY_FAILED" to "能力接管/解除失败：看 message 里的实际原因（站点不存在、操作不存在、定义写回失败）",
         "SITE_CAPABILITY_UNSAFE" to "该站点没有本地定义文件，改写会把源码里的 sign_secret 写进存储；先在站点页保存一次定义再接管",
         "UNKNOWN_TOOL" to "工具名不在目录里：如果是站点操作，检查 tool_name 是否拼错，或该站点已被删除",

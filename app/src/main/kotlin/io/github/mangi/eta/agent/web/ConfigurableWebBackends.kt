@@ -8,7 +8,6 @@ import io.github.mangi.eta.data.model.WebHttpMethod
 import io.github.mangi.eta.data.model.WebToolBackend
 import java.net.URLEncoder
 import java.util.Locale
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -500,6 +499,15 @@ internal object ConfigurableWebBackends {
         }
     }
 
+    /**
+     * 读取接口的地址模板。
+     *
+     * `{{url}}` 按**位置**决定编码：放在路径里原样拼接（`https://r.jina.ai/https://example.com`
+     * 这种服务要求原样，编码成 `https%3A%2F%2F...` 会被目标站 400），放在查询串里自动 percent-encode。
+     * 以前一律编码，和站点定义里的 `${p.url}`（原样拼接）行为相反——同一个读取需求，
+     * 站点那条能通、接口这条走死，还不知道为什么。
+     * `{{raw_url}}` 保留为"永远原样"，给明确需要它的人用。
+     */
     private fun buildCustomFetchUrl(
         template: String,
         method: WebHttpMethod,
@@ -507,9 +515,14 @@ internal object ConfigurableWebBackends {
     ): String {
         val encodedUrl = URLEncoder.encode(targetUrl, Charsets.UTF_8.name())
         val hasPlaceholder = "{{url}}" in template || "{{raw_url}}" in template
-        val interpolated = template
-            .replace("{{url}}", encodedUrl)
-            .replace("{{raw_url}}", targetUrl)
+        val queryIndex = template.indexOf('?')
+        val interpolated = if (queryIndex < 0) {
+            template.replace("{{url}}", targetUrl).replace("{{raw_url}}", targetUrl)
+        } else {
+            val path = template.substring(0, queryIndex).replace("{{url}}", targetUrl)
+            val query = template.substring(queryIndex).replace("{{url}}", encodedUrl)
+            path + query
+        }.replace("{{raw_url}}", targetUrl)
         val base = WebHttpTransport.validateUrl(interpolated)
         return if (method == WebHttpMethod.GET && !hasPlaceholder && base.queryParameter("url") == null) {
             base.newBuilder().addQueryParameter("url", targetUrl).build().toString()

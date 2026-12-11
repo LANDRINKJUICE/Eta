@@ -197,9 +197,12 @@ internal object WebToolsConfigTools {
                 val knownIds = existing.map { it.id }.toSet()
                 val renamed = merged.copy(name = endpointName(requestedName, target, existing, merged))
                 val upserted = WebToolsSettingsRepository.upsertEndpoint(settings, renamed)
-                // 新建时 id 由仓库生成，只能在返回结果里认回来：认不回就不能往错 id 挂密钥。
+                // 新建时 id 由仓库生成，只能在返回结果里认回来。
+                // **必须只在本次能力里找**：整个 endpoints 里"不在本能力旧集合"的第一份，
+                // 可能是别家能力的 legacy-search，认回来就会拿它去 selectEndpoint(本能力) 而炸。
                 val written = upserted.endpoints.firstOrNull {
-                    if (target == null) it.id !in knownIds else it.id == target.id
+                    it.capability == capability &&
+                        (if (target == null) it.id !in knownIds else it.id == target.id)
                 } ?: throw ConfigFailure(
                     "WEB_CONFIG_UNWRITABLE",
                     "settings",
@@ -614,10 +617,15 @@ internal object WebToolsConfigTools {
     }
 
     /** 运行时的 JSON 路径按点分段；下标写法不会被解析，提前报错比静默取不到值好。 */
+    /**
+     * 字段名一律允许空串，语义统一成"清除该项、回到该能力的默认值"。
+     *
+     * 以前空串被拒、body_template 空串又不生效、api_key/headers_text 空串却能清，
+     * 三种语义混在一起，模型只能靠试。
+     */
     private fun validateFieldName(name: String, raw: String): String {
         val value = raw.trim()
         val problem = when {
-            value.isEmpty() -> "$name 不能为空；不想改就别传这个字段"
             value.length > MAX_FIELD_NAME_CHARS -> "$name 不能超过 $MAX_FIELD_NAME_CHARS 个字符"
             '[' in value || ']' in value -> "$name 不支持 [n] 下标，数组请写成点分段（如 results.0.url）"
             value.any { it.isWhitespace() || it.isISOControl() } -> "$name 不能包含空白或控制字符"

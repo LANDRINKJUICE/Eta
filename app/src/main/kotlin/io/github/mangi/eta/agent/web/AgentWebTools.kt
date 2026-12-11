@@ -28,6 +28,10 @@ internal class AgentWebTools(
         val decodingLossy: Boolean,
         val provider: String = "builtin_local",
         val fallbackFrom: String? = null,
+        /** 远端失败的原因：只有 fallback_from 不给原因，用户只能靠外部抓包猜（401/400/超时都一样）。 */
+        val fallbackCode: String? = null,
+        val fallbackStatus: Int? = null,
+        val fallbackDetail: String? = null,
     )
 
     private val closed = AtomicBoolean(false)
@@ -167,10 +171,23 @@ internal class AgentWebTools(
                             throw cancelled
                         }
                         ensureActive()
-                        fetchLocalSnapshot(validatedUrl, fallbackFrom = remoteProvider)
-                    } catch (_: Exception) {
+                        // 远端为什么失败必须留在结果里：只写 fallback_from=自定义接口，
+                        // 用户无法区分是没鉴权、地址写错还是超时，只能自己复刻请求去猜。
+                        fetchLocalSnapshot(
+                            validatedUrl,
+                            fallbackFrom = remoteProvider,
+                            fallbackCode = cancelled.code,
+                            fallbackStatus = cancelled.status,
+                            fallbackDetail = cancelled.message,
+                        )
+                    } catch (error: Exception) {
                         ensureActive()
-                        fetchLocalSnapshot(validatedUrl, fallbackFrom = remoteProvider)
+                        fetchLocalSnapshot(
+                            validatedUrl,
+                            fallbackFrom = remoteProvider,
+                            fallbackCode = error.javaClass.simpleName.ifBlank { "REMOTE_FAILED" },
+                            fallbackDetail = error.message ?: "远端读取失败且没有异常信息",
+                        )
                     }
                 }
             }
@@ -217,7 +234,14 @@ internal class AgentWebTools(
                 if (snapshot.provider != "builtin_local" || snapshot.fallbackFrom != null) {
                     put("provider", snapshot.provider)
                 }
-                snapshot.fallbackFrom?.let { put("fallback_from", it) }
+                snapshot.fallbackFrom?.let { from ->
+                    put("fallback_from", from)
+                    // 回退了就说明远端失败：把远端的状态码与原因一并给出来，
+                    // 否则"配好了却是本地抓的"永远查不到原因。
+                    put("fallback_code", snapshot.fallbackCode ?: "REMOTE_FAILED")
+                    snapshot.fallbackStatus?.let { put("fallback_status", it) }
+                    put("fallback_detail", snapshot.fallbackDetail ?: "远端返回失败但未提供原因")
+                }
             }
             .put("requested_url", snapshot.requestedUrl).put("final_url", document.url)
             .put("retrieved_at", snapshot.fetchedAt).put("http_status", snapshot.status)
@@ -272,7 +296,13 @@ internal class AgentWebTools(
             }
     }
 
-    private fun fetchLocalSnapshot(url: String, fallbackFrom: String? = null): Snapshot {
+    private fun fetchLocalSnapshot(
+        url: String,
+        fallbackFrom: String? = null,
+        fallbackCode: String? = null,
+        fallbackStatus: Int? = null,
+        fallbackDetail: String? = null,
+    ): Snapshot {
         val response = transport.get(url, sessions.headersFor(url))
         loginFailureOrNull(url, response.status)?.let { message ->
             throw WebRequestException("WEB_ACCESS_DENIED", message, response.status)
@@ -293,6 +323,9 @@ internal class AgentWebTools(
             decodingLossy = decoded.lossy,
             provider = "builtin_local",
             fallbackFrom = fallbackFrom,
+            fallbackCode = fallbackCode,
+            fallbackStatus = fallbackStatus,
+            fallbackDetail = fallbackDetail,
         )
     }
 

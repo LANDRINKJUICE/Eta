@@ -1,6 +1,7 @@
 package io.github.mangi.eta.agent.site
 
 import android.content.Context
+import io.github.mangi.eta.agent.web.WebToolsProbe
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -109,11 +110,19 @@ internal object CapabilityTools {
         if (capability !in SiteCapabilities.ALL) {
             return failure(TEST, ARGUMENT_ERROR, "capability 只能是 web_search / fetch_url / search_images")
         }
+        // 没有站点接管时试跑当前生效的后端（内置/DeepSeek/自定义接口都走同一条探针），
+        // 以前这里直接回 SITE_CAPABILITY_BUILTIN，配了自定义接口也没法验证。
         val provider = SiteCapabilities.providerOf(context, capability)
-            ?: return failure(
-                TEST,
-                "SITE_CAPABILITY_BUILTIN",
-                "$capability 当前由内置实现提供，没有站点定义可试跑；要试内置接口请直接调用 $capability",
+            ?: return runCatching {
+                WebToolsProbe.probe(context, capability)
+            }.fold(
+                onSuccess = { result ->
+                    JSONObject(result.toString())
+                        .put("tool", TEST)
+                        .put("capability", capability)
+                        .put("source", "backend")
+                },
+                onFailure = { error -> failure(TEST, error.codeOf(), error.message ?: "试跑失败") },
             )
         val operationArgs = args.optJSONObject("arguments") ?: JSONObject()
         return runCatching {

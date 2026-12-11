@@ -56,7 +56,10 @@ internal object AgentWebToolCatalog {
             description = "管理 web_search 的自定义接口：可以保存多份、命名、随时切换，像站点一样。" +
                 "用户要你换搜索接口时：先 action=status 看现状与已保存列表，再 action=set 保存（带 endpoint_id 改现有，不带则新建并生效），" +
                 "切换用 action=use，删除用 action=delete，回内置用 action=clear。" +
-                "set 新建接口时 url 必填且须为 HTTP(S)，method 只能 GET/POST；带 endpoint_id 改现有接口时 url 可省、未传字段保持原值；" +
+                "set 新建接口时 url 必填且须为 HTTP(S)，method 只能 GET/POST；带 endpoint_id 改现有接口时 url 可省。" +
+                "字段三态统一：不传＝保持原值，传空串＝清除回默认值，传值＝覆盖。" +
+                "读取接口的 {url} 占位符按位置编码：放路径里原样拼接（https://r.jina.ai/https://example.com 这类服务要求原样），" +
+                "放查询串里自动 percent-encode；{raw_url} 永远原样。" +
                 "新建时不传的字段取该能力默认值（要沿用旧配置就带 endpoint_id，别新建）。" +
                 "密钥只写不读：写用 api_key，status 只回 api_key_configured 布尔。" +
                 "字段名与设置页一致：results_path / title_field / url_field / snippet_field。" +
@@ -105,9 +108,16 @@ internal object AgentWebToolCatalog {
             .put("name", text("可选：接口名称；set 时不传则按域名生成。", 64))
             .put("method", choice("可选：GET 或 POST；未传保持原值。", "GET", "POST"))
             .put("url", text("新建接口时必填：完整 HTTP(S) 接口地址，可含 {{query}} / {{url}} 等占位符；带 endpoint_id 改现有接口时可省。", 8_192))
-            .put("headers_text", freeText("可选：每行一条 Header: Value；敏感请求头的值不会回显。传空串表示清空。", 16_000))
-            .put("body_template", freeText("可选：POST 请求体模板；未传保持原值。", 16_000))
-        fieldNames.forEach { field -> properties.put(field, text("$field：JSON 结果里的字段或点分段路径；未传保持原值。", 128)) }
+            .put("headers_text", freeText("可选：每行一条 Header: Value；敏感请求头的值不会回显。不传＝保持原值，传空串＝清空。", 16_000))
+            .put("body_template", freeText("可选：POST 请求体模板。不传＝保持原值，传空串＝清除并回到默认值。", 16_000))
+        // 允许空串：空串＝清除并回默认值；不传＝保持原值。以前只给 text()（minLength=1），
+        // 空串被 schema 拒掉，和 body_template/api_key 的"空串清除"规则对不上。
+        fieldNames.forEach { field ->
+            properties.put(
+                field,
+                freeText("$field：JSON 结果里的字段或点分段路径。不传＝保持原值，传空串＝清除并回到默认值。", 128),
+            )
+        }
         properties.put("api_key", freeText("可选：只写不读；传空串表示清除该能力的密钥，未传保持原值。", 2_048))
         return AgentToolSchema.function(
             name = name,
