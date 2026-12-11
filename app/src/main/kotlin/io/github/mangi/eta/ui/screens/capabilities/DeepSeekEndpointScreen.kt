@@ -153,7 +153,10 @@ internal fun DeepSeekEndpointScreen(
                         },
                     )
                     CapabilitySecretField(
+                        // 标签只写 API Key；占位符直接给真实格式（DeepSeek 的 key 以 sk- 开头），
+                        // 一眼就知道该粘什么，不用再加一句说明。
                         label = stringResource(R.string.capability_field_key),
+                        placeholder = stringResource(R.string.capability_placeholder_deepseek_key),
                         value = form.credentials.deepSeekApiKey,
                         onChange = { key ->
                             form.editCredentials(form.credentials.copy(deepSeekApiKey = key.trim()))

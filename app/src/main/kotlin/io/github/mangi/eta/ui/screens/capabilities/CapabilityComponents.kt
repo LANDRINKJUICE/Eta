@@ -781,8 +781,6 @@ internal fun CapabilityFailure.text(): String = when (error) {
     CapabilityError.SiteMissing -> stringResource(R.string.capability_error_site_missing)
     CapabilityError.SiteOperationMissing ->
         stringResource(R.string.capability_error_site_operation_missing, siteName.orEmpty())
-    CapabilityError.CustomUrlMissing -> stringResource(R.string.capability_error_custom_url_missing)
-    CapabilityError.DeepSeekKeyMissing -> stringResource(R.string.ui_misc_web_deepseek_key_required)
     CapabilityError.SiteNotBound -> stringResource(R.string.capability_test_site_not_bound)
     CapabilityError.Unexpected -> stringResource(R.string.capability_error_failed, detail.orEmpty())
 }

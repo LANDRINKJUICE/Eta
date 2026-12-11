@@ -228,7 +228,9 @@ internal fun CapabilityEndpointDetailScreen(
                         onChange = { url -> form.editEndpoint { it.copy(url = url) } },
                     )
                     CapabilitySecretField(
+                        // 接口名在标题上；密钥是选填，占位符写明"选填"就够，不再加说明句。
                         label = stringResource(R.string.capability_field_key),
+                        placeholder = stringResource(R.string.capability_field_optional),
                         value = form.draftApiKey,
                         onChange = { key -> form.editEndpointApiKey(key) },
                     )

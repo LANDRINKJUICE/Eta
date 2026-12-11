@@ -1903,7 +1903,6 @@
   <string name="capability_test_save_first">You have unsaved changes. Save them before testing.</string>
   <string name="capability_error_site_missing">No site can take over this capability. Add one on the Sites page first.</string>
   <string name="capability_error_site_operation_missing">Site "%1$s" has no read operation that can take over this capability.</string>
-  <string name="capability_error_custom_url_missing">The custom endpoint has no URL yet. Fill it in below and save.</string>
   <string name="capability_error_failed">Operation failed: %1$s</string>
   <string name="capability_form_conflict">The saved configuration changed elsewhere. Your unsaved edits are kept; saving will overwrite the new values.</string>
   <string name="ui_misc_web_field_name_empty">%1$s cannot be empty</string>
@@ -1932,7 +1931,6 @@
   <string name="capability_section_connection">Connection</string>
   <string name="capability_section_mapping">Result mapping</string>
   <string name="capability_field_address">Address</string>
-  <string name="capability_field_key">API key</string>
   <string name="capability_field_headers">Headers</string>
   <string name="capability_field_body">Body</string>
   <string name="capability_field_optional">Optional</string>
@@ -1945,4 +1943,6 @@
   <string name="capability_field_thumb">Thumbnail</string>
   <string name="capability_field_page">Source page</string>
   <string name="capability_endpoint_missing">This endpoint no longer exists. Saving creates a new one.</string>
+  <string name="capability_field_key">API Key</string>
+  <string name="capability_placeholder_deepseek_key">sk-...</string>
 </resources>

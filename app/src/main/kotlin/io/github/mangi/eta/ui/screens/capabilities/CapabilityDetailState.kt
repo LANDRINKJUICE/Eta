@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.site.SiteArguments
-import io.github.mangi.eta.agent.site.SiteCapabilities
 import io.github.mangi.eta.agent.site.SiteCapabilityBinding
 import io.github.mangi.eta.agent.site.SiteCatalog
 import io.github.mangi.eta.agent.site.SiteOperation
@@ -60,10 +59,8 @@ internal enum class CapabilityError {
     SiteOperationMissing,
 
     /** 自定义接口还没填地址。 */
-    CustomUrlMissing,
 
     /** DeepSeek 没有任何可用密钥。 */
-    DeepSeekKeyMissing,
 
     /** 界面显示的是站点来源，磁盘上却没有站点接管这个能力。 */
     SiteNotBound,
@@ -345,23 +342,9 @@ internal class CapabilityDetailState(
             CapabilitySource.Custom -> WebToolBackend.CUSTOM
             else -> WebToolBackend.BUILTIN
         }
-        // 校验全部放在任何写盘之前：先解绑再失败，能力就白白退回内置了。
-        if (backend == WebToolBackend.CUSTOM) {
-            val configured = when (capability) {
-                // 多份接口后新配置不再写老字段，判断"已配置"必须看当前生效的那份。
-                CapabilityKind.Search ->
-                    WebToolsSettingsRepository.activeEndpoint(settings, SiteCapabilities.WEB_SEARCH) != null
-                CapabilityKind.Read ->
-                    WebToolsSettingsRepository.activeEndpoint(settings, SiteCapabilities.FETCH_URL) != null
-                CapabilityKind.Image ->
-                    WebToolsSettingsRepository.activeEndpoint(settings, SiteCapabilities.SEARCH_IMAGES) != null
-            }
-            if (!configured) throw CapabilityException(CapabilityError.CustomUrlMissing)
-        }
-        if (backend == WebToolBackend.DEEPSEEK && !deepSeekConfiguredOnDisk()) {
-            // 没密钥也落盘的话，模型每次调用都要到运行时才发现没鉴权。
-            throw CapabilityException(CapabilityError.DeepSeekKeyMissing)
-        }
+
+        // 切来源只是改指针：缺密钥/缺地址由运行时报明确错误，列表用"未配置"标签提醒。
+        // 之前在这里拦，结果点了不切换，看着像按钮坏了。
         // 先清掉站点接管，否则内置来源会被遮蔽。
         SiteCapabilityBinding.bind(context, capabilityName, null, null)
         WebToolsSettingsRepository.save(
@@ -372,14 +355,6 @@ internal class CapabilityDetailState(
             },
         )
     }
-
-    /**
-     * 落盘前按磁盘现状判定 DeepSeek 是否已配置。
-     *
-     * 不能用缓存的 [deepSeekConfigured]：表单刚保存的密钥还没进快照，用旧值会把"刚填好密钥再选来源"拦掉。
-     */
-    private suspend fun deepSeekConfiguredOnDisk(): Boolean =
-        loadCapabilitySnapshot(context).deepSeekConfigured
 
     /**
      * [source] 是界面此刻显示的来源（pendingSource 优先），不是磁盘上的来源：

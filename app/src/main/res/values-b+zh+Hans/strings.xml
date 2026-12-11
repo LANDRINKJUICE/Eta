@@ -1884,7 +1884,6 @@
   <string name="capability_test_save_first">表单有未保存的修改，请先保存再测试。</string>
   <string name="capability_error_site_missing">没有可接管的站点：先在站点页添加一个站点。</string>
   <string name="capability_error_site_operation_missing">站点「%1$s」没有可用于接管的读取操作。</string>
-  <string name="capability_error_custom_url_missing">自定义接口还没填地址：先在下面填好并保存。</string>
   <string name="capability_error_failed">操作失败：%1$s</string>
   <string name="capability_form_conflict">磁盘上的配置已在别处被修改；当前保留了你的未保存修改，保存会覆盖磁盘上的新值。</string>
   <string name="ui_misc_web_field_name_empty">%1$s 不能为空</string>
@@ -1913,7 +1912,6 @@
   <string name="capability_section_connection">连接</string>
   <string name="capability_section_mapping">结果映射</string>
   <string name="capability_field_address">地址</string>
-  <string name="capability_field_key">密钥</string>
   <string name="capability_field_headers">请求头</string>
   <string name="capability_field_body">请求体</string>
   <string name="capability_field_optional">选填</string>
@@ -1926,4 +1924,6 @@
   <string name="capability_field_thumb">缩略图</string>
   <string name="capability_field_page">来源页</string>
   <string name="capability_endpoint_missing">这个接口已经不在了，保存会新建一份</string>
+  <string name="capability_field_key">API Key</string>
+  <string name="capability_placeholder_deepseek_key">sk-...</string>
 </resources>

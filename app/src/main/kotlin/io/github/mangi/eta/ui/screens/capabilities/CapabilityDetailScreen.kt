@@ -107,6 +107,7 @@ internal fun CapabilityDetailScreen(
                         showDivider = index > 0,
                         tag = tag?.first,
                         tagStyle = tag?.second ?: CapabilityTagStyle.Muted,
+                        // 有配置项的行一直显示箭头：点行=切换，点箭头=进详情，两个动作分开。
                         chevron = row.hasChevron,
                         onChevronClick = {
                             when (row.kind) {
@@ -116,7 +117,8 @@ internal fun CapabilityDetailScreen(
                             }
                         },
                         onClick = {
-                            // 已经选中的行不用记待选中：没有写盘结果要等，记了反而要等一次重读才清掉。
+                            // 点行只切换；缺密钥/缺地址由"未配置"标签提示，运行时再报明确错误。
+                            // 要改配置点行尾箭头，不进这里。
                             if (!row.selected) pendingRow = row
                             state.selectRow(row)
                         },
