@@ -65,9 +65,10 @@ internal suspend fun loadCapabilitySnapshot(context: Context): CapabilitySnapsho
         // 运行时优先网页工具专用密钥，其次模型提供商密钥；UI 判定必须与之一致。
         deepSeekConfigured = credentials?.deepSeekApiKey?.isNotBlank() == true ||
             WebToolsSettingsRepository.deepSeekProviderCredentials() != null,
-        customSearchConfigured = settings.customSearch.url.isNotBlank(),
-        customFetchConfigured = settings.customFetch.url.isNotBlank(),
-        customImageConfigured = settings.customImage.url.isNotBlank(),
+        // 多份接口后新配置不写老字段：一律看当前生效的那份。
+        customSearchConfigured = WebToolsSettingsRepository.activeEndpoint(settings, SiteCapabilities.WEB_SEARCH) != null,
+        customFetchConfigured = WebToolsSettingsRepository.activeEndpoint(settings, SiteCapabilities.FETCH_URL) != null,
+        customImageConfigured = WebToolsSettingsRepository.activeEndpoint(settings, SiteCapabilities.SEARCH_IMAGES) != null,
         sites = sites.map { site ->
             CapabilitySite(
                 id = site.id,

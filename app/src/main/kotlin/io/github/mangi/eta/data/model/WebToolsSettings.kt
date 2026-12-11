@@ -82,6 +82,35 @@ internal data class CustomWebImageConfig(
     }
 }
 
+/**
+ * 一份可命名的自定义接口。
+ *
+ * 字段留空表示"用该能力的默认值"：默认值只在 CustomWeb*Config 的伴生对象里存一份，
+ * 这里再抄一遍就会两处漂移（改了一处，另一处仍旧）。
+ */
+@Serializable
+internal data class CustomEndpoint(
+    val id: String = "",
+    val name: String = "",
+    /** web_search / fetch_url / search_images */
+    val capability: String = "web_search",
+    val method: WebHttpMethod = WebHttpMethod.POST,
+    val url: String = "",
+    val headersText: String = "",
+    val bodyTemplate: String = "",
+    // 搜索
+    val resultsPath: String = "",
+    val titleField: String = "",
+    val urlField: String = "",
+    val snippetField: String = "",
+    // 读取
+    val contentField: String = "",
+    // 搜图
+    val imageField: String = "",
+    val thumbField: String = "",
+    val pageField: String = "",
+)
+
 @Serializable
 internal data class WebToolsSettings(
     val searchBackend: WebToolBackend = WebToolBackend.BUILTIN,
@@ -91,6 +120,17 @@ internal data class WebToolsSettings(
     val customFetch: CustomWebFetchConfig = CustomWebFetchConfig(),
     val imageBackend: WebToolBackend = WebToolBackend.BUILTIN,
     val customImage: CustomWebImageConfig = CustomWebImageConfig(),
+    /**
+     * 多份自定义接口；每个能力各记一份"当前生效"的 id。
+     *
+     * 上面三个 customXxx 不删：老配置只有它们，读取时由仓库合成 legacy-* 端点，之后它们就是
+     * 那份端点的别名（改老字段等于改那份端点）。不把它们做成"当前生效项"的投影——投影会把
+     * legacy 端点自己的地址踩成另一份的，等于随机丢配置。
+     */
+    val endpoints: List<CustomEndpoint> = emptyList(),
+    val searchEndpointId: String = "",
+    val fetchEndpointId: String = "",
+    val imageEndpointId: String = "",
 )
 
 @Serializable
@@ -99,4 +139,6 @@ internal data class WebToolsCredentials(
     val customSearchApiKey: String = "",
     val customFetchApiKey: String = "",
     val customImageApiKey: String = "",
+    /** 每份端点各自的密钥，键是端点 id；老配置只有一个 key，读取凭据时挂到 legacy-* 端点的 id 上。 */
+    val endpointApiKeys: Map<String, String> = emptyMap(),
 )

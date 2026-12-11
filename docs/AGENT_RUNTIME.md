@@ -187,7 +187,11 @@ Root 探测在 IO 线程执行：存在 `su` 时首次自动请求一次，最�
 
 本地 `web_search`、`fetch_url` 与 `browser_use` 共用既有 `browserTools` 权限；Responses 托管搜索启用时，本地同名搜索不再向模型公开，正文读取与浏览器仍可用。设置文案为“启用网页搜索、读取与浏览器”，持久化 key 仍是 `agent_browser_tools`；关闭后目录不公开这三个本地工具，执行入口也逐次复查开关。它们无需 Root 或无障碍服务；模型请求、MCP 和 Provider 托管搜索仍走各自的配置与授权链路。
 
-`web_search` 与 `fetch_url` 保持统一的模型工具合同，底层执行后端可在“网页搜索与读取”设置中分别选择 **内置默认**、**DeepSeek**（`POST /v1/tools/search` 与 `POST /v1/tools/fetch`）或 **自定义接口**（支持 GET/POST、请求模板与响应 JSON 路径映射）。非敏感设置保存在 `SettingsDataStore`，独立 API Key 通过 AndroidKeyStore `AES/GCM/NoPadding` 加密保存在 `eta_web_tools_secrets`；当选择 DeepSeek 且未单独填写密钥时，自动复用模型提供商中已配置的 DeepSeek API Key 与服务地址。
+`web_search` / `fetch_url` / `search_images` 保持统一的模型工具合同，底层执行后端在「联网能力」里按能力分别选择 **内置默认**、**DeepSeek**（搜索与读取；`POST /v1/tools/search` 与 `POST /v1/tools/fetch`，搜图没有这个协议）或 **自定义接口**（支持 GET/POST、请求模板与响应 JSON 路径映射）。自定义接口**可以保存多份并命名，随时切换**，不再一份配置互相覆盖：列表与生效指针在 `WebToolsSettings.endpoints` + `searchEndpointId` / `fetchEndpointId` / `imageEndpointId`，密钥按接口 id 存在 `WebToolsCredentials.endpointApiKeys`；老的单份配置在读取时自动迁移成 `legacy-search` / `legacy-fetch` / `legacy-image`，升级不丢。运行时只认当前生效的那一份，`resolveRuntimeConfig` 负责解析，引擎侧不知道有多份。非敏感设置保存在 `SettingsDataStore`，API Key 通过 AndroidKeyStore `AES/GCM/NoPadding` 加密保存在 `eta_web_tools_secrets`；当选择 DeepSeek 且未单独填写密钥时，自动复用模型提供商中已配置的 DeepSeek API Key 与服务地址。
+
+三个能力都可以由 AI 自己改：`web_search_config` / `fetch_url_config` / `search_images_config` 提供 `status` / `list` / `set` / `use` / `delete` / `clear`，`set` 带 `endpoint_id` 改现有接口、不带则新建并设为生效。密钥只写不读（只回 `api_key_configured`），回显时遮蔽 URL 查询串、请求体模板与敏感请求头；占位符按运行时实际替换规则校验，避免存下不会被替换的死配置。站点通过 `capability` 接管某个能力时，上述配置不生效且 `status` 会明确说明。
+
+`search_images` 内置后端解析 Bing 图片异步结果页（无需 API key），自定义后端按配置的 `results_path` 与 `image_field` / `thumb_field` / `page_field` / `title_field` 取图，复用同一套下载（2MB 上限）与图集卡片管线；配置错误分别返回 `IMAGE_CONFIG_INCOMPLETE` / `IMAGE_CONFIG_INVALID` / `IMAGE_BACKEND_UNSUPPORTED`，不静默出空结果。
 
 `web_search` 默认通过 `PublicWebSearch` 请求 DuckDuckGo 公开 HTML 搜索入口（`scope=first_page`），也可切换至 DeepSeek Search 或自定义搜索接口（`scope=api`）。`max_results` 默认为 5、最多 10；返回目标站点的标题、原始链接和摘要（DeepSeek 后端额外附带长摘要 `summary`、站点名称、发布时间、权威度与排序分），去掉跳转包装并去重。结果携带采集时间、截断原因和跳过数量；验证挑战、鉴权或余额失败、HTTP 限流、编码失败、过大响应或无法识别的响应结构返回明确错误。
 

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.site.SiteArguments
+import io.github.mangi.eta.agent.site.SiteCapabilities
 import io.github.mangi.eta.agent.site.SiteCapabilityBinding
 import io.github.mangi.eta.agent.site.SiteCatalog
 import io.github.mangi.eta.agent.site.SiteOperation
@@ -138,11 +139,8 @@ internal class CapabilityDetailState(
     /** 来源、站点或表单一变，旧结果就作废；测试跑完时对不上就丢弃。 */
     private var resultEpoch = 0
 
-    private val capabilityName: String = when (capability) {
-        CapabilityKind.Search -> "web_search"
-        CapabilityKind.Read -> "fetch_url"
-        CapabilityKind.Image -> "search_images"
-    }
+    // 只保留一份"能力→字符串"映射：两份写岔了，界面与数据层会各认各的。
+    private val capabilityName: String = capability.dataCapabilityName
 
     /** fetch_url 的 count 是正文字符数，搜索 / 搜图是条目数；共用一个标签会让人把 500 字读成 500 条。 */
     private val countLabelRes: Int =
@@ -245,9 +243,13 @@ internal class CapabilityDetailState(
         // 校验全部放在任何写盘之前：先解绑再失败，能力就白白退回内置了。
         if (backend == WebToolBackend.CUSTOM) {
             val configured = when (capability) {
-                CapabilityKind.Search -> settings.customSearch.url.isNotBlank()
-                CapabilityKind.Read -> settings.customFetch.url.isNotBlank()
-                CapabilityKind.Image -> settings.customImage.url.isNotBlank()
+                // 多份接口后新配置不再写老字段，判断"已配置"必须看当前生效的那份。
+                CapabilityKind.Search ->
+                    WebToolsSettingsRepository.activeEndpoint(settings, SiteCapabilities.WEB_SEARCH) != null
+                CapabilityKind.Read ->
+                    WebToolsSettingsRepository.activeEndpoint(settings, SiteCapabilities.FETCH_URL) != null
+                CapabilityKind.Image ->
+                    WebToolsSettingsRepository.activeEndpoint(settings, SiteCapabilities.SEARCH_IMAGES) != null
             }
             if (!configured) throw CapabilityException(CapabilityError.CustomUrlMissing)
         }

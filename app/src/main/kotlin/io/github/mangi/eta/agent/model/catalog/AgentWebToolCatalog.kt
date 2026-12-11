@@ -53,9 +53,11 @@ internal object AgentWebToolCatalog {
         // 配置工具不随 capability 接管隐藏：接管时要让它能明确回报"站点优先、配置不生效"。
         tools.put(configFunction(
             name = "web_search_config",
-            description = "读取或设置 web_search 的自定义接口配置，并切换内置/自定义来源。" +
-                "用户要你配置网页搜索接口时：先 action=status 看现状，再 action=set 写入，最后 status 确认。" +
-                "set 时 url 必填且须为 HTTP(S)，method 只能 GET/POST，未传的字段保持原值。" +
+            description = "管理 web_search 的自定义接口：可以保存多份、命名、随时切换，像站点一样。" +
+                "用户要你换搜索接口时：先 action=status 看现状与已保存列表，再 action=set 保存（带 endpoint_id 改现有，不带则新建并生效），" +
+                "切换用 action=use，删除用 action=delete，回内置用 action=clear。" +
+                "set 新建接口时 url 必填且须为 HTTP(S)，method 只能 GET/POST；带 endpoint_id 改现有接口时 url 可省、未传字段保持原值；" +
+                "新建时不传的字段取该能力默认值（要沿用旧配置就带 endpoint_id，别新建）。" +
                 "密钥只写不读：写用 api_key，status 只回 api_key_configured 布尔。" +
                 "字段名与设置页一致：results_path / title_field / url_field / snippet_field。" +
                 "site_taken=true 时该能力由站点接管，这里的配置不生效，站点优先。",
@@ -63,9 +65,11 @@ internal object AgentWebToolCatalog {
         ))
         tools.put(configFunction(
             name = "fetch_url_config",
-            description = "读取或设置 fetch_url 的自定义接口配置，并切换内置/自定义来源。" +
-                "用户要你配置网页读取接口时：先 action=status 看现状，再 action=set 写入，最后 status 确认。" +
-                "set 时 url 必填且须为 HTTP(S)，method 只能 GET/POST，未传的字段保持原值。" +
+            description = "管理 fetch_url 的自定义接口：可以保存多份、命名、随时切换，像站点一样。" +
+                "用户要你换读取接口时：先 action=status 看现状与已保存列表，再 action=set 保存（带 endpoint_id 改现有，不带则新建并生效），" +
+                "切换用 action=use，删除用 action=delete，回内置用 action=clear。" +
+                "set 新建接口时 url 必填且须为 HTTP(S)，method 只能 GET/POST；带 endpoint_id 改现有接口时 url 可省、未传字段保持原值；" +
+                "新建时不传的字段取该能力默认值（要沿用旧配置就带 endpoint_id，别新建）。" +
                 "密钥只写不读：写用 api_key，status 只回 api_key_configured 布尔。" +
                 "字段名与设置页一致：content_field / title_field。" +
                 "site_taken=true 时该能力由站点接管，这里的配置不生效，站点优先。",
@@ -73,9 +77,11 @@ internal object AgentWebToolCatalog {
         ))
         tools.put(configFunction(
             name = "search_images_config",
-            description = "读取或设置 search_images 的自定义接口配置，并切换内置/自定义来源。" +
-                "用户要你配置搜图接口时：先 action=status 看现状，再 action=set 写入，最后 status 确认。" +
-                "set 时 url 必填且须为 HTTP(S)，method 只能 GET/POST，未传的字段保持原值。" +
+            description = "管理 search_images 的自定义接口：可以保存多份、命名、随时切换，像站点一样。" +
+                "用户要你换搜图接口时：先 action=status 看现状与已保存列表，再 action=set 保存（带 endpoint_id 改现有，不带则新建并生效），" +
+                "切换用 action=use，删除用 action=delete，回内置用 action=clear。" +
+                "set 新建接口时 url 必填且须为 HTTP(S)，method 只能 GET/POST；带 endpoint_id 改现有接口时 url 可省、未传字段保持原值；" +
+                "新建时不传的字段取该能力默认值（要沿用旧配置就带 endpoint_id，别新建）。" +
                 "密钥只写不读：写用 api_key，status 只回 api_key_configured 布尔。" +
                 "字段：results_path / image_field / thumb_field / page_field / title_field。" +
                 "site_taken=true 时该能力由站点接管，这里的配置不生效，站点优先。",
@@ -86,10 +92,19 @@ internal object AgentWebToolCatalog {
     /** 三个配置工具共用同一套参数：字段名按需追加，避免每个工具重写一遍 Schema。 */
     private fun configFunction(name: String, description: String, fieldNames: List<String>): JSONObject {
         val properties = JSONObject()
-            .put("action", choice("必填：status 读现状、set 写配置并切到 CUSTOM、clear 清空配置并切回 BUILTIN。", "status", "set", "clear"))
+            .put(
+                "action",
+                choice(
+                    "必填：status 读现状（含已保存接口列表）、list 只列已保存接口、" +
+                        "set 保存一份接口（带 endpoint_id 更新，不带则新建并设为生效）、" +
+                        "use 切换生效接口、delete 删除一份接口、clear 清空全部接口并切回 BUILTIN。",
+                    "status", "list", "set", "use", "delete", "clear",
+                ),
+            )
+            .put("endpoint_id", text("可选：已保存接口的 id；set 时更新这份，use/delete 时指定操作对象。", 64))
+            .put("name", text("可选：接口名称；set 时不传则按域名生成。", 64))
             .put("method", choice("可选：GET 或 POST；未传保持原值。", "GET", "POST"))
-            .put("url", text("set 时必填：完整 HTTP(S) 接口地址，可含 {{query}} / {{url}} 等占位符。", 8_192)
-                .put("minLength", 1))
+            .put("url", text("新建接口时必填：完整 HTTP(S) 接口地址，可含 {{query}} / {{url}} 等占位符；带 endpoint_id 改现有接口时可省。", 8_192))
             .put("headers_text", freeText("可选：每行一条 Header: Value；敏感请求头的值不会回显。传空串表示清空。", 16_000))
             .put("body_template", freeText("可选：POST 请求体模板；未传保持原值。", 16_000))
         fieldNames.forEach { field -> properties.put(field, text("$field：JSON 结果里的字段或点分段路径；未传保持原值。", 128)) }

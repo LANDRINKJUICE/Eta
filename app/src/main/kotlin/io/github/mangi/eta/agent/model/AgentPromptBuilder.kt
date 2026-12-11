@@ -195,8 +195,10 @@ internal object AgentPromptBuilder {
                         "capability_bind 让某个站点操作接管 web_search / fetch_url / search_images，" +
                         "capability_unbind 恢复内置，capability_test 试跑；接管后照常用 site_read / site_update 改接口与卡片。" +
                         "要直接改内置后端（不接管站点）用 web_search_config / fetch_url_config / search_images_config：" +
-                        "action=status 看当前后端与字段（密钥只回是否配置），action=set 填 url/headers/body_template/字段映射并切到自定义，" +
-                        "action=clear 清掉自定义回内置；站点接管时这些配置不生效，status 会说明。" +
+                        "自定义接口可以存多份并命名——status 看现状与列表，list 只列接口，set 保存（带 endpoint_id 改现有，不带则新建并设为生效），" +
+                        "use 切换，delete 删除，clear 清空全部回内置；密钥只写不读，status 只回是否配置。" +
+                        "换接口时先 status 拿到 endpoint_id 再 set，别不带 id 新建，否则旧那份的字段映射不会继承。" +
+                        "站点接管时这些配置不生效，status 会说明。" +
                         "内置站点接口失效时不必让用户等发版：site_read 取出当前定义，改掉 request.url / extract / card，" +
                         "再 site_update 写回覆盖，然后 site_test 验证；改坏了用 site_restore 还原成默认。" +
                         "站点定义的 request.mode 有 http 与 page 两种：http 直接请求接口；" +

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
@@ -36,9 +38,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
+import io.github.mangi.eta.data.model.CustomEndpoint
+import io.github.mangi.eta.data.repository.WebToolsSettingsRepository
 import io.github.mangi.eta.ui.components.EtaMonospace
 import io.github.mangi.eta.ui.components.StatusSuccess
 import io.github.mangi.eta.ui.components.StatusWarning
@@ -175,6 +180,118 @@ internal fun CapabilityAddRow(
     }
 }
 
+/**
+ * 接口列表的一行：点行只把这份载入表单，行尾胶囊才写盘。
+ *
+ * 单选圆点只有 19dp，单当年控件点击目标太窄；而且"点行 = 切到它"会让人在只想看一眼备用接口时
+ * 把它切上去。"编辑"和"设为生效"分成两个目标，点行时就不用猜意图。
+ */
+@Composable
+internal fun CapabilityEndpointRow(
+    hue: Color,
+    title: String,
+    summary: String,
+    showDivider: Boolean,
+    active: Boolean,
+    onClick: (() -> Unit)?,
+    onActivate: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MiuixTheme.colorScheme
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(if (active) hue.copy(alpha = 0.055f) else Color.Transparent),
+    ) {
+        // 这行没有圆点，分隔线跟着文字起点走；沿用 52dp 会凭空缩进一截。
+        if (showDivider) CapabilityDivider(start = 18.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
+                .padding(horizontal = 18.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MiuixTheme.textStyles.body1.copy(fontSize = 15.5.sp, fontWeight = FontWeight.W600),
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (summary.isNotEmpty()) {
+                    Text(
+                        text = summary,
+                        style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
+                        color = colors.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+            }
+            when {
+                active -> Text(
+                    text = stringResource(R.string.capability_endpoint_active_tag),
+                    style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, fontWeight = FontWeight.W600),
+                    color = hue,
+                    maxLines = 1,
+                )
+
+                onActivate != null -> EndpointActivateChip(hue = hue, onClick = onActivate)
+            }
+        }
+    }
+}
+
+/** 行尾「设为生效」：胶囊比文字宽出一圈，点击区域撑到 28dp 高，别让手指去够一行小字。 */
+@Composable
+private fun EndpointActivateChip(hue: Color, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(hue.copy(alpha = 0.16f))
+            .clickable(onClick = onClick)
+            .heightIn(min = 28.dp)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.capability_endpoint_activate),
+            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, fontWeight = FontWeight.W600),
+            color = hue,
+            maxLines = 1,
+        )
+    }
+}
+
+/** 表单里的次要动作（还原之类）：小号文字按钮，点击区域同样不缩到 24dp 以下。 */
+@Composable
+internal fun CapabilityInlineAction(
+    text: String,
+    hue: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .heightIn(min = 28.dp)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.footnote1.copy(fontSize = 13.sp, fontWeight = FontWeight.W600),
+            color = hue,
+            maxLines = 1,
+        )
+    }
+}
+
 @Composable
 internal fun CapabilityTestButton(
     hue: Color,
@@ -213,6 +330,44 @@ internal fun CapabilitySaveButton(
         onClick = onClick,
         modifier = modifier,
     )
+}
+
+/** 删除与保存并排：同一个骨架，换图标和配色（传 error 色）就够，不另造一种按钮。 */
+@Composable
+internal fun CapabilityDeleteButton(
+    hue: Color,
+    text: String,
+    saving: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    CapabilityActionButton(
+        hue = hue,
+        text = text,
+        busy = saving,
+        enabled = enabled,
+        icon = Icons.Rounded.Delete,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+/** 接口行的标题：没起名就按数据层的规则退回 host，空标签在列表里就是一格空白。 */
+internal fun CustomEndpoint.displayName(): String = WebToolsSettingsRepository.endpointName(this)
+
+/**
+ * 接口行的摘要只要 host + path。
+ *
+ * 整条地址带占位符（`?q={{query}}`）与查询串，整行显示会被省略号吃光，host 反而看不见。
+ */
+internal fun CustomEndpoint.displaySummary(): String {
+    val raw = url.trim()
+    if (raw.isEmpty()) return raw
+    return raw.substringAfter("://")
+        .substringBefore('?')
+        .substringBefore('#')
+        .trimEnd('/')
 }
 
 @Composable
@@ -476,11 +631,11 @@ internal fun CapabilityTile(
 }
 
 @Composable
-internal fun CapabilityDivider() {
+internal fun CapabilityDivider(start: Dp = 52.dp) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 52.dp)
+            .padding(start = start)
             .height(1.dp)
             .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.06f)),
     )

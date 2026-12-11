@@ -4,15 +4,22 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.site.SiteCapabilities
 import io.github.mangi.eta.agent.web.WebToolsRuntimeConfig
 import io.github.mangi.eta.core.AppStrings
 import io.github.mangi.eta.data.datastore.SettingsDataStore
+import io.github.mangi.eta.data.model.CustomEndpoint
+import io.github.mangi.eta.data.model.CustomWebFetchConfig
+import io.github.mangi.eta.data.model.CustomWebImageConfig
+import io.github.mangi.eta.data.model.CustomWebSearchConfig
 import io.github.mangi.eta.data.model.DeepSeekWebConfig
 import io.github.mangi.eta.data.model.ProviderSourceTypes
+import io.github.mangi.eta.data.model.WebToolBackend
 import io.github.mangi.eta.data.model.WebToolsCredentials
 import io.github.mangi.eta.data.model.WebToolsSettings
 import io.github.mangi.eta.data.provider.BuiltinProviders
 import io.github.mangi.eta.data.provider.ProviderSourceRegistry
+import java.net.URI
 import java.security.KeyStore
 import java.util.Base64
 import javax.crypto.Cipher
@@ -21,6 +28,9 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
@@ -30,11 +40,144 @@ internal object WebToolsSettingsRepository {
     private const val KEYSTORE_ALIAS = "eta_web_tools_credentials_v1"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    fun settingsFlow(): Flow<WebToolsSettings> = SettingsDataStore.webToolsSettingsFlow()
+    /**
+     * 老配置只有一份接口，迁移时给它一个固定 id：固定值才能让后续的改名/改配置落回同一份，
+     * 随机 id 每次读取都会多出一份新的。名字是随端点存盘的数据，不是界面文案，所以不走 strings.xml。
+     */
+    private val settingsWriteMutex = Mutex()
+    private val credentialsWriteMutex = Mutex()
 
-    suspend fun settings(): WebToolsSettings = SettingsDataStore.webToolsSettings()
+    private data class LegacyEndpoint(val id: String, val name: String, val capability: String)
+
+    private val LEGACY_ENDPOINT_IDS: Set<String> get() = LEGACY_ENDPOINTS.mapTo(mutableSetOf()) { it.id }
+
+    private val LEGACY_ENDPOINTS = listOf(
+        LegacyEndpoint("legacy-search", "默认搜索", SiteCapabilities.WEB_SEARCH),
+        LegacyEndpoint("legacy-fetch", "默认读取", SiteCapabilities.FETCH_URL),
+        LegacyEndpoint("legacy-image", "默认搜图", SiteCapabilities.SEARCH_IMAGES),
+    )
+
+    fun settingsFlow(): Flow<WebToolsSettings> = SettingsDataStore.webToolsSettingsFlow().map(::normalized)
+
+    suspend fun settings(): WebToolsSettings = normalized(SettingsDataStore.webToolsSettings())
 
     suspend fun save(settings: WebToolsSettings) = SettingsDataStore.setWebToolsSettings(settings)
+
+    /**
+     * 事务式改设置：读-改-写必须串行。
+     *
+     * 界面与模型工具各写各的时候，后写者会用旧列表覆盖前一份新接口——用户看到"刚存的接口没了"。
+     */
+    suspend fun updateSettings(transform: (WebToolsSettings) -> WebToolsSettings): WebToolsSettings =
+        settingsWriteMutex.withLock {
+            val next = transform(settings())
+            SettingsDataStore.setWebToolsSettings(next)
+            next
+        }
+
+    /** 事务式改凭据：同样要串行，否则会抹掉别人刚写的接口密钥。 */
+    suspend fun updateCredentials(
+        context: Context,
+        transform: (WebToolsCredentials) -> WebToolsCredentials,
+    ): WebToolsCredentials = credentialsWriteMutex.withLock {
+        val next = transform(credentials(context))
+        saveCredentials(context, next)
+        next
+    }
+
+    fun endpointsFor(settings: WebToolsSettings, capability: String): List<CustomEndpoint> =
+        normalized(settings).endpoints.filter { it.capability == capability }
+
+    fun activeEndpoint(settings: WebToolsSettings, capability: String): CustomEndpoint? =
+        activeEndpointOf(normalized(settings), capability)
+
+    /**
+     * 新增或覆盖一份端点；[CustomEndpoint.id] 为空时按能力前缀生成。
+     *
+     * 该能力此前没有任何端点时顺手选中它：刚建完却不生效，用户会以为没保存成功。
+     */
+    fun upsertEndpoint(settings: WebToolsSettings, endpoint: CustomEndpoint): WebToolsSettings {
+        val current = normalized(settings)
+        val id = endpoint.id.trim().ifBlank { generateEndpointId(endpoint.capability, current.endpoints) }
+        // legacy-* 端点的能力由 id 定：允许改能力的话，同一份配置会挂到别的能力的老字段上，读回就串了。
+        val capability = LEGACY_ENDPOINTS.firstOrNull { it.id == id }?.capability ?: endpoint.capability
+        val merged = endpoint.copy(id = id, capability = capability, name = endpoint.name.trim())
+        val endpoints = if (current.endpoints.any { it.id == id }) {
+            current.endpoints.map { if (it.id == id) merged else it }
+        } else {
+            current.endpoints + merged
+        }
+        var next = current.copy(endpoints = endpoints)
+        // 别名端点只能经老字段读回：不写回去，下次读取就被老字段重建覆盖，这次编辑等于白做。
+        if (LEGACY_ENDPOINTS.any { it.id == id }) next = writeLegacyField(next, merged)
+        val selected = selectedId(current, capability)
+        val keepSelected = endpoints.any { it.id == selected && it.capability == capability }
+        next = withSelectedId(next, capability, if (keepSelected) selected else id)
+        return normalized(next)
+    }
+
+    /**
+     * 删一份端点；删的是当前生效那份就退到该能力第一份，一份不剩则退回内置。
+     */
+    fun deleteEndpoint(
+        settings: WebToolsSettings,
+        capability: String,
+        endpointId: String,
+    ): WebToolsSettings {
+        val current = normalized(settings)
+        if (current.endpoints.none { it.id == endpointId && it.capability == capability }) return current
+        val remaining = current.endpoints.filterNot { it.id == endpointId }
+        val selected = selectedId(current, capability)
+        val nextId = if (selected == endpointId) {
+            remaining.firstOrNull { it.capability == capability }?.id.orEmpty()
+        } else {
+            selected
+        }
+        var next = current.copy(endpoints = remaining)
+        next = withSelectedId(next, capability, nextId)
+        // 别名端点必须连老字段一起删：老字段还留着地址，下次读取会把它当成一份新端点合成回来。
+        if (LEGACY_ENDPOINTS.any { it.id == endpointId }) next = clearLegacyField(next, capability)
+        if (nextId.isBlank()) next = withBackend(next, capability, WebToolBackend.BUILTIN)
+        return normalized(next)
+    }
+
+    fun selectEndpoint(settings: WebToolsSettings, capability: String, endpointId: String): WebToolsSettings {
+        val current = normalized(settings)
+        require(current.endpoints.any { it.id == endpointId && it.capability == capability }) {
+            "能力 $capability 没有端点 $endpointId，先 upsertEndpoint 再选中"
+        }
+        return normalized(withSelectedId(current, capability, endpointId))
+    }
+
+    /**
+     * 列表里显示的名字：没起名就用地址的 host，两个不同接口至少要能分开。
+     *
+     * 空标签在列表里就是一格空白，所以解析不出 host 时退回能力名，不返回空串。
+     */
+    fun endpointName(endpoint: CustomEndpoint): String {
+        val named = endpoint.name.trim()
+        if (named.isNotEmpty()) return named
+        val host = hostOf(endpoint.url)
+        if (host.isNotEmpty()) return host
+        return when (endpoint.capability) {
+            SiteCapabilities.WEB_SEARCH -> "自定义搜索"
+            SiteCapabilities.FETCH_URL -> "自定义读取"
+            SiteCapabilities.SEARCH_IMAGES -> "自定义搜图"
+            else -> "自定义接口"
+        }
+    }
+
+    /** 地址里常带 {{query}} 这类占位符，URI 会直接拒绝；解析不了就按第一个斜杠切，别为个花括号把名字丢掉。 */
+    private fun hostOf(url: String): String {
+        val raw = url.trim()
+        if (raw.isEmpty()) return ""
+        runCatching { URI(raw).host }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        return raw.substringAfter("://", raw)
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore(':')
+            .trim()
+    }
 
     suspend fun credentials(context: Context): WebToolsCredentials = withContext(Dispatchers.IO) {
         val encoded = context.applicationContext
@@ -45,8 +188,10 @@ internal object WebToolsSettingsRepository {
             require(bytes.size > 12)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, bytes, 0, 12))
-            json.decodeFromString<WebToolsCredentials>(
-                cipher.doFinal(bytes, 12, bytes.size - 12).toString(Charsets.UTF_8),
+            normalizedCredentials(
+                json.decodeFromString<WebToolsCredentials>(
+                    cipher.doFinal(bytes, 12, bytes.size - 12).toString(Charsets.UTF_8),
+                ),
             )
         } catch (_: Exception) {
             throw WebToolsCredentialsUnavailable()
@@ -99,20 +244,275 @@ internal object WebToolsSettingsRepository {
             configuredDeepSeekUrl.isNotEmpty() -> configuredDeepSeekUrl
             else -> DeepSeekWebConfig.DEFAULT_BASE_URL
         }
+        // 这里把"当前生效的那份端点"解析成运行时要的配置；ConfigurableWebBackends / ImageSearchTools
+        // 照旧读 customSearch / customFetch / customImage，不必知道有多份配置。
+        val search = activeEndpointOf(settings, SiteCapabilities.WEB_SEARCH)
+        val fetch = activeEndpointOf(settings, SiteCapabilities.FETCH_URL)
+        val image = activeEndpointOf(settings, SiteCapabilities.SEARCH_IMAGES)
+        // 没有生效端点时完全走老路径，行为与只有单份配置时一致。
+        val searchKey = search?.let { endpointApiKey(credentials, it) } ?: credentials.customSearchApiKey.trim()
+        val fetchKey = fetch?.let { endpointApiKey(credentials, it) } ?: credentials.customFetchApiKey.trim()
+        val imageKey = image?.let { endpointApiKey(credentials, it) } ?: credentials.customImageApiKey.trim()
         WebToolsRuntimeConfig(
             searchBackend = settings.searchBackend,
             fetchBackend = settings.fetchBackend,
             deepSeekBaseUrl = deepSeekBaseUrl,
             deepSeekApiKey = deepSeekApiKey,
-            customSearch = settings.customSearch,
-            customSearchApiKey = credentials.customSearchApiKey.trim(),
-            customFetch = settings.customFetch,
-            customFetchApiKey = credentials.customFetchApiKey.trim(),
+            customSearch = search?.toSearchConfig() ?: settings.customSearch,
+            customSearchApiKey = searchKey,
+            customFetch = fetch?.toFetchConfig() ?: settings.customFetch,
+            customFetchApiKey = fetchKey,
             imageBackend = settings.imageBackend,
-            customImage = settings.customImage,
-            customImageApiKey = credentials.customImageApiKey.trim(),
+            customImage = image?.toImageConfig() ?: settings.customImage,
+            customImageApiKey = imageKey,
         )
     }
+
+    /**
+     * 读路径的统一入口：把"老的一份配置"补成端点列表，并把三个生效指针指到真实存在的端点。
+     *
+     * 迁移不落盘——读一次设置就写一次盘会让每个读取方都变成写入方，而老写入方（web_config 工具、
+     * 旧界面）只写 customXxx 字段，落盘还得多维护一套同步。所以 legacy-* 端点每次读取都从老字段
+     * 重建：老字段改了什么，运行时立刻拿到什么。
+     */
+    /** 读路径统一迁移入口；公开出来是为了让纯逻辑测试能覆盖迁移规则，不改盘。 */
+    fun normalized(settings: WebToolsSettings): WebToolsSettings {
+        val legacyDerived = LEGACY_ENDPOINTS.mapNotNull { legacyEndpointOf(settings, it) }
+        val endpoints = if (settings.endpoints.isEmpty()) {
+            legacyDerived
+        } else {
+            settings.endpoints.mapNotNull { stored ->
+                if (LEGACY_ENDPOINTS.none { it.id == stored.id }) return@mapNotNull stored
+                val derived = legacyDerived.firstOrNull { it.id == stored.id } ?: return@mapNotNull null
+                derived.copy(name = stored.name.ifBlank { derived.name })
+            }
+        }
+        val next = settings.copy(
+            endpoints = endpoints,
+            searchEndpointId = resolveEndpointId(endpoints, settings.searchEndpointId, SiteCapabilities.WEB_SEARCH),
+            fetchEndpointId = resolveEndpointId(endpoints, settings.fetchEndpointId, SiteCapabilities.FETCH_URL),
+            imageEndpointId = resolveEndpointId(endpoints, settings.imageEndpointId, SiteCapabilities.SEARCH_IMAGES),
+        )
+        // 设置流每帧都会走这里：已经是规范形态就原样返回，别每次新建一份对象让 Compose 白重绘。
+        return if (next == settings) settings else next
+    }
+
+    /** 指针指向不存在的端点（外部改坏、并发删除）时按"该能力第一份"收敛，与 activeEndpoint 的取值保持一致。 */
+    private fun resolveEndpointId(endpoints: List<CustomEndpoint>, current: String, capability: String): String {
+        val ids = endpoints.filter { it.capability == capability }.map { it.id }
+        val trimmed = current.trim()
+        return if (trimmed in ids) trimmed else ids.firstOrNull().orEmpty()
+    }
+
+    /** 老字段里填了地址才有这份端点；没地址就不合成，避免列表里出现一份打不出去的接口。 */
+    private fun legacyEndpointOf(settings: WebToolsSettings, spec: LegacyEndpoint): CustomEndpoint? =
+        when (spec.capability) {
+            SiteCapabilities.WEB_SEARCH -> settings.customSearch
+                .takeIf { it.url.isNotBlank() }
+                ?.let { search ->
+                    CustomEndpoint(
+                        id = spec.id,
+                        name = spec.name,
+                        capability = spec.capability,
+                        method = search.method,
+                        url = search.url,
+                        headersText = search.headersText,
+                        bodyTemplate = search.bodyTemplate,
+                        resultsPath = search.resultsPath,
+                        titleField = search.titleField,
+                        urlField = search.urlField,
+                        snippetField = search.snippetField,
+                    )
+                }
+
+            SiteCapabilities.FETCH_URL -> settings.customFetch
+                .takeIf { it.url.isNotBlank() }
+                ?.let { fetch ->
+                    CustomEndpoint(
+                        id = spec.id,
+                        name = spec.name,
+                        capability = spec.capability,
+                        method = fetch.method,
+                        url = fetch.url,
+                        headersText = fetch.headersText,
+                        bodyTemplate = fetch.bodyTemplate,
+                        contentField = fetch.contentField,
+                        titleField = fetch.titleField,
+                    )
+                }
+
+            SiteCapabilities.SEARCH_IMAGES -> settings.customImage
+                .takeIf { it.url.isNotBlank() }
+                ?.let { image ->
+                    CustomEndpoint(
+                        id = spec.id,
+                        name = spec.name,
+                        capability = spec.capability,
+                        method = image.method,
+                        url = image.url,
+                        headersText = image.headersText,
+                        bodyTemplate = image.bodyTemplate,
+                        resultsPath = image.resultsPath,
+                        imageField = image.imageField,
+                        thumbField = image.thumbField,
+                        pageField = image.pageField,
+                        titleField = image.titleField,
+                    )
+                }
+
+            else -> null
+        }
+
+    /** 该能力当前生效的那份；指针失效时退到第一份，不能让"有端点却解析不出配置"。 */
+    private fun activeEndpointOf(settings: WebToolsSettings, capability: String): CustomEndpoint? {
+        val candidates = settings.endpoints.filter { it.capability == capability }
+        if (candidates.isEmpty()) return null
+        val selected = selectedId(settings, capability)
+        return candidates.firstOrNull { it.id == selected } ?: candidates.first()
+    }
+
+    private fun selectedId(settings: WebToolsSettings, capability: String): String = when (capability) {
+        SiteCapabilities.WEB_SEARCH -> settings.searchEndpointId
+        SiteCapabilities.FETCH_URL -> settings.fetchEndpointId
+        SiteCapabilities.SEARCH_IMAGES -> settings.imageEndpointId
+        else -> ""
+    }.trim()
+
+    private fun withSelectedId(settings: WebToolsSettings, capability: String, id: String): WebToolsSettings =
+        when (capability) {
+            SiteCapabilities.WEB_SEARCH -> settings.copy(searchEndpointId = id)
+            SiteCapabilities.FETCH_URL -> settings.copy(fetchEndpointId = id)
+            SiteCapabilities.SEARCH_IMAGES -> settings.copy(imageEndpointId = id)
+            else -> settings
+        }
+
+    private fun withBackend(
+        settings: WebToolsSettings,
+        capability: String,
+        backend: WebToolBackend,
+    ): WebToolsSettings = when (capability) {
+        SiteCapabilities.WEB_SEARCH -> settings.copy(searchBackend = backend)
+        SiteCapabilities.FETCH_URL -> settings.copy(fetchBackend = backend)
+        SiteCapabilities.SEARCH_IMAGES -> settings.copy(imageBackend = backend)
+        else -> settings
+    }
+
+    private fun clearLegacyField(settings: WebToolsSettings, capability: String): WebToolsSettings =
+        when (capability) {
+            SiteCapabilities.WEB_SEARCH -> settings.copy(customSearch = CustomWebSearchConfig())
+            SiteCapabilities.FETCH_URL -> settings.copy(customFetch = CustomWebFetchConfig())
+            SiteCapabilities.SEARCH_IMAGES -> settings.copy(customImage = CustomWebImageConfig())
+            else -> settings
+        }
+
+    private fun writeLegacyField(settings: WebToolsSettings, endpoint: CustomEndpoint): WebToolsSettings =
+        when (endpoint.capability) {
+            SiteCapabilities.WEB_SEARCH -> settings.copy(customSearch = endpoint.toSearchConfig())
+            SiteCapabilities.FETCH_URL -> settings.copy(customFetch = endpoint.toFetchConfig())
+            SiteCapabilities.SEARCH_IMAGES -> settings.copy(customImage = endpoint.toImageConfig())
+            else -> settings
+        }
+
+    /**
+     * 这份端点用哪个密钥：端点自己的优先，没有再按能力回退到老字段。
+     */
+    /**
+     * 只认这份接口自己的密钥。
+     *
+     * 以前会回落到老字段：新建接口第一次请求就带着别家厂商的 key，而且"清空密钥"等于没清。
+     * 老配置的密钥由 [normalizedCredentials] 在读取时挂到 legacy 端点的 id 上，不需要这条回落。
+     */
+    fun endpointApiKey(credentials: WebToolsCredentials, endpoint: CustomEndpoint): String {
+        val own = credentials.endpointApiKeys[endpoint.id].orEmpty().trim()
+        if (own.isNotEmpty()) return own
+        // legacy 端点代表"老配置里那一份"：老配置只有一个密钥，直接读老字段，
+        // 不往 map 里复制一份——复制后删端点会复活，清密钥也清不掉。
+        if (endpoint.id in LEGACY_ENDPOINT_IDS) return legacyApiKeyOf(credentials, endpoint.capability)
+        return ""
+    }
+
+    /** 改一份接口的密钥：legacy 端点写老字段，其余写 map。清空时两边都清，避免清不掉。 */
+    fun withEndpointApiKey(
+        credentials: WebToolsCredentials,
+        endpointId: String,
+        capability: String,
+        key: String,
+    ): WebToolsCredentials {
+        val value = key.trim()
+        val keys = credentials.endpointApiKeys.toMutableMap()
+        if (value.isEmpty()) keys.remove(endpointId) else keys.put(endpointId, value)
+        val next = credentials.copy(endpointApiKeys = keys)
+        if (endpointId !in LEGACY_ENDPOINT_IDS) return next
+        return when (capability) {
+            SiteCapabilities.WEB_SEARCH -> next.copy(customSearchApiKey = value)
+            SiteCapabilities.FETCH_URL -> next.copy(customFetchApiKey = value)
+            SiteCapabilities.SEARCH_IMAGES -> next.copy(customImageApiKey = value)
+            else -> next
+        }
+    }
+
+    private fun legacyApiKeyOf(credentials: WebToolsCredentials, capability: String): String =
+        when (capability) {
+            SiteCapabilities.WEB_SEARCH -> credentials.customSearchApiKey
+            SiteCapabilities.FETCH_URL -> credentials.customFetchApiKey
+            SiteCapabilities.SEARCH_IMAGES -> credentials.customImageApiKey
+            else -> ""
+        }.trim()
+
+    /**
+     * 老 key 不进 map：注入进去之后任何一次保存都会把它落盘成第二份，
+     * 删端点会复活、清密钥清不掉。legacy 端点由 [endpointApiKey] 直接读老字段。
+     */
+    private fun normalizedCredentials(credentials: WebToolsCredentials): WebToolsCredentials = credentials
+
+    /** id 只能含小写字母数字与短横线；时间戳打底保证同毫秒连续新建也不撞，撞了就加序号，绝不复用别人的 id。 */
+    private fun generateEndpointId(capability: String, existing: List<CustomEndpoint>): String {
+        val prefix = when (capability) {
+            SiteCapabilities.WEB_SEARCH -> "search"
+            SiteCapabilities.FETCH_URL -> "fetch"
+            SiteCapabilities.SEARCH_IMAGES -> "image"
+            else -> "endpoint"
+        }
+        val taken = existing.mapTo(mutableSetOf()) { it.id }
+        val base = "$prefix-${System.currentTimeMillis().toString(36)}"
+        if (base !in taken) return base
+        var index = 2
+        while ("$base-$index" in taken) index++
+        return "$base-$index"
+    }
+
+    private fun CustomEndpoint.toSearchConfig(): CustomWebSearchConfig = CustomWebSearchConfig(
+        method = method,
+        url = url,
+        headersText = headersText,
+        bodyTemplate = bodyTemplate.ifBlank { CustomWebSearchConfig.DEFAULT_BODY_TEMPLATE },
+        resultsPath = resultsPath.ifBlank { CustomWebSearchConfig.DEFAULT_RESULTS_PATH },
+        titleField = titleField.ifBlank { CustomWebSearchConfig.DEFAULT_TITLE_FIELD },
+        urlField = urlField.ifBlank { CustomWebSearchConfig.DEFAULT_URL_FIELD },
+        snippetField = snippetField.ifBlank { CustomWebSearchConfig.DEFAULT_SNIPPET_FIELD },
+    )
+
+    private fun CustomEndpoint.toFetchConfig(): CustomWebFetchConfig = CustomWebFetchConfig(
+        method = method,
+        url = url,
+        headersText = headersText,
+        bodyTemplate = bodyTemplate.ifBlank { CustomWebFetchConfig.DEFAULT_BODY_TEMPLATE },
+        // 留空有语义（直接取响应原文），填默认值会让老配置升级后从"取原文"变成"取 JSON 的 content 字段"。
+        contentField = contentField,
+        titleField = titleField.ifBlank { CustomWebFetchConfig.DEFAULT_TITLE_FIELD },
+    )
+
+    private fun CustomEndpoint.toImageConfig(): CustomWebImageConfig = CustomWebImageConfig(
+        method = method,
+        url = url,
+        headersText = headersText,
+        bodyTemplate = bodyTemplate.ifBlank { CustomWebImageConfig.DEFAULT_BODY_TEMPLATE },
+        resultsPath = resultsPath.ifBlank { CustomWebImageConfig.DEFAULT_RESULTS_PATH },
+        imageField = imageField.ifBlank { CustomWebImageConfig.DEFAULT_IMAGE_FIELD },
+        thumbField = thumbField.ifBlank { CustomWebImageConfig.DEFAULT_THUMB_FIELD },
+        pageField = pageField.ifBlank { CustomWebImageConfig.DEFAULT_PAGE_FIELD },
+        titleField = titleField.ifBlank { CustomWebImageConfig.DEFAULT_TITLE_FIELD },
+    )
 
     @Synchronized
     private fun secretKey(): SecretKey {

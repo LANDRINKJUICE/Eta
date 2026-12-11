@@ -493,6 +493,59 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-11（十二）：联网能力合并与自定义接口多份保存
+
+**这一轮解决什么**
+
+以前「站点」「网页搜索与读取」是两套入口，搜索/读取的自定义配置只有一份，换接口就把旧地址冲掉；
+搜图完全没有自定义；AI 也没有正规工具去改这些配置。
+
+**入口合并**
+
+设置里只剩一个「联网能力」入口，一级是 2×2 宫格（搜索 / 网页读取 / 搜图 / 站点），二级页每能力一张。
+旧「网页搜索与读取」页与其路由删除，字段全部搬进二级页。
+
+**自定义接口改成多份**
+
+| 项 | 说明 |
+|---|---|
+| 数据结构 | `WebToolsSettings.endpoints: List<CustomEndpoint>` + `searchEndpointId` / `fetchEndpointId` / `imageEndpointId` |
+| 密钥 | `WebToolsCredentials.endpointApiKeys`，按接口 id 存 |
+| 交互 | 点一行立刻生效（乐观高亮，失败回滚）；新建存成新的一份；保存带 id 则更新；删除生效项自动切剩余第一份，全删回内置；有未保存修改先确认 |
+| 迁移 | 老的单份配置在读路径合成 `legacy-search` / `legacy-fetch` / `legacy-image`，升级不丢 |
+| 运行时 | `resolveRuntimeConfig` 只解析当前生效那份，`AgentWebTools` / `ImageSearchTools` 不需要知道有多份 |
+
+**搜图自定义后端**
+
+新增 `imageBackend` 与 `customImage`：按配置发请求、按 `results_path` 与图片字段解析、复用现有下载与图集卡片；
+内置 Bing 行为不变；配置错误返回 `IMAGE_CONFIG_INCOMPLETE` / `IMAGE_CONFIG_INVALID` / `IMAGE_BACKEND_UNSUPPORTED`。
+
+**AI 自服务工具**
+
+`web_search_config` / `fetch_url_config` / `search_images_config`，`action` 为
+`status` / `list` / `set` / `use` / `delete` / `clear`；密钥只写不读，回显遮蔽 URL 查询串、请求体模板与敏感请求头；
+占位符按各能力运行时实际替换规则校验。加上既有的 `capability_list` / `capability_bind` / `capability_unbind` / `capability_test`，
+AI 可以自己换接口、切来源、验证，也能绑站点接管要登录/签名的接口。
+
+**修掉的既有缺陷**
+
+| 缺陷 | 后果 |
+|---|---|
+| 导出漏 `expected_status` / `successCriteria` | 绑定能力时静默抹掉站点的断言配置 |
+| `encode → parse` 往返把空 `steps`/`flow` 写成 `[]` 再被解析器拒绝 | 绑定能力、站点编辑器保存、`site_read → site_update` 全部失败 |
+| 绑定先清后校验 | 失败时把原能力清成内置且不恢复 |
+| 没有本地定义文件时改写会把 `sign_secret` 明文写盘 | 密钥离开代码库 |
+| 停用站点仍可被接管 | 能力整体 `SITE_DISABLED` 且不回落内置 |
+| `tool_name` 撞内置工具名 | 目录出现同名两份，自定义操作永远调不到 |
+| 测试连接对非站点来源显示写死样例 | 选自定义却报 DeepSeek 401 |
+| 一级宫格搜图不反映后端；「内置」文案写错 | 搜图切自定义仍显示内置 Bing，读取页站点副标题写成搜索 |
+| CI 只跑 preset 包 | 站点测试从未执行，长期假绿 |
+
+**测试**
+
+`SiteOperationTest` 补 encode→parse 往返、空数组容忍、撞名拦截、`sign_secret` 不落盘；
+`CustomImageSearchTest` 覆盖自定义搜图解析与错误分支；`ToolRegistrationAuditTest` 保证写死的常规工具四处注册。
+
 ### 2026-12-08（十一）：站点接口扩展与 token/action/翻页
 
 **新增能力**

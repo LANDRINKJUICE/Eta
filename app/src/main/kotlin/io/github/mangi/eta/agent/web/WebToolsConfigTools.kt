@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.web
 
 import android.content.Context
 import io.github.mangi.eta.agent.site.SiteCapabilities
+import io.github.mangi.eta.data.model.CustomEndpoint
 import io.github.mangi.eta.data.model.CustomWebFetchConfig
 import io.github.mangi.eta.data.model.CustomWebImageConfig
 import io.github.mangi.eta.data.model.CustomWebSearchConfig
@@ -20,9 +21,10 @@ import org.json.JSONObject
  * 让模型自己管理三个网页能力的自定义接口配置。
  *
  * 与设置页共用同一份 Repository：模型写完后界面立刻看到，界面改完后 status 读到的也是同一份。
- * 密钥走独立的加密凭据存储，status 只回布尔；写盘与回读失败都带 code / stage / 原因。
- * 用户填的密钥值一律不回显：api_key 只写不读，url 查询串、body_template 敏感字段、敏感请求头
- * 在 status 与失败信息里都打码——模型上下文里出现过一次，就等于把密钥交出去了。
+ * 每个能力可以存多份具名接口（CustomEndpoint），其中一份生效；status/list 只回 id、名字、
+ * 遮蔽后的地址与布尔密钥状态，正文与请求头只在生效接口的 custom 里出现，且同样遮蔽。
+ * 密钥走独立的加密凭据存储：旧字段按能力一份、接口级按 endpoint_id 一份，一律只写不读。
+ * 写盘与回读失败都带 code / stage / 原因，不做静默降级。
  */
 internal object WebToolsConfigTools {
     const val SEARCH = "web_search_config"
@@ -32,11 +34,32 @@ internal object WebToolsConfigTools {
     val names: Set<String> = setOf(SEARCH, FETCH, IMAGES)
 
     private const val STATUS = "status"
+    private const val LIST = "list"
     private const val SET = "set"
+    private const val USE = "use"
+    private const val DELETE = "delete"
     private const val CLEAR = "clear"
+
+    /** 顺序就是报错里给模型的清单顺序：读现状 → 列清单 → 写 / 切 / 删 → 清空。 */
+    private val ACTIONS = listOf(STATUS, LIST, SET, USE, DELETE, CLEAR)
+
+    /** 只接受 action 的 action：其余字段传进来必须报错，否则 clear 会被当成 delete 用掉。 */
+    private val META_FIELDS = setOf("action")
+
+    /** 只接受 action + endpoint_id 的 action。 */
+    private val ENDPOINT_ID_FIELDS = setOf("action", "endpoint_id")
+
+    /** 只随 status 的 custom 块出现的字段：list 要撤掉整块，不能留下半截遮蔽标记。 */
+    private val CUSTOM_FIELDS = listOf(
+        "custom", "custom_source",
+        "url_masked", "url_note", "body_masked", "body_note", "headers_masked", "headers_note",
+    )
+
     private const val MAX_FIELD_NAME_CHARS = 128
     private const val MAX_TEMPLATE_CHARS = 16_000
     private const val MAX_KEY_CHARS = 2_048
+    private const val MAX_NAME_CHARS = 64
+    private const val MAX_ID_CHARS = 64
 
     /** 模板里的 {{…}} 占位符；校验前代入探针值，运行时只会替换白名单里的那几个。 */
     private val PLACEHOLDER = Regex("\\{\\{[^{}]*}}")
@@ -75,12 +98,17 @@ internal object WebToolsConfigTools {
         var action = ""
         try {
             action = optionalText(args, "action")?.trim()?.lowercase(Locale.ROOT)
-                ?: throw invalid("action 必填：status / set / clear")
+                ?: throw invalid("action 必填：${ACTIONS.joinToString(" / ")}")
+            // 所有 action 都先过字段校验：status 带 api_key 曾经静默成功，密钥就这么丢了。
+            rejectUnknownFields(tool, action, args)
             when (action) {
                 STATUS -> snapshot(context, tool, action, readState(context))
+                LIST -> listing(context, tool, action)
                 SET -> update(context, tool, action, args)
+                USE -> switchTo(context, tool, action, args)
+                DELETE -> remove(context, tool, action, args)
                 CLEAR -> reset(context, tool, action)
-                else -> throw invalid("action 只能是 status / set / clear，当前是「$action」")
+                else -> throw invalid("action 只能是 ${ACTIONS.joinToString(" / ")}，当前是「$action」")
             }
         } catch (problem: ConfigFailure) {
             failure(tool, action, problem.code, problem.stage, problem.message.orEmpty())
@@ -92,116 +120,224 @@ internal object WebToolsConfigTools {
         }
     }
 
+    /**
+     * 列表只回清单：要看某一份的完整字段，先 use 它再 status。
+     * 模型拿不到别的接口的 body，就不会把一份接口的正文抄进另一份。
+     */
+    private suspend fun listing(context: Context, tool: String, action: String): JSONObject =
+        snapshot(context, tool, action, readState(context)).apply {
+            // 带 custom 的那几个字段（含遮蔽标记）跟着 custom 一起撤掉，否则会出现"有遮蔽说明却没有内容"。
+            CUSTOM_FIELDS.forEach { field -> remove(field) }
+            put("note", "以上是该能力已保存的接口；body、请求头与遮蔽标记只在 status 里给，展示当前生效接口。")
+        }
+
     private suspend fun update(context: Context, tool: String, action: String, args: JSONObject): JSONObject {
-        rejectUnknownFields(tool, args)
-        val draft = parseDraft(tool, args) ?: throw invalid("set 时必须给 url（完整 HTTP(S) 地址）")
-        val current = read("设置") { WebToolsSettingsRepository.settings() }
-        val stored = read("凭据") { WebToolsSettingsRepository.credentials(context) }
-        val keyField = keyField(tool)
-        var keyWritten = false
-        if (draft.apiKey != null) {
-            val credentials = when (tool) {
-                SEARCH -> stored.copy(customSearchApiKey = draft.apiKey)
-                FETCH -> stored.copy(customFetchApiKey = draft.apiKey)
-                else -> stored.copy(customImageApiKey = draft.apiKey)
+        val capability = capability(tool)
+        val draft = parseDraft(tool, args)
+        val requestedId = optionalText(args, "endpoint_id")?.trim()?.takeIf { it.isNotEmpty() }
+        val requestedName = optionalText(args, "name")?.trim()?.takeIf { it.isNotEmpty() }
+        if (requestedId == null && draft.url == null) {
+            throw invalid("set 新建接口时必须给 url（完整 HTTP(S) 地址）；要改已有接口请带 endpoint_id")
+        }
+        if (requestedId != null && !draft.hasConfig && draft.apiKey == null && requestedName == null) {
+            throw invalid("set 没有任何要改的字段；只想切换生效接口请用 action=use，只改名请带 name")
+        }
+        // 读-改-写走事务：两次 set 交错时，后写者会用旧列表覆盖前一份刚存的新接口。
+        val next = persist("settings") {
+            WebToolsSettingsRepository.updateSettings { settings ->
+                val existing = WebToolsSettingsRepository.endpointsFor(settings, capability)
+                val target = requestedId?.let { id ->
+                    existing.firstOrNull { it.id == id } ?: throw missingEndpoint(id, existing, settings)
+                }
+                val base = target ?: seedEndpoint(tool, capability)
+                val merged = base.copy(
+                    id = target?.id.orEmpty(),
+                    method = draft.method ?: base.method,
+                    url = draft.url ?: base.url,
+                    headersText = draft.headersText ?: base.headersText,
+                    bodyTemplate = draft.bodyTemplate ?: base.bodyTemplate,
+                    resultsPath = draft.resultsPath ?: base.resultsPath,
+                    titleField = draft.titleField ?: base.titleField,
+                    urlField = draft.urlField ?: base.urlField,
+                    snippetField = draft.snippetField ?: base.snippetField,
+                    contentField = draft.contentField ?: base.contentField,
+                    imageField = draft.imageField ?: base.imageField,
+                    thumbField = draft.thumbField ?: base.thumbField,
+                    pageField = draft.pageField ?: base.pageField,
+                )
+                val knownIds = existing.map { it.id }.toSet()
+                val renamed = merged.copy(name = endpointName(requestedName, target, existing, merged))
+                val upserted = WebToolsSettingsRepository.upsertEndpoint(settings, renamed)
+                // 新建时 id 由仓库生成，只能在返回结果里认回来：认不回就不能往错 id 挂密钥。
+                val written = upserted.endpoints.firstOrNull {
+                    if (target == null) it.id !in knownIds else it.id == target.id
+                } ?: throw ConfigFailure(
+                    "WEB_CONFIG_UNWRITABLE",
+                    "settings",
+                    "保存后没能在设置里找回这份接口（$tool），密钥未写入；重试同一组参数即可",
+                )
+                WebToolsSettingsRepository.selectEndpoint(upserted, capability, written.id)
+                    .withBackend(tool, WebToolBackend.CUSTOM)
             }
-            persist("credentials") { WebToolsSettingsRepository.saveCredentials(context, credentials) }
-            keyWritten = true
         }
-        val settings = when (tool) {
-            SEARCH -> current.copy(
-                searchBackend = WebToolBackend.CUSTOM,
-                customSearch = current.customSearch.copy(
-                    method = draft.method ?: current.customSearch.method,
-                    url = draft.url,
-                    headersText = draft.headersText ?: current.customSearch.headersText,
-                    bodyTemplate = draft.bodyTemplate ?: current.customSearch.bodyTemplate,
-                    resultsPath = draft.resultsPath ?: current.customSearch.resultsPath,
-                    titleField = draft.titleField ?: current.customSearch.titleField,
-                    urlField = draft.urlField ?: current.customSearch.urlField,
-                    snippetField = draft.snippetField ?: current.customSearch.snippetField,
-                ),
+        val updated = WebToolsSettingsRepository.activeEndpoint(next, capability)
+            ?: throw ConfigFailure(
+                "WEB_CONFIG_UNWRITABLE",
+                "settings",
+                "接口没有落在生效位（$tool），密钥未写入；重试同一组参数即可",
             )
-            FETCH -> current.copy(
-                fetchBackend = WebToolBackend.CUSTOM,
-                customFetch = current.customFetch.copy(
-                    method = draft.method ?: current.customFetch.method,
-                    url = draft.url,
-                    headersText = draft.headersText ?: current.customFetch.headersText,
-                    bodyTemplate = draft.bodyTemplate ?: current.customFetch.bodyTemplate,
-                    contentField = draft.contentField ?: current.customFetch.contentField,
-                    titleField = draft.titleField ?: current.customFetch.titleField,
-                ),
-            )
-            else -> current.copy(
-                imageBackend = WebToolBackend.CUSTOM,
-                customImage = current.customImage.copy(
-                    method = draft.method ?: current.customImage.method,
-                    url = draft.url,
-                    headersText = draft.headersText ?: current.customImage.headersText,
-                    bodyTemplate = draft.bodyTemplate ?: current.customImage.bodyTemplate,
-                    resultsPath = draft.resultsPath ?: current.customImage.resultsPath,
-                    imageField = draft.imageField ?: current.customImage.imageField,
-                    thumbField = draft.thumbField ?: current.customImage.thumbField,
-                    pageField = draft.pageField ?: current.customImage.pageField,
-                    titleField = draft.titleField ?: current.customImage.titleField,
-                ),
-            )
-        }
-        try {
-            persist("settings") { WebToolsSettingsRepository.save(settings) }
-        } catch (problem: ConfigFailure) {
-            // 凭据先落盘：失败时明确说出哪一半写进去了，重试同一组参数即可补齐。
-            val detail = if (keyWritten) "；$keyField 已写入，接口配置未写入，重试同一组参数即可补齐" else ""
-            throw ConfigFailure(problem.code, problem.stage, problem.message.orEmpty() + detail)
+        var keyNote = ""
+        val apiKey = draft.apiKey
+        if (apiKey != null) {
+            keyNote = try {
+                // 写密钥也走事务与同一个入口：legacy 接口要顺带写老字段，清空要两边一起清。
+                persist("credentials") {
+                    WebToolsSettingsRepository.updateCredentials(context) { credentials ->
+                        WebToolsSettingsRepository.withEndpointApiKey(credentials, updated.id, capability, apiKey)
+                    }
+                }
+                // 传空串是"清密钥"，回"已写入"就是假话。
+                if (apiKey.isBlank()) "密钥已清除。" else "密钥已写入（只写不读）。"
+            } catch (problem: ConfigFailure) {
+                // 配置已经在盘上了：必须点名 id，模型带 endpoint_id 重试只补密钥，不必重写整份接口。
+                throw ConfigFailure(
+                    problem.code,
+                    problem.stage,
+                    "接口「${WebToolsSettingsRepository.endpointName(updated)}」（${updated.id}）已保存，但密钥未写入：" +
+                        "${problem.message.orEmpty()}；带 endpoint_id=${updated.id} 和 api_key 重试即可只补密钥",
+                )
+            }
         }
         return snapshot(context, tool, action, readState(context)).apply {
-            put("updated_fields", JSONArray(allowedFields(tool).filter(args::has)))
-            put("note", "已切到自定义接口；未传的字段保持原值。${sitePriorityNote(context, tool)}")
+            put("endpoint_id", updated.id)
+            put("endpoint_name", WebToolsSettingsRepository.endpointName(updated))
+            put("created", requestedId == null)
+            put("updated_fields", JSONArray(allowedFields(tool).filter { it != "action" && args.has(it) }))
+            put("note", buildString {
+                append(if (requestedId == null) "已新建接口「" else "已更新接口「")
+                append(WebToolsSettingsRepository.endpointName(updated))
+                append("」（${updated.id}）并设为生效；未传的字段")
+                append(if (requestedId == null) "取该能力默认值。" else "保持原值。")
+                append(keyNote)
+                append(sitePriorityNote(context, tool))
+            })
+        }
+    }
+
+    /** 只切生效项，不动配置：改字段用 set，别为了切换顺手重写一份接口。 */
+    private suspend fun switchTo(context: Context, tool: String, action: String, args: JSONObject): JSONObject {
+        val capability = capability(tool)
+        val endpointId = requireEndpointId(action, args)
+        val next = persist("settings") {
+            WebToolsSettingsRepository.updateSettings { settings ->
+                val existing = WebToolsSettingsRepository.endpointsFor(settings, capability)
+                val target = existing.firstOrNull { it.id == endpointId }
+                    ?: throw missingEndpoint(endpointId, existing, settings)
+                WebToolsSettingsRepository.selectEndpoint(settings, capability, target.id)
+                    .withBackend(tool, WebToolBackend.CUSTOM)
+            }
+        }
+        val active = WebToolsSettingsRepository.activeEndpoint(next, capability)
+            ?: throw ConfigFailure("WEB_CONFIG_UNWRITABLE", "settings", "切换后没有生效接口（$tool）；请重试")
+        val name = WebToolsSettingsRepository.endpointName(active)
+        return snapshot(context, tool, action, readState(context)).apply {
+            put("endpoint_id", endpointId)
+            put("endpoint_name", name)
+            put("note", "已切换到接口「$name」（$endpointId），配置未改。${sitePriorityNote(context, tool)}")
+        }
+    }
+
+    private suspend fun remove(context: Context, tool: String, action: String, args: JSONObject): JSONObject {
+        val capability = capability(tool)
+        val endpointId = requireEndpointId(action, args)
+        var removed: CustomEndpoint? = null
+        var wasActive = false
+        persist("settings") {
+            WebToolsSettingsRepository.updateSettings { settings ->
+                val existing = WebToolsSettingsRepository.endpointsFor(settings, capability)
+                val target = existing.firstOrNull { it.id == endpointId }
+                    ?: throw missingEndpoint(endpointId, existing, settings)
+                removed = target
+                wasActive = WebToolsSettingsRepository.activeEndpoint(settings, capability)?.id == endpointId
+                var after = WebToolsSettingsRepository.deleteEndpoint(settings, capability, endpointId)
+                if (WebToolsSettingsRepository.endpointsFor(after, capability).isEmpty()) {
+                    // 仓库删到空会自己回内置；这里再钉一次，免得后端停在 CUSTOM 指向一份不存在的接口。
+                    after = after.withBackend(tool, WebToolBackend.BUILTIN)
+                }
+                after
+            }
+        }
+        val deleted = removed ?: throw ConfigFailure(
+            "WEB_CONFIG_UNWRITABLE",
+            "settings",
+            "删除后没能确认被删的接口（$tool），密钥未清；请到设置页手动清除",
+        )
+        // 删掉的接口还要把它的密钥一起清：legacy 接口的密钥在老字段里，不清 status 会谎报"已配置"。
+        val keyNote = dropEndpointKey(context, capability, deleted)
+        val name = WebToolsSettingsRepository.endpointName(deleted)
+        return snapshot(context, tool, action, readState(context)).apply {
+            put("deleted_endpoint_id", endpointId)
+            put("deleted_endpoint_name", name)
+            put("was_active", wasActive)
+            put("note", buildString {
+                append("已删除接口「$name」（$endpointId）")
+                if (wasActive) append("，它原来是生效项，已自动切到剩余第一份；没有剩余则回内置来源")
+                append("。")
+                append(keyNote)
+                append(sitePriorityNote(context, tool))
+            })
         }
     }
 
     private suspend fun reset(context: Context, tool: String, action: String): JSONObject {
-        val settings = read("设置") { WebToolsSettingsRepository.settings() }
-        // 凭据解不开时不能让整个 clear 失败：密钥尽力清（读得到才清），配置与来源必须回到内置。
+        val capability = capability(tool)
+        val removed = mutableListOf<String>()
+        persist("settings") {
+            WebToolsSettingsRepository.updateSettings { settings ->
+                val existing = WebToolsSettingsRepository.endpointsFor(settings, capability)
+                removed.clear()
+                removed.addAll(existing.map { it.id })
+                // 逐份删走仓库：生效 id 的回落规则在仓库里，自己过滤 endpoints 会漏掉那份状态。
+                var after = settings
+                existing.forEach { after = WebToolsSettingsRepository.deleteEndpoint(after, capability, it.id) }
+                when (tool) {
+                    SEARCH -> after.copy(searchBackend = WebToolBackend.BUILTIN, customSearch = CustomWebSearchConfig())
+                    FETCH -> after.copy(fetchBackend = WebToolBackend.BUILTIN, customFetch = CustomWebFetchConfig())
+                    else -> after.copy(imageBackend = WebToolBackend.BUILTIN, customImage = CustomWebImageConfig())
+                }
+            }
+        }
+        // 凭据解不开时不能让整个 clear 失败：配置与来源已经回到内置，密钥尽力清并把原因带回去。
         var keySummary = "密钥已清"
         var keyCleared = false
-        val credentials = try {
-            read("凭据") { WebToolsSettingsRepository.credentials(context) }
+        try {
+            persist("credentials") {
+                WebToolsSettingsRepository.updateCredentials(context) { credentials ->
+                    var cleared = credentials
+                    // 接口没了密钥还在，等于把秘密留在加密存储里没人认领：按 id 逐个清，走同一个入口。
+                    removed.forEach { id ->
+                        cleared = WebToolsSettingsRepository.withEndpointApiKey(cleared, id, capability, "")
+                    }
+                    // 老字段单独清：可能只填了密钥没填地址，此时 legacy 接口根本没被合成出来。
+                    when (tool) {
+                        SEARCH -> cleared.copy(customSearchApiKey = "")
+                        FETCH -> cleared.copy(customFetchApiKey = "")
+                        else -> cleared.copy(customImageApiKey = "")
+                    }
+                }
+            }
+            keyCleared = true
         } catch (problem: ConfigFailure) {
             keySummary = "密钥未清（${problem.code}：${problem.message.orEmpty()}），请到设置页手动清除"
-            null
-        }
-        if (credentials != null) {
-            val cleared = when (tool) {
-                SEARCH -> credentials.copy(customSearchApiKey = "")
-                FETCH -> credentials.copy(customFetchApiKey = "")
-                else -> credentials.copy(customImageApiKey = "")
-            }
-            try {
-                persist("credentials") { WebToolsSettingsRepository.saveCredentials(context, cleared) }
-                keyCleared = true
-            } catch (problem: ConfigFailure) {
-                keySummary = "密钥未清（${problem.code}：${problem.message.orEmpty()}），请到设置页手动清除"
-            }
-        }
-        val next = when (tool) {
-            SEARCH -> settings.copy(searchBackend = WebToolBackend.BUILTIN, customSearch = CustomWebSearchConfig())
-            FETCH -> settings.copy(fetchBackend = WebToolBackend.BUILTIN, customFetch = CustomWebFetchConfig())
-            else -> settings.copy(imageBackend = WebToolBackend.BUILTIN, customImage = CustomWebImageConfig())
-        }
-        try {
-            persist("settings") { WebToolsSettingsRepository.save(next) }
-        } catch (problem: ConfigFailure) {
-            // 半写必须说清：密钥清了但配置还在，照着重试即可；不说清用户会以为全清了。
-            throw ConfigFailure(problem.code, problem.stage, "${problem.message.orEmpty()}；$keySummary，配置未清，可重试")
         }
         return snapshot(context, tool, action, readStateAfterClear(context)).apply {
             put("cleared", JSONArray().apply {
                 put("custom_config")
+                put("endpoints")
                 if (keyCleared) put("api_key")
             })
-            put("note", "已清空自定义接口配置并切回内置来源；$keySummary。${sitePriorityNote(context, tool)}")
+            put("deleted_endpoint_ids", JSONArray(removed.toList()))
+            put("note", "已删除 $capability 的全部 ${removed.size} 份已保存接口、清空自定义配置并切回内置来源；$keySummary。${sitePriorityNote(context, tool)}")
         }
     }
 
@@ -209,12 +345,21 @@ internal object WebToolsConfigTools {
     private fun snapshot(context: Context, tool: String, action: String, state: State): JSONObject {
         val capability = capability(tool)
         val provider = SiteCapabilities.providerOf(context, capability)
+        val active = WebToolsSettingsRepository.activeEndpoint(state.settings, capability)
+        // 生效接口存在时 custom 展示它而不是旧字段：模型读 status 是为了知道"现在跑的是什么"。
+        val custom = active?.let { endpointConfigJson(tool, it) } ?: legacyConfigJson(tool, state.settings)
+        val keyState = keyState(state, tool, active)
         val result = JSONObject()
             .put("ok", true)
             .put("tool", tool)
             .put("action", action)
             .put("capability", capability)
             .put("site_taken", provider != null)
+            .put("backend", backend(tool, state.settings).name)
+            .put("custom", custom)
+            .put("custom_source", if (active != null) "endpoint" else "legacy")
+            .put("api_key_configured", keyState.first)
+            .put("api_key_source", keyState.second)
         if (provider != null) {
             result.put(
                 "site",
@@ -228,29 +373,17 @@ internal object WebToolsConfigTools {
                     "该能力已被站点接管，内置配置不生效；请用能力工具解除接管，或在设置里解除。",
             )
         }
-        return when (tool) {
-            SEARCH -> result
-                .put("backend", state.settings.searchBackend.name)
-                .put("custom", customSearchJson(state.settings.customSearch))
-                .put("api_key_configured", keyConfigured(state) { it.customSearchApiKey })
-            FETCH -> result
-                .put("backend", state.settings.fetchBackend.name)
-                .put("custom", customFetchJson(state.settings.customFetch))
-                .put("api_key_configured", keyConfigured(state) { it.customFetchApiKey })
-            else -> result
-                .put("backend", state.settings.imageBackend.name)
-                .put("custom", customImageJson(state.settings.customImage))
-                .put("api_key_configured", keyConfigured(state) { it.customImageApiKey })
-        }.also { json ->
+        return result.also { json ->
             state.credentialsProblem?.let { json.put("api_key_note", "凭据读取失败，无法确认密钥状态：$it") }
-            val custom = json.getJSONObject("custom")
-            val url = custom.optString("url")
-            val body = custom.optString("body_template")
-            val headers = custom.optString("headers_text")
+            attachEndpoints(json, state, tool, capability, active)
+            val customJson = json.getJSONObject("custom")
+            val url = customJson.optString("url")
+            val body = customJson.optString("body_template")
+            val headers = customJson.optString("headers_text")
             val maskedUrl = maskUrl(url)
             val maskedBody = maskBodyTemplate(body)
             val maskedHeaders = maskHeaders(headers)
-            custom.put("url", maskedUrl).put("body_template", maskedBody).put("headers_text", maskedHeaders)
+            customJson.put("url", maskedUrl).put("body_template", maskedBody).put("headers_text", maskedHeaders)
             if (maskedUrl != url) {
                 json.put("url_masked", true)
                     .put("url_note", "url 的查询参数值已用 *** 遮蔽；不要把遮蔽值原样写回，改地址请重新给完整 url。")
@@ -265,6 +398,101 @@ internal object WebToolsConfigTools {
             }
         }
     }
+
+    /**
+     * 接口清单：id 与名字用来操作，url 只给遮蔽值，字段只给映射摘要（键名与值），密钥只给布尔。
+     * body 与 headers 只在 status 的 custom 里出现，这样模型没法把一份接口的正文抄进另一份。
+     */
+    private fun attachEndpoints(
+        json: JSONObject,
+        state: State,
+        tool: String,
+        capability: String,
+        active: CustomEndpoint?,
+    ) {
+        val saved = WebToolsSettingsRepository.endpointsFor(state.settings, capability)
+        val activeId = active?.id
+        json.put("endpoint_count", saved.size)
+            .put("active_endpoint_id", activeId ?: JSONObject.NULL)
+            .put("endpoints", JSONArray().apply {
+                saved.forEach { endpoint -> put(endpointJson(tool, endpoint, activeId, state.credentials)) }
+            })
+        if (activeId != null && saved.none { it.id == activeId }) {
+            // 生效 id 指向一份已经不在列表里的接口：与其让模型猜，不如直说这份清单和生效状态对不上。
+            json.put("endpoint_note", "active_endpoint_id=$activeId 不在本能力的接口清单里，请到设置页重新选一份。")
+        }
+    }
+
+    private fun endpointJson(
+        tool: String,
+        endpoint: CustomEndpoint,
+        activeId: String?,
+        credentials: WebToolsCredentials?,
+    ): JSONObject {
+        val maskedUrl = maskUrl(endpoint.url)
+        return JSONObject()
+            .put("id", endpoint.id)
+            // 仓库的 endpointName 兜底成域名：存的名字是空的时候，这里与设置页显示保持一致。
+            .put("name", WebToolsSettingsRepository.endpointName(endpoint))
+            .put("method", endpoint.method.name)
+            .put("url", maskedUrl)
+            .put("url_masked", maskedUrl != endpoint.url)
+            .put("active", endpoint.id == activeId)
+            .put("fields", fieldsJson(tool, endpoint))
+            .put("has_headers", endpoint.headersText.isNotBlank())
+            .put("has_body", endpoint.bodyTemplate.isNotBlank())
+            .put(
+                "api_key_configured",
+                credentials?.let { WebToolsSettingsRepository.endpointApiKey(it, endpoint).isNotBlank() }
+                    ?: JSONObject.NULL,
+            )
+    }
+
+    /** 字段摘要：只看「这份接口把 JSON 的哪几个键映射到哪」，不含 body 与请求头内容。 */
+    private fun fieldsJson(tool: String, endpoint: CustomEndpoint): JSONObject = when (tool) {
+        SEARCH -> JSONObject()
+            .put("results_path", endpoint.resultsPath)
+            .put("title_field", endpoint.titleField)
+            .put("url_field", endpoint.urlField)
+            .put("snippet_field", endpoint.snippetField)
+        FETCH -> JSONObject()
+            .put("content_field", endpoint.contentField)
+            .put("title_field", endpoint.titleField)
+        else -> JSONObject()
+            .put("results_path", endpoint.resultsPath)
+            .put("image_field", endpoint.imageField)
+            .put("thumb_field", endpoint.thumbField)
+            .put("page_field", endpoint.pageField)
+            .put("title_field", endpoint.titleField)
+    }
+
+    private fun legacyConfigJson(tool: String, settings: WebToolsSettings): JSONObject = when (tool) {
+        SEARCH -> customSearchJson(settings.customSearch)
+        FETCH -> customFetchJson(settings.customFetch)
+        else -> customImageJson(settings.customImage)
+    }
+
+    /** 与 legacyConfigJson 的键完全一致：模型不用为「生效的是接口还是旧字段」换一套读法。 */
+    private fun endpointConfigJson(tool: String, endpoint: CustomEndpoint): JSONObject = JSONObject()
+        .put("method", endpoint.method.name)
+        .put("url", endpoint.url)
+        .put("headers_text", endpoint.headersText)
+        .put("body_template", endpoint.bodyTemplate)
+        .apply {
+            when (tool) {
+                SEARCH -> put("results_path", endpoint.resultsPath)
+                    .put("title_field", endpoint.titleField)
+                    .put("url_field", endpoint.urlField)
+                    .put("snippet_field", endpoint.snippetField)
+                FETCH -> put("content_field", endpoint.contentField)
+                    .put("title_field", endpoint.titleField)
+                else -> put("results_path", endpoint.resultsPath)
+                    .put("image_field", endpoint.imageField)
+                    .put("thumb_field", endpoint.thumbField)
+                    .put("page_field", endpoint.pageField)
+                    .put("title_field", endpoint.titleField)
+            }
+        }
 
     private fun customSearchJson(config: CustomWebSearchConfig): JSONObject = JSONObject()
         .put("method", config.method.name)
@@ -295,27 +523,26 @@ internal object WebToolsConfigTools {
         .put("page_field", config.pageField)
         .put("title_field", config.titleField)
 
-    private fun parseDraft(tool: String, args: JSONObject): Draft? {
-        val url = optionalText(args, "url")?.let { validateUrl(tool, it) } ?: return null
-        return Draft(
-            method = optionalText(args, "method")?.let(::validateMethod),
-            url = url,
-            headersText = optionalText(args, "headers_text")?.let(::validateHeaders),
-            bodyTemplate = optionalText(args, "body_template")?.let { validateBodyTemplate(tool, it) },
-            resultsPath = optionalText(args, "results_path")?.let { validateFieldName("results_path", it) },
-            titleField = optionalText(args, "title_field")?.let { validateFieldName("title_field", it) },
-            urlField = optionalText(args, "url_field")?.let { validateFieldName("url_field", it) },
-            snippetField = optionalText(args, "snippet_field")?.let { validateFieldName("snippet_field", it) },
-            contentField = optionalText(args, "content_field")?.let { validateFieldName("content_field", it) },
-            imageField = optionalText(args, "image_field")?.let { validateFieldName("image_field", it) },
-            thumbField = optionalText(args, "thumb_field")?.let { validateFieldName("thumb_field", it) },
-            pageField = optionalText(args, "page_field")?.let { validateFieldName("page_field", it) },
-            apiKey = optionalText(args, "api_key")?.let { limitedText("api_key", it, MAX_KEY_CHARS) },
-        )
-    }
+    private fun parseDraft(tool: String, args: JSONObject): Draft = Draft(
+        method = optionalText(args, "method")?.let(::validateMethod),
+        // url 在「改已有接口」时可省：只想换名字或补 body 时逼着重发一遍地址没有意义。
+        url = optionalText(args, "url")?.let { validateUrl(tool, it) },
+        headersText = optionalText(args, "headers_text")?.let(::validateHeaders),
+        bodyTemplate = optionalText(args, "body_template")?.let { validateBodyTemplate(tool, it) },
+        resultsPath = optionalText(args, "results_path")?.let { validateFieldName("results_path", it) },
+        titleField = optionalText(args, "title_field")?.let { validateFieldName("title_field", it) },
+        urlField = optionalText(args, "url_field")?.let { validateFieldName("url_field", it) },
+        snippetField = optionalText(args, "snippet_field")?.let { validateFieldName("snippet_field", it) },
+        contentField = optionalText(args, "content_field")?.let { validateFieldName("content_field", it) },
+        imageField = optionalText(args, "image_field")?.let { validateFieldName("image_field", it) },
+        thumbField = optionalText(args, "thumb_field")?.let { validateFieldName("thumb_field", it) },
+        pageField = optionalText(args, "page_field")?.let { validateFieldName("page_field", it) },
+        apiKey = optionalText(args, "api_key")?.let { limitedText("api_key", it, MAX_KEY_CHARS) },
+    )
 
     private fun validateUrl(tool: String, raw: String): String {
         val value = raw.trim()
+        if (value.isEmpty()) throw invalid("url 不能为空；不想改就别传这个字段")
         rejectUnknownPlaceholders(tool, "url", value)
         val probe = PLACEHOLDER.replace(value.replace("{{url}}", "https://example.com"), "eta")
         val failure = runCatching { WebHttpTransport.validateUrl(probe) }.exceptionOrNull()
@@ -388,6 +615,17 @@ internal object WebToolsConfigTools {
         return limitedText("headers_text", raw, MAX_TEMPLATE_CHARS)
     }
 
+    private fun validateName(raw: String): String {
+        val value = raw.trim()
+        if (value.length > MAX_NAME_CHARS) {
+            throw invalid("name 不能超过 $MAX_NAME_CHARS 个字符，当前是 ${value.length}")
+        }
+        if (value.any { it.isISOControl() }) {
+            throw invalid("name 不能包含换行或控制字符，当前是「${value.take(40)}」")
+        }
+        return value
+    }
+
     private fun limitedText(name: String, raw: String, max: Int): String {
         if (raw.length > max) throw invalid("$name 不能超过 $max 个字符，当前是 ${raw.length}")
         return raw
@@ -436,30 +674,193 @@ internal object WebToolsConfigTools {
         }
     }
 
-    /** 凭据读不出来时不能谎报"没配密钥"：用 null 表示未知，由 api_key_note 说明原因。 */
-    private fun keyConfigured(state: State, key: (WebToolsCredentials) -> String): Any =
-        state.credentials?.let { key(it).isNotBlank() } ?: JSONObject.NULL
+    /**
+     * 生效接口有密钥才算"已配置"：运行时只认当前生效那份的密钥，老配置由 legacy 接口直接读老字段。
+     * 没有生效接口（从没存过 / 刚清空）时，老字段才是这台机器配没配密钥的答案。
+     */
+    private fun keyState(state: State, tool: String, active: CustomEndpoint?): Pair<Any, String> {
+        val credentials = state.credentials ?: return JSONObject.NULL to "unknown"
+        if (active != null) {
+            val key = WebToolsSettingsRepository.endpointApiKey(credentials, active)
+            if (key.isNotBlank()) {
+                // 自己的 map 里有值才算 endpoint，否则就是从老字段读出来的。
+                val own = credentials.endpointApiKeys[active.id].orEmpty().isNotBlank()
+                return true to if (own) "endpoint" else "legacy"
+            }
+            return false to "none"
+        }
+        return if (legacyKey(credentials, tool).isNotBlank()) true to "legacy" else false to "none"
+    }
 
-    private fun rejectUnknownFields(tool: String, args: JSONObject) {
+    private fun legacyKey(credentials: WebToolsCredentials, tool: String): String = when (tool) {
+        SEARCH -> credentials.customSearchApiKey
+        FETCH -> credentials.customFetchApiKey
+        else -> credentials.customImageApiKey
+    }
+
+    /**
+     * 删掉接口后清它的密钥：legacy 接口的密钥存在老字段里，必须走同一个入口才能两边都清掉，
+     * 否则 status 会照着老字段谎报"已配置"。
+     */
+    private suspend fun dropEndpointKey(context: Context, capability: String, endpoint: CustomEndpoint): String {
+        var hadKey = false
+        return try {
+            persist("credentials") {
+                WebToolsSettingsRepository.updateCredentials(context) { credentials ->
+                    hadKey = WebToolsSettingsRepository.endpointApiKey(credentials, endpoint).isNotBlank()
+                    WebToolsSettingsRepository.withEndpointApiKey(credentials, endpoint.id, capability, "")
+                }
+            }
+            if (hadKey) "该接口的密钥已一并清除。" else ""
+        } catch (problem: ConfigFailure) {
+            "该接口的密钥未清（${problem.code}：${problem.message.orEmpty()}），请到设置页手动清除。"
+        }
+    }
+
+    /**
+     * 新建接口的底子：字段取该能力的默认值（body 模板、结果路径、字段名）。
+     * 不继承上一份接口：把别人家的请求头带进新接口，等于把 A 的密钥发给 B。
+     */
+    private fun seedEndpoint(tool: String, capability: String): CustomEndpoint = when (tool) {
+        SEARCH -> {
+            val config = CustomWebSearchConfig()
+            CustomEndpoint(
+                capability = capability,
+                method = config.method,
+                headersText = config.headersText,
+                bodyTemplate = config.bodyTemplate,
+                resultsPath = config.resultsPath,
+                titleField = config.titleField,
+                urlField = config.urlField,
+                snippetField = config.snippetField,
+            )
+        }
+        FETCH -> {
+            val config = CustomWebFetchConfig()
+            CustomEndpoint(
+                capability = capability,
+                method = config.method,
+                headersText = config.headersText,
+                bodyTemplate = config.bodyTemplate,
+                contentField = config.contentField,
+                titleField = config.titleField,
+            )
+        }
+        else -> {
+            val config = CustomWebImageConfig()
+            CustomEndpoint(
+                capability = capability,
+                method = config.method,
+                headersText = config.headersText,
+                bodyTemplate = config.bodyTemplate,
+                resultsPath = config.resultsPath,
+                titleField = config.titleField,
+                imageField = config.imageField,
+                thumbField = config.thumbField,
+                pageField = config.pageField,
+            )
+        }
+    }
+
+    /**
+     * 名字：显式给的必须唯一，没给就按接口域名生成（仓库的 endpointName 兜底），撞名再加序号。
+     * 两份接口同名在清单里分不出谁是谁，所以不传 name 也不留空。
+     */
+    private fun endpointName(
+        requested: String?,
+        target: CustomEndpoint?,
+        saved: List<CustomEndpoint>,
+        candidate: CustomEndpoint,
+    ): String {
+        if (requested != null) {
+            val name = validateName(requested)
+            val clash = saved.firstOrNull { it.name == name && it.id != target?.id }
+            if (clash != null) {
+                throw invalid("已有同名接口「${clash.name}」（${clash.id}）；换个名字，或带 endpoint_id 直接改那一份")
+            }
+            return name
+        }
+        if (target != null) return target.name.ifBlank { WebToolsSettingsRepository.endpointName(target) }
+        val base = WebToolsSettingsRepository.endpointName(candidate)
+        var name = base
+        var index = 2
+        while (saved.any { it.name == name }) {
+            name = "$base $index"
+            index++
+        }
+        return name
+    }
+
+    private fun missingEndpoint(endpointId: String, saved: List<CustomEndpoint>, settings: WebToolsSettings): ConfigFailure {
+        val other = settings.endpoints.firstOrNull { it.id == endpointId }
+        val detail = if (other != null) {
+            "该 id 属于能力「${other.capability}」，不是本能力的接口"
+        } else if (saved.isEmpty()) {
+            "本能力还没有已保存的接口，先用 action=set 新建一份"
+        } else {
+            "本能力已有 ${saved.joinToString("、") { "${it.name}（${it.id}）" }}"
+        }
+        return invalid("接口不存在：$endpointId；$detail")
+    }
+
+    private fun requireEndpointId(action: String, args: JSONObject): String {
+        val raw = optionalText(args, "endpoint_id")?.trim().orEmpty()
+        if (raw.isEmpty()) throw invalid("$action 需要 endpoint_id；先 action=list 看已保存接口的 id")
+        if (raw.length > MAX_ID_CHARS) throw invalid("endpoint_id 不能超过 $MAX_ID_CHARS 个字符，当前是 ${raw.length}")
+        return raw
+    }
+
+    private fun backend(tool: String, settings: WebToolsSettings): WebToolBackend = when (tool) {
+        SEARCH -> settings.searchBackend
+        FETCH -> settings.fetchBackend
+        else -> settings.imageBackend
+    }
+
+    private fun WebToolsSettings.withBackend(tool: String, value: WebToolBackend): WebToolsSettings = when (tool) {
+        SEARCH -> copy(searchBackend = value)
+        FETCH -> copy(fetchBackend = value)
+        else -> copy(imageBackend = value)
+    }
+
+    private fun rejectUnknownFields(tool: String, action: String, args: JSONObject) {
         val allowed = allowedFields(tool)
         val unknown = args.keys().asSequence().filter { it !in allowed }.toList()
         if (unknown.isNotEmpty()) {
             throw invalid("未知字段 ${unknown.joinToString(", ")}；$tool 只接受 ${allowed.joinToString(", ")}")
         }
+        val accepted = fieldsFor(action, tool)
+        val ignored = args.keys().asSequence().filter { it !in accepted }.toList()
+        if (ignored.isNotEmpty()) {
+            // 静默忽略最坏：模型以为 clear 只删了一份，实际把全部接口删了。
+            throw invalid("$action 不接受字段 ${ignored.joinToString(", ")}；只接受 ${accepted.joinToString(", ")}${actionHint(action)}")
+        }
+    }
+
+    private fun fieldsFor(action: String, tool: String): Set<String> = when (action) {
+        STATUS, LIST, CLEAR -> META_FIELDS
+        USE, DELETE -> ENDPOINT_ID_FIELDS
+        else -> allowedFields(tool).toSet()
+    }
+
+    private fun actionHint(action: String): String = when (action) {
+        CLEAR -> "；只删一份请用 action=delete 带 endpoint_id"
+        USE, DELETE -> "；配置字段用 action=set 改"
+        LIST, STATUS -> "；写配置用 action=set"
+        else -> ""
     }
 
     private fun allowedFields(tool: String): List<String> = when (tool) {
         SEARCH -> listOf(
-            "action", "method", "url", "headers_text", "body_template",
+            "action", "endpoint_id", "name", "method", "url", "headers_text", "body_template",
             "results_path", "title_field", "url_field", "snippet_field", "api_key",
         )
         FETCH -> listOf(
-            "action", "method", "url", "headers_text", "body_template",
+            "action", "endpoint_id", "name", "method", "url", "headers_text", "body_template",
             "content_field", "title_field", "api_key",
         )
         else -> listOf(
-            "action", "method", "url", "headers_text", "body_template", "results_path",
-            "image_field", "thumb_field", "page_field", "title_field", "api_key",
+            "action", "endpoint_id", "name", "method", "url", "headers_text", "body_template",
+            "results_path", "image_field", "thumb_field", "page_field", "title_field", "api_key",
         )
     }
 
@@ -467,12 +868,6 @@ internal object WebToolsConfigTools {
         SEARCH -> SiteCapabilities.WEB_SEARCH
         FETCH -> SiteCapabilities.FETCH_URL
         else -> SiteCapabilities.SEARCH_IMAGES
-    }
-
-    private fun keyField(tool: String): String = when (tool) {
-        SEARCH -> "customSearchApiKey"
-        FETCH -> "customFetchApiKey"
-        else -> "customImageApiKey"
     }
 
     /** 站点接管后这些配置不会被使用；每次返回都提醒，免得模型以为改完就生效。 */
@@ -506,6 +901,9 @@ internal object WebToolsConfigTools {
         block()
     } catch (cancelled: CancellationException) {
         throw cancelled
+    } catch (problem: ConfigFailure) {
+        // 事务里抛出的校验失败要原样带出去，不能被改写成"保存失败"。
+        throw problem
     } catch (error: Exception) {
         throw ConfigFailure("WEB_CONFIG_UNWRITABLE", stage, "保存${label(stage)}（$stage）失败：${describe(error)}")
     }
@@ -544,7 +942,7 @@ internal object WebToolsConfigTools {
 
     private data class Draft(
         val method: WebHttpMethod?,
-        val url: String,
+        val url: String?,
         val headersText: String?,
         val bodyTemplate: String?,
         val resultsPath: String?,
@@ -556,7 +954,13 @@ internal object WebToolsConfigTools {
         val thumbField: String?,
         val pageField: String?,
         val apiKey: String?,
-    )
+    ) {
+        /** set 带 endpoint_id 时至少要改一个字段，否则「什么都没改」会被误读成更新成功。 */
+        val hasConfig: Boolean
+            get() = method != null || url != null || headersText != null || bodyTemplate != null ||
+                resultsPath != null || titleField != null || urlField != null || snippetField != null ||
+                contentField != null || imageField != null || thumbField != null || pageField != null
+    }
 
     private class ConfigFailure(
         val code: String,
