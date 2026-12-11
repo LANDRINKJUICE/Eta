@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,11 @@ internal fun CapabilityDetailScreen(
     val hue = capability.hue
     val probeKeyword = stringResource(R.string.capability_test_probe_keyword)
     val activeSource = pendingSource ?: state.selectedSource
+    // 乐观选中后要收敛：落盘成功（磁盘已一致）或失败（回滚）时都回到磁盘真值。
+    LaunchedEffect(state.selectedSource, state.failure) {
+        val pending = pendingSource ?: return@LaunchedEffect
+        if (pending == state.selectedSource || state.failure != null) pendingSource = null
+    }
     // 表单有未保存修改时测的是磁盘上的旧配置：测试必须拦下来，不能让结果卡替旧配置背书。
     val formNeedsSave = activeSource != null && activeSource.hasEndpointForm() &&
         (form.saving || form.hasUnsavedChanges)
@@ -122,18 +128,14 @@ internal fun CapabilityDetailScreen(
                             testBlocked = false
                             // 未配置的来源先进入"待配置"：只展开表单，不改生效来源。
                             // 已配置的来源点一下就切换，失败时界面与表单一起留在原位。
+                            // 点一下圆点必须立刻动：先乐观选中，落盘在后面；失败再回滚。
+                            pendingSource = source
                             val ready = when (source) {
                                 CapabilitySource.DeepSeek -> state.deepSeekConfigured
                                 CapabilitySource.Custom -> state.customConfigured
                                 else -> true
                             }
-                            if (ready) {
-                                pendingSource = null
-                                state.select(source)
-                            } else {
-                                pendingSource = source
-                                state.clearResult()
-                            }
+                            if (ready) state.select(source) else state.clearResult()
                         },
                         showDivider = false,
                         warning = when (currentEndpoint) {
@@ -159,11 +161,10 @@ internal fun CapabilityDetailScreen(
                     tagColor = hue,
                     onClick = {
                         testBlocked = false
+                        pendingSource = CapabilitySource.Sites
                         if (state.selectedSiteId == null) {
-                            pendingSource = CapabilitySource.Sites
                             state.clearResult()
                         } else {
-                            pendingSource = null
                             state.select(CapabilitySource.Sites)
                         }
                     },
@@ -189,7 +190,6 @@ internal fun CapabilityDetailScreen(
                             text = stringResource(
                                 R.string.capability_pending_notice,
                                 activeSource?.title(capability).orEmpty(),
-                                state.selectedSource?.title(capability).orEmpty(),
                             ),
                             color = StatusWarning,
                             modifier = Modifier.padding(horizontal = 16.dp).padding(top = 14.dp),
