@@ -48,9 +48,7 @@ internal fun CapabilityDetailScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state = remember(capability) { CapabilityDetailState(context, scope, capability) }
-    val form = remember(capability) {
-        if (capability == CapabilityKind.Image) null else CapabilityEndpointFormState(context, scope, capability)
-    }
+    val form = remember(capability) { CapabilityEndpointFormState(context, scope, capability) }
     var pendingSource by remember(capability) { mutableStateOf<CapabilitySource?>(null) }
     val hue = capability.hue
     val probeKeyword = stringResource(R.string.capability_test_probe_keyword)
@@ -105,7 +103,7 @@ internal fun CapabilityDetailScreen(
                     CapabilityRow(
                         selected = selected,
                         hue = hue,
-                        title = source.title(),
+                        title = source.title(capability),
                         summary = source.summary(capability),
                         showDivider = index > 0,
                         tag = when {
@@ -144,7 +142,7 @@ internal fun CapabilityDetailScreen(
             }
         }
 
-        if (form != null && activeSource != null && activeSource.hasEndpointForm()) {
+        if (activeSource != null && activeSource.hasEndpointForm()) {
             if (!form.loaded) {
                 form.message?.let { message ->
                     item(key = "form_load_failure") {
@@ -162,7 +160,8 @@ internal fun CapabilityDetailScreen(
                             when {
                                 activeSource == CapabilitySource.DeepSeek -> R.string.capability_row_deepseek
                                 capability == CapabilityKind.Search -> R.string.web_tools_group_custom_search
-                                else -> R.string.web_tools_group_custom_fetch
+                                capability == CapabilityKind.Read -> R.string.web_tools_group_custom_fetch
+                                else -> R.string.web_tools_group_custom_image
                             },
                         ),
                     )
@@ -188,8 +187,10 @@ internal fun CapabilityDetailScreen(
                                     }
                                     else -> if (capability == CapabilityKind.Search) {
                                         R.string.web_tools_custom_search_note
-                                    } else {
+                                    } else if (capability == CapabilityKind.Read) {
                                         R.string.web_tools_custom_fetch_note
+                                    } else {
+                                        R.string.web_tools_custom_image_note
                                     }
                                 },
                             ),
@@ -295,9 +296,11 @@ private fun CapabilitySource.hasEndpointForm(): Boolean =
     this == CapabilitySource.DeepSeek || this == CapabilitySource.Custom
 
 @Composable
-private fun CapabilitySource.title(): String = stringResource(
+private fun CapabilitySource.title(capability: CapabilityKind): String = stringResource(
     when (this) {
-        CapabilitySource.BuiltinBing -> R.string.capability_row_builtin_bing
+        // 同一个来源枚举被三个能力共用：搜图内置是 Bing，搜索内置是 DuckDuckGo。
+        CapabilitySource.BuiltinBing ->
+            if (capability == CapabilityKind.Image) R.string.capability_row_builtin_image else R.string.capability_row_builtin_bing
         CapabilitySource.BuiltinRead -> R.string.capability_row_builtin
         CapabilitySource.DeepSeek -> R.string.capability_row_deepseek
         CapabilitySource.Custom -> R.string.capability_row_custom
@@ -313,9 +316,16 @@ private fun CapabilitySource.summary(capability: CapabilityKind): String = strin
         CapabilitySource.BuiltinRead -> R.string.capability_sub_builtin_read
         CapabilitySource.DeepSeek -> R.string.capability_sub_deepseek
         CapabilitySource.Custom ->
-            if (capability == CapabilityKind.Read) R.string.capability_sub_custom_read else R.string.capability_sub_custom_search
-        CapabilitySource.Sites ->
-            if (capability == CapabilityKind.Image) R.string.capability_sub_image_sites else R.string.capability_sub_search_sites
+            when (capability) {
+                CapabilityKind.Search -> R.string.capability_sub_custom_search
+                CapabilityKind.Read -> R.string.capability_sub_custom_read
+                CapabilityKind.Image -> R.string.capability_sub_custom_image
+            }
+        CapabilitySource.Sites -> when (capability) {
+            CapabilityKind.Search -> R.string.capability_sub_search_sites
+            CapabilityKind.Read -> R.string.capability_sub_read_sites
+            CapabilityKind.Image -> R.string.capability_sub_image_sites
+        }
     },
 )
 
@@ -421,7 +431,7 @@ private fun CustomFields(form: CapabilityEndpointFormState, capability: Capabili
                 onChange = { form.edit(settings.copy(customSearch = config.copy(snippetField = it.trim()))) },
             )
         }
-    } else {
+    } else if (capability == CapabilityKind.Read) {
         val config = settings.customFetch
         GlassDropdownPreference(
             title = stringResource(R.string.web_tools_http_method),
@@ -470,6 +480,72 @@ private fun CustomFields(form: CapabilityEndpointFormState, capability: Capabili
                 label = stringResource(R.string.web_tools_title_field),
                 value = config.titleField,
                 onChange = { form.edit(settings.copy(customFetch = config.copy(titleField = it.trim()))) },
+            )
+        }
+    } else {
+        val config = settings.customImage
+        GlassDropdownPreference(
+            title = stringResource(R.string.web_tools_http_method),
+            items = methods,
+            selectedIndex = config.method.ordinal,
+            backdrop = currentGlassOverlayBackdrop(),
+            onSelectedIndexChange = { index ->
+                WebHttpMethod.entries.getOrNull(index)?.let { method ->
+                    form.edit(settings.copy(customImage = config.copy(method = method)))
+                }
+            },
+        )
+        CapabilityFormColumn {
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_endpoint_url),
+                value = config.url,
+                onChange = { form.edit(settings.copy(customImage = config.copy(url = it.trim()))) },
+            )
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_api_key_optional),
+                value = credentials.customImageApiKey,
+                secret = true,
+                onChange = { form.editCredentials(credentials.copy(customImageApiKey = it.trim())) },
+            )
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_custom_headers),
+                value = config.headersText,
+                singleLine = false,
+                onChange = { form.edit(settings.copy(customImage = config.copy(headersText = it))) },
+            )
+            // GET 不发请求体，模板显示出来也不会生效。
+            if (config.method == WebHttpMethod.POST) {
+                SettingsTextField(
+                    label = stringResource(R.string.web_tools_body_template),
+                    value = config.bodyTemplate,
+                    singleLine = false,
+                    onChange = { form.edit(settings.copy(customImage = config.copy(bodyTemplate = it))) },
+                )
+            }
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_results_path),
+                value = config.resultsPath,
+                onChange = { form.edit(settings.copy(customImage = config.copy(resultsPath = it.trim()))) },
+            )
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_image_field),
+                value = config.imageField,
+                onChange = { form.edit(settings.copy(customImage = config.copy(imageField = it.trim()))) },
+            )
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_thumb_field),
+                value = config.thumbField,
+                onChange = { form.edit(settings.copy(customImage = config.copy(thumbField = it.trim()))) },
+            )
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_page_field),
+                value = config.pageField,
+                onChange = { form.edit(settings.copy(customImage = config.copy(pageField = it.trim()))) },
+            )
+            SettingsTextField(
+                label = stringResource(R.string.web_tools_title_field),
+                value = config.titleField,
+                onChange = { form.edit(settings.copy(customImage = config.copy(titleField = it.trim()))) },
             )
         }
     }

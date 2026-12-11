@@ -91,7 +91,7 @@ internal class CapabilityDetailState(
         customConfigured = when (capability) {
             CapabilityKind.Search -> next.customSearchConfigured
             CapabilityKind.Read -> next.customFetchConfigured
-            CapabilityKind.Image -> false
+            CapabilityKind.Image -> next.customImageConfigured
         }
         sites = next.sites.filter { operationFor(it) != null }
         val boundSite = next.takenSite[capabilityName]
@@ -143,7 +143,6 @@ internal class CapabilityDetailState(
         }
         // 先清掉站点接管，否则内置来源会被遮蔽。
         SiteCapabilityBinding.bind(context, capabilityName, null, null)
-        if (capability == CapabilityKind.Image) return
         val settings = WebToolsSettingsRepository.settings()
         val backend = when (source) {
             CapabilitySource.DeepSeek -> WebToolBackend.DEEPSEEK
@@ -151,18 +150,18 @@ internal class CapabilityDetailState(
             else -> WebToolBackend.BUILTIN
         }
         if (backend == WebToolBackend.CUSTOM) {
-            val configured = if (capability == CapabilityKind.Search) {
-                settings.customSearch.url.isNotBlank()
-            } else {
-                settings.customFetch.url.isNotBlank()
+            val configured = when (capability) {
+                CapabilityKind.Search -> settings.customSearch.url.isNotBlank()
+                CapabilityKind.Read -> settings.customFetch.url.isNotBlank()
+                CapabilityKind.Image -> settings.customImage.url.isNotBlank()
             }
             if (!configured) throw IllegalStateException("自定义接口还没填地址：先在下面填好并保存")
         }
         WebToolsSettingsRepository.save(
-            if (capability == CapabilityKind.Search) {
-                settings.copy(searchBackend = backend)
-            } else {
-                settings.copy(fetchBackend = backend)
+            when (capability) {
+                CapabilityKind.Search -> settings.copy(searchBackend = backend)
+                CapabilityKind.Read -> settings.copy(fetchBackend = backend)
+                CapabilityKind.Image -> settings.copy(imageBackend = backend)
             },
         )
     }
@@ -233,7 +232,11 @@ internal class CapabilityDetailState(
             CapabilitySource.Custom,
             CapabilitySource.Sites,
         )
-        CapabilityKind.Image -> listOf(CapabilitySource.BuiltinBing, CapabilitySource.Sites)
+        CapabilityKind.Image -> listOf(
+            CapabilitySource.BuiltinBing,
+            CapabilitySource.Custom,
+            CapabilitySource.Sites,
+        )
     }
 
     /** 站点接管优先：以前只看后端，站点接管时界面仍显示内置，用户以为没生效。 */
@@ -242,7 +245,7 @@ internal class CapabilityDetailState(
         return when (capability) {
             CapabilityKind.Search -> snapshot.searchBackend.toSource(CapabilitySource.BuiltinBing)
             CapabilityKind.Read -> snapshot.fetchBackend.toSource(CapabilitySource.BuiltinRead)
-            CapabilityKind.Image -> CapabilitySource.BuiltinBing
+            CapabilityKind.Image -> snapshot.imageBackend.toSource(CapabilitySource.BuiltinBing)
         }
     }
 

@@ -61,12 +61,36 @@ internal data class CustomWebFetchConfig(
 }
 
 @Serializable
+internal data class CustomWebImageConfig(
+    val method: WebHttpMethod = WebHttpMethod.GET,
+    val url: String = "",
+    val headersText: String = "",
+    val bodyTemplate: String = DEFAULT_BODY_TEMPLATE,
+    val resultsPath: String = DEFAULT_RESULTS_PATH,
+    val imageField: String = DEFAULT_IMAGE_FIELD,
+    val thumbField: String = DEFAULT_THUMB_FIELD,
+    val pageField: String = DEFAULT_PAGE_FIELD,
+    val titleField: String = DEFAULT_TITLE_FIELD,
+) {
+    companion object {
+        const val DEFAULT_BODY_TEMPLATE = """{"query": {{query_json}}, "count": {{count}}}"""
+        const val DEFAULT_RESULTS_PATH = "results"
+        const val DEFAULT_IMAGE_FIELD = "url"
+        const val DEFAULT_THUMB_FIELD = "thumbnail"
+        const val DEFAULT_PAGE_FIELD = "page"
+        const val DEFAULT_TITLE_FIELD = "title"
+    }
+}
+
+@Serializable
 internal data class WebToolsSettings(
     val searchBackend: WebToolBackend = WebToolBackend.BUILTIN,
     val fetchBackend: WebToolBackend = WebToolBackend.BUILTIN,
     val deepSeek: DeepSeekWebConfig = DeepSeekWebConfig(),
     val customSearch: CustomWebSearchConfig = CustomWebSearchConfig(),
     val customFetch: CustomWebFetchConfig = CustomWebFetchConfig(),
+    val imageBackend: WebToolBackend = WebToolBackend.BUILTIN,
+    val customImage: CustomWebImageConfig = CustomWebImageConfig(),
 )
 
 @Serializable
@@ -74,4 +98,5 @@ internal data class WebToolsCredentials(
     val deepSeekApiKey: String = "",
     val customSearchApiKey: String = "",
     val customFetchApiKey: String = "",
+    val customImageApiKey: String = "",
 )

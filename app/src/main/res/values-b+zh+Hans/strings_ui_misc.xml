@@ -239,4 +239,8 @@
   <string name="ui_misc_mcp_tools_enabled_header">%1$s · 已启用 %2$d</string>
   <string name="ui_misc_collapse_description">收起说明</string>
   <string name="ui_misc_expand_description">展开说明</string>
+  <string name="ui_misc_web_custom_image_url_required">请填写自定义搜图接口地址</string>
+  <string name="ui_misc_web_custom_image_url_invalid">自定义搜图接口须为合法的 HTTP(S) 地址</string>
+  <string name="ui_misc_web_custom_image_headers_invalid">自定义搜图请求头格式无效</string>
+  <string name="ui_misc_web_custom_image_field_required">原图字段与缩略图字段不能同时为空</string>
 </resources>

@@ -52,6 +52,7 @@ import io.github.mangi.eta.agent.site.SiteTester
 import io.github.mangi.eta.agent.web.AgentWebTools
 import io.github.mangi.eta.agent.web.ImageSearchTools
 import io.github.mangi.eta.agent.web.WebHttpTransport
+import io.github.mangi.eta.agent.web.WebToolsConfigTools
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.core.AgentLogger
 import io.github.mangi.eta.data.repository.AgentMemoryException
@@ -150,7 +151,11 @@ internal class AgentLocalTools(
     )
     // 图片搜索不带登录态：搜索结果页与图床都不需要 cookie，独立传输通道也便于单独关闭。
     private val imageSearchTransport = WebHttpTransport(AgentHttpClient.client)
-    private val imageSearchTools = ImageSearchTools(context, imageSearchTransport)
+    private val imageSearchTools = ImageSearchTools(
+        context,
+        imageSearchTransport,
+        runtimeConfig = { runBlocking { WebToolsSettingsRepository.resolveRuntimeConfig(context) } },
+    )
     val terminalExecutionContext = LinuxEnvironmentSettingsRepository.current(context).terminalEnvironment.let { environment ->
         TerminalExecutionContext(
             linuxEnvironment = environment,
@@ -417,6 +422,8 @@ internal class AgentLocalTools(
                     textResult(appLaunchTools.openUri(args))
                 }
                 "browser_use" -> browserUse(args, toolCall.id)
+                "web_search_config", "fetch_url_config", "search_images_config" ->
+                    textResult(WebToolsConfigTools.execute(context, toolCall.name, args).toString())
                 // capability 接管：工具名相同但交给站点操作；没有接管者时走内置实现。
                 "search_images" -> {
                     if (io.github.mangi.eta.agent.site.SiteCapabilities.providerOf(context, "search_images") != null) {

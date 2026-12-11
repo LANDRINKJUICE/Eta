@@ -194,6 +194,9 @@ internal object AgentPromptBuilder {
                         "能力也能像站点一样由模型管理，不必改设置页：capability_list 看来源，" +
                         "capability_bind 让某个站点操作接管 web_search / fetch_url / search_images，" +
                         "capability_unbind 恢复内置，capability_test 试跑；接管后照常用 site_read / site_update 改接口与卡片。" +
+                        "要直接改内置后端（不接管站点）用 web_search_config / fetch_url_config / search_images_config：" +
+                        "action=status 看当前后端与字段（密钥只回是否配置），action=set 填 url/headers/body_template/字段映射并切到自定义，" +
+                        "action=clear 清掉自定义回内置；站点接管时这些配置不生效，status 会说明。" +
                         "内置站点接口失效时不必让用户等发版：site_read 取出当前定义，改掉 request.url / extract / card，" +
                         "再 site_update 写回覆盖，然后 site_test 验证；改坏了用 site_restore 还原成默认。" +
                         "站点定义的 request.mode 有 http 与 page 两种：http 直接请求接口；" +

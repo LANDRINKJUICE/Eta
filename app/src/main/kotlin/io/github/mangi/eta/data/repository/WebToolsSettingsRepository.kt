@@ -108,6 +108,9 @@ internal object WebToolsSettingsRepository {
             customSearchApiKey = credentials.customSearchApiKey.trim(),
             customFetch = settings.customFetch,
             customFetchApiKey = credentials.customFetchApiKey.trim(),
+            imageBackend = settings.imageBackend,
+            customImage = settings.customImage,
+            customImageApiKey = credentials.customImageApiKey.trim(),
         )
     }
 

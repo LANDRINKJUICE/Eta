@@ -42,6 +42,9 @@ internal fun buildToolsState(context: Context): AgentToolsUiState =
                     ToolItemUi("search_images", context.getString(R.string.tool_search_images), context.getString(R.string.tool_search_images_description)),
                     ToolItemUi("fetch_url", context.getString(R.string.tool_fetch_url), context.getString(R.string.tool_fetch_url_description)),
                     ToolItemUi("browser_use", context.getString(R.string.tool_ui_agent_browser_a66bd5), context.getString(R.string.tool_ui_open_web_pages_off_screen_and_keep_a_takeover_br_72972e)),
+                    ToolItemUi("web_search_config", context.getString(R.string.tool_web_search_config), context.getString(R.string.tool_web_search_config_description)),
+                    ToolItemUi("fetch_url_config", context.getString(R.string.tool_fetch_url_config), context.getString(R.string.tool_fetch_url_config_description)),
+                    ToolItemUi("search_images_config", context.getString(R.string.tool_search_images_config), context.getString(R.string.tool_search_images_config_description)),
                 ),
             ),
             ToolGroupUi(

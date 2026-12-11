@@ -50,11 +50,70 @@ internal object AgentWebToolCatalog {
                     .put(JSONObject().put("required", JSONArray().put("document_id"))))
                 .put("additionalProperties", false),
         ))
+        // 配置工具不随 capability 接管隐藏：接管时要让它能明确回报"站点优先、配置不生效"。
+        tools.put(configFunction(
+            name = "web_search_config",
+            description = "读取或设置 web_search 的自定义接口配置，并切换内置/自定义来源。" +
+                "用户要你配置网页搜索接口时：先 action=status 看现状，再 action=set 写入，最后 status 确认。" +
+                "set 时 url 必填且须为 HTTP(S)，method 只能 GET/POST，未传的字段保持原值。" +
+                "密钥只写不读：写用 api_key，status 只回 api_key_configured 布尔。" +
+                "字段名与设置页一致：results_path / title_field / url_field / snippet_field。" +
+                "site_taken=true 时该能力由站点接管，这里的配置不生效，站点优先。",
+            fieldNames = listOf("results_path", "title_field", "url_field", "snippet_field"),
+        ))
+        tools.put(configFunction(
+            name = "fetch_url_config",
+            description = "读取或设置 fetch_url 的自定义接口配置，并切换内置/自定义来源。" +
+                "用户要你配置网页读取接口时：先 action=status 看现状，再 action=set 写入，最后 status 确认。" +
+                "set 时 url 必填且须为 HTTP(S)，method 只能 GET/POST，未传的字段保持原值。" +
+                "密钥只写不读：写用 api_key，status 只回 api_key_configured 布尔。" +
+                "字段名与设置页一致：content_field / title_field。" +
+                "site_taken=true 时该能力由站点接管，这里的配置不生效，站点优先。",
+            fieldNames = listOf("content_field", "title_field"),
+        ))
+        tools.put(configFunction(
+            name = "search_images_config",
+            description = "读取或设置 search_images 的自定义接口配置，并切换内置/自定义来源。" +
+                "用户要你配置搜图接口时：先 action=status 看现状，再 action=set 写入，最后 status 确认。" +
+                "set 时 url 必填且须为 HTTP(S)，method 只能 GET/POST，未传的字段保持原值。" +
+                "密钥只写不读：写用 api_key，status 只回 api_key_configured 布尔。" +
+                "字段：results_path / image_field / thumb_field / page_field / title_field。" +
+                "site_taken=true 时该能力由站点接管，这里的配置不生效，站点优先。",
+            fieldNames = listOf("results_path", "image_field", "thumb_field", "page_field", "title_field"),
+        ))
+    }
+
+    /** 三个配置工具共用同一套参数：字段名按需追加，避免每个工具重写一遍 Schema。 */
+    private fun configFunction(name: String, description: String, fieldNames: List<String>): JSONObject {
+        val properties = JSONObject()
+            .put("action", choice("必填：status 读现状、set 写配置并切到 CUSTOM、clear 清空配置并切回 BUILTIN。", "status", "set", "clear"))
+            .put("method", choice("可选：GET 或 POST；未传保持原值。", "GET", "POST"))
+            .put("url", text("set 时必填：完整 HTTP(S) 接口地址，可含 {{query}} / {{url}} 等占位符。", 8_192)
+                .put("minLength", 1))
+            .put("headers_text", freeText("可选：每行一条 Header: Value；敏感请求头的值不会回显。传空串表示清空。", 16_000))
+            .put("body_template", freeText("可选：POST 请求体模板；未传保持原值。", 16_000))
+        fieldNames.forEach { field -> properties.put(field, text("$field：JSON 结果里的字段或点分段路径；未传保持原值。", 128)) }
+        properties.put("api_key", freeText("可选：只写不读；传空串表示清除该能力的密钥，未传保持原值。", 2_048))
+        return AgentToolSchema.function(
+            name = name,
+            description = description,
+            parameters = JSONObject()
+                .put("type", "object")
+                .put("properties", properties)
+                .put("required", JSONArray().put("action"))
+                .put("additionalProperties", false),
+        )
     }
 
     private fun text(description: String, maxLength: Int): JSONObject =
         JSONObject().put("type", "string").put("minLength", 1).put("maxLength", maxLength)
             .put("description", description)
+
+    private fun freeText(description: String, maxLength: Int): JSONObject =
+        JSONObject().put("type", "string").put("maxLength", maxLength).put("description", description)
+
+    private fun choice(description: String, vararg values: String): JSONObject =
+        JSONObject().put("type", "string").put("enum", JSONArray(values.toList())).put("description", description)
 
     private fun integer(description: String, minimum: Int, maximum: Int): JSONObject =
         JSONObject().put("type", "integer").put("minimum", minimum).put("maximum", maximum)

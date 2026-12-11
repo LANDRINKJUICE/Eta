@@ -23,7 +23,7 @@ internal object SiteSpec {
      * 用来区分"代码没修好"和"手机装的还是旧包"——这两种情况以前分不清，
      * 导致同一个问题反复排查。site_schema 会返回它。
      */
-    const val ENGINE = "site-2026-12-10.19"
+    const val ENGINE = "site-2026-12-10.20"
 
     fun fields(): JSONObject = JSONObject()
         .put("site", rows(
@@ -438,6 +438,13 @@ internal object SiteSpec {
         "SITE_STEP_FAILED" to "action 的某一步失败：看 failed_step 是第几步、step_code 是什么；选择器可能变了，或页面还没加载完（前面加一步 wait_for_selector）",
         // ---- capability ----
         "SITE_CAPABILITY_CONFLICT" to "同一个 capability 已经有声明者了（message 里写了 capability 名和已存在的站点/操作）：一个能力全系统只能有一个来源——要换来源就先删掉或改掉已存在的那份声明（site_list 找到它，site_remove 删除，或 site_update 去掉它的 capability）",
+        "WEB_CONFIG_INVALID" to "自定义接口配置不对：看 message 里点名的字段与实际值；url 必须 http(s)，method 只能 GET/POST，请求头每行 Key: Value，字段名不能带空格或 [n]",
+        "WEB_CONFIG_READ_FAILED" to "读取网页工具配置或密钥失败：message 说明原因，配置没有被改动",
+        "WEB_CONFIG_UNWRITABLE" to "配置写盘失败：密钥可能已写而配置没写，按 message 再做一次 action=set 补齐",
+        "WEB_CONFIG_FAILED" to "配置工具意外失败：看 message 与 stage 定位是读、校验还是写",
+        "IMAGE_CONFIG_INCOMPLETE" to "自定义搜图接口没填 url：用 search_images_config action=set 填接口地址",
+        "IMAGE_CONFIG_INVALID" to "自定义搜图配置无效：看 message 里点名的 resultsPath / 字段名与实际响应键名，改完再试",
+        "IMAGE_BACKEND_UNSUPPORTED" to "搜图没有 DeepSeek 协议：把 imageBackend 改成 BUILTIN 或 CUSTOM",
         "CAPABILITY_ARGUMENT_INVALID" to "能力工具参数不对：capability 只能是 web_search / fetch_url / search_images；bind 还要 site 与 operation",
         "SITE_CAPABILITY_BUILTIN" to "这个能力当前由内置实现提供，没有站点定义可试跑；要试内置接口请直接调用能力工具本身",
         "SITE_CAPABILITY_FAILED" to "能力接管/解除失败：看 message 里的实际原因（站点不存在、操作不存在、定义写回失败）",

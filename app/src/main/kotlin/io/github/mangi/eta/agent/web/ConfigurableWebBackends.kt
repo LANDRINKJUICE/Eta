@@ -1,6 +1,7 @@
 package io.github.mangi.eta.agent.web
 
 import io.github.mangi.eta.data.model.CustomWebFetchConfig
+import io.github.mangi.eta.data.model.CustomWebImageConfig
 import io.github.mangi.eta.data.model.CustomWebSearchConfig
 import io.github.mangi.eta.data.model.DeepSeekWebConfig
 import io.github.mangi.eta.data.model.WebHttpMethod
@@ -21,6 +22,9 @@ internal data class WebToolsRuntimeConfig(
     val customSearchApiKey: String = "",
     val customFetch: CustomWebFetchConfig = CustomWebFetchConfig(),
     val customFetchApiKey: String = "",
+    val imageBackend: WebToolBackend = WebToolBackend.BUILTIN,
+    val customImage: CustomWebImageConfig = CustomWebImageConfig(),
+    val customImageApiKey: String = "",
 )
 
 internal data class RemoteFetchedDocument(

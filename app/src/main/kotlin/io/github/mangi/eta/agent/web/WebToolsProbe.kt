@@ -72,7 +72,8 @@ internal object WebToolsProbe {
                     // 这张卡会把远端后端的结果算到「内置」头上。
                     runtimeConfig = runtimeConfig,
                 ).also { webTools = it }.execute(capability, probeArguments(capability))
-                else -> ImageSearchTools(context, transport).search(probeArguments(capability)).toString()
+                else -> ImageSearchTools(context, transport, runtimeConfig = runtimeConfig)
+                    .search(probeArguments(capability)).toString()
             }
             val parsed = JSONObject(text).also { raw = it }
             summarize(capability, parsed, SystemClock.elapsedRealtime() - started)

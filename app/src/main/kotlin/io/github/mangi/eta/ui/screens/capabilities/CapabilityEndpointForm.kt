@@ -24,7 +24,7 @@ internal class CapabilityEndpointInvalid(val userMessage: String) : IllegalArgum
 /**
  * 二级页里 DeepSeek / 自定义接口表单的读写。
  *
- * 只拥有 deepSeek、customSearch、customFetch 三段配置和凭据；保存时先从磁盘重读再合并，
+ * 只拥有 deepSeek、customSearch、customFetch、customImage 四段配置和凭据；保存时先从磁盘重读再合并，
  * 因为来源切换由 CapabilityDetailState 写 searchBackend / fetchBackend，整份写回会把刚选中的来源覆盖回旧值。
  */
 internal class CapabilityEndpointFormState(
@@ -99,6 +99,7 @@ internal class CapabilityEndpointFormState(
                         deepSeek = draft.deepSeek,
                         customSearch = draft.customSearch,
                         customFetch = draft.customFetch,
+                        customImage = draft.customImage,
                     )
                     val latestProviderKey = WebToolsSettingsRepository.deepSeekProviderCredentials() != null
                     validateCapabilityEndpoint(capability, source, merged, secrets, latestProviderKey)
@@ -231,7 +232,50 @@ internal fun validateCapabilityEndpoint(
                 )
             }
         }
-        // 搜图没有自定义接口来源：不会有表单，校验不到这里。
-        CapabilityKind.Image -> Unit
+        CapabilityKind.Image -> {
+            val rawUrl = settings.customImage.url.trim()
+            if (rawUrl.isEmpty()) {
+                throw CapabilityEndpointInvalid(
+                    AppStrings.get(
+                        R.string.ui_misc_web_custom_image_url_required,
+                        "请填写自定义搜图接口地址",
+                    ),
+                )
+            }
+            val probeUrl = rawUrl
+                .replace("{{query}}", "eta")
+                .replace("{{raw_query}}", "eta")
+                .replace("{{count}}", "5")
+            runCatching { WebHttpTransport.validateUrl(probeUrl) }.getOrElse {
+                throw CapabilityEndpointInvalid(
+                    AppStrings.get(
+                        R.string.ui_misc_web_custom_image_url_invalid,
+                        "自定义搜图接口须为合法的 HTTP(S) 地址",
+                    ),
+                )
+            }
+            runCatching {
+                ConfigurableWebBackends.parseCustomHeaders(
+                    settings.customImage.headersText,
+                    credentials.customImageApiKey,
+                )
+            }.getOrElse {
+                throw CapabilityEndpointInvalid(
+                    it.message ?: AppStrings.get(
+                        R.string.ui_misc_web_custom_image_headers_invalid,
+                        "自定义搜图请求头格式无效",
+                    ),
+                )
+            }
+            // 运行时把两个图片字段都空判为 IMAGE_CONFIG_INVALID：保存时拦住，比等搜图工具报错早。
+            if (settings.customImage.imageField.isBlank() && settings.customImage.thumbField.isBlank()) {
+                throw CapabilityEndpointInvalid(
+                    AppStrings.get(
+                        R.string.ui_misc_web_custom_image_field_required,
+                        "原图字段与缩略图字段不能同时为空",
+                    ),
+                )
+            }
+        }
     }
 }

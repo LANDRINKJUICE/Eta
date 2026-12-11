@@ -27,9 +27,11 @@ internal data class CapabilitySite(
 internal data class CapabilitySnapshot(
     val searchBackend: WebToolBackend,
     val fetchBackend: WebToolBackend,
+    val imageBackend: WebToolBackend,
     val deepSeekConfigured: Boolean,
     val customSearchConfigured: Boolean,
     val customFetchConfigured: Boolean,
+    val customImageConfigured: Boolean,
     val sites: List<CapabilitySite>,
     val expiredCount: Int,
     /** 读 cookie 库失败时所有站点都按未登录算；不显示出来用户只会以为登录掉了。 */
@@ -59,11 +61,13 @@ internal suspend fun loadCapabilitySnapshot(context: Context): CapabilitySnapsho
     return CapabilitySnapshot(
         searchBackend = settings.searchBackend,
         fetchBackend = settings.fetchBackend,
+        imageBackend = settings.imageBackend,
         // 运行时优先网页工具专用密钥，其次模型提供商密钥；UI 判定必须与之一致。
         deepSeekConfigured = credentials?.deepSeekApiKey?.isNotBlank() == true ||
             WebToolsSettingsRepository.deepSeekProviderCredentials() != null,
         customSearchConfigured = settings.customSearch.url.isNotBlank(),
         customFetchConfigured = settings.customFetch.url.isNotBlank(),
+        customImageConfigured = settings.customImage.url.isNotBlank(),
         sites = sites.map { site ->
             CapabilitySite(
                 id = site.id,
