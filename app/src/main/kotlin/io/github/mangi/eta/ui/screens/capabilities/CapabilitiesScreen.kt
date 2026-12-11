@@ -116,8 +116,7 @@ internal fun CapabilitiesScreen(
                         hue = CapabilityKind.Image.hue,
                         icon = CapabilityKind.Image.icon,
                         name = stringResource(CapabilityKind.Image.titleRes),
-                        source = capturedSource(snapshot, "search_images")
-                            ?: stringResource(R.string.capability_tile_source_image),
+                        source = imageSource(snapshot),
                         state = available,
                         stateWarn = false,
                         onClick = { onOpenCapability(CapabilityKind.Image) },
@@ -172,3 +171,14 @@ private fun readSource(snapshot: CapabilitySnapshot): String = capturedSource(sn
         WebToolBackend.CUSTOM -> R.string.capability_row_custom
     },
 )
+
+@Composable
+private fun imageSource(snapshot: CapabilitySnapshot): String = capturedSource(snapshot, "search_images")
+    ?: stringResource(
+        when (snapshot.imageBackend) {
+            WebToolBackend.BUILTIN -> R.string.capability_tile_source_image
+            WebToolBackend.CUSTOM -> R.string.capability_row_custom
+            // 搜图没有 DeepSeek 协议；照实说不支持，免得用户以为选了 DeepSeek 就能搜图。
+            WebToolBackend.DEEPSEEK -> R.string.capability_tile_source_image_unsupported
+        },
+    )

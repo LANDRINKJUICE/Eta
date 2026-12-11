@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.screens.capabilities
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,12 +24,14 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -39,6 +42,7 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.components.EtaMonospace
 import io.github.mangi.eta.ui.components.StatusSuccess
 import io.github.mangi.eta.ui.components.StatusWarning
+import java.util.Date
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
@@ -297,10 +301,19 @@ internal fun CapabilityFormColumn(
 @Composable
 internal fun CapabilityResultCard(
     result: CapabilityTestResult,
+    sourceLabel: String,
+    testedAtEpochMs: Long,
+    hint: String?,
     modifier: Modifier = Modifier,
 ) {
     val colors = MiuixTheme.colorScheme
     val line = colors.outline.copy(alpha = 0.06f)
+    val context = LocalContext.current
+    val testedAt = remember(testedAtEpochMs, context) {
+        val date = Date(testedAtEpochMs)
+        // 日期与时间都按系统设置（12/24 小时制、当前语言）排；写死"刚刚"会把旧结果说成新的。
+        "${DateFormat.getDateFormat(context).format(date)} ${DateFormat.getTimeFormat(context).format(date)}"
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -325,7 +338,7 @@ internal fun CapabilityResultCard(
                 color = colors.onSurface,
             )
             Text(
-                text = stringResource(R.string.capability_test_just_now),
+                text = testedAt,
                 style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp),
                 color = colors.disabledOnSecondaryVariant,
                 textAlign = TextAlign.End,
@@ -333,23 +346,12 @@ internal fun CapabilityResultCard(
             )
         }
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(line))
+        CapabilityMetricRow(
+            label = stringResource(R.string.capability_kv_source),
+            value = sourceLabel,
+        )
         result.metrics.forEach { metric ->
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 9.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = stringResource(metric.keyRes),
-                    style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
-                    color = colors.disabledOnSecondaryVariant,
-                    modifier = Modifier.width(44.dp),
-                )
-                Text(
-                    text = metric.value,
-                    style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
-                    color = colors.onSurface,
-                )
-            }
+            CapabilityMetricRow(label = stringResource(metric.keyRes), value = metric.value)
         }
         result.preview?.let { preview ->
             Text(
@@ -369,14 +371,35 @@ internal fun CapabilityResultCard(
                     .padding(horizontal = 13.dp, vertical = 11.dp),
             )
         }
-        result.hint?.let { hint ->
+        hint?.let { text ->
             Text(
-                text = hint,
+                text = text,
                 style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp, lineHeight = 19.2.sp),
                 color = colors.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 16.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun CapabilityMetricRow(label: String, value: String) {
+    val colors = MiuixTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
+            color = colors.disabledOnSecondaryVariant,
+            modifier = Modifier.width(52.dp),
+        )
+        Text(
+            text = value,
+            style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
+            color = colors.onSurface,
+        )
     }
 }
 

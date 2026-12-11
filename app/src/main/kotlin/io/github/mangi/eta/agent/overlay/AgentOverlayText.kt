@@ -117,5 +117,12 @@ internal fun toolDisplayNameResource(name: String): Int? = when (name) {
     "set_device_state" -> R.string.tool_set_device_state
     "app_state_control" -> R.string.tool_app_state_control
     "get_logcat" -> R.string.tool_get_logcat
+    "web_search_config" -> R.string.tool_web_search_config
+    "fetch_url_config" -> R.string.tool_fetch_url_config
+    "search_images_config" -> R.string.tool_search_images_config
+    "capability_list" -> R.string.tool_capability_list
+    "capability_bind" -> R.string.tool_capability_bind
+    "capability_unbind" -> R.string.tool_capability_unbind
+    "capability_test" -> R.string.tool_capability_test
     else -> null
 }

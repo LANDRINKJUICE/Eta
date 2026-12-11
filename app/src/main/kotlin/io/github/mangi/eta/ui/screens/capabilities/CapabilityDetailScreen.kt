@@ -48,17 +48,28 @@ internal fun CapabilityDetailScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state = remember(capability) { CapabilityDetailState(context, scope, capability) }
-    val form = remember(capability) { CapabilityEndpointFormState(context, scope, capability) }
+    val form = remember(capability) {
+        CapabilityEndpointFormState(context, scope, capability) { state.clearResult() }
+    }
     var pendingSource by remember(capability) { mutableStateOf<CapabilitySource?>(null) }
+    var testBlocked by remember(capability) { mutableStateOf(false) }
     val hue = capability.hue
     val probeKeyword = stringResource(R.string.capability_test_probe_keyword)
+    val activeSource = pendingSource ?: state.selectedSource
+    // 表单有未保存修改时测的是磁盘上的旧配置：测试必须拦下来，不能让结果卡替旧配置背书。
+    val formNeedsSave = activeSource != null && activeSource.hasEndpointForm() &&
+        (form.saving || form.hasUnsavedChanges)
+    val failure = state.failure
+    val failureText = if (failure != null) failure.text() else null
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, state) {
+    DisposableEffect(lifecycleOwner, state, form) {
         val observer = LifecycleEventObserver { _, event ->
             // 配置与站点登录都发生在别的页面；回来必须重读，否则「未配置」和登录态都是旧的。
             if (event == Lifecycle.Event.ON_RESUME) {
-                pendingSource = null
+                // 有未保存修改时保留正在配置的来源：清掉会让填了一半的表单当场消失。
+                if (!form.hasUnsavedChanges) pendingSource = null
                 state.refresh()
+                form.refresh()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -77,19 +88,17 @@ internal fun CapabilityDetailScreen(
             }
             return@ScaffoldPage
         }
-        val failure = state.failure
         // 首次加载失败才整页报错；回到前台时的重读失败只补一条提示，别把已显示的内容藏掉。
-        if (failure != null && state.sources.isEmpty()) {
+        if (failureText != null && state.sources.isEmpty()) {
             item(key = "failure") {
                 ListEmptyState(
-                    title = stringResource(R.string.capability_load_failed, failure),
+                    title = failureText,
                     icon = Icons.Rounded.ErrorOutline,
                 )
             }
             return@ScaffoldPage
         }
 
-        val activeSource = pendingSource ?: state.selectedSource
         item(key = "source_title") { SmallTitle(stringResource(R.string.capability_section_source)) }
         item(key = "source_group") {
             CapabilityGroup(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -113,20 +122,27 @@ internal fun CapabilityDetailScreen(
                         },
                         tagColor = if (unavailable) StatusWarning else hue,
                         onClick = {
+                            testBlocked = false
                             // select() 落盘失败会把选中态拉回磁盘值；记住正在配置的来源，
                             // 否则首次填自定义接口地址时表单会在点下去的瞬间消失。
-                            pendingSource = source.takeIf { it.hasEndpointForm() }
-                            state.select(source)
+                            if (source == CapabilitySource.Sites && state.selectedSiteId == null) {
+                                // 还没有站点接管：只把列表亮出来让用户挑，此刻没有站点可落盘。
+                                pendingSource = CapabilitySource.Sites
+                                state.clearResult()
+                            } else {
+                                pendingSource = source.takeIf { it.hasEndpointForm() }
+                                state.select(source)
+                            }
                         },
                     )
                 }
             }
         }
 
-        if (failure != null) {
+        if (failureText != null) {
             item(key = "failure_notice") {
                 CapabilityNotice(
-                    text = failure,
+                    text = failureText,
                     color = StatusError,
                     modifier = Modifier.padding(horizontal = 16.dp).padding(top = 14.dp),
                 )
@@ -144,7 +160,7 @@ internal fun CapabilityDetailScreen(
 
         if (activeSource != null && activeSource.hasEndpointForm()) {
             if (!form.loaded) {
-                form.message?.let { message ->
+                form.readFailure?.let { message ->
                     item(key = "form_load_failure") {
                         CapabilityNotice(
                             text = message,
@@ -180,10 +196,10 @@ internal fun CapabilityDetailScreen(
                         FooterHint(
                             stringResource(
                                 when (activeSource) {
-                                    CapabilitySource.DeepSeek -> if (form.hasProviderDeepSeekKey && form.credentials.deepSeekApiKey.isBlank()) {
-                                        R.string.web_tools_deepseek_linked_note
-                                    } else {
-                                        R.string.web_tools_deepseek_note
+                                    CapabilitySource.DeepSeek -> when {
+                                        !form.hasProviderDeepSeekKey -> R.string.capability_deepseek_key_required_note
+                                        form.credentials.deepSeekApiKey.isBlank() -> R.string.web_tools_deepseek_linked_note
+                                        else -> R.string.web_tools_deepseek_note
                                     }
                                     else -> if (capability == CapabilityKind.Search) {
                                         R.string.web_tools_custom_search_note
@@ -204,11 +220,30 @@ internal fun CapabilityDetailScreen(
                         saving = form.saving,
                         enabled = true,
                         onClick = {
+                            testBlocked = false
                             // 保存成功再真正切换来源：自定义接口的地址校验在 select() 里也会做一次。
                             form.save(activeSource) { state.select(activeSource) }
                         },
                         modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp),
                     )
+                }
+                form.readFailure?.let { message ->
+                    item(key = "form_read_failure") {
+                        CapabilityNotice(
+                            text = message,
+                            color = StatusError,
+                            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp),
+                        )
+                    }
+                }
+                form.conflict?.let { message ->
+                    item(key = "form_conflict") {
+                        CapabilityNotice(
+                            text = message,
+                            color = StatusWarning,
+                            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp),
+                        )
+                    }
                 }
                 form.message?.let { message ->
                     item(key = "form_message") {
@@ -232,40 +267,44 @@ internal fun CapabilityDetailScreen(
             }
         }
 
-        if (capability == CapabilityKind.Image || activeSource == CapabilitySource.Sites) {
+        if (activeSource == CapabilitySource.Sites) {
             item(key = "sites_title") { SmallTitle(stringResource(R.string.capability_section_sites)) }
-            item(key = "sites_group") {
-                CapabilityGroup(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    state.sites.forEachIndexed { index, site ->
-                        CapabilityRow(
-                            selected = site.id == state.selectedSiteId,
-                            hue = hue,
-                            title = site.name,
-                            summary = site.summary(capability),
-                            showDivider = index > 0,
-                            tag = if (!site.enabled) {
-                                stringResource(R.string.status_disabled)
-                            } else {
-                                stringResource(
-                                    if (site.loggedIn) R.string.sites_login_state else R.string.sites_logout_state,
-                                )
-                            },
-                            tagColor = when {
-                                !site.enabled -> StatusWarning
-                                site.loggedIn -> StatusSuccess
-                                else -> MiuixTheme.colorScheme.disabledOnSecondaryVariant
-                            },
-                            onClick = { state.selectSite(site.id) },
-                        )
-                    }
-                    // 新建入口只对搜图有意义：新建的站点只声明图集卡片，文案也是「搜图站点」。
-                    if (capability == CapabilityKind.Image) {
-                        CapabilityAddRow(
-                            hue = hue,
-                            text = stringResource(R.string.capability_add_site),
-                            showDivider = state.sites.isNotEmpty(),
-                            onClick = onCreateSite,
-                        )
+            if (state.sites.isEmpty() && capability != CapabilityKind.Image) {
+                item(key = "sites_empty") { FooterHint(stringResource(R.string.capability_sites_empty)) }
+            } else {
+                item(key = "sites_group") {
+                    CapabilityGroup(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        state.sites.forEachIndexed { index, site ->
+                            CapabilityRow(
+                                selected = site.id == state.selectedSiteId,
+                                hue = hue,
+                                title = site.name,
+                                summary = site.summary(capability),
+                                showDivider = index > 0,
+                                tag = if (!site.enabled) {
+                                    stringResource(R.string.status_disabled)
+                                } else {
+                                    stringResource(
+                                        if (site.loggedIn) R.string.sites_login_state else R.string.sites_logout_state,
+                                    )
+                                },
+                                tagColor = when {
+                                    !site.enabled -> StatusWarning
+                                    site.loggedIn -> StatusSuccess
+                                    else -> MiuixTheme.colorScheme.disabledOnSecondaryVariant
+                                },
+                                onClick = { state.selectSite(site.id) },
+                            )
+                        }
+                        // 新建入口只对搜图有意义：新建的站点只声明图集卡片，文案也是「搜图站点」。
+                        if (capability == CapabilityKind.Image) {
+                            CapabilityAddRow(
+                                hue = hue,
+                                text = stringResource(R.string.capability_add_site),
+                                showDivider = state.sites.isNotEmpty(),
+                                onClick = onCreateSite,
+                            )
+                        }
                     }
                 }
             }
@@ -276,20 +315,56 @@ internal fun CapabilityDetailScreen(
                 hue = hue,
                 text = stringResource(R.string.capability_test_connection),
                 testing = state.testing,
-                onClick = { state.test(probeKeyword) },
+                onClick = {
+                    if (formNeedsSave) {
+                        testBlocked = true
+                    } else {
+                        testBlocked = false
+                        activeSource?.let { state.test(probeKeyword, it) }
+                    }
+                },
                 modifier = Modifier.padding(horizontal = 16.dp).padding(top = 26.dp),
             )
         }
-        val result = state.result
-        if (result != null) {
+        if (testBlocked && formNeedsSave) {
+            item(key = "test_blocked") {
+                CapabilityNotice(
+                    text = stringResource(R.string.capability_test_save_first),
+                    color = StatusWarning,
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp),
+                )
+            }
+        }
+        val outcome = state.result
+        if (outcome != null) {
             item(key = "result") {
                 CapabilityResultCard(
-                    result = result,
+                    result = outcome.result,
+                    sourceLabel = when {
+                        outcome.source == CapabilitySource.Sites && outcome.siteLabel != null ->
+                            stringResource(R.string.capability_tile_source_taken, outcome.siteLabel)
+                        else -> outcome.source.title(capability)
+                    },
+                    testedAtEpochMs = outcome.testedAtEpochMs,
+                    hint = outcome.failure?.text() ?: outcome.result.hint,
                     modifier = Modifier.padding(horizontal = 16.dp).padding(top = 14.dp),
                 )
             }
         }
     }
+}
+
+/** 状态层只给错误码与诊断值，文案在这里按当前语言取。 */
+@Composable
+private fun CapabilityFailure.text(): String = when (error) {
+    CapabilityError.LoadFailed -> stringResource(R.string.capability_load_failed, detail.orEmpty())
+    CapabilityError.SiteMissing -> stringResource(R.string.capability_error_site_missing)
+    CapabilityError.SiteOperationMissing ->
+        stringResource(R.string.capability_error_site_operation_missing, siteName.orEmpty())
+    CapabilityError.CustomUrlMissing -> stringResource(R.string.capability_error_custom_url_missing)
+    CapabilityError.DeepSeekKeyMissing -> stringResource(R.string.ui_misc_web_deepseek_key_required)
+    CapabilityError.SiteNotBound -> stringResource(R.string.capability_test_site_not_bound)
+    CapabilityError.Unexpected -> stringResource(R.string.capability_error_failed, detail.orEmpty())
 }
 
 private fun CapabilitySource.hasEndpointForm(): Boolean =

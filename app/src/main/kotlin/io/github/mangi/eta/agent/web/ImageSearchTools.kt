@@ -9,6 +9,7 @@ import io.github.mangi.eta.data.model.WebToolBackend
 import java.io.File
 import java.net.URLEncoder
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -81,7 +82,7 @@ internal class ImageSearchTools(
                     "IMAGE_CONFIG_INVALID",
                     "自定义搜图请求配置无效：${CustomImageSearchParser.describeFailure(failure)}",
                     "config",
-                    "customImage.url=${custom.url.trim().take(120)}",
+                    "customImage.url=${redactedUrl(custom.url)}",
                 )
             }
         val resultsPath = custom.resultsPath.trim().ifEmpty { CustomWebImageConfig.DEFAULT_RESULTS_PATH }
@@ -106,7 +107,7 @@ internal class ImageSearchTools(
         if (response.status !in 200..299) {
             return customError(
                 "IMAGE_SEARCH_FAILED",
-                "自定义搜图接口返回 HTTP ${response.status}",
+                "自定义搜图接口返回 HTTP ${response.status}${errorBodyHint(response)}",
                 "request",
                 "$trace → HTTP ${response.status}",
                 response.status,
@@ -338,6 +339,35 @@ internal class ImageSearchTools(
         return "${url.scheme}://${url.host}$port"
     }
 
+    /**
+     * 配置诊断只留 origin + path，查询串的值全部遮蔽：模板里的 `?api_key=` 是用户自己填的密钥，
+     * 原样回给模型就等于把密钥写进对话。解析不出地址结构时只留问号前的部分。
+     */
+    private fun redactedUrl(raw: String): String {
+        val trimmed = raw.trim()
+        val url = trimmed.toHttpUrlOrNull() ?: return trimmed.substringBefore('?').take(MAX_URL_PREVIEW)
+        val target = buildString {
+            append(originOf(url)).append(url.encodedPath)
+            val query = url.queryParameterNames.joinToString("&") { "$it=***" }
+            if (query.isNotEmpty()) append('?').append(query)
+        }
+        return target.take(MAX_URL_PREVIEW)
+    }
+
+    /**
+     * 4xx/5xx 的原因通常只写在正文里（限流、未登录、字段名写错），不带出来只能靠猜。
+     * 正文可能回显带查询串的请求地址，所以地址后面的查询串整段丢掉。
+     */
+    private fun errorBodyHint(response: WebHttpResponse): String {
+        val text = String(response.bytes, Charsets.UTF_8)
+            .replace('\n', ' ')
+            .replace('\r', ' ')
+            .trim()
+        if (text.isEmpty()) return ""
+        val scrubbed = ECHOED_URL_WITH_QUERY.replace(text) { "${it.value.substringBefore('?')}?***" }
+        return "；响应：$scrubbed"
+    }
+
     private fun download(candidate: ImageCandidate, directory: File, refererFallback: String): File? = runCatching {
         val response = transport.request(
             rawUrl = candidate.imageUrl,
@@ -418,6 +448,9 @@ internal class ImageSearchTools(
         const val MAX_QUERY_CHARS = 200
         const val DEFAULT_COUNT = 6
         const val MAX_COUNT = 12
+        const val MAX_URL_PREVIEW = 200
+        /** 斜杠写成 `\/` 的 JSON 正文里也会回显请求地址，两种写法都要认。 */
+        private val ECHOED_URL_WITH_QUERY = Regex("https?:(?:\\\\?/){2}\\S*\\?\\S*")
     }
 }
 
@@ -462,7 +495,7 @@ internal object CustomImageSearchParser {
         val results = ConfigurableWebBackends.resolveJsonPath(root, resultsPath)
         val array = results as? JSONArray ?: throw ImageSearchConfigException(
             "IMAGE_CONFIG_INVALID",
-            "自定义搜图响应路径 resultsPath=$resultsPath 取不到数组（实际是 ${describeJson(results)}）",
+            "自定义搜图响应路径 resultsPath=$resultsPath 取不到数组（${describePathMiss(results, root)}）",
         )
 
         val candidates = mutableListOf<ImageCandidate>()
@@ -529,6 +562,16 @@ internal object CustomImageSearchParser {
         is JSONArray -> "数组（${value.length()} 条）"
         null -> "空"
         else -> value.javaClass.simpleName
+    }
+
+    /**
+     * 路径取不到时把根上实际有哪些键列出来：用户照着把 resultsPath 改成 data 就能修好，
+     * 只说"取不到"或"空"的话，界面和模型都猜不出该填什么。
+     */
+    private fun describePathMiss(results: Any?, root: Any?): String = when {
+        results != null -> "实际是 ${describeJson(results)}"
+        root is JSONObject -> "路径取不到；根对象字段 [${keysOf(root)}]"
+        else -> "路径取不到；根是 ${describeJson(root)}"
     }
 
     private fun keysOf(value: JSONObject): String {

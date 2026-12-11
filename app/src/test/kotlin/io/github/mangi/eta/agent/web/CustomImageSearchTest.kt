@@ -36,6 +36,19 @@ class CustomImageSearchTest {
         }
     }
 
+    @Test fun resultsPathPointingToObjectReportsActualKeys() {
+        val body = JSONObject().put("results", JSONObject().put("items", JSONArray().put(imageItem()))).toString()
+
+        try {
+            CustomImageSearchParser.parse(CustomWebImageConfig(), body)
+            fail("resultsPath 指向对象时必须报 IMAGE_CONFIG_INVALID")
+        } catch (failure: ImageSearchConfigException) {
+            assertEquals("IMAGE_CONFIG_INVALID", failure.code)
+            assertTrue(failure.message.orEmpty().contains("resultsPath=results"))
+            assertTrue(failure.message.orEmpty().contains("items"))
+        }
+    }
+
     @Test fun allItemsWithoutImageFieldsAreConfigInvalid() {
         val body = JSONObject().put(
             "results",

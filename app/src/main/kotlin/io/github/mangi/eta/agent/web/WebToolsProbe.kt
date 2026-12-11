@@ -68,8 +68,8 @@ internal object WebToolsProbe {
                     transport = transport,
                     sessions = sessions,
                     localNetworkAccess = { LocalNetworkPermission.accessState(context).name.lowercase(Locale.ROOT) },
-                    // 探针只测内置来源：后端固定 BUILTIN。跟着设置走的话，用户选了 DeepSeek/自定义时，
-                    // 这张卡会把远端后端的结果算到「内置」头上。
+                    // 探针按调用方传入配置跑：选中的来源是 DeepSeek/自定义时必须真打那个后端，
+                    // 否则结果卡会把远端后端的结果算到「内置」头上。
                     runtimeConfig = runtimeConfig,
                 ).also { webTools = it }.execute(capability, probeArguments(capability))
                 else -> ImageSearchTools(context, transport, runtimeConfig = runtimeConfig)

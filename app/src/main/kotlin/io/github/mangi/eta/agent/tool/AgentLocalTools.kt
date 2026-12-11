@@ -423,7 +423,12 @@ internal class AgentLocalTools(
                 }
                 "browser_use" -> browserUse(args, toolCall.id)
                 "web_search_config", "fetch_url_config", "search_images_config" ->
-                    textResult(WebToolsConfigTools.execute(context, toolCall.name, args).toString())
+                    // 网页工具关掉后仍允许写配置，等于把密钥和接口地址写进一个根本不会执行的后端。
+                    if (!browserToolsEnabled()) {
+                        textResult(errorResult("BROWSER_TOOLS_DISABLED", "请先启用网页搜索、读取与浏览器工具"))
+                    } else {
+                        textResult(WebToolsConfigTools.execute(context, toolCall.name, args).toString())
+                    }
                 // capability 接管：工具名相同但交给站点操作；没有接管者时走内置实现。
                 "search_images" -> {
                     if (io.github.mangi.eta.agent.site.SiteCapabilities.providerOf(context, "search_images") != null) {

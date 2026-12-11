@@ -8,9 +8,12 @@ import androidx.compose.runtime.setValue
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.site.SiteArguments
 import io.github.mangi.eta.agent.site.SiteCapabilityBinding
+import io.github.mangi.eta.agent.site.SiteCatalog
 import io.github.mangi.eta.agent.site.SiteOperation
 import io.github.mangi.eta.agent.site.SiteTester
 import io.github.mangi.eta.agent.web.WebToolsProbe
+import io.github.mangi.eta.agent.web.WebToolsRuntimeConfig
+import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.data.model.WebToolBackend
 import io.github.mangi.eta.data.repository.WebToolsSettingsRepository
 import java.util.Locale
@@ -26,6 +29,81 @@ import org.json.JSONObject
 /** 二级页里可选的来源；每个能力只列自己支持的那几个。 */
 internal enum class CapabilitySource { BuiltinBing, BuiltinRead, DeepSeek, Custom, Sites }
 
+/** 状态层只给错误码与诊断值；文案在界面层按当前语言取（见 CapabilityFailure.text）。 */
+internal enum class CapabilityError {
+    /** 读磁盘失败。 */
+    LoadFailed,
+
+    /** 要把能力交给站点，但此刻没有选中的站点。 */
+    SiteMissing,
+
+    /** 选中的站点没有可用于接管的读取操作。 */
+    SiteOperationMissing,
+
+    /** 自定义接口还没填地址。 */
+    CustomUrlMissing,
+
+    /** DeepSeek 没有任何可用密钥。 */
+    DeepSeekKeyMissing,
+
+    /** 界面显示的是站点来源，磁盘上却没有站点接管这个能力。 */
+    SiteNotBound,
+
+    /** 下层抛出的其它失败，原样带诊断信息。 */
+    Unexpected,
+}
+
+internal data class CapabilityFailure(
+    val error: CapabilityError,
+    /** 下层原样给出的诊断信息（工具 / 存储层自己的 message）；状态层自己判定的问题为空。 */
+    val detail: String? = null,
+    /** SiteOperationMissing 时是站点名。 */
+    val siteName: String? = null,
+)
+
+/**
+ * 一次测试连接的完整结论。
+ *
+ * CapabilityTestResult 只描述"这一次调用得到了什么"；测的是哪个来源、什么时候测的属于调用上下文。
+ * 少了任何一项，结果卡都会把旧结论说成界面当前状态的结论。
+ */
+internal data class CapabilityTestOutcome(
+    val result: CapabilityTestResult,
+    val source: CapabilitySource,
+    /** 站点来源时是「站点名 · 操作名」，其余来源为空。 */
+    val siteLabel: String?,
+    val testedAtEpochMs: Long,
+    /** 状态层自己判定的失败：hint 文案要按当前语言取，这里只带错误码。 */
+    val failure: CapabilityFailure? = null,
+)
+
+/** 状态层自己判定的失败；message 只给日志看，不直接给用户。 */
+private class CapabilityException(
+    val error: CapabilityError,
+    val siteName: String? = null,
+) : Exception(error.name)
+
+/**
+ * 读盘阶段定下"这次测谁、怎么测"。
+ *
+ * 真正发请求在写锁之外跑：来源切换不会被一次测试卡住，中途换了来源时结果按作废处理。
+ */
+private sealed interface CapabilityProbePlan {
+    class Web(val config: WebToolsRuntimeConfig) : CapabilityProbePlan
+
+    class Site(
+        val siteId: String,
+        val operationName: String,
+        val operation: SiteOperation?,
+        val label: String,
+    ) : CapabilityProbePlan
+
+    class Blocked(val failure: CapabilityFailure) : CapabilityProbePlan
+}
+
+private const val PROBE_URL = "https://example.com/"
+private const val MAX_PADDED_PROBE_LENGTH = 1_024
+
 internal class CapabilityDetailState(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -33,7 +111,7 @@ internal class CapabilityDetailState(
 ) {
     var loaded by mutableStateOf(false)
         private set
-    var failure by mutableStateOf<String?>(null)
+    var failure by mutableStateOf<CapabilityFailure?>(null)
         private set
     var warnings by mutableStateOf<List<String>>(emptyList())
         private set
@@ -51,12 +129,14 @@ internal class CapabilityDetailState(
         private set
     var testing by mutableStateOf(false)
         private set
-    var result by mutableStateOf<CapabilityTestResult?>(null)
+    var result by mutableStateOf<CapabilityTestOutcome?>(null)
         private set
 
     /** 写盘必须串行：连点不同来源时，最后落盘的必须对应最后一次点击。 */
     private val writeLock = Mutex()
-    private var snapshot: CapabilitySnapshot? = null
+
+    /** 来源、站点或表单一变，旧结果就作废；测试跑完时对不上就丢弃。 */
+    private var resultEpoch = 0
 
     private val capabilityName: String = when (capability) {
         CapabilityKind.Search -> "web_search"
@@ -64,27 +144,33 @@ internal class CapabilityDetailState(
         CapabilityKind.Image -> "search_images"
     }
 
+    /** fetch_url 的 count 是正文字符数，搜索 / 搜图是条目数；共用一个标签会让人把 500 字读成 500 条。 */
+    private val countLabelRes: Int =
+        if (capability == CapabilityKind.Read) R.string.capability_kv_chars else R.string.capability_kv_items
+
     init {
         refresh()
     }
 
     fun refresh() {
         scope.launch {
-            try {
-                apply(withContext(Dispatchers.IO) { loadCapabilitySnapshot(context) })
-                failure = null
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                failure = error.message ?: error.javaClass.simpleName
-            } finally {
-                loaded = true
+            // 与来源切换共用一把锁：重读不能插在"落盘"和"重算"之间，否则界面会退回旧值。
+            writeLock.withLock {
+                try {
+                    apply(withContext(Dispatchers.IO) { loadCapabilitySnapshot(context) })
+                    failure = null
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    failure = CapabilityFailure(CapabilityError.LoadFailed, detail = describe(error))
+                } finally {
+                    loaded = true
+                }
             }
         }
     }
 
     private fun apply(next: CapabilitySnapshot) {
-        snapshot = next
         sources = sourcesFor(next)
         selectedSource = initialSource(next)
         deepSeekConfigured = next.deepSeekConfigured
@@ -94,10 +180,10 @@ internal class CapabilityDetailState(
             CapabilityKind.Image -> next.customImageConfigured
         }
         sites = next.sites.filter { operationFor(it) != null }
-        val boundSite = next.takenSite[capabilityName]
-        selectedSiteId = boundSite ?: selectedSiteId?.takeIf { id -> sites.any { it.id == id } }
-            ?: sites.firstOrNull()?.id
-        warnings = next.duplicateWarnings + next.brokenWarnings
+        // 只认真正接管的站点：把列表第一项画成已选中，会让用户以为已经接管，其实来源还没切过去。
+        selectedSiteId = next.takenSite[capabilityName]
+        // cookie 库读失败时登录态不可信，把失败原因一并显示，别让用户以为站点真的掉了登录。
+        warnings = next.duplicateWarnings + next.brokenWarnings + listOfNotNull(next.sessionReadFailure)
     }
 
     /** 站点在当前能力下用哪个操作接管：搜图优先图集卡片，搜索/读取优先非写操作。 */
@@ -106,19 +192,23 @@ internal class CapabilityDetailState(
         else -> site.primary ?: site.gallery
     }
 
-    fun select(source: CapabilitySource) {
-        result = null
+    /**
+     * [siteId] 只在来源是站点时用：点下去的那一刻就定下来，
+     * 之后界面状态被重读覆盖也不会绑错站点。
+     */
+    fun select(source: CapabilitySource, siteId: String? = null) {
+        clearResult()
         scope.launch {
             writeLock.withLock {
                 try {
-                    withContext(Dispatchers.IO) { persist(source) }
+                    withContext(Dispatchers.IO) { persist(source, siteId) }
                     // 落盘后必须从磁盘重算，不能信任本地选中态。
                     apply(withContext(Dispatchers.IO) { loadCapabilitySnapshot(context) })
                     failure = null
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    failure = error.message ?: error.javaClass.simpleName
+                    failure = error.toFailure()
                     // 失败要把界面拉回磁盘真实值，否则显示"已选择"但实际没变。
                     runCatching { apply(withContext(Dispatchers.IO) { loadCapabilitySnapshot(context) }) }
                 }
@@ -128,35 +218,45 @@ internal class CapabilityDetailState(
 
     fun selectSite(siteId: String) {
         selectedSiteId = siteId
-        result = null
-        if (selectedSource == CapabilitySource.Sites) select(CapabilitySource.Sites)
+        select(CapabilitySource.Sites, siteId)
     }
 
-    private suspend fun persist(source: CapabilitySource) {
+    /** 来源、站点或表单变化时调用：旧结果描述的是旧配置，留着就会替新配置背书。 */
+    fun clearResult() {
+        result = null
+        resultEpoch++
+    }
+
+    private suspend fun persist(source: CapabilitySource, siteId: String?) {
         if (source == CapabilitySource.Sites) {
-            val site = sites.firstOrNull { it.id == selectedSiteId }
-                ?: throw IllegalStateException("没有可接管的站点：先在站点页添加一个站点")
+            val site = sites.firstOrNull { it.id == (siteId ?: selectedSiteId) }
+                ?: throw CapabilityException(CapabilityError.SiteMissing)
             val operation = operationFor(site)
-                ?: throw IllegalStateException("站点「${site.name}」没有可用于接管的读取操作")
+                ?: throw CapabilityException(CapabilityError.SiteOperationMissing, site.name)
             SiteCapabilityBinding.bind(context, capabilityName, site.id, operation.name)
             return
         }
-        // 先清掉站点接管，否则内置来源会被遮蔽。
-        SiteCapabilityBinding.bind(context, capabilityName, null, null)
         val settings = WebToolsSettingsRepository.settings()
         val backend = when (source) {
             CapabilitySource.DeepSeek -> WebToolBackend.DEEPSEEK
             CapabilitySource.Custom -> WebToolBackend.CUSTOM
             else -> WebToolBackend.BUILTIN
         }
+        // 校验全部放在任何写盘之前：先解绑再失败，能力就白白退回内置了。
         if (backend == WebToolBackend.CUSTOM) {
             val configured = when (capability) {
                 CapabilityKind.Search -> settings.customSearch.url.isNotBlank()
                 CapabilityKind.Read -> settings.customFetch.url.isNotBlank()
                 CapabilityKind.Image -> settings.customImage.url.isNotBlank()
             }
-            if (!configured) throw IllegalStateException("自定义接口还没填地址：先在下面填好并保存")
+            if (!configured) throw CapabilityException(CapabilityError.CustomUrlMissing)
         }
+        if (backend == WebToolBackend.DEEPSEEK && !deepSeekConfiguredOnDisk()) {
+            // 没密钥也落盘的话，模型每次调用都要到运行时才发现没鉴权。
+            throw CapabilityException(CapabilityError.DeepSeekKeyMissing)
+        }
+        // 先清掉站点接管，否则内置来源会被遮蔽。
+        SiteCapabilityBinding.bind(context, capabilityName, null, null)
         WebToolsSettingsRepository.save(
             when (capability) {
                 CapabilityKind.Search -> settings.copy(searchBackend = backend)
@@ -166,57 +266,147 @@ internal class CapabilityDetailState(
         )
     }
 
-    fun test(probeKeyword: String) {
+    /**
+     * 落盘前按磁盘现状判定 DeepSeek 是否已配置。
+     *
+     * 不能用缓存的 [deepSeekConfigured]：表单刚保存的密钥还没进快照，用旧值会把"刚填好密钥再选来源"拦掉。
+     */
+    private suspend fun deepSeekConfiguredOnDisk(): Boolean =
+        loadCapabilitySnapshot(context).deepSeekConfigured
+
+    /**
+     * [source] 是界面此刻显示的来源（pendingSource 优先），不是磁盘上的来源：
+     * 落盘失败时磁盘还是旧值，跟着磁盘走就成了"点 A 测 B"。
+     */
+    fun test(probeKeyword: String, source: CapabilitySource) {
         if (testing) return
         testing = true
-        result = null
+        clearResult()
+        val epoch = resultEpoch
         scope.launch {
             val started = SystemClock.elapsedRealtime()
             try {
-                val response = withContext(Dispatchers.IO) {
-                    val current = snapshot ?: loadCapabilitySnapshot(context)
-                    val boundSite = current.takenSite[capabilityName]
-                    val boundOperation = current.takenOperation[capabilityName]
-                    if (selectedSource == CapabilitySource.Sites && boundSite != null && boundOperation != null) {
-                        SiteTester.test(
-                            context,
-                            boundSite,
-                            boundOperation,
-                            JSONObject(),
-                        )
-                    } else {
-                        // 探针必须按当前选中的后端跑：否则选 DeepSeek/自定义时测的是内置，
-                        // 结果卡会骗人。
-                        val useConfigured = selectedSource == CapabilitySource.DeepSeek ||
-                            selectedSource == CapabilitySource.Custom
-                        val config = if (useConfigured) {
-                            WebToolsSettingsRepository.resolveRuntimeConfig(context)
-                        } else {
-                            io.github.mangi.eta.agent.web.WebToolsRuntimeConfig()
-                        }
-                        WebToolsProbe.probe(context, capabilityName, runtimeConfig = { config })
-                    }
-                }
-                result = probeResult(response, SystemClock.elapsedRealtime() - started)
+                publish(epoch, runTest(source, probeKeyword, started))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                result = CapabilityTestResult(
-                    ok = false,
-                    metrics = listOf(
-                        CapabilityMetric(
-                            R.string.capability_kv_elapsed,
-                            formatElapsed(SystemClock.elapsedRealtime() - started),
-                        ),
-                    ),
-                    preview = null,
-                    hint = error.message ?: error.javaClass.simpleName,
-                )
+                publish(epoch, failedOutcome(source, describe(error), SystemClock.elapsedRealtime() - started))
             } finally {
                 testing = false
             }
         }
     }
+
+    private suspend fun runTest(
+        source: CapabilitySource,
+        probeKeyword: String,
+        started: Long,
+    ): CapabilityTestOutcome {
+        // 等正在落盘的来源切换结束再读磁盘，否则测到的是用户点下去之前的配置。
+        val plan = withContext(Dispatchers.IO) { writeLock.withLock { planProbe(source) } }
+        if (plan is CapabilityProbePlan.Blocked) return blockedOutcome(plan.failure, source)
+        val response = withContext(Dispatchers.IO) { runProbe(plan, probeKeyword) }
+        return CapabilityTestOutcome(
+            result = probeResult(response, SystemClock.elapsedRealtime() - started),
+            source = source,
+            siteLabel = (plan as? CapabilityProbePlan.Site)?.label,
+            testedAtEpochMs = System.currentTimeMillis(),
+        )
+    }
+
+    private suspend fun planProbe(source: CapabilitySource): CapabilityProbePlan {
+        if (source == CapabilitySource.Sites) {
+            val current = loadCapabilitySnapshot(context)
+            val boundSite = current.takenSite[capabilityName]
+            val boundOperation = current.takenOperation[capabilityName]
+            if (boundSite.isNullOrBlank() || boundOperation.isNullOrBlank()) {
+                // 界面选的是站点、磁盘上却没绑定：回退内置会把内置的成功算到站点头上，直接判失败。
+                return CapabilityProbePlan.Blocked(CapabilityFailure(CapabilityError.SiteNotBound))
+            }
+            val operation = SiteCatalog.all(context).firstOrNull { it.id == boundSite }
+                ?.operations?.firstOrNull { it.name == boundOperation }
+            return CapabilityProbePlan.Site(
+                siteId = boundSite,
+                operationName = boundOperation,
+                operation = operation,
+                label = current.taken[capabilityName] ?: "$boundSite · $boundOperation",
+            )
+        }
+        val config = when (source) {
+            CapabilitySource.DeepSeek, CapabilitySource.Custom -> {
+                val backend = if (source == CapabilitySource.DeepSeek) {
+                    WebToolBackend.DEEPSEEK
+                } else {
+                    WebToolBackend.CUSTOM
+                }
+                // 探针必须按界面选中的后端跑：否则选 DeepSeek/自定义时测的是内置，结果卡会骗人。
+                WebToolsSettingsRepository.resolveRuntimeConfig(context).withBackend(backend)
+            }
+            else -> WebToolsRuntimeConfig()
+        }
+        return CapabilityProbePlan.Web(config)
+    }
+
+    private fun WebToolsRuntimeConfig.withBackend(backend: WebToolBackend): WebToolsRuntimeConfig =
+        when (capability) {
+            CapabilityKind.Search -> copy(searchBackend = backend)
+            CapabilityKind.Read -> copy(fetchBackend = backend)
+            CapabilityKind.Image -> copy(imageBackend = backend)
+        }
+
+    private fun runProbe(plan: CapabilityProbePlan, probeKeyword: String): JSONObject = when (plan) {
+        is CapabilityProbePlan.Web ->
+            WebToolsProbe.probe(context, capabilityName, runtimeConfig = { plan.config })
+        is CapabilityProbePlan.Site -> {
+            val operation = plan.operation
+            if (operation == null) {
+                // 目录里找不到这对「站点 / 操作」：让 SiteTester 自己回结构化失败，不在这里另造一套文案。
+                SiteTester.test(context, plan.siteId, plan.operationName)
+            } else {
+                SiteTester.test(context, plan.siteId, plan.operationName, minimalSiteArguments(operation, probeKeyword))
+            }
+        }
+        is CapabilityProbePlan.Blocked ->
+            throw IllegalStateException("blocked probe must not run: ${plan.failure.error}")
+    }
+
+    private fun publish(epoch: Int, outcome: CapabilityTestOutcome) {
+        if (epoch == resultEpoch) {
+            result = outcome
+            return
+        }
+        // 测的是点击那一刻的配置；中途换了来源或改了表单，这张卡已经不对应界面上的任何东西。
+        AndroidAgentLogger.warnThrottled("capability_test_result_discarded") {
+            "测试结果已丢弃：$capabilityName / ${outcome.source}，期间来源或表单变了"
+        }
+    }
+
+    private fun blockedOutcome(failure: CapabilityFailure, source: CapabilitySource) = CapabilityTestOutcome(
+        result = CapabilityTestResult(
+            ok = false,
+            metrics = listOf(CapabilityMetric(R.string.capability_kv_code, failure.error.name)),
+            preview = null,
+            hint = null,
+        ),
+        source = source,
+        siteLabel = null,
+        testedAtEpochMs = System.currentTimeMillis(),
+        failure = failure,
+    )
+
+    private fun failedOutcome(source: CapabilitySource, detail: String, elapsedMs: Long) = CapabilityTestOutcome(
+        result = CapabilityTestResult(
+            ok = false,
+            metrics = listOf(
+                CapabilityMetric(R.string.capability_kv_elapsed, formatElapsed(elapsedMs)),
+            ),
+            preview = null,
+            hint = detail,
+        ),
+        source = source,
+        siteLabel = null,
+        testedAtEpochMs = System.currentTimeMillis(),
+    )
 
     private fun sourcesFor(snapshot: CapabilitySnapshot): List<CapabilitySource> = when (capability) {
         CapabilityKind.Search -> listOf(
@@ -261,18 +451,91 @@ internal class CapabilityDetailState(
         val code = response.optString("code").takeIf { it.isNotBlank() }
         val preview = response.optString("preview").takeIf { it.isNotBlank() }
         val message = response.optString("message").takeIf { it.isNotBlank() }
+        // 站点执行器在"成功但一条没取到"时会写 output_note；不显示出来就是一张"成功但没东西"的卡。
+        val note = response.optString("output_note").takeIf { it.isNotBlank() }
         val count = response.optInt("count", -1).takeIf { it >= 0 }
         return CapabilityTestResult(
             ok = ok,
             metrics = buildList {
                 code?.let { add(CapabilityMetric(R.string.capability_kv_code, it)) }
                 status?.let { add(CapabilityMetric(R.string.capability_kv_http, it.toString())) }
-                count?.let { add(CapabilityMetric(R.string.capability_kv_parsed, it.toString())) }
+                count?.let { add(CapabilityMetric(countLabelRes, it.toString())) }
                 add(CapabilityMetric(R.string.capability_kv_elapsed, formatElapsed(elapsedMs)))
             },
             preview = preview.takeIf { ok },
-            hint = message.takeIf { !ok },
+            hint = if (ok) note else message,
         )
+    }
+
+    private fun Throwable.toFailure(): CapabilityFailure = when (this) {
+        is CapabilityException -> CapabilityFailure(error = error, siteName = siteName)
+        else -> CapabilityFailure(error = CapabilityError.Unexpected, detail = describe(this))
+    }
+}
+
+private fun describe(error: Throwable): String {
+    val message = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+    val code = (error as? SiteCapabilityBinding.BindingException)?.code
+    return if (code == null) "${error.javaClass.simpleName}: $message" else "$code: $message"
+}
+
+/**
+ * 试跑站点操作时的最小实参：只补"必填、且定义里没有默认值"的参数。
+ *
+ * 定义里的 default 由执行器自己填；以前固定传空对象，必填参数直接被 SiteArguments.validate 拦下，
+ * 站点来源的「测试连接」于是永远失败。
+ */
+private fun minimalSiteArguments(operation: SiteOperation, probeKeyword: String): JSONObject {
+    val properties = runCatching {
+        JSONObject(operation.parametersJson).optJSONObject("properties")
+    }.getOrNull() ?: JSONObject()
+    val defaults = SiteArguments.defaults(operation)
+    val args = JSONObject()
+    SiteArguments.required(operation).forEach { name ->
+        if (name in defaults) return@forEach
+        val value = minimalArgumentValue(name, properties.optJSONObject(name), probeKeyword)
+        // 合成不出值的类型（数组 / 对象 / 没声明类型）留空：执行器会报"缺少必填参数"，比瞎猜一个值更准。
+        if (value != null) args.put(name, value)
+    }
+    return args
+}
+
+private fun minimalArgumentValue(name: String, property: JSONObject?, probeKeyword: String): Any? {
+    if (property == null) return null
+    property.optJSONArray("enum")?.let { allowed ->
+        return (0 until allowed.length()).firstNotNullOfOrNull { index ->
+            allowed.opt(index)?.takeIf { it != JSONObject.NULL }
+        }
+    }
+    return when (property.optString("type")) {
+        "string" -> {
+            val base = if (name.contains("url", ignoreCase = true) || property.optString("format") == "uri") {
+                PROBE_URL
+            } else {
+                probeKeyword
+            }
+            val minLength = property.optInt("minLength", 0)
+            val maxLength = property.optInt("maxLength", 0)
+            // 探测词比 schema 要求的短：补足到 minLength，否则测试只会得到一句"长度不够"。
+            val padded = if (minLength in (base.length + 1)..MAX_PADDED_PROBE_LENGTH) {
+                base.repeat(minLength / base.length + 1).take(minLength)
+            } else {
+                base
+            }
+            if (maxLength in 1 until padded.length) padded.take(maxLength) else padded
+        }
+        "integer" -> {
+            val minimum = property.optInt("minimum", 1)
+            val maximum = property.optInt("maximum", Int.MAX_VALUE)
+            minimum.takeIf { it <= maximum }
+        }
+        "number" -> {
+            val minimum = property.optDouble("minimum", 1.0)
+            val maximum = property.optDouble("maximum", Double.MAX_VALUE)
+            minimum.takeIf { it <= maximum }
+        }
+        "boolean" -> false
+        else -> null
     }
 }
 
