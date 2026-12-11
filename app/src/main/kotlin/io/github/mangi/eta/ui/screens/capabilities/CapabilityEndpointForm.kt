@@ -379,6 +379,7 @@ private fun checkFieldName(name: String, raw: String) {
             listOf(name),
         )
     }
+}
 
 private fun tooLong(name: String, max: Int, actual: Int) =
     CapabilityEndpointInvalid(R.string.ui_misc_web_text_too_long, listOf(name, max, actual))
