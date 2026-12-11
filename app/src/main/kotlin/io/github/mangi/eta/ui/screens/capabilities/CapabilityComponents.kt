@@ -508,4 +508,74 @@ private fun CapabilityRadio(selected: Boolean, hue: Color) {
             )
         }
     }
+
+/**
+ * 内置 / DeepSeek / 自定义合并成一行「接口」，在这里横向选。
+ * 以前四行单选把同一个决定拆成四行，屏幕要多滚一屏，切换还要来回点。
+ */
+@Composable
+internal fun CapabilityEndpointBlock(
+    hue: Color,
+    title: String,
+    summary: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    showDivider: Boolean,
+    warning: String? = null,
+) {
+    val colors = MiuixTheme.colorScheme
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (showDivider) CapabilityDivider()
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 15.dp)) {
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.body1.copy(fontSize = 15.5.sp, fontWeight = FontWeight.W600),
+                color = colors.onSurface,
+            )
+            Text(
+                text = summary,
+                style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
+                color = colors.onSurfaceVariantSummary,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                options.forEachIndexed { index, label ->
+                    val selected = index == selectedIndex
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) hue.copy(alpha = 0.16f) else colors.surfaceContainerHighest.copy(alpha = 0.45f))
+                            .clickable { onSelect(index) }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MiuixTheme.textStyles.footnote1.copy(
+                                fontSize = 13.sp,
+                                fontWeight = if (selected) FontWeight.W600 else FontWeight.W500,
+                            ),
+                            color = if (selected) hue else colors.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            if (warning != null) {
+                Text(
+                    text = warning,
+                    style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp),
+                    color = StatusWarning,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+    }
+}
 }

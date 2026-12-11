@@ -1930,4 +1930,5 @@
   <string name="ui_misc_web_field_name_whitespace">%1$s cannot contain whitespace or control characters</string>
   <string name="ui_misc_web_text_too_long">%1$s cannot exceed %2$d characters (currently %3$d)</string>
   <string name="capability_error_unknown_placeholder">capability_error_unknown_placeholder</string>
+  <string name="capability_row_endpoint">Endpoint</string>
 </resources>

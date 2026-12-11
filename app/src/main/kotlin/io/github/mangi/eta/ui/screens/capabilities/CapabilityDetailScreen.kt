@@ -102,58 +102,61 @@ internal fun CapabilityDetailScreen(
         item(key = "source_title") { SmallTitle(stringResource(R.string.capability_section_source)) }
         item(key = "source_group") {
             CapabilityGroup(modifier = Modifier.padding(horizontal = 16.dp)) {
-                state.sources.forEachIndexed { index, source ->
-                    val selected = source == state.selectedSource
-                    val unavailable = when (source) {
-                        CapabilitySource.DeepSeek -> !state.deepSeekConfigured
-                        CapabilitySource.Custom -> !state.customConfigured
-                        else -> false
-                    }
-                    CapabilityRow(
-                        selected = selected,
+                val endpointSources = state.sources.filter { it != CapabilitySource.Sites }
+                val currentEndpoint = activeSource?.takeIf { it != CapabilitySource.Sites }
+                    ?: endpointSources.firstOrNull()
+                if (currentEndpoint != null) {
+                    CapabilityEndpointBlock(
                         hue = hue,
-                        title = source.title(capability),
-                        summary = source.summary(capability),
-                        showDivider = index > 0,
-                        tag = when {
-                            unavailable -> stringResource(R.string.capability_state_unconfigured)
-                            selected -> stringResource(R.string.capability_tag_selected)
+                        title = stringResource(R.string.capability_row_endpoint),
+                        summary = currentEndpoint.summary(capability),
+                        options = endpointSources.map { it.title(capability) },
+                        // 站点接管时接口块不高亮：同时亮两处会让人以为两个都在生效。
+                        selectedIndex = if (activeSource == CapabilitySource.Sites) {
+                            -1
+                        } else {
+                            endpointSources.indexOf(currentEndpoint)
+                        },
+                        onSelect = { index ->
+                            val source = endpointSources.getOrNull(index) ?: return@CapabilityEndpointBlock
+                            testBlocked = false
+                            // 只有自定义接口需要先把表单留在屏幕上；DeepSeek 缺密钥时
+                            // 落盘会失败，不能让表单跟着 pending 跑而圆点留在原位。
+                            pendingSource = source.takeIf { it == CapabilitySource.Custom }
+                            state.select(source)
+                        },
+                        showDivider = false,
+                        warning = when (currentEndpoint) {
+                            CapabilitySource.DeepSeek -> if (!state.deepSeekConfigured) {
+                                stringResource(R.string.capability_state_unconfigured)
+                            } else null
+                            CapabilitySource.Custom -> if (!state.customConfigured) {
+                                stringResource(R.string.capability_state_unconfigured)
+                            } else null
                             else -> null
                         },
-                        tagColor = if (unavailable) StatusWarning else hue,
-                        onClick = {
-                            testBlocked = false
-                            // select() 落盘失败会把选中态拉回磁盘值；记住正在配置的来源，
-                            // 否则首次填自定义接口地址时表单会在点下去的瞬间消失。
-                            if (source == CapabilitySource.Sites && state.selectedSiteId == null) {
-                                // 还没有站点接管：只把列表亮出来让用户挑，此刻没有站点可落盘。
-                                pendingSource = CapabilitySource.Sites
-                                state.clearResult()
-                            } else {
-                                pendingSource = source.takeIf { it.hasEndpointForm() }
-                                state.select(source)
-                            }
-                        },
                     )
+                    CapabilityDivider()
                 }
-            }
-        }
-
-        if (failureText != null) {
-            item(key = "failure_notice") {
-                CapabilityNotice(
-                    text = failureText,
-                    color = StatusError,
-                    modifier = Modifier.padding(horizontal = 16.dp).padding(top = 14.dp),
-                )
-            }
-        }
-        state.warnings.forEachIndexed { index, warning ->
-            item(key = "warning_$index") {
-                CapabilityNotice(
-                    text = warning,
-                    color = StatusWarning,
-                    modifier = Modifier.padding(horizontal = 16.dp).padding(top = if (index == 0) 14.dp else 8.dp),
+                val sitesSelected = activeSource == CapabilitySource.Sites
+                CapabilityRow(
+                    selected = sitesSelected,
+                    hue = hue,
+                    title = CapabilitySource.Sites.title(capability),
+                    summary = CapabilitySource.Sites.summary(capability),
+                    showDivider = false,
+                    tag = if (sitesSelected) stringResource(R.string.capability_tag_selected) else null,
+                    tagColor = hue,
+                    onClick = {
+                        testBlocked = false
+                        if (state.selectedSiteId == null) {
+                            pendingSource = CapabilitySource.Sites
+                            state.clearResult()
+                        } else {
+                            pendingSource = null
+                            state.select(CapabilitySource.Sites)
+                        }
+                    },
                 )
             }
         }

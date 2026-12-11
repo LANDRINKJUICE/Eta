@@ -1911,4 +1911,5 @@
   <string name="ui_misc_web_field_name_whitespace">%1$s 不能包含空白或控制字符</string>
   <string name="ui_misc_web_text_too_long">%1$s 不能超过 %2$d 个字符，当前是 %3$d 个</string>
   <string name="capability_error_unknown_placeholder">%1$s 含有不支持的占位符 %2$s；只允许 %3$s</string>
+  <string name="capability_row_endpoint">接口</string>
 </resources>
