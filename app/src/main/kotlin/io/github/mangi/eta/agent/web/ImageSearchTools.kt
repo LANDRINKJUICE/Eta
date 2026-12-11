@@ -38,11 +38,13 @@ internal class ImageSearchTools(
             return error("INVALID_ARGUMENT", "query 太长，最多 $MAX_QUERY_CHARS 个字符")
         }
         val count = args.optInt("count", DEFAULT_COUNT).coerceIn(1, MAX_COUNT)
+        // 分页页码：很多图站接口要求请求里带 page，只靠响应里的 page_field 表达不了。
+        val page = args.optInt("page", 1).coerceIn(1, MAX_PAGE)
 
         val config = runtimeConfig()
         return when (config.imageBackend) {
             WebToolBackend.BUILTIN -> searchBuiltin(query, count)
-            WebToolBackend.CUSTOM -> searchCustom(query, count, config)
+            WebToolBackend.CUSTOM -> searchCustom(query, count, page, config)
             // 枚举里有 DeepSeek 但没有搜图协议；静默回 Bing 会让用户以为 DeepSeek 生效了。
             WebToolBackend.DEEPSEEK -> error(
                 "IMAGE_BACKEND_UNSUPPORTED",
@@ -66,7 +68,7 @@ internal class ImageSearchTools(
         return saveAndRender(query, count, candidates, BING_ORIGIN)
     }
 
-    private fun searchCustom(query: String, count: Int, config: WebToolsRuntimeConfig): JSONObject {
+    private fun searchCustom(query: String, count: Int, page: Int, config: WebToolsRuntimeConfig): JSONObject {
         val custom = config.customImage
         if (custom.url.trim().isEmpty()) {
             return customError(
@@ -76,7 +78,7 @@ internal class ImageSearchTools(
                 "customImage.url=<空>",
             )
         }
-        val request = runCatching { buildCustomRequest(custom, config.customImageApiKey, query, count) }
+        val request = runCatching { buildCustomRequest(custom, config.customImageApiKey, query, count, page) }
             .getOrElse { failure ->
                 return customError(
                     "IMAGE_CONFIG_INVALID",
@@ -294,16 +296,18 @@ internal class ImageSearchTools(
         apiKey: String,
         query: String,
         count: Int,
+        page: Int,
     ): CustomImageRequest {
         val template = custom.url.trim()
         val encodedQuery = URLEncoder.encode(query, Charsets.UTF_8.name())
-        val hasPlaceholder = listOf("{{query}}", "{{raw_query}}", "{{query_json}}", "{{count}}")
+        val hasPlaceholder = listOf("{{query}}", "{{raw_query}}", "{{query_json}}", "{{count}}", "{{page}}")
             .any { it in template }
         val interpolated = template
             .replace("{{query_json}}", URLEncoder.encode(JSONObject.quote(query), Charsets.UTF_8.name()))
             .replace("{{query}}", encodedQuery)
             .replace("{{raw_query}}", query)
             .replace("{{count}}", count.toString())
+            .replace("{{page}}", page.toString())
         val parsedUrl = WebHttpTransport.validateUrl(interpolated)
         val targetUrl = if (custom.method == WebHttpMethod.GET && !hasPlaceholder && parsedUrl.queryParameter("q") == null) {
             parsedUrl.newBuilder().addQueryParameter("q", query).build().toString()
@@ -314,7 +318,7 @@ internal class ImageSearchTools(
         if (headers.keys.none { it.equals("Accept", ignoreCase = true) }) headers["Accept"] = "application/json"
         val body = if (custom.method == WebHttpMethod.POST) {
             val bodyTemplate = custom.bodyTemplate.trim().ifEmpty { CustomWebImageConfig.DEFAULT_BODY_TEMPLATE }
-            renderImageBody(bodyTemplate, query, count).toByteArray(Charsets.UTF_8)
+            renderImageBody(bodyTemplate, query, count, page).toByteArray(Charsets.UTF_8)
         } else {
             null
         }
@@ -322,7 +326,7 @@ internal class ImageSearchTools(
     }
 
     /** 和自定义搜索用同一套渲染规则，复制过来的接口模板不用为搜图改写一遍。 */
-    private fun renderImageBody(template: String, query: String, count: Int): String {
+    private fun renderImageBody(template: String, query: String, count: Int, page: Int): String {
         val quotedQuery = JSONObject.quote(query)
         val escapedInner = quotedQuery.substring(1, quotedQuery.length - 1)
         return template
@@ -330,6 +334,7 @@ internal class ImageSearchTools(
             .replace("\"{{query}}\"", quotedQuery)
             .replace("{{query}}", escapedInner)
             .replace("{{count}}", count.toString())
+            .replace("{{page}}", page.toString())
     }
 
     /** 诊断只留 origin：URL 的查询串里可能带着用户填的 API Key。 */
@@ -448,6 +453,8 @@ internal class ImageSearchTools(
         const val MAX_QUERY_CHARS = 200
         const val DEFAULT_COUNT = 6
         const val MAX_COUNT = 12
+        /** 页码上限：接口普遍只接受前几十页，给太大会被目标站按爬虫拦。 */
+        const val MAX_PAGE = 100
         const val MAX_URL_PREVIEW = 200
         /** 斜杠写成 `\/` 的 JSON 正文里也会回显请求地址，两种写法都要认。 */
         private val ECHOED_URL_WITH_QUERY = Regex("https?:(?:\\\\?/){2}\\S*\\?\\S*")

@@ -676,13 +676,13 @@ private fun tooLong(name: String, max: Int, actual: Int) =
 private val URL_PLACEHOLDERS: Map<CapabilityKind, Set<String>> = mapOf(
     CapabilityKind.Search to setOf("query", "raw_query", "count"),
     CapabilityKind.Read to setOf("url", "raw_url"),
-    CapabilityKind.Image to setOf("query", "raw_query", "query_json", "count"),
+    CapabilityKind.Image to setOf("query", "raw_query", "query_json", "count", "page"),
 )
 
 private val BODY_PLACEHOLDERS: Map<CapabilityKind, Set<String>> = mapOf(
     CapabilityKind.Search to setOf("query", "query_json", "count"),
     CapabilityKind.Read to setOf("url", "url_json"),
-    CapabilityKind.Image to setOf("query", "query_json", "count"),
+    CapabilityKind.Image to setOf("query", "query_json", "count", "page"),
 )
 
 private val PLACEHOLDER_REGEX = Regex("""\{\{([a-zA-Z0-9_]+)\}\}""")

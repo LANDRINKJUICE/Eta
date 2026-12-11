@@ -103,6 +103,37 @@ class WebToolsEndpointsTest {
         assertTrue(cleared.endpointApiKeys.isEmpty())
     }
 
+    /**
+     * 新建一种能力的接口时，不能把别家能力的 legacy-* 认成自己的。
+     *
+     * 真实的「认领新接口」靠"id 不在本能力旧集合里"判断；如果扫描的是全部端点，
+     * 就会认走 legacy-search，再拿它去 selectEndpoint(fetch_url) 直接抛
+     * 「能力 fetch_url 没有端点 legacy-search」。这条把该场景钉死。
+     */
+    @Test
+    fun `adding a fetch endpoint never borrows the search legacy id`() {
+        val settings = WebToolsSettings(
+            customSearch = io.github.mangi.eta.data.model.CustomWebSearchConfig(url = "https://s.example.com/"),
+        ).let { repo.normalized(it) }
+        val fetchBefore = repo.endpointsFor(settings, SiteCapabilities.FETCH_URL).map { it.id }.toSet()
+
+        val next = repo.upsertEndpoint(
+            settings,
+            CustomEndpoint(capability = SiteCapabilities.FETCH_URL, name = "读取", url = "https://f.example.com/"),
+        )
+
+        val added = next.endpoints.firstOrNull {
+            it.capability == SiteCapabilities.FETCH_URL && it.id !in fetchBefore
+        }
+        assertTrue("新建的读取接口没有被写进列表", added != null)
+        assertTrue("新建的 id 不能是别家能力的 legacy id", added!!.id != "legacy-search")
+        // 认回来之后必须能在本能力里选中，否则工具侧那句 selectEndpoint 就会炸。
+        val selected = repo.selectEndpoint(next, SiteCapabilities.FETCH_URL, added.id)
+        assertEquals(added.id, repo.activeEndpoint(selected, SiteCapabilities.FETCH_URL)?.id)
+        // 搜索那份还在，且指针没被改。
+        assertEquals("legacy-search", repo.activeEndpoint(selected, SiteCapabilities.WEB_SEARCH)?.id)
+    }
+
     private fun legacySearch() = CustomEndpoint(id = "legacy-search", capability = SiteCapabilities.WEB_SEARCH)
 
     private fun WebToolsSettings.withEndpoint(id: String, name: String, url: String): WebToolsSettings =

@@ -77,14 +77,14 @@ internal object WebToolsConfigTools {
     private val ALLOWED_URL_PLACEHOLDERS: Map<String, Set<String>> = mapOf(
         SEARCH to setOf("query", "raw_query", "count"),
         FETCH to setOf("url", "raw_url"),
-        IMAGES to setOf("query", "raw_query", "query_json", "count"),
+        IMAGES to setOf("query", "raw_query", "query_json", "count", "page"),
     )
 
     // body 渲染器比 URL 窄：搜索/搜图 body 不替换 raw_query，读取 body 只有 url/url_json。
     private val ALLOWED_BODY_PLACEHOLDERS: Map<String, Set<String>> = mapOf(
         SEARCH to setOf("query", "query_json", "count"),
         FETCH to setOf("url", "url_json"),
-        IMAGES to setOf("query", "query_json", "count"),
+        IMAGES to setOf("query", "query_json", "count", "page"),
     )
 
     /** 名字里带这些片段的一律当凭据：auth/sign/pass 覆盖 X-Auth、X-Signature、X-Password，其余覆盖 key/token/cookie 类。 */
@@ -206,8 +206,15 @@ internal object WebToolsConfigTools {
                 } ?: throw ConfigFailure(
                     "WEB_CONFIG_UNWRITABLE",
                     "settings",
-                    "保存后没能在设置里找回这份接口（$tool），密钥未写入；重试同一组参数即可",
+                    "保存后没能在设置里找回这份接口（$tool）；已保存的接口：${
+                        upserted.endpoints.filter { it.capability == capability }.joinToString { it.id }
+                            .ifBlank { "无" }
+                    }。密钥未写入",
                 )
+                // 认回来的必须属于本次能力：跨能力认领会把别家的 id 拿去 selectEndpoint 直接炸。
+                check(written.capability == capability) {
+                    "内部错误：认领到别家能力的接口 ${written.id}（${written.capability}）"
+                }
                 WebToolsSettingsRepository.selectEndpoint(upserted, capability, written.id)
                     .withBackend(tool, WebToolBackend.CUSTOM)
             }

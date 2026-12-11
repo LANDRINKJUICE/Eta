@@ -31,7 +31,12 @@ internal object AgentWebToolCatalog {
                 .put("type", "object")
                 .put("properties", JSONObject()
                     .put("query", text("图片关键词，尽量具体（角色名/风格/用途）。", 200))
-                    .put("count", integer("要几张，默认 6，最多 12。", 1, 12).put("default", 6)))
+                    .put("count", integer("要几张，默认 6，最多 12。", 1, 12).put("default", 6))
+                    .put(
+                        "page",
+                        integer("页码，默认 1；自定义接口可用 {{page}} 把它写进请求。", 1, 100)
+                            .put("default", 1),
+                    ))
                 .put("required", JSONArray().put("query"))
                 .put("additionalProperties", false),
         ))
@@ -87,6 +92,7 @@ internal object AgentWebToolCatalog {
                 "新建时不传的字段取该能力默认值（要沿用旧配置就带 endpoint_id，别新建）。" +
                 "密钥只写不读：写用 api_key，status 只回 api_key_configured 布尔。" +
                 "字段：results_path / image_field / thumb_field / page_field / title_field。" +
+                "占位符：{{query}} / {{raw_query}} / {{query_json}} / {{count}} / {{page}}（页码来自 search_images 的 page 参数）。" +
                 "site_taken=true 时该能力由站点接管，这里的配置不生效，站点优先。",
             fieldNames = listOf("results_path", "image_field", "thumb_field", "page_field", "title_field"),
         ))
