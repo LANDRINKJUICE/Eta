@@ -61,8 +61,13 @@ internal object WebToolsConfigTools {
     private const val MAX_NAME_CHARS = 64
     private const val MAX_ID_CHARS = 64
 
-    /** 模板里的 {{…}} 占位符；校验前代入探针值，运行时只会替换白名单里的那几个。 */
-    private val PLACEHOLDER = Regex("\\{\\{[^{}]*}}")
+    /**
+     * 模板里的 {{…}} 占位符；校验前代入探针值，运行时只会替换白名单里的那几个。
+     *
+     * 结尾两个 `}` 必须转义：Android 的正则不认裸 `}`，写成 `}}` 会在类初始化时抛
+     * PatternSyntaxException，整个工具对象连带 ExceptionInInitializerError 一起崩。
+     */
+    private val PLACEHOLDER = Regex("""\{\{[^{}]*\}\}""")
 
     /**
      * 每个能力运行时真正会替换的占位符。校验比运行时宽，等于让模型存进一份
