@@ -380,6 +380,9 @@ private fun checkFieldName(name: String, raw: String) {
         )
     }
 
+private fun tooLong(name: String, max: Int, actual: Int) =
+    CapabilityEndpointInvalid(R.string.ui_misc_web_text_too_long, listOf(name, max, actual))
+
 /**
  * 运行时不会替换的占位符会原样发给接口，存进去就是死配置；
  * 这里按各能力 URL/body 实际渲染规则拦下，和模型工具的校验保持一致。
@@ -396,7 +399,7 @@ private val BODY_PLACEHOLDERS: Map<CapabilityKind, Set<String>> = mapOf(
     CapabilityKind.Image to setOf("query", "query_json", "count"),
 )
 
-private val PLACEHOLDER_REGEX = Regex("\{\{([a-zA-Z0-9_]+)\}\}")
+private val PLACEHOLDER_REGEX = Regex("""\{\{([a-zA-Z0-9_]+)\}\}""")
 
 private fun rejectUnknownPlaceholders(
     kind: CapabilityKind,
@@ -421,6 +424,3 @@ private fun rejectUnknownPlaceholders(
     )
 }
 }
-
-private fun tooLong(name: String, max: Int, actual: Int) =
-    CapabilityEndpointInvalid(R.string.ui_misc_web_text_too_long, listOf(name, max, actual))
