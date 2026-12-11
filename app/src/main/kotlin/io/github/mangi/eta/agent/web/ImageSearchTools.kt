@@ -520,7 +520,8 @@ internal class ImageSearchTools(
         }
     }
 
-    private companion object {
+    // 常量给目录层共用（数量/页码上限），companion 不能再是 private。
+    companion object {
         const val SITE_ID = "image_search"
         const val ENDPOINT = "https://www.bing.com/images/async"
         const val BING_ORIGIN = "https://www.bing.com/"
