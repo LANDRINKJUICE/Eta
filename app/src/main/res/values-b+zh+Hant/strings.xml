@@ -1665,4 +1665,6 @@
   <string name="capability_endpoint_saved_key_failed">介面已儲存，但金鑰沒有寫入：%1$s。再點儲存會更新這一份，不會新增。</string>
   <string name="capability_endpoint_deleted_key_failed">介面已刪除，但金鑰沒有清除：%1$s。介面已經不在了，只剩金鑰還留在憑證庫裡。</string>
   <string name="capability_field_content_raw">留空＝取原文</string>
+  <string name="capability_deepseek_uses_provider_key">留空會使用「模型供應商」裡設定的 DeepSeek 金鑰；清空這裡，那把仍然生效。</string>
+  <string name="capability_deepseek_key_missing_note">還沒有可用的金鑰：在這裡填一把，或到「模型供應商」裡設定 DeepSeek，否則這個後端用不了。</string>
 </resources>

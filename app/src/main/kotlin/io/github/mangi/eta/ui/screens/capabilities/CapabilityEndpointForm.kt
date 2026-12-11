@@ -168,12 +168,18 @@ internal class CapabilityEndpointFormState(
         private set
 
     /** 草稿上一次与磁盘对齐时的样子；与它不同就是有未保存修改。 */
-    private var endpointBaseline = draft
-    private var apiKeyBaseline = ""
+    // 必须是 Compose state：它们参与 hasUnsavedChanges 的判定，普通 var 改了不会触发重组，
+    // 返回拦截就会停在旧值（顶栏能走、侧滑却弹"未保存"）。
+    private var endpointBaseline by mutableStateOf(draft)
+    private var apiKeyBaseline by mutableStateOf("")
 
     /** 磁盘上这几段与凭据的最后一次读数。 */
-    private var savedSettings = WebToolsSettings()
-    private var savedCredentials = WebToolsCredentials()
+    /** 模型提供商里是否配了 DeepSeek 密钥：留空会复用它，界面要讲清楚。 */
+    var providerDeepSeekAvailable by mutableStateOf(false)
+        private set
+
+    private var savedSettings by mutableStateOf(WebToolsSettings())
+    private var savedCredentials by mutableStateOf(WebToolsCredentials())
 
     /** 读盘与写盘共用一把锁：重读不能插在保存中间，否则草稿会被保存前的磁盘值盖回去。 */
     private val diskLock = Mutex()
@@ -246,6 +252,8 @@ internal class CapabilityEndpointFormState(
     private suspend fun readDisk() {
         try {
             val diskSettings = WebToolsSettingsRepository.settings()
+            // 提供商里有没有 DeepSeek 密钥：清空本页密钥后运行时会复用它，页面必须说明。
+            providerDeepSeekAvailable = WebToolsSettingsRepository.deepSeekProviderCredentials() != null
             val diskCredentials = try {
                 WebToolsSettingsRepository.credentials(context)
             } catch (_: WebToolsCredentialsUnavailable) {
@@ -358,6 +366,10 @@ internal class CapabilityEndpointFormState(
         if (!loaded || saving) return
         val endpoint = draft.copy(name = draft.name.trim(), url = draft.url.trim())
         val apiKey = draftApiKey.trim()
+        // 保存前先记快照：拿 trim 后的 endpoint 比，会把"名字/地址带首尾空格"误判成
+        // "保存期间又改了草稿"，于是基线不更新、永远显示未保存。
+        val draftSnapshot = draft
+        val keySnapshot = draftApiKey
         saving = true
         scope.launch {
             try {
@@ -370,7 +382,7 @@ internal class CapabilityEndpointFormState(
                 credentials = result.credentials
                 // 保存期间又改了草稿：保留用户的新输入，但把 id 补上，否则下次保存会再建一份。
                 // 密钥输入也算：只比对 CustomEndpoint 会让刚敲进去的 key 被打回旧值，还照样报"已保存"。
-                val typedDuringSave = draft != endpoint || draftApiKey.trim() != apiKey
+                val typedDuringSave = draft != draftSnapshot || draftApiKey != keySnapshot
                 draft = if (typedDuringSave) draft.copy(id = result.endpoint.id) else result.endpoint
                 endpointBaseline = result.endpoint
                 if (!typedDuringSave) {
@@ -393,6 +405,9 @@ internal class CapabilityEndpointFormState(
                     settings = settings.withEndpointStateOf(error.settings)
                     draft = draft.copy(id = error.endpoint.id)
                     endpointBaseline = error.endpoint
+                    // 密钥没写进去时基线保持旧值：让"未保存"提示如实反映还差一次保存，
+                    // 否则用户以为已经完事，返回时又被拦一次。
+                    apiKeyBaseline = WebToolsSettingsRepository.endpointApiKey(credentials, error.endpoint)
                     conflict = null
                     message = context.getString(
                         R.string.capability_endpoint_saved_key_failed,
@@ -417,12 +432,9 @@ internal class CapabilityEndpointFormState(
             try {
                 val (written, writtenCredentials) = withContext(Dispatchers.IO) {
                     diskLock.withLock {
-                        val latestProviderKey = WebToolsSettingsRepository.deepSeekProviderCredentials() != null
                         validateDeepSeekEndpoint(
                             capability = capability,
                             baseUrl = draftSettings.deepSeek.baseUrl,
-                            apiKey = secrets.deepSeekApiKey,
-                            hasProviderDeepSeekKey = latestProviderKey,
                         )
                         // 先设置后凭据：设置写不进去时不要留下一个只在凭据里存在的密钥。
                         val writtenSettings = WebToolsSettingsRepository.updateSettings { disk ->
@@ -437,6 +449,8 @@ internal class CapabilityEndpointFormState(
                 }
                 savedSettings = written
                 savedCredentials = writtenCredentials
+                // 不同步 settings 的话，下面的 hasUnsavedChanges 会一直为真。
+                settings = settings.withEndpointStateOf(written)
                 // 保存期间又改了密钥：保留用户的新输入，别把刚敲的字打回旧值，也别再报"已保存"。
                 val typedDuringSave = credentials.deepSeekApiKey != secrets.deepSeekApiKey
                 if (!typedDuringSave) credentials = writtenCredentials
@@ -598,7 +612,11 @@ private fun describeFailure(error: Throwable): String {
 
 /** 该页会落盘的字段：任何一项不同都算有未保存修改。 */
 private fun WebToolsSettings.sameEndpointsAs(other: WebToolsSettings): Boolean =
-    deepSeek == other.deepSeek &&
+    // 后端也是本页能改的状态：漏比较会让"别处切过后端"在本页判成干净。
+    searchBackend == other.searchBackend &&
+        fetchBackend == other.fetchBackend &&
+        imageBackend == other.imageBackend &&
+        deepSeek == other.deepSeek &&
         customSearch == other.customSearch &&
         customFetch == other.customFetch &&
         customImage == other.customImage &&
@@ -608,11 +626,18 @@ private fun WebToolsSettings.sameEndpointsAs(other: WebToolsSettings): Boolean =
         imageEndpointId == other.imageEndpointId
 
 /**
- * 接口这段状态整段取自磁盘结果。
+ * 本页能编辑的状态整段取自磁盘结果。
  *
- * 写盘成功后用它对齐本地草稿：只换接口，不碰用户还没保存的 DeepSeek 草稿。
+ * 写盘成功后用它把本地状态对齐到磁盘真相；保存飞行中用户又改的内容靠
+ * [CapabilityEndpointFormState.hasEndpointDraftChanges] 继续标脏，不会被这里抹掉。
  */
 private fun WebToolsSettings.withEndpointStateOf(other: WebToolsSettings): WebToolsSettings = copy(
+    // deepSeek 也必须跟上：漏了它，DeepSeek 页保存后 settings 与 savedSettings 永远不相等，
+    // 返回时就一直弹"有未保存的修改"。
+    deepSeek = other.deepSeek,
+    searchBackend = other.searchBackend,
+    fetchBackend = other.fetchBackend,
+    imageBackend = other.imageBackend,
     endpoints = other.endpoints,
     searchEndpointId = other.searchEndpointId,
     fetchEndpointId = other.fetchEndpointId,
@@ -701,16 +726,16 @@ private fun rejectDuplicateName(endpoint: CustomEndpoint, existing: List<CustomE
     )
 }
 
-/** DeepSeek 只要地址能解析成端点，且不是"既没页面密钥也没有模型侧密钥"。 */
+/**
+ * DeepSeek 只校验地址能解析成端点。
+ *
+ * 密钥不在这里拦：空密钥是合法的"清除"动作，清掉后这条后端就是未配置，运行时会明确报需要密钥；
+ * 模型提供商里配了 DeepSeek 时运行时会自动复用那一把。以前这里拒绝空密钥，用户永远清不掉自己的 key。
+ */
 internal fun validateDeepSeekEndpoint(
     capability: CapabilityKind,
     baseUrl: String,
-    apiKey: String,
-    hasProviderDeepSeekKey: Boolean,
 ) {
-    if (apiKey.isBlank() && !hasProviderDeepSeekKey) {
-        throw CapabilityEndpointInvalid(R.string.ui_misc_web_deepseek_key_required)
-    }
     val tool = if (capability == CapabilityKind.Read) "fetch" else "search"
     runCatching {
         ConfigurableWebBackends.deepSeekEndpoint(baseUrl, tool)

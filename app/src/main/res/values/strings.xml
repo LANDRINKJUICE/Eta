@@ -1949,4 +1949,6 @@
   <string name="capability_endpoint_saved_key_failed">Endpoint saved, but its API key was not written: %1$s. Saving again updates this endpoint instead of creating another.</string>
   <string name="capability_endpoint_deleted_key_failed">Endpoint deleted, but its API key could not be cleared: %1$s. The endpoint is gone; only the stored key remains.</string>
   <string name="capability_field_content_raw">raw response text</string>
+  <string name="capability_deepseek_uses_provider_key">Blank uses the DeepSeek key from Model Providers. Clear it here and that one keeps working.</string>
+  <string name="capability_deepseek_key_missing_note">No key configured. DeepSeek will not work until you add one here or in Model Providers.</string>
 </resources>

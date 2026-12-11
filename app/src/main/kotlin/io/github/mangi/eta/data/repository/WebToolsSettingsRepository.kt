@@ -75,7 +75,9 @@ internal object WebToolsSettingsRepository {
      */
     suspend fun updateSettings(transform: (WebToolsSettings) -> WebToolsSettings): WebToolsSettings =
         settingsWriteMutex.withLock {
-            val next = transform(settings())
+            // 写盘与返回都用归一化后的形态：调用方拿它当"已保存基线"比较，
+            // 基线不归一的话，页面里的归一形态永远和它不相等，界面就一直显示"未保存"。
+            val next = normalized(transform(settings()))
             SettingsDataStore.setWebToolsSettings(next)
             next
         }
@@ -578,12 +580,15 @@ internal object WebToolsSettingsRepository {
         }
         val value = key.trim()
         if (bound != null) {
-            // legacy 端点只写老字段：再往 map 里塞一份，删端点会复活、清密钥清不掉。
+            // legacy 端点写老字段，同时把 map 里可能残留的同名条目删掉。
+            // 早期版本往 map 里写过 legacy id，只清老字段的话读回仍拿到那份旧 key——"清不掉"就是这么来的。
+            val cleaned = credentials.endpointApiKeys.toMutableMap().also { it.remove(endpointId) }
+            val base = credentials.copy(endpointApiKeys = cleaned)
             return when (capability) {
-                SiteCapabilities.WEB_SEARCH -> credentials.copy(customSearchApiKey = value)
-                SiteCapabilities.FETCH_URL -> credentials.copy(customFetchApiKey = value)
-                SiteCapabilities.SEARCH_IMAGES -> credentials.copy(customImageApiKey = value)
-                else -> credentials
+                SiteCapabilities.WEB_SEARCH -> base.copy(customSearchApiKey = value)
+                SiteCapabilities.FETCH_URL -> base.copy(customFetchApiKey = value)
+                SiteCapabilities.SEARCH_IMAGES -> base.copy(customImageApiKey = value)
+                else -> base
             }
         }
         val keys = credentials.endpointApiKeys.toMutableMap()

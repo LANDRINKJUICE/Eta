@@ -31,6 +31,7 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.DeepSeekWebConfig
 import io.github.mangi.eta.ui.components.DialogActions
 import io.github.mangi.eta.ui.components.ListEmptyState
+import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.components.StatusError
 import io.github.mangi.eta.ui.components.StatusSuccess
@@ -90,7 +91,14 @@ internal fun DeepSeekEndpointScreen(
 
     ScaffoldPage(
         title = stringResource(R.string.capability_row_deepseek),
-        onBack = { if (form.hasUnsavedChanges) discardConfirmVisible = true else onBack() },
+        onBack = {
+            // 写盘飞行中按返回什么都不做：此时既不该弹"未保存"，也不该直接丢掉正在写的结果。
+            when {
+                form.saving -> Unit
+                form.hasUnsavedChanges -> discardConfirmVisible = true
+                else -> onBack()
+            }
+        },
         overlay = {
             GlassDialog(
                 show = discardConfirmVisible,
@@ -162,6 +170,18 @@ internal fun DeepSeekEndpointScreen(
                             form.editCredentials(form.credentials.copy(deepSeekApiKey = key.trim()))
                         },
                     )
+                    // 清空密钥后运行时会回落到模型提供商那把：不说清楚，用户会以为"清不掉"。
+                    if (form.credentials.deepSeekApiKey.isBlank()) {
+                        FooterHint(
+                            stringResource(
+                                if (form.providerDeepSeekAvailable) {
+                                    R.string.capability_deepseek_uses_provider_key
+                                } else {
+                                    R.string.capability_deepseek_key_missing_note
+                                },
+                            ),
+                        )
+                    }
                 }
             }
         }

@@ -118,7 +118,14 @@ internal fun CapabilityEndpointDetailScreen(
 
     ScaffoldPage(
         title = title,
-        onBack = { if (form.hasUnsavedChanges) discardConfirmVisible = true else onBack() },
+        onBack = {
+            // 写盘飞行中按返回什么都不做：此时既不该弹"未保存"，也不该直接丢掉正在写的结果。
+            when {
+                form.saving -> Unit
+                form.hasUnsavedChanges -> discardConfirmVisible = true
+                else -> onBack()
+            }
+        },
         overlay = {
             val backdrop = currentGlassOverlayBackdrop()
             GlassDialog(
