@@ -62,7 +62,13 @@ internal class AgentWebTools(
         val config = runtimeConfig()
         val page = when (config.searchBackend) {
             WebToolBackend.BUILTIN -> searchBuiltIn(query, limit)
-            WebToolBackend.DEEPSEEK -> ConfigurableWebBackends.searchDeepSeek(
+            WebToolBackend.DEEPSEEK -> if (config.configProblem != null) {
+                // 密钥读不出来时必须报"配置读取失败"，不能表现成"没配密钥"。
+                throw WebRequestException(
+                    "WEB_CONFIG_READ_FAILED",
+                    "网页工具配置读取失败，未发出请求：${config.configProblem}",
+                )
+            } else ConfigurableWebBackends.searchDeepSeek(
                 transport = transport,
                 baseUrl = config.deepSeekBaseUrl,
                 apiKey = config.deepSeekApiKey,
@@ -145,6 +151,14 @@ internal class AgentWebTools(
                 WebToolBackend.BUILTIN -> fetchLocalSnapshot(validatedUrl)
                 WebToolBackend.DEEPSEEK, WebToolBackend.CUSTOM -> {
                     val remoteProvider = if (config.fetchBackend == WebToolBackend.DEEPSEEK) "deepseek" else "custom"
+                    // 密钥/设置读不出来时先报原因：否则远端请求不带鉴权，回退成本地抓取，
+                    // 用户看到的是"配了却没生效"，而不是"配置读失败"。
+                    config.configProblem?.let {
+                        throw WebRequestException(
+                            "WEB_CONFIG_READ_FAILED",
+                            "网页工具配置读取失败，未发出请求：$it",
+                        )
+                    }
                     try {
                         val remote = if (config.fetchBackend == WebToolBackend.DEEPSEEK) {
                             ConfigurableWebBackends.fetchDeepSeek(
@@ -155,12 +169,6 @@ internal class AgentWebTools(
                                 ensureActive = ::ensureActive,
                             )
                         } else {
-                            if (config.configProblem != null) {
-                                throw WebRequestException(
-                                    "WEB_CONFIG_READ_FAILED",
-                                    "网页工具配置读取失败，未发出请求：${config.configProblem}",
-                                )
-                            }
                             ConfigurableWebBackends.fetchCustom(
                                 transport = transport,
                                 config = config.customFetch,

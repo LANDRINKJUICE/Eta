@@ -938,12 +938,13 @@ class SiteOperationTest {
         val pattern = Regex(
             "\"((?:" + prefixes.joinToString("|") { Regex.escape(it) } + ")[A-Z0-9_]+|CANCELLED|NO_PAGE)\"",
         )
-        // 只扫站点引擎会返回的 code 所在目录：site（本引擎）、browser（page/action 透传）、
-        // web/WebHttpTransport（传输层）。其它 agent 目录的 code 不属于站点引擎。
+        // 扫站点引擎与网页工具会返回的 code：site（本引擎）、browser（page/action 透传）、
+        // web（传输层 + 自定义接口 + 配置工具）。以前只扫 WebHttpTransport.kt，
+        // 新增的 SEARCH_* / WEB_* / IMAGE_* 码就这样绕过了守卫。
         val root = File("src/main/kotlin/io/github/mangi/eta/agent")
         val files = (root.resolve("site").listFiles()?.toList().orEmpty() +
             root.resolve("browser").listFiles()?.toList().orEmpty() +
-            listOf(root.resolve("web/WebHttpTransport.kt")))
+            root.resolve("web").listFiles()?.toList().orEmpty())
             .filter { it.isFile && it.extension == "kt" }
         assertTrue("没扫到源码，检查工作目录：${File(".").absolutePath}", files.size > 10)
         val thrown = files.flatMap { file -> pattern.findAll(file.readText()).map { it.groupValues[1] } }.toSet()

@@ -220,7 +220,6 @@
   <string name="ui_misc_continue_editing">繼續編輯</string>
   <string name="ui_misc_no_browser_for_link">沒有可開啟連結的瀏覽器</string>
   <string name="ui_misc_cannot_open_link">目前無法開啟連結</string>
-  <string name="ui_misc_web_deepseek_key_required">請填寫 DeepSeek API Key，或先在模型供應商中設定 DeepSeek</string>
   <string name="ui_misc_web_deepseek_url_invalid">DeepSeek Base URL 須為合法的 HTTP(S) 網址</string>
   <string name="ui_misc_web_custom_search_url_required">請填寫自訂搜尋介面網址</string>
   <string name="ui_misc_web_custom_search_url_invalid">自訂搜尋介面須為合法的 HTTP(S) 網址</string>

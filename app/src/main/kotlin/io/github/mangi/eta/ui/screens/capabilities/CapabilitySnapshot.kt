@@ -19,8 +19,6 @@ internal data class CapabilitySite(
     val gallery: SiteOperation?,
     /** 第一个非写操作；搜索/读取用它。 */
     val primary: SiteOperation?,
-    /** 这个站点声明过的所有能力，便于界面显示它将被接管成什么。 */
-    val capabilities: List<String>,
     val loggedIn: Boolean,
     val enabled: Boolean,
 )
@@ -83,7 +81,7 @@ internal suspend fun loadCapabilitySnapshot(context: Context): CapabilitySnapsho
         searchBackend = settings.searchBackend,
         fetchBackend = settings.fetchBackend,
         imageBackend = settings.imageBackend,
-        // 运行时优先网页工具专用密钥，其次模型提供商密钥；UI 判定必须与之一致。
+        // "已配置"= 本页密钥或提供商密钥任一存在：运行时两者都会用，UI 判定必须与之一致。
         deepSeekBaseUrl = settings.deepSeek.baseUrl,
         deepSeekConfigured = credentials?.deepSeekApiKey?.isNotBlank() == true ||
             WebToolsSettingsRepository.deepSeekProviderCredentials() != null,
@@ -98,7 +96,6 @@ internal suspend fun loadCapabilitySnapshot(context: Context): CapabilitySnapsho
                 name = site.name,
                 gallery = site.operations.firstOrNull { it.card?.optString("kind") == "gallery" },
                 primary = site.operations.firstOrNull { !it.writes },
-                capabilities = site.operations.mapNotNull { it.capability.takeIf { c -> c.isNotBlank() } },
                 loggedIn = sessions.isLoggedIn(site),
                 enabled = SiteSettingsRepository.isEnabled(context, site.id),
             )

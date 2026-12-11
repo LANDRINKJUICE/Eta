@@ -29,8 +29,6 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -62,11 +60,9 @@ internal object WebToolsSettingsRepository {
         LegacyEndpoint("legacy-image", "默认搜图", SiteCapabilities.SEARCH_IMAGES),
     )
 
-    fun settingsFlow(): Flow<WebToolsSettings> = SettingsDataStore.webToolsSettingsFlow().map(::normalized)
 
     suspend fun settings(): WebToolsSettings = normalized(SettingsDataStore.webToolsSettings())
 
-    suspend fun save(settings: WebToolsSettings) = SettingsDataStore.setWebToolsSettings(settings)
 
     /**
      * 事务式改设置：读-改-写必须串行。
@@ -134,7 +130,7 @@ internal object WebToolsSettingsRepository {
      *
      * 只给诊断用：正常读写一律走 [settings] / [activeEndpoint]，它们要的是能用的那份而不是用户原话。
      */
-    fun rawSelectedId(settings: WebToolsSettings, capability: String): String = selectedId(settings, capability)
+    private fun rawSelectedId(settings: WebToolsSettings, capability: String): String = selectedId(settings, capability)
 
     /**
      * 新增或覆盖一份端点；[CustomEndpoint.id] 为空时按能力前缀生成。

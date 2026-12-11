@@ -546,6 +546,47 @@ AI 可以自己换接口、切来源、验证，也能绑站点接管要登录/�
 `SiteOperationTest` 补 encode→parse 往返、空数组容忍、撞名拦截、`sign_secret` 不落盘；
 `CustomImageSearchTest` 覆盖自定义搜图解析与错误分支；`ToolRegistrationAuditTest` 保证写死的常规工具四处注册。
 
+### 2026-12-11（十二·补记）：收尾修复
+
+十二节之后又推了两轮，补记在这里（正文不重复）。
+
+**新增能力**
+
+| 变化 | 说明 |
+|---|---|
+| `{{page}}` | `search_images` 新增 `page` 参数（默认 1、上限 100）；自定义搜图的 URL 与 body 模板可用 `{{page}}`，不再只能靠 `page_field` 从响应里读页码 |
+| `{{url}}` 按位置编码 | 读取接口里放路径原样拼接（`https://r.jina.ai/https://example.com`），放查询串自动 percent-encode；`{{raw_url}}` 永远原样，与站点 `${p.url}` 一致 |
+
+**失败可见性**
+
+- 配置工具与 `fetch_url` 的失败统一带 `code` / `stage` / `message` / `diagnostics`（异常链、尝试了什么）。
+- `fetch_url` 回退本地时补 `fallback_code` / `fallback_status` / `fallback_detail`，不用再抓包猜是鉴权、地址还是超时。
+- 搜图失败补 `stage` / `trace` / `diagnostics`，并删掉 message 里的混淆类名（Release 下会变成 `v57`）。
+- `capability_test` 在没有站点接管时试跑当前生效后端（内置 / DeepSeek / 自定义）。
+
+**修掉的缺陷**
+
+| 缺陷 | 后果 |
+|---|---|
+| 占位符正则用了裸 `}` | 配置工具类初始化直接崩（`ExceptionInInitializerError`），三个工具全不可用 |
+| 新建接口时跨能力认领 | 会在别家能力里找 `legacy-search`，报「能力 fetch_url 没有端点 legacy-search」 |
+| 失败只回混淆类名 | 模型与用户都看不出哪里坏了，只能靠猜 |
+| 字段三态不一致 | `url`/`method` 空串报错、`content_field` 空串含义相反，只能靠试 |
+| 缺密钥就拒绝切换来源 | 点了不切换，看着像按钮坏了；改为允许切换，"未配置"标签提示 |
+| 保存后仍报"未保存" | `typedDuringSave` 把 trim 当并发编辑、基线不是 Compose state、漏比后端字段 |
+| DeepSeek 密钥清不掉 | 清空后运行时回落提供商密钥，界面无说明；且校验直接拒绝空密钥 |
+| legacy 端点密钥残留 | 早期版本往 map 写过一份，只清老字段时读回仍是旧 key |
+| 轨迹只显示"准备执行" | 站点/能力/配置工具都没有名字；静态站点工具还被显示成 `list · list` |
+| SQL 之外：`upsertEndpoint` 按 id 盲覆盖 | 跨能力同 id 会把整条记录连能力一起改写 |
+
+**记录与守门**
+
+- `docs/能力自定义架构.md`、`docs/AGENT_RUNTIME.md`、`docs/站点引擎规范.md`（v1.8）、`docs/站点示例.md`、
+  中英 README 全部按代码校对过一遍。
+- 错误码守卫测试从"只扫 `web/WebHttpTransport.kt`"扩到整个 `agent/web`，新增的 `SEARCH_*` / `WEB_*` / `IMAGE_*`
+  现在抛得出就必登记，否则测试红。
+- CI 点名跑 `ToolRegistrationAuditTest`（"写死的工具必须四处注册"）与 `RegexSafetyTest`（正则不许裸 `}`）。
+
 ### 2026-12-08（十一）：站点接口扩展与 token/action/翻页
 
 **新增能力**

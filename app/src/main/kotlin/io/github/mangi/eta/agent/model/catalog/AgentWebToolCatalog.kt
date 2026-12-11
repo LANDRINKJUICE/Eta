@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.model.catalog
 
+import io.github.mangi.eta.agent.web.ImageSearchTools
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -31,10 +32,17 @@ internal object AgentWebToolCatalog {
                 .put("type", "object")
                 .put("properties", JSONObject()
                     .put("query", text("图片关键词，尽量具体（角色名/风格/用途）。", 200))
-                    .put("count", integer("要几张，默认 6，最多 12。", 1, 12).put("default", 6))
+                    .put(
+                        "count",
+                        integer(
+                            "要几张，默认 ${ImageSearchTools.DEFAULT_COUNT}，最多 ${ImageSearchTools.MAX_COUNT}。",
+                            1,
+                            ImageSearchTools.MAX_COUNT,
+                        ).put("default", ImageSearchTools.DEFAULT_COUNT),
+                    )
                     .put(
                         "page",
-                        integer("页码，默认 1；自定义接口可用 {{page}} 把它写进请求。", 1, 100)
+                        integer("页码，默认 1；自定义接口可用 {{page}} 把它写进请求。", 1, ImageSearchTools.MAX_PAGE)
                             .put("default", 1),
                     ))
                 .put("required", JSONArray().put("query"))
@@ -62,7 +70,8 @@ internal object AgentWebToolCatalog {
                 "用户要你换搜索接口时：先 action=status 看现状与已保存列表，再 action=set 保存（带 endpoint_id 改现有，不带则新建并生效），" +
                 "切换用 action=use，删除用 action=delete；回内置只有 action=clear，它会删掉该能力的全部已保存接口再切回内置，没有保留配置的切换。" +
                 "set 新建接口时 url 必填且须为 HTTP(S)，method 只能 GET/POST；带 endpoint_id 改现有接口时 url 可省。" +
-                "字段三态统一：不传＝保持原值，传空串＝清除回默认值，传值＝覆盖。" +
+                "字段三态：不传＝保持原值，传空串＝清除，传值＝覆盖；两个例外——url 与 method 必填（空串报错），" +
+                "fetch 的 content_field 空串＝关掉 JSON 映射、直接取响应原文。" +
                 "占位符必须是双花括号包一个英文标识符（形如 {{query}}）：括号里不能有空格或中文；只能写在 url 与 body_template，请求头里写了会被拒绝。" +
                 "url 可用：{{query}}（percent-encode 后代入）、{{raw_query}}（原样）、{{count}}（来自 web_search 的 max_results）。" +
                 "body_template（只有 POST 会发送）可用：{{query}}、{{query_json}}（JSON 字符串字面量）、{{count}}（来自 max_results）。" +

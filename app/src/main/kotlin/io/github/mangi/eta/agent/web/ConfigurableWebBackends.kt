@@ -28,7 +28,7 @@ internal data class WebToolsRuntimeConfig(
      * 读取设置/凭据时出的问题。
      *
      * 以前读失败会被静默换成默认值，运行时表现成"没配密钥"，用户会去重填一把没坏的 key。
-     * 非空时 CUSTOM/DEEPSEEK 分支必须优先报这个原因，而不是照常发一个不带鉴权的请求。
+     * 非空时 CUSTOM / DEEPSEEK / 搜图自定义分支都会先报这个原因，而不是照常发一个不带鉴权的请求。
      */
     val configProblem: String? = null,
 )
@@ -61,7 +61,7 @@ internal object ConfigurableWebBackends {
         val trimmedQuery = validateQuery(query)
         val key = apiKey.trim()
         if (key.isEmpty()) {
-            throw WebSearchException("SEARCH_AUTH_REQUIRED", "DeepSeek 搜索未配置 API Key，请在网页搜索与读取设置或 DeepSeek 提供商中配置")
+            throw WebSearchException("SEARCH_AUTH_REQUIRED", "DeepSeek 搜索未配置 API Key：到「联网能力 → 搜索 → DeepSeek」填一把，或在模型提供商里配置 DeepSeek")
         }
         val endpoint = deepSeekEndpoint(baseUrl, "search")
         val reasons = linkedSetOf<String>()

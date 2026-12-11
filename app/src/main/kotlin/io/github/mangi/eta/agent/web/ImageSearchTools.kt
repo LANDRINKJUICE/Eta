@@ -530,8 +530,8 @@ internal class ImageSearchTools(
         /** 笼统的搜图失败码：内层 WebRequestException 有更具体的码时会被顶替（见 error）。 */
         const val IMAGE_SEARCH_FAILED = "IMAGE_SEARCH_FAILED"
         const val MAX_QUERY_CHARS = 200
-        const val DEFAULT_COUNT = 6
-        const val MAX_COUNT = 12
+        internal const val DEFAULT_COUNT = 6
+        internal const val MAX_COUNT = 12
         /** 页码上限：接口普遍只接受前几十页，给太大会被目标站按爬虫拦。 */
         const val MAX_PAGE = 100
         const val MAX_URL_PREVIEW = 200

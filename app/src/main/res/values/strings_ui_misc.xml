@@ -230,7 +230,6 @@
   <string name="ui_misc_continue_editing">Continue editing</string>
   <string name="ui_misc_no_browser_for_link">No browser available to open this link</string>
   <string name="ui_misc_cannot_open_link">Unable to open link</string>
-  <string name="ui_misc_web_deepseek_key_required">Enter a DeepSeek API Key, or configure DeepSeek in Model Providers first</string>
   <string name="ui_misc_web_deepseek_url_invalid">DeepSeek Base URL must be a valid HTTP(S) address</string>
   <string name="ui_misc_web_custom_search_url_required">Enter a custom search endpoint URL</string>
   <string name="ui_misc_web_custom_search_url_invalid">Custom search endpoint must be a valid HTTP(S) address</string>

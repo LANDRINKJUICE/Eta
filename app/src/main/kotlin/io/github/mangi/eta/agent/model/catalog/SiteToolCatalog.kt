@@ -195,7 +195,8 @@ internal object SiteToolCatalog {
                 name = "capability_bind",
                 description = "把某个内置能力交给一个站点操作，模型就能像管理站点一样自定义该能力的接口、登录、签名与卡片。" +
                     "需要 capability（web_search|fetch_url|search_images）、site（站点 id）、operation（操作名）。" +
-                    "同一个能力全局只能有一个来源，冲突会明确报错。",
+                    "接管是抢占式的：会先摘掉别处对同一能力的声明再写，不报冲突。" +
+                    "站点被停用、或操作写了 tool_name 时会被拒绝。",
                 parameters = objectSchema(
                     JSONObject()
                         .put("capability", JSONObject().put("type", "string").put("description", "能力名：web_search / fetch_url / search_images"))
@@ -216,8 +217,8 @@ internal object SiteToolCatalog {
         tools.put(
             AgentToolSchema.function(
                 name = "capability_test",
-                description = "试跑某个能力当前绑定的站点操作；内置来源不支持试跑（直接调用能力本身即可）。" +
-                    "需要 capability，arguments 是传给该站点操作的参数对象。",
+                description = "试跑某个能力。有站点接管就试跑那份站点操作；没有接管则直接试跑当前生效的后端" +
+                    "（内置 / DeepSeek / 自定义接口）。需要 capability；arguments 是传给站点操作的参数对象（内置后端忽略它）。",
                 parameters = objectSchema(
                     JSONObject()
                         .put("capability", JSONObject().put("type", "string").put("description", "能力名：web_search / fetch_url / search_images"))

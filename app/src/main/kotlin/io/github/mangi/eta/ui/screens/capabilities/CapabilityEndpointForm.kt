@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.site.SiteCapabilities
 import io.github.mangi.eta.agent.web.ConfigurableWebBackends
+import io.github.mangi.eta.agent.web.WebToolsConfigTools
 import io.github.mangi.eta.agent.web.WebHttpTransport
 import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.data.model.CustomEndpoint
@@ -32,11 +33,11 @@ internal class CapabilityEndpointInvalid(
     val detail: String? = null,
 ) : IllegalArgumentException(detail ?: "invalid capability endpoint: $messageRes")
 
-/** 与模型侧配置工具的 schema 对齐；那边的常量是 private，这里只能同值重声明。 */
+// 与模型工具共用同一组上限：各抄一份迟早漂移，界面存得下、模型改不动。
 private const val MAX_URL_CHARS = 8_192
-private const val MAX_TEMPLATE_CHARS = 16_000
-private const val MAX_KEY_CHARS = 2_048
-private const val MAX_FIELD_NAME_CHARS = 128
+private const val MAX_TEMPLATE_CHARS = WebToolsConfigTools.MAX_TEMPLATE_CHARS
+private const val MAX_KEY_CHARS = WebToolsConfigTools.MAX_KEY_CHARS
+private const val MAX_FIELD_NAME_CHARS = WebToolsConfigTools.MAX_FIELD_NAME_CHARS
 
 /**
  * 名称就是列表里那一行的标题：太长会被省略号吃掉，也没法在提示里念出来。
@@ -44,7 +45,7 @@ private const val MAX_FIELD_NAME_CHARS = 128
  * 取 64 与模型工具（WebToolsConfigTools.MAX_NAME_CHARS）一致：界面放行、工具拒收的配置，
  * 一旦被工具改写就报错，用户只能理解为"保存坏了"。
  */
-private const val MAX_ENDPOINT_NAME_CHARS = 64
+private const val MAX_ENDPOINT_NAME_CHARS = WebToolsConfigTools.MAX_NAME_CHARS
 
 /** 异常链最多顺着看几层：只为取一句能读的 message，再深就只是坏数据了。 */
 private const val MAX_CAUSE_DEPTH = 8
@@ -779,6 +780,12 @@ private fun checkCustomText(
     checkTextLimit("headers_text", endpoint.headersText, MAX_TEMPLATE_CHARS)
     checkTextLimit("body_template", endpoint.bodyTemplate, MAX_TEMPLATE_CHARS)
     checkTextLimit("api_key", apiKey, MAX_KEY_CHARS)
+    // 原图与缩略图都留空时运行时会判 IMAGE_CONFIG_INVALID：界面先拦住，别让用户存进一份跑不起来的配置。
+    if (endpoint.capability == SiteCapabilities.SEARCH_IMAGES &&
+        endpoint.imageField.isBlank() && endpoint.thumbField.isBlank()
+    ) {
+        throw CapabilityEndpointInvalid(R.string.ui_misc_web_custom_image_field_required)
+    }
     // 留空表示"用该能力的默认值"，只有真填了才校验能不能当 JSON 路径用。
     fields.forEach { (name, value) ->
         if (value.isNotBlank()) checkFieldName(name, value)

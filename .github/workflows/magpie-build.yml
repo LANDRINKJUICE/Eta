@@ -59,7 +59,8 @@ jobs:
             --tests "io.github.mangi.eta.agent.site.*" \
             --tests "io.github.mangi.eta.agent.web.CustomImageSearchTest" \
             --tests "io.github.mangi.eta.agent.web.RegexSafetyTest" \
-            --tests "io.github.mangi.eta.data.repository.WebToolsEndpointsTest"
+            --tests "io.github.mangi.eta.data.repository.WebToolsEndpointsTest" \
+            --tests "io.github.mangi.eta.agent.tool.ToolRegistrationAuditTest"
 
       - name: 构建 Debug 与 Release APK
         env:

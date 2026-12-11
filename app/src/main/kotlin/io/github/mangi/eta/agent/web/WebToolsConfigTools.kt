@@ -32,7 +32,7 @@ internal object WebToolsConfigTools {
     const val FETCH = "fetch_url_config"
     const val IMAGES = "search_images_config"
 
-    val names: Set<String> = setOf(SEARCH, FETCH, IMAGES)
+    private val names: Set<String> = setOf(SEARCH, FETCH, IMAGES)
 
     private const val STATUS = "status"
     private const val LIST = "list"
@@ -57,11 +57,11 @@ internal object WebToolsConfigTools {
         "body_ignored", "body_disabled_note", "content_field_note",
     )
 
-    private const val MAX_FIELD_NAME_CHARS = 128
-    private const val MAX_TEMPLATE_CHARS = 16_000
-    private const val MAX_KEY_CHARS = 2_048
-    private const val MAX_NAME_CHARS = 64
-    private const val MAX_ID_CHARS = 64
+    internal const val MAX_FIELD_NAME_CHARS = 128
+    internal const val MAX_TEMPLATE_CHARS = 16_000
+    internal const val MAX_KEY_CHARS = 2_048
+    internal const val MAX_NAME_CHARS = 64
+    internal const val MAX_ID_CHARS = 64
 
     /**
      * 写法合法的占位符：`{{` 紧接标识符、紧接着 `}}`，中间不留空白。
