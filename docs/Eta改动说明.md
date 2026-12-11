@@ -642,7 +642,7 @@ Java 的 `Pattern` 能容忍裸 `}`，**Android 的 ICU 引擎不容忍**，直�
 - 新增 `search_images`（`agent/web/ImageSearchTools.kt`）：Bing 图片异步结果页（无需 API key）
   → 正则抓 `m="{...}"` 属性 → `murl` 原图地址 → 逐张下载到 `filesDir/image-search/`
   → 以 `gallery` 卡片显示（大图、点开全屏、右下角存相册）。
-  失败码：`IMAGE_SEARCH_FAILED` / `IMAGE_SEARCH_EMPTY` / `IMAGE_DOWNLOAD_FAILED`，
+  失败码：`IMAGE_SEARCH_FAILED` / `IMAGE_DOWNLOAD_FAILED`（0 条不再算失败：`ok=true` + `count=0` + `reason=EMPTY`），
   下载失败的图跳过并如实反映在 `count` 里。
 - `read_image` 现在也产卡片：原图可读就直接引用原路径，否则把编码后的图落一份到
   `filesDir/tool-images/`，通过 `ToolResult.command` 交给会话渲染。

@@ -9,6 +9,7 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.site.SiteCapabilities
 import io.github.mangi.eta.agent.web.ConfigurableWebBackends
 import io.github.mangi.eta.agent.web.WebHttpTransport
+import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.data.model.CustomEndpoint
 import io.github.mangi.eta.data.model.WebHttpMethod
 import io.github.mangi.eta.data.model.WebToolsCredentials
@@ -37,8 +38,16 @@ private const val MAX_TEMPLATE_CHARS = 16_000
 private const val MAX_KEY_CHARS = 2_048
 private const val MAX_FIELD_NAME_CHARS = 128
 
-/** 名称就是列表里那一行的标题：太长会被省略号吃掉，也没法在提示里念出来。 */
-private const val MAX_ENDPOINT_NAME_CHARS = 128
+/**
+ * 名称就是列表里那一行的标题：太长会被省略号吃掉，也没法在提示里念出来。
+ *
+ * 取 64 与模型工具（WebToolsConfigTools.MAX_NAME_CHARS）一致：界面放行、工具拒收的配置，
+ * 一旦被工具改写就报错，用户只能理解为"保存坏了"。
+ */
+private const val MAX_ENDPOINT_NAME_CHARS = 64
+
+/** 异常链最多顺着看几层：只为取一句能读的 message，再深就只是坏数据了。 */
+private const val MAX_CAUSE_DEPTH = 8
 
 /**
  * 数据层按这个字符串归档接口（`CustomEndpoint.capability`）。
@@ -90,8 +99,23 @@ private class EndpointSaveResult(
 
 private class EndpointDeleteResult(
     val settings: WebToolsSettings,
-    val credentials: WebToolsCredentials,
+    /** 密钥清理失败时为 null：本地凭据没有落盘，不能拿一份没写下去的值覆盖界面状态。 */
+    val credentials: WebToolsCredentials?,
+    /** 非空 = 接口已经删掉、密钥没清干净；这是"删了一半"，不是"删除失败"。 */
+    val keyFailure: String?,
 )
+
+/**
+ * 设置已经落盘、密钥没写进去。
+ *
+ * 必须把落盘结果与已生成的 id 一起带出去：界面把 id 补回草稿，用户再点保存才是"改这一份"；
+ * 补不回去就会走新建分支，磁盘上多出一份一模一样的接口。
+ */
+private class EndpointKeyWriteFailed(
+    val endpoint: CustomEndpoint,
+    val settings: WebToolsSettings,
+    reason: String,
+) : Exception(reason)
 
 /**
  * 详情页里 DeepSeek / 自定义接口的读写。
@@ -137,6 +161,10 @@ internal class CapabilityEndpointFormState(
         private set
 
     var deleteConfirmVisible by mutableStateOf(false)
+        private set
+
+    /** 删除只成功了一半时的结论：接口没了、密钥还在。界面把它当独立结果提示，然后回列表。 */
+    var deletePartialNotice by mutableStateOf<String?>(null)
         private set
 
     /** 草稿上一次与磁盘对齐时的样子；与它不同就是有未保存修改。 */
@@ -321,6 +349,10 @@ internal class CapabilityEndpointFormState(
         deleteConfirmVisible = false
     }
 
+    fun dismissDeletePartialNotice() {
+        deletePartialNotice = null
+    }
+
     /** 保存当前这份：有 id 就更新，没有就新建并立刻设为生效。 */
     fun saveEndpoint(onSaved: () -> Unit) {
         if (!loaded || saving) return
@@ -354,7 +386,21 @@ internal class CapabilityEndpointFormState(
                 onSaved()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                message = context.getString(R.string.speech_save_failed, describeInvalid(error))
+                if (error is EndpointKeyWriteFailed) {
+                    // 接口已经在盘上：先把 id 与落盘结果对齐，再报"密钥没写进去"。
+                    // 不对齐的话，用户按提示再点一次保存就会走新建分支，磁盘上多出一份同名接口。
+                    savedSettings = error.settings
+                    settings = settings.withEndpointStateOf(error.settings)
+                    draft = draft.copy(id = error.endpoint.id)
+                    endpointBaseline = error.endpoint
+                    conflict = null
+                    message = context.getString(
+                        R.string.capability_endpoint_saved_key_failed,
+                        error.message.orEmpty(),
+                    )
+                } else {
+                    message = context.getString(R.string.speech_save_failed, describeInvalid(error))
+                }
                 messageIsError = true
             } finally {
                 saving = false
@@ -428,9 +474,11 @@ internal class CapabilityEndpointFormState(
                     diskLock.withLock { persistDelete(target) }
                 }
                 savedSettings = result.settings
-                savedCredentials = result.credentials
                 settings = settings.withEndpointStateOf(result.settings)
-                credentials = result.credentials
+                result.credentials?.let {
+                    savedCredentials = it
+                    credentials = it
+                }
                 // 删掉的是这一页正在编辑的那份：表单已经不对应任何落盘记录，留着等于让人继续改一份不存在的接口。
                 draft = newCustomEndpoint(capability)
                 endpointBaseline = draft
@@ -438,7 +486,16 @@ internal class CapabilityEndpointFormState(
                 apiKeyBaseline = ""
                 messageIsError = false
                 message = null
-                onDeleted()
+                val keyFailure = result.keyFailure
+                if (keyFailure == null) {
+                    onDeleted()
+                } else {
+                    // 接口已经没了、密钥还在：结论要单独说，页面也得回列表——数据已经不是这一页手里的样子。
+                    deletePartialNotice = context.getString(
+                        R.string.capability_endpoint_deleted_key_failed,
+                        keyFailure,
+                    )
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -454,14 +511,14 @@ internal class CapabilityEndpointFormState(
     }
 
     private suspend fun persistEndpoint(endpoint: CustomEndpoint, apiKey: String): EndpointSaveResult {
-        validateCustomEndpoint(capability, endpoint, apiKey)
         val capabilityName = capability.dataCapabilityName
         // 走事务式读改写：页面手里的 settings 可能比磁盘旧，整表覆盖会抹掉别处刚写进来的接口。
         var resolved: CustomEndpoint? = null
         val written = WebToolsSettingsRepository.updateSettings { disk ->
-            val known = WebToolsSettingsRepository.endpointsFor(disk, capabilityName)
-                .map { it.id }
-                .toSet()
+            val existing = WebToolsSettingsRepository.endpointsFor(disk, capabilityName)
+            // 在事务里校验：重名只能按磁盘此刻的清单判，页面手里那份可能已经被别处改过。
+            validateCustomEndpoint(capability, endpoint, apiKey, existing)
+            val known = existing.map { it.id }.toSet()
             var next = WebToolsSettingsRepository.upsertEndpoint(disk, endpoint)
             val stored = WebToolsSettingsRepository.endpointsFor(next, capabilityName)
             // id 由数据层生成：新建时只能按"落盘后多出来的那一份"认领回来，否则界面拿不到它的 id。
@@ -478,8 +535,15 @@ internal class CapabilityEndpointFormState(
         val savedEndpoint = resolved
             ?: throw IllegalStateException("保存后的接口没有认领回来：id=${endpoint.id}")
         // 密钥按 id 交给数据层写：legacy 端点要连老字段一起写，自己改 map 会留下清不掉的那份。
-        val writtenCredentials = WebToolsSettingsRepository.updateCredentials(context) { current ->
-            WebToolsSettingsRepository.withEndpointApiKey(current, savedEndpoint.id, capabilityName, apiKey)
+        val writtenCredentials = try {
+            WebToolsSettingsRepository.updateCredentials(context) { current ->
+                WebToolsSettingsRepository.withEndpointApiKey(current, savedEndpoint.id, capabilityName, apiKey)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // 设置已经写入：把落盘结果与 id 一起带出去，否则界面重试会再建一份。
+            throw EndpointKeyWriteFailed(savedEndpoint, written, describeFailure(error))
         }
         return EndpointSaveResult(written, writtenCredentials, savedEndpoint, apiKey)
     }
@@ -490,11 +554,19 @@ internal class CapabilityEndpointFormState(
         val written = WebToolsSettingsRepository.updateSettings { disk ->
             WebToolsSettingsRepository.deleteEndpoint(disk, capabilityName, target.id)
         }
-        // 清空同样按 id 走数据层：legacy 端点的密钥在老字段里，自己减 map 只清掉一半。
-        val writtenCredentials = WebToolsSettingsRepository.updateCredentials(context) { current ->
-            WebToolsSettingsRepository.withEndpointApiKey(current, target.id, capabilityName, "")
+        // 设置已经落盘：从这一行起接口就算删掉了。密钥清不掉只能算"没清干净"——
+        // 报成"删除失败"会把用户推去重试一次已经不存在的删除（仓库侧会抛 WebToolsEndpointNotFound，重试会看到明确报错，只会一直报错）。
+        val writtenCredentials = try {
+            // 清空同样按 id 走数据层：legacy 端点的密钥在老字段里，自己减 map 只清掉一半。
+            WebToolsSettingsRepository.updateCredentials(context) { current ->
+                WebToolsSettingsRepository.withEndpointApiKey(current, target.id, capabilityName, "")
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return EndpointDeleteResult(written, credentials = null, keyFailure = describeFailure(error))
         }
-        return EndpointDeleteResult(written, writtenCredentials)
+        return EndpointDeleteResult(written, writtenCredentials, keyFailure = null)
     }
 
     private fun describeInvalid(error: Throwable): String {
@@ -505,8 +577,24 @@ internal class CapabilityEndpointFormState(
     }
 }
 
-private fun describeFailure(error: Throwable): String =
-    error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+/**
+ * 下层失败的诊断串。
+ *
+ * 只回 message：Release 混淆后 javaClass.simpleName 会变成 v57 这类名字，念给用户等于没说。
+ * 包装异常常常自己没有 message，所以顺着 cause 找第一句能读的；类名只进日志。
+ */
+private fun describeFailure(error: Throwable): String {
+    // 顺着 cause 找第一句能读的；层数设上限，坏掉的异常链不至于把界面卡在死循环里。
+    var current: Throwable? = error
+    var depth = 0
+    while (current != null && depth < MAX_CAUSE_DEPTH) {
+        current.message?.takeIf { it.isNotBlank() }?.let { return it }
+        current = current.cause
+        depth++
+    }
+    AndroidAgentLogger.warn("capability_endpoint_failure_without_message: ${error.javaClass.name}")
+    return ""
+}
 
 /** 该页会落盘的字段：任何一项不同都算有未保存修改。 */
 private fun WebToolsSettings.sameEndpointsAs(other: WebToolsSettings): Boolean =
@@ -534,11 +622,17 @@ private fun WebToolsSettings.withEndpointStateOf(other: WebToolsSettings): WebTo
     customImage = other.customImage,
 )
 
-/** 与运行时同一套判定：地址按占位符代入探针值后再校验，请求头走引擎自己的解析器。 */
+/**
+ * 与运行时同一套判定：地址按占位符代入探针值后再校验，请求头走引擎自己的解析器。
+ *
+ * [existing] 是该能力已保存的其它接口，重名判定只信这份清单：同一个能力存两份同名接口时，
+ * 列表里就是两行一模一样的字，用户分不出谁是谁（模型工具那边也拒收显式重名）。
+ */
 internal fun validateCustomEndpoint(
     capability: CapabilityKind,
     endpoint: CustomEndpoint,
     apiKey: String,
+    existing: List<CustomEndpoint>,
 ) {
     val rawUrl = endpoint.url.trim()
     checkCustomText(endpoint, apiKey, endpointFields(capability, endpoint))
@@ -553,15 +647,20 @@ internal fun validateCustomEndpoint(
     }
     rejectUnknownPlaceholders(capability, "url", rawUrl, body = false)
     rejectUnknownPlaceholders(capability, "body_template", endpoint.bodyTemplate, body = true)
-    val probeUrl = when (capability) {
-        CapabilityKind.Search, CapabilityKind.Image -> rawUrl
-            .replace("{{query}}", "eta")
-            .replace("{{raw_query}}", "eta")
-            .replace("{{count}}", "5")
-        CapabilityKind.Read -> rawUrl
-            .replace("{{url}}", "https%3A%2F%2Fexample.com")
-            .replace("{{raw_url}}", "https://example.com")
-    }
+    // 先代入该能力真正会替换的占位符，剩下的（{{page}} / {{query_json}}）也必须换掉：
+    // 留着花括号会让地址校验失败，界面于是拒掉一份运行时其实能用的配置。
+    val probeUrl = PLACEHOLDER_REGEX.replace(
+        when (capability) {
+            CapabilityKind.Search, CapabilityKind.Image -> rawUrl
+                .replace("{{query}}", "eta")
+                .replace("{{raw_query}}", "eta")
+                .replace("{{count}}", "5")
+            CapabilityKind.Read -> rawUrl
+                .replace("{{url}}", "https%3A%2F%2Fexample.com")
+                .replace("{{raw_url}}", "https://example.com")
+        },
+        "eta",
+    )
     runCatching { WebHttpTransport.validateUrl(probeUrl) }.getOrElse {
         throw CapabilityEndpointInvalid(
             when (capability) {
@@ -581,6 +680,25 @@ internal fun validateCustomEndpoint(
             detail = it.message,
         )
     }
+    rejectDuplicateName(endpoint, existing)
+}
+
+/**
+ * 同名接口在列表里显示成同一行字，用户没法区分；工具侧对显式重名也是直接拒收。
+ *
+ * 比的是列表上显示的名字（没起名时按地址 host 兜底）而不是原始 name：
+ * 两行都被兜底成同一个名字，用户看到的就是重复项。
+ */
+private fun rejectDuplicateName(endpoint: CustomEndpoint, existing: List<CustomEndpoint>) {
+    val name = WebToolsSettingsRepository.endpointName(endpoint.copy(name = endpoint.name.trim()))
+    val clash = existing.any { saved ->
+        saved.id != endpoint.id && WebToolsSettingsRepository.endpointName(saved) == name
+    }
+    if (!clash) return
+    throw CapabilityEndpointInvalid(
+        R.string.capability_error_endpoint_name_duplicate,
+        args = listOf(name),
+    )
 }
 
 /** DeepSeek 只要地址能解析成端点，且不是"既没页面密钥也没有模型侧密钥"。 */
@@ -685,7 +803,16 @@ private val BODY_PLACEHOLDERS: Map<CapabilityKind, Set<String>> = mapOf(
     CapabilityKind.Image to setOf("query", "query_json", "count", "page"),
 )
 
-private val PLACEHOLDER_REGEX = Regex("""\{\{([a-zA-Z0-9_]+)\}\}""")
+/**
+ * 模板里的 {{…}}，与模型工具同一个正则（WebToolsConfigTools.PLACEHOLDER）。
+ *
+ * 必须比"字母数字下划线"宽：`{{foo bar}}`、`{{}}` 这类写法运行时同样不会被替换，
+ * 窄正则直接看不见它们，校验就会放行一份"界面存进去、运行时原样发出去"的死配置。
+ */
+private val PLACEHOLDER_REGEX = Regex("""\{\{[^{}]*\}\}""")
+
+/** 与工具同一把严格正则：`{{ query }}`、`{{查询}}` 这类写法运行时不会被替换，必须在这里就拦住。 */
+private val PLACEHOLDER_STRICT = Regex("""\{\{([A-Za-z0-9_]+)\}\}""")
 
 private fun rejectUnknownPlaceholders(
     kind: CapabilityKind,
@@ -694,11 +821,24 @@ private fun rejectUnknownPlaceholders(
     body: Boolean,
 ) {
     val allowed = if (body) BODY_PLACEHOLDERS.getValue(kind) else URL_PLACEHOLDERS.getValue(kind)
-    val unknown = PLACEHOLDER_REGEX.findAll(raw)
-        .map { it.groupValues[1] }
-        .filter { it !in allowed }
-        .distinct()
-        .toList()
+    val names = mutableListOf<String>()
+    val malformed = mutableListOf<String>()
+    PLACEHOLDER_REGEX.findAll(raw).forEach { match ->
+        val strict = PLACEHOLDER_STRICT.matchEntire(match.value)
+        if (strict == null) malformed += match.value else names += strict.groupValues[1]
+    }
+    if (malformed.isNotEmpty()) {
+        throw CapabilityEndpointInvalid(
+            R.string.capability_error_unknown_placeholder,
+            args = listOf(
+                field,
+                malformed.distinct().joinToString(", ") { "{{x}}" },
+                allowed.joinToString(", ") { "{{$it}}" },
+            ),
+            detail = malformed.distinct().joinToString(", "),
+        )
+    }
+    val unknown = names.filter { it !in allowed }.distinct()
     if (unknown.isEmpty()) return
     throw CapabilityEndpointInvalid(
         R.string.capability_error_unknown_placeholder,

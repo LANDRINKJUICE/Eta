@@ -23,7 +23,11 @@ internal object SiteSpec {
      * 用来区分"代码没修好"和"手机装的还是旧包"——这两种情况以前分不清，
      * 导致同一个问题反复排查。site_schema 会返回它。
      */
-    const val ENGINE = "site-2026-12-10.20"
+    const val ENGINE = "site-2026-12-10.21"
+
+    /** 搜图搜索页的非 2xx 码是拼出来的：`IMAGE_SEARCH_HTTP_` + 状态码，所以只能按前缀回退到模板码。 */
+    private const val IMAGE_SEARCH_HTTP_PREFIX = "IMAGE_SEARCH_HTTP_"
+    private const val IMAGE_SEARCH_HTTP_TEMPLATE = "IMAGE_SEARCH_HTTP_STATUS"
 
     fun fields(): JSONObject = JSONObject()
         .put("site", rows(
@@ -404,6 +408,9 @@ internal object SiteSpec {
      *
      * mode=external 的失败码由 SiteExternalRunner 给出（`result.failureCode`），
      * 改动那边时要同步这里。
+     *
+     * IMAGE_* 是搜图工具（ImageSearchTools）的码，不属于站点引擎，但模型只有这一处能查到修复建议，
+     * 所以一起登记：漏一条，模型对那个码就只能瞎猜。
      */
     private val ERROR_FIXES: Map<String, String> = mapOf(
         // ---- 站点层 ----
@@ -446,6 +453,9 @@ internal object SiteSpec {
         "IMAGE_CONFIG_INCOMPLETE" to "自定义搜图接口没填 url：用 search_images_config action=set 填接口地址",
         "IMAGE_CONFIG_INVALID" to "自定义搜图配置无效：看 message 里点名的 resultsPath / 字段名与实际响应键名，改完再试",
         "IMAGE_BACKEND_UNSUPPORTED" to "搜图没有 DeepSeek 协议：把 imageBackend 改成 BUILTIN 或 CUSTOM",
+        "IMAGE_SEARCH_FAILED" to "搜图请求失败：先用 stage 定位——request=请求没发出去或返回非 2xx，parse=响应解不开或不是预期结构；内层若给了更具体的码（WEB_TIMEOUT / WEB_NETWORK_ERROR / IMAGE_SEARCH_HTTP_<状态码>）会直接顶上来，按那个码改。内置后端 403/429 多为限流或风控，稍后重试或换关键词，别改配置。搜到 0 条不走这个码（那是 ok=true + reason=EMPTY）",
+        "IMAGE_DOWNLOAD_FAILED" to "搜图解析到了图片地址，但 stage=download 时一张都没下载成功：图床多半有防盗链或地址已过期——先确认这些地址能在浏览器里直接打开；自定义接口就补 http.referer，别重试同一批地址。搜到 0 条不是这个码：那是 ok=true + reason=EMPTY",
+        IMAGE_SEARCH_HTTP_TEMPLATE to "搜图把请求打到了搜索页，对方返回非 2xx：这是动态码 IMAGE_SEARCH_HTTP_<状态码>，状态码同时写在 http_status 与 message 里。403/429 多为限流或风控（稍后重试或换网络），401 看是否需要登录态；这是对方站点的问题，改自己的接口配置没用",
         "CAPABILITY_ARGUMENT_INVALID" to "能力工具参数不对：capability 只能是 web_search / fetch_url / search_images；bind 还要 site 与 operation",
         "SITE_CAPABILITY_BUILTIN" to "这个能力当前由内置实现提供（已不再返回：现在会直接试跑当前后端）",
         "SITE_CAPABILITY_FAILED" to "能力接管/解除失败：看 message 里的实际原因（站点不存在、操作不存在、定义写回失败）",
@@ -538,8 +548,15 @@ internal object SiteSpec {
         "INVALID_SITE" to "站点定义不合法：按 message 指出的字段改，随错误返回的 template 有完整样例",
     )
 
-    /** 给模型看的修复建议；没有文档的 code 返回 null。 */
-    fun errorFix(code: String): String? = ERROR_FIXES[code]
+    /**
+     * 给模型看的修复建议；没有文档的 code 返回 null。
+     *
+     * `IMAGE_SEARCH_HTTP_<状态码>` 是运行时拼出来的（状态码在消息里），字面量登记不了每一条，
+     * 所以按前缀回退到模板码那条建议——否则模型拿到的正好是唯一没有修复建议的那个码。
+     */
+    fun errorFix(code: String): String? =
+        ERROR_FIXES[code]
+            ?: if (code.startsWith(IMAGE_SEARCH_HTTP_PREFIX)) ERROR_FIXES[IMAGE_SEARCH_HTTP_TEMPLATE] else null
 
     /** 已写文档的 code 全集（单测用它保证"抛得出的 code 都有文档"）。 */
     fun documentedErrorCodes(): Set<String> = ERROR_FIXES.keys

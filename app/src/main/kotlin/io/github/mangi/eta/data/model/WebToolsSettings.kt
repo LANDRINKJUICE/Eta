@@ -139,6 +139,6 @@ internal data class WebToolsCredentials(
     val customSearchApiKey: String = "",
     val customFetchApiKey: String = "",
     val customImageApiKey: String = "",
-    /** 每份端点各自的密钥，键是端点 id；老配置只有一个 key，读取凭据时挂到 legacy-* 端点的 id 上。 */
+    /** 每份端点各自的密钥，键是端点 id；legacy-* 端点的密钥存在 customXxxApiKey 老字段里，不进这张表。 */
     val endpointApiKeys: Map<String, String> = emptyMap(),
 )

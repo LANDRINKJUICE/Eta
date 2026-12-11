@@ -70,7 +70,13 @@ internal class AgentWebTools(
                 maxResults = limit,
                 ensureActive = ::ensureActive,
             )
-            WebToolBackend.CUSTOM -> ConfigurableWebBackends.searchCustom(
+            // 配置读不出来时先报原因：静默按"没配密钥"去请求，用户会以为 key 坏了。
+            WebToolBackend.CUSTOM -> if (config.configProblem != null) {
+                throw WebRequestException(
+                    "WEB_CONFIG_READ_FAILED",
+                    "网页工具配置读取失败，未发出请求：${config.configProblem}",
+                )
+            } else ConfigurableWebBackends.searchCustom(
                 transport = transport,
                 config = config.customSearch,
                 apiKey = config.customSearchApiKey,
@@ -149,6 +155,12 @@ internal class AgentWebTools(
                                 ensureActive = ::ensureActive,
                             )
                         } else {
+                            if (config.configProblem != null) {
+                                throw WebRequestException(
+                                    "WEB_CONFIG_READ_FAILED",
+                                    "网页工具配置读取失败，未发出请求：${config.configProblem}",
+                                )
+                            }
                             ConfigurableWebBackends.fetchCustom(
                                 transport = transport,
                                 config = config.customFetch,

@@ -32,10 +32,10 @@ internal class ImageSearchTools(
     fun search(args: JSONObject): JSONObject {
         val query = args.optString("query").trim()
         if (query.isEmpty()) {
-            return error("INVALID_ARGUMENT", "query 不能为空")
+            return error("INVALID_ARGUMENT", "query 不能为空", "validate")
         }
         if (query.length > MAX_QUERY_CHARS) {
-            return error("INVALID_ARGUMENT", "query 太长，最多 $MAX_QUERY_CHARS 个字符")
+            return error("INVALID_ARGUMENT", "query 太长，最多 $MAX_QUERY_CHARS 个字符（当前 ${query.length} 个）", "validate")
         }
         val count = args.optInt("count", DEFAULT_COUNT).coerceIn(1, MAX_COUNT)
         // 分页页码：很多图站接口要求请求里带 page，只靠响应里的 page_field 表达不了。
@@ -49,42 +49,53 @@ internal class ImageSearchTools(
             WebToolBackend.DEEPSEEK -> error(
                 "IMAGE_BACKEND_UNSUPPORTED",
                 "搜图没有 DeepSeek 后端，请把搜图来源改为内置或自定义",
+                "config",
             )
         }
     }
 
     private fun searchBuiltin(query: String, count: Int): JSONObject {
+        val trace = "GET $BING_ORIGIN（内置结果页）"
         val page = runCatching { fetchResultPage(query, count) }
             .getOrElse { failure ->
                 return error(
-                    "IMAGE_SEARCH_FAILED",
-                    "图片搜索请求失败：${failure.javaClass.simpleName}: ${failure.message ?: ""}",
+                    IMAGE_SEARCH_FAILED,
+                    "图片搜索请求失败：${CustomImageSearchParser.describeFailure(failure)}",
+                    "request",
+                    trace,
+                    failure,
                 )
             }
         val candidates = parseCandidates(page)
         if (candidates.isEmpty()) {
-            return error("IMAGE_SEARCH_EMPTY", "没有解析到图片结果；可能被要求人工验证，或关键词太生僻")
+            return emptyResult(
+                query = query,
+                trace = "$trace → 0 条",
+                message = "内置图片搜索页没有解析到结果",
+                note = "可能被要求人工验证，或关键词太生僻；换关键词再试，或让用户先过验证。",
+            )
         }
-        return saveAndRender(query, count, candidates, BING_ORIGIN)
+        return saveAndRender(query, count, candidates, BING_ORIGIN, "$trace → ${candidates.size} 个地址")
     }
 
     private fun searchCustom(query: String, count: Int, page: Int, config: WebToolsRuntimeConfig): JSONObject {
         val custom = config.customImage
         if (custom.url.trim().isEmpty()) {
-            return customError(
+            return error(
                 "IMAGE_CONFIG_INCOMPLETE",
                 "自定义搜图未配置接口地址（customImage.url 为空）",
                 "config",
-                "customImage.url=<空>",
+                trace = "customImage.url=<空>",
             )
         }
         val request = runCatching { buildCustomRequest(custom, config.customImageApiKey, query, count, page) }
             .getOrElse { failure ->
-                return customError(
+                return error(
                     "IMAGE_CONFIG_INVALID",
                     "自定义搜图请求配置无效：${CustomImageSearchParser.describeFailure(failure)}",
                     "config",
-                    "customImage.url=${redactedUrl(custom.url)}",
+                    trace = "customImage.url=${redactedUrl(custom.url)}",
+                    failure = failure,
                 )
             }
         val resultsPath = custom.resultsPath.trim().ifEmpty { CustomWebImageConfig.DEFAULT_RESULTS_PATH }
@@ -99,79 +110,82 @@ internal class ImageSearchTools(
                 contentType = if (request.body == null) null else "application/json; charset=utf-8",
             )
         }.getOrElse { failure ->
-            return customError(
-                "IMAGE_SEARCH_FAILED",
+            return error(
+                IMAGE_SEARCH_FAILED,
                 "自定义搜图请求失败：${CustomImageSearchParser.describeFailure(failure)}",
                 "request",
                 trace,
+                failure,
             )
         }
         if (response.status !in 200..299) {
-            return customError(
-                "IMAGE_SEARCH_FAILED",
+            return error(
+                IMAGE_SEARCH_FAILED,
                 "自定义搜图接口返回 HTTP ${response.status}${errorBodyHint(response)}",
                 "request",
                 "$trace → HTTP ${response.status}",
-                response.status,
+                httpStatus = response.status,
             )
         }
         if (response.truncated) {
-            return customError(
-                "IMAGE_SEARCH_FAILED",
+            return error(
+                IMAGE_SEARCH_FAILED,
                 "自定义搜图响应超过 ${WebHttpTransport.MAX_RESPONSE_BYTES} 字节上限（已截断）",
                 "request",
                 "$trace → 响应截断",
-                response.status,
+                httpStatus = response.status,
             )
         }
         val decoded = runCatching { WebResponseDecoder.decode(response) }.getOrElse { failure ->
-            return customError(
-                "IMAGE_SEARCH_FAILED",
+            return error(
+                IMAGE_SEARCH_FAILED,
                 "自定义搜图响应无法解码：${CustomImageSearchParser.describeFailure(failure)}",
                 "parse",
                 trace,
+                failure,
                 response.status,
             )
         }
         if (decoded.lossy) {
-            return customError(
-                "IMAGE_SEARCH_FAILED",
+            return error(
+                IMAGE_SEARCH_FAILED,
                 "自定义搜图响应包含无法可靠解码的内容（charset=${decoded.charset}）",
                 "parse",
                 trace,
-                response.status,
+                httpStatus = response.status,
             )
         }
         val parsed = runCatching { CustomImageSearchParser.parse(custom, decoded.text) }.getOrElse { failure ->
-            return customError(
+            return error(
                 (failure as? ImageSearchConfigException)?.code ?: "IMAGE_CONFIG_INVALID",
                 failure.message ?: "自定义搜图响应解析失败",
                 "parse",
                 "$trace → HTTP ${response.status}",
+                failure,
                 response.status,
             )
         }
         if (parsed.candidates.isEmpty()) {
-            return JSONObject()
-                .put("ok", true)
-                .put("query", query)
-                .put("count", 0)
-                .put("items", JSONArray())
-                .put("message", "接口返回 0 条（resultsPath=$resultsPath）")
-                .put("note", "自定义搜图接口没有返回任何图片；换关键词或检查 resultsPath 配置。")
-                .put("trace", "$trace → HTTP ${response.status} → 数组 0 条")
+            return emptyResult(
+                query = query,
+                trace = "$trace → HTTP ${response.status} → 数组 0 条",
+                message = "接口返回 0 条（resultsPath=$resultsPath）",
+                note = "自定义搜图接口没有返回任何图片；换关键词或检查 resultsPath 配置。",
+            )
         }
 
         val extraNote = buildString {
             append("自定义接口解析到 ${parsed.candidates.size} 个可用地址")
             if (parsed.skipped > 0) append("，${parsed.skipped} 条因缺少图片地址被跳过")
         }
-        val result = saveAndRender(query, count, parsed.candidates, request.origin, extraNote)
-        if (!result.optBoolean("ok")) {
-            result.put("stage", "download")
-                .put("trace", "$trace → HTTP ${response.status} → ${parsed.candidates.size} 个地址")
-        }
-        return result
+        return saveAndRender(
+            query = query,
+            count = count,
+            candidates = parsed.candidates,
+            refererFallback = request.origin,
+            trace = "$trace → HTTP ${response.status} → ${parsed.candidates.size} 个地址",
+            extraNote = extraNote,
+        )
     }
 
     private fun saveAndRender(
@@ -179,6 +193,7 @@ internal class ImageSearchTools(
         count: Int,
         candidates: List<ImageCandidate>,
         refererFallback: String,
+        trace: String,
         extraNote: String = "",
     ): JSONObject {
         val directory = File(context.filesDir, "image-search").apply { mkdirs() }
@@ -194,7 +209,12 @@ internal class ImageSearchTools(
             }
         }
         if (saved.isEmpty()) {
-            return error("IMAGE_DOWNLOAD_FAILED", "解析到 ${candidates.size} 个图片地址，但一张都没下载成功")
+            return error(
+                "IMAGE_DOWNLOAD_FAILED",
+                "解析到 ${candidates.size} 个图片地址，但一张都没下载成功（防盗链、图片已失效或网络不通）",
+                "download",
+                trace,
+            )
         }
 
         val card = JSONObject()
@@ -242,6 +262,8 @@ internal class ImageSearchTools(
             .put("items", items)
             .put("card", SiteCardEnvelope.encode(SITE_ID, card))
             .put("note", note)
+            // 成功也留一条 trace：图少了几张时，能分清是接口少给了还是下载丢了。
+            .put("trace", if (failed > 0) "$trace → 下载 ${saved.size} 张、失败 $failed 张" else "$trace → 下载 ${saved.size} 张")
     }
 
     private fun fetchResultPage(query: String, count: Int): String {
@@ -414,19 +436,74 @@ internal class ImageSearchTools(
         .replace("&gt;", ">")
         .replace("&nbsp;", " ")
 
-    private fun error(code: String, message: String): JSONObject =
-        JSONObject().put("ok", false).put("code", code).put("message", message)
-
-    private fun customError(code: String, message: String, stage: String, trace: String, status: Int = 0): JSONObject {
-        val result = JSONObject()
-            .put("ok", false)
-            .put("code", code)
-            .put("message", message)
+    /**
+     * 失败返回：code / stage / trace / message 给模型与探针看。
+     *
+     * 内层 WebRequestException 的 code 与状态码要透传：笼统的 IMAGE_SEARCH_FAILED 让更具体的
+     * 内层码顶替（WEB_TIMEOUT、IMAGE_SEARCH_HTTP_404），状态码一律写进 http_status。
+     * 以前两者都被吞掉，状态码只剩在 message 里，探针只能靠正则从文案里抠（改一句文案就丢）。
+     * message 里不放 `javaClass.simpleName`：Release 混淆后是 `v57`，模型和用户都读不懂。
+     */
+    private fun error(
+        code: String,
+        message: String,
+        stage: String,
+        trace: String = "",
+        failure: Throwable? = null,
+        httpStatus: Int = 0,
+    ): JSONObject {
+        val request = failure as? WebRequestException
+        val status = (request?.status ?: 0).takeIf { it > 0 } ?: httpStatus
+        // 笼统的 IMAGE_SEARCH_FAILED 让内层码顶上来（WEB_TIMEOUT / WEB_NETWORK_ERROR /
+        // IMAGE_SEARCH_HTTP_404 都比它有用）；IMAGE_CONFIG_* 这类领域码更具体，保持不变。
+        val resolvedCode = when {
+            request == null -> code
+            code == IMAGE_SEARCH_FAILED -> request.code
+            else -> code
+        }
+        // 诊断字段给排查的人：把这一轮实际发生的事（哪一步、哪个码、什么地址、什么异常）固定下来，
+        // 缺了就只能靠用户复述现象猜。类名只放这里，不进 message（混淆后的 v57 在对话里没有意义）。
+        val diagnostics = JSONObject()
             .put("stage", stage)
-            .put("trace", trace)
-        if (status > 0) result.put("http_status", status)
-        return result
+            .put("code", resolvedCode)
+            .apply {
+                if (trace.isNotBlank()) put("trace", trace)
+                if (status > 0) put("http_status", status)
+                failure?.let {
+                    put(
+                        "exception",
+                        JSONObject().put("class", it.javaClass.name).put("message", it.message.orEmpty()),
+                    )
+                }
+            }
+        return JSONObject()
+            .put("ok", false)
+            .put("code", resolvedCode)
+            .put("stage", stage)
+            .put("message", message)
+            .put("diagnostics", diagnostics)
+            .apply {
+                if (trace.isNotBlank()) put("trace", trace)
+                if (status > 0) put("http_status", status)
+            }
     }
+
+    /**
+     * 0 条结果不是失败：接口通了，只是没数据。
+     *
+     * 内置以前回 ok=false/IMAGE_SEARCH_EMPTY，自定义回 ok=true/count=0，同一句"没搜到"
+     * 在模型和探针看来是两件事；统一成 ok=true + count=0 + reason=EMPTY，
+     * 空结果的说明放 note，需要区分来源时看 trace。
+     */
+    private fun emptyResult(query: String, trace: String, message: String, note: String): JSONObject = JSONObject()
+        .put("ok", true)
+        .put("query", query)
+        .put("count", 0)
+        .put("items", JSONArray())
+        .put("reason", "EMPTY")
+        .put("message", message)
+        .put("note", note)
+        .put("trace", trace)
 
     private data class CustomImageRequest(
         val url: String,
@@ -450,6 +527,8 @@ internal class ImageSearchTools(
         const val DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/131.0.0.0 Safari/537.36"
+        /** 笼统的搜图失败码：内层 WebRequestException 有更具体的码时会被顶替（见 error）。 */
+        const val IMAGE_SEARCH_FAILED = "IMAGE_SEARCH_FAILED"
         const val MAX_QUERY_CHARS = 200
         const val DEFAULT_COUNT = 6
         const val MAX_COUNT = 12
@@ -543,10 +622,20 @@ internal object CustomImageSearchParser {
         return CustomImageParseResult(candidates, skipped)
     }
 
-    internal fun describeFailure(failure: Throwable): String = buildString {
-        if (failure is WebRequestException) append("${failure.code}: ")
-        append(failure.javaClass.simpleName).append(": ").append(failure.message ?: "无详细信息")
-    }
+    /**
+     * 失败原因只写人话。
+     *
+     * 内层 code 由调用方放进返回值的 `code` 字段（见 [ImageSearchTools] 的 error），
+     * 同时拼进 message 只会重复。`javaClass.simpleName` 更不能进 message：
+     * Release 混淆后是 `v57`，模型和用户都看不出哪里坏了；类名只进日志（message 为空时记一条）。
+     */
+    internal fun describeFailure(failure: Throwable): String =
+        failure.message?.takeIf { it.isNotBlank() } ?: run {
+            AndroidAgentLogger.warnThrottled("image_search_failure_without_message") {
+                "搜图失败且异常没有 message：${failure.javaClass.name}"
+            }
+            "异常未给出 message，详见应用日志"
+        }
 
     private fun stringAt(item: JSONObject, path: String): String? {
         if (path.isEmpty()) return null

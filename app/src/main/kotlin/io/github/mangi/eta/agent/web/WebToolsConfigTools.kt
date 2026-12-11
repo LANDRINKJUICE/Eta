@@ -50,10 +50,11 @@ internal object WebToolsConfigTools {
     /** 只接受 action + endpoint_id 的 action。 */
     private val ENDPOINT_ID_FIELDS = setOf("action", "endpoint_id")
 
-    /** 只随 status 的 custom 块出现的字段：list 要撤掉整块，不能留下半截遮蔽标记。 */
+    /** 只随 status 的 custom 块与生效状态出现的字段：list 要撤掉整块，不能留下半截遮蔽标记。 */
     private val CUSTOM_FIELDS = listOf(
         "custom", "custom_source",
         "url_masked", "url_note", "body_masked", "body_note", "headers_masked", "headers_note",
+        "body_ignored", "body_disabled_note", "content_field_note",
     )
 
     private const val MAX_FIELD_NAME_CHARS = 128
@@ -63,12 +64,19 @@ internal object WebToolsConfigTools {
     private const val MAX_ID_CHARS = 64
 
     /**
-     * 模板里的 {{…}} 占位符；校验前代入探针值，运行时只会替换白名单里的那几个。
+     * 写法合法的占位符：`{{` 紧接标识符、紧接着 `}}`，中间不留空白。
+     *
+     * 运行时是字面量 `replace("{{query}}", …)`，所以 `{{ query }}`（带空格）原样发给接口、
+     * 永远不被替换。以前校验先 trim 再比对，等于认定它会替换，模型存进一份看着合法、
+     * 跑起来带着 `{{ query }}` 的死配置。这里按运行时的严格形状认，宽松形状只用来抓出来报错。
      *
      * 结尾两个 `}` 必须转义：Android 的正则不认裸 `}`，写成 `}}` 会在类初始化时抛
      * PatternSyntaxException，整个工具对象连带 ExceptionInInitializerError 一起崩。
      */
-    private val PLACEHOLDER = Regex("""\{\{[^{}]*\}\}""")
+    private val PLACEHOLDER = Regex("""\{\{([A-Za-z0-9_]+)\}\}""")
+
+    /** 长得像占位符就抓出来：写法不规范的（含空白、中文、`)` 之类）也要报错，不能当成普通文本放过去。 */
+    private val PLACEHOLDER_TOKEN = Regex("""\{\{[^{}]*\}\}""")
 
     /**
      * 每个能力运行时真正会替换的占位符。校验比运行时宽，等于让模型存进一份
@@ -163,7 +171,7 @@ internal object WebToolsConfigTools {
     private suspend fun update(context: Context, tool: String, action: String, args: JSONObject): JSONObject {
         val capability = capability(tool)
         val draft = parseDraft(tool, args)
-        val requestedId = optionalText(args, "endpoint_id")?.trim()?.takeIf { it.isNotEmpty() }
+        val requestedId = optionalEndpointId(args)
         val requestedName = optionalText(args, "name")?.trim()?.takeIf { it.isNotEmpty() }
         if (requestedId == null && draft.url == null) {
             throw invalid("set 新建接口时必须给 url（完整 HTTP(S) 地址）；要改已有接口请带 endpoint_id")
@@ -247,6 +255,10 @@ internal object WebToolsConfigTools {
                 )
             }
         }
+        // GET 带请求体是"存了但不会发"：不说明的话，模型会以为 body_template 生效，
+        // 对着一个只收到 URL 的接口反复调参。
+        val bodyIgnored = updated.method == WebHttpMethod.GET && updated.bodyTemplate.isNotBlank()
+        // body_ignored 由 snapshot 统一给出，这里只补一句人话：本轮的 note 要说清"保存了但不生效"。
         return snapshot(context, tool, action, readState(context)).apply {
             put("endpoint_id", updated.id)
             put("endpoint_name", WebToolsSettingsRepository.endpointName(updated))
@@ -257,6 +269,9 @@ internal object WebToolsConfigTools {
                 append(WebToolsSettingsRepository.endpointName(updated))
                 append("」（${updated.id}）并设为生效；未传的字段")
                 append(if (requestedId == null) "取该能力默认值。" else "保持原值。")
+                if (bodyIgnored) {
+                    append("注意：method=GET 不会发送请求体，已保存的 body_template 不会带出去；要用请求体请把 method 改成 POST。")
+                }
                 append(keyNote)
                 append(sitePriorityNote(context, tool))
             })
@@ -435,6 +450,24 @@ internal object WebToolsConfigTools {
                 json.put("headers_masked", true)
                     .put("headers_note", "headers_text 中敏感请求头的值已用 *** 遮蔽；不要把遮蔽值原样写回。")
             }
+            // GET 不发送请求体：body_template 非空就是"存了但不生效"，status 里必须写出来，
+            // 否则模型看着一份带请求体的配置，却永远调试不出发出去的请求为什么没有它。
+            val bodyIgnored = customJson.optString("method").equals("GET", true) && body.isNotBlank()
+            json.put("body_ignored", bodyIgnored)
+            if (bodyIgnored) {
+                json.put(
+                    "body_disabled_note",
+                    "method=GET 不发送请求体：body_template 已保存但不会带出去；要用请求体请把 method 改成 POST。",
+                )
+            }
+            // 读取接口的 content_field 留空是"直接取响应原文"，不是"没配"：不写清楚，
+            // 模型会照着 search 的习惯以为空值等于取默认字段。
+            if (tool == FETCH && customJson.optString("content_field").isBlank()) {
+                json.put(
+                    "content_field_note",
+                    "content_field 为空＝不解析 JSON，直接把响应原文当正文（新建接口默认留空）；要按 JSON 字段取正文就填字段名。",
+                )
+            }
         }
     }
 
@@ -456,9 +489,21 @@ internal object WebToolsConfigTools {
             .put("endpoints", JSONArray().apply {
                 saved.forEach { endpoint -> put(endpointJson(tool, endpoint, activeId, state.credentials)) }
             })
-        if (activeId != null && saved.none { it.id == activeId }) {
-            // 生效 id 指向一份已经不在列表里的接口：与其让模型猜，不如直说这份清单和生效状态对不上。
-            json.put("endpoint_note", "active_endpoint_id=$activeId 不在本能力的接口清单里，请到设置页重新选一份。")
+        // 用户选的那份被删掉时，归一化会把指针悄悄改成第一份。这里把"原本要哪份 / 实际用了哪份"
+        // 都给出来，否则模型看到 active_endpoint_id 指向一个自己没选过的接口，完全无法判断发生过什么。
+        val selection = runCatching {
+            runBlocking { WebToolsSettingsRepository.endpointSelection(capability) }
+        }.getOrNull()
+        if (selection != null) {
+            json.put("requested_endpoint_id", selection.requestedId.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
+                .put("resolved_endpoint_id", selection.resolvedId.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
+            if (selection.fellBack) {
+                json.put(
+                    "endpoint_note",
+                    "你之前选的接口（${selection.requestedId.ifEmpty { "无" }}）已不存在，" +
+                        "现在实际生效的是 ${selection.resolvedId.ifEmpty { "内置来源" }}。",
+                )
+            }
         }
     }
 
@@ -598,18 +643,32 @@ internal object WebToolsConfigTools {
         return value
     }
 
-    /** 未知占位符运行时不会被替换，存进去就是死配置；报错要点名占位符和这个能力允许的清单。 */
+    /**
+     * 未知占位符运行时不会被替换，存进去就是死配置；报错要点名占位符和这个能力允许的清单。
+     *
+     * 两种错分开报：名字不在白名单，与写法不规范（`{{ query }}`、`{{ 查询 }}`）都是"不会替换"，
+     * 但改法不同——前者要换名字，后者要去掉空白，混成一句模型只能改错一边。
+     */
     private fun rejectUnknownPlaceholders(tool: String, field: String, raw: String) {
         val allowed = if (field == "url") {
             ALLOWED_URL_PLACEHOLDERS.getValue(tool)
         } else {
             ALLOWED_BODY_PLACEHOLDERS.getValue(tool)
         }
-        val unknown = PLACEHOLDER.findAll(raw)
-            .map { it.value.removePrefix("{{").removeSuffix("}}").trim() }
-            .filter { it !in allowed }
-            .distinct()
-            .toList()
+        val names = mutableListOf<String>()
+        val malformed = mutableListOf<String>()
+        PLACEHOLDER_TOKEN.findAll(raw).forEach { match ->
+            val strict = PLACEHOLDER.matchEntire(match.value)
+            if (strict == null) malformed += match.value else names += strict.groupValues[1]
+        }
+        val unknown = names.filter { it !in allowed }.distinct()
+        if (malformed.isNotEmpty()) {
+            throw invalid(
+                "$field 里有写法不规范的占位符 ${malformed.distinct().joinToString(", ") { "「$it」" }}；" +
+                    "占位符必须是 {{名字}}，{{ 后面不能有空格、中文或别的符号，只允许 " +
+                    allowed.joinToString(", ") { "{{$it}}" },
+            )
+        }
         if (unknown.isEmpty()) return
         throw invalid(
             "$field 含有 $tool 不支持的占位符 ${unknown.joinToString(", ") { "{{$it}}" }}；" +
@@ -646,6 +705,14 @@ internal object WebToolsConfigTools {
         raw.lineSequence().forEachIndexed { index, line ->
             val trimmed = line.trim()
             if (trimmed.isEmpty()) return@forEachIndexed
+            // 请求头不参与模板渲染：写进来的 {{query}} 会原样发给服务器，接口把它当普通字符串，
+            // 模型却以为参数带出去了。这类"不报错也不生效"的配置必须当场拦下。
+            PLACEHOLDER_TOKEN.find(trimmed)?.let { hit ->
+                throw invalid(
+                    "headers_text 第 ${index + 1} 行含有占位符「${hit.value}」：请求头不支持占位符，" +
+                        "参数只能放 URL 或 body_template",
+                )
+            }
             val separator = trimmed.indexOf(':')
             if (separator <= 0) {
                 // 少冒号的行多半是把密钥直接粘了进来：只报行号和长度，回显内容等于回显密钥。
@@ -781,12 +848,14 @@ internal object WebToolsConfigTools {
         }
         FETCH -> {
             val config = CustomWebFetchConfig()
+            // contentField 故意不取 config 的默认值 "content"：空串在运行时是"直接取响应原文"
+            // （仓库的 toFetchConfig 保留空值正是为此），填上 "content" 就等于让"工具新建"
+            // 与"界面留空"对同一句"没配"给出两种请求行为。
             CustomEndpoint(
                 capability = capability,
                 method = config.method,
                 headersText = config.headersText,
                 bodyTemplate = config.bodyTemplate,
-                contentField = config.contentField,
                 titleField = config.titleField,
             )
         }
@@ -847,12 +916,25 @@ internal object WebToolsConfigTools {
         return invalid("接口不存在：$endpointId；$detail")
     }
 
-    private fun requireEndpointId(action: String, args: JSONObject): String {
+    /**
+     * set / use / delete 共用的 endpoint_id 读写口：空＝没给，超长＝不是 id。
+     *
+     * 超长时不回显原值：这段文本多半是模型把密钥或整份配置粘进了 id 字段，
+     * 回显就等于把它写进对话。只给长度，够模型判断该 action=list 重取。
+     */
+    private fun optionalEndpointId(args: JSONObject): String? {
         val raw = optionalText(args, "endpoint_id")?.trim().orEmpty()
-        if (raw.isEmpty()) throw invalid("$action 需要 endpoint_id；先 action=list 看已保存接口的 id")
-        if (raw.length > MAX_ID_CHARS) throw invalid("endpoint_id 不能超过 $MAX_ID_CHARS 个字符，当前是 ${raw.length}")
+        if (raw.isEmpty()) return null
+        if (raw.length > MAX_ID_CHARS) {
+            throw invalid(
+                "endpoint_id 不能超过 $MAX_ID_CHARS 个字符，当前是 ${raw.length} 个；先 action=list 看已保存接口的真实 id",
+            )
+        }
         return raw
     }
+
+    private fun requireEndpointId(action: String, args: JSONObject): String =
+        optionalEndpointId(args) ?: throw invalid("$action 需要 endpoint_id；先 action=list 看已保存接口的 id")
 
     private fun backend(tool: String, settings: WebToolsSettings): WebToolBackend = when (tool) {
         SEARCH -> settings.searchBackend

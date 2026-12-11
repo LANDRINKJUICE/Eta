@@ -10,6 +10,7 @@ import io.github.mangi.eta.data.model.WebToolBackend
 import io.github.mangi.eta.data.repository.SiteAuthHealthRepository
 import io.github.mangi.eta.data.repository.SiteSettingsRepository
 import io.github.mangi.eta.data.repository.WebToolsSettingsRepository
+import kotlinx.coroutines.CancellationException
 
 internal data class CapabilitySite(
     val id: String,
@@ -30,6 +31,13 @@ internal data class CapabilitySnapshot(
     val imageBackend: WebToolBackend,
     val deepSeekConfigured: Boolean,
     val deepSeekBaseUrl: String,
+    /**
+     * 密钥库读不出来时的诊断串。
+     *
+     * 非空表示"配没配密钥"其实是不知道：把它当成"没配"，界面就会和工具侧的
+     * api_key_configured=null 给出相反结论。
+     */
+    val credentialsReadFailure: String?,
     val customSearchConfigured: Boolean,
     val customFetchConfigured: Boolean,
     val customImageConfigured: Boolean,
@@ -54,7 +62,16 @@ internal data class CapabilitySnapshot(
 /** 一级宫格与二级页读同一份数据；文件与 cookie 都在调用方的 IO 线程里读。 */
 internal suspend fun loadCapabilitySnapshot(context: Context): CapabilitySnapshot {
     val settings = WebToolsSettingsRepository.settings()
-    val credentials = runCatching { WebToolsSettingsRepository.credentials(context) }.getOrNull()
+    // 密钥库解不开时不能当成"没有密钥"：调用方要能分开"未配置"与"读不到"这两种结论。
+    var credentialsFailure: String? = null
+    val credentials = try {
+        WebToolsSettingsRepository.credentials(context)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        credentialsFailure = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.name
+        null
+    }
     val sites = SiteCatalog.all(context)
     val expired = SiteAuthHealthRepository.expiredSiteIds(context)
     val sessions = SiteSessions.load(sites, expired)
@@ -70,6 +87,7 @@ internal suspend fun loadCapabilitySnapshot(context: Context): CapabilitySnapsho
         deepSeekBaseUrl = settings.deepSeek.baseUrl,
         deepSeekConfigured = credentials?.deepSeekApiKey?.isNotBlank() == true ||
             WebToolsSettingsRepository.deepSeekProviderCredentials() != null,
+        credentialsReadFailure = credentialsFailure,
         // 多份接口后新配置不写老字段：一律看当前生效的那份。
         customSearchConfigured = WebToolsSettingsRepository.activeEndpoint(settings, SiteCapabilities.WEB_SEARCH) != null,
         customFetchConfigured = WebToolsSettingsRepository.activeEndpoint(settings, SiteCapabilities.FETCH_URL) != null,

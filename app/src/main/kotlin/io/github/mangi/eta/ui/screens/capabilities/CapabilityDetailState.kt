@@ -58,10 +58,6 @@ internal enum class CapabilityError {
     /** 选中的站点没有可用于接管的读取操作。 */
     SiteOperationMissing,
 
-    /** 自定义接口还没填地址。 */
-
-    /** DeepSeek 没有任何可用密钥。 */
-
     /** 界面显示的是站点来源，磁盘上却没有站点接管这个能力。 */
     SiteNotBound,
 
@@ -197,8 +193,18 @@ internal class CapabilityDetailState(
         sites = next.sites.filter { operationFor(it) != null }
         // 只认真正接管的站点：把列表第一项画成已选中，会让用户以为已经接管，其实来源还没切过去。
         selectedSiteId = next.takenSite[capabilityName]
+        next.credentialsReadFailure?.let { detail ->
+            // 读不到 ≠ 没配置：工具侧这时报的是未知，界面若只说「未配置」就是两层结论相反。
+            AndroidAgentLogger.warnThrottled("capability_credentials_unreadable") {
+                "凭据库读取失败，密钥状态未知：$detail"
+            }
+        }
         // cookie 库读失败时登录态不可信，把失败原因一并显示，别让用户以为站点真的掉了登录。
-        warnings = next.duplicateWarnings + next.brokenWarnings + listOfNotNull(next.sessionReadFailure)
+        warnings = next.duplicateWarnings + next.brokenWarnings + listOfNotNull(
+            next.sessionReadFailure,
+            // 密钥状态未知时单独说「凭据读取失败」，不能让它落成「未配置」。
+            next.credentialsReadFailure?.let { context.getString(R.string.web_tools_credentials_lost) },
+        )
         rows = buildRows(next)
     }
 
@@ -224,7 +230,8 @@ internal class CapabilityDetailState(
                 name = "",
                 host = next.deepSeekBaseUrl,
                 selected = current == CapabilitySource.DeepSeek,
-                configured = next.deepSeekConfigured,
+                // 密钥库读不出来时"有没有密钥"是未知；标成未配置等于替用户下了一个没有依据的结论。
+                configured = next.deepSeekConfigured || next.credentialsReadFailure != null,
                 hasChevron = true,
             )
         }
@@ -336,7 +343,6 @@ internal class CapabilityDetailState(
             SiteCapabilityBinding.bind(context, capabilityName, site.id, operation.name)
             return
         }
-        val settings = WebToolsSettingsRepository.settings()
         val backend = when (source) {
             CapabilitySource.DeepSeek -> WebToolBackend.DEEPSEEK
             CapabilitySource.Custom -> WebToolBackend.CUSTOM
@@ -347,13 +353,14 @@ internal class CapabilityDetailState(
         // 之前在这里拦，结果点了不切换，看着像按钮坏了。
         // 先清掉站点接管，否则内置来源会被遮蔽。
         SiteCapabilityBinding.bind(context, capabilityName, null, null)
-        WebToolsSettingsRepository.save(
+        // 只改后端字段并走事务：整表 save 会用这份旧快照盖掉模型工具刚写进来的接口。
+        WebToolsSettingsRepository.updateSettings { disk ->
             when (capability) {
-                CapabilityKind.Search -> settings.copy(searchBackend = backend)
-                CapabilityKind.Read -> settings.copy(fetchBackend = backend)
-                CapabilityKind.Image -> settings.copy(imageBackend = backend)
-            },
-        )
+                CapabilityKind.Search -> disk.copy(searchBackend = backend)
+                CapabilityKind.Read -> disk.copy(fetchBackend = backend)
+                CapabilityKind.Image -> disk.copy(imageBackend = backend)
+            }
+        }
     }
 
     /**
@@ -555,10 +562,24 @@ internal class CapabilityDetailState(
     }
 }
 
+/**
+ * 下层错误的诊断串。
+ *
+ * 只回 message：Release 混淆后 javaClass.simpleName 会变成 v57 这类名字，念给用户等于没说；
+ * 类名只进日志，那里能查，界面上只会变成噪音。
+ */
 private fun describe(error: Throwable): String {
-    val message = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+    val message = error.message?.takeIf { it.isNotBlank() }
+    if (message == null) {
+        AndroidAgentLogger.warn("capability_failure_without_message: ${error.javaClass.name}")
+    }
     val code = (error as? SiteCapabilityBinding.BindingException)?.code
-    return if (code == null) "${error.javaClass.simpleName}: $message" else "$code: $message"
+    // code 是稳定的可查标识，有它就先给 code，再补能读的那一句。
+    return when {
+        code == null -> message.orEmpty()
+        message == null -> code
+        else -> "$code: $message"
+    }
 }
 
 /**

@@ -24,6 +24,13 @@ internal data class WebToolsRuntimeConfig(
     val imageBackend: WebToolBackend = WebToolBackend.BUILTIN,
     val customImage: CustomWebImageConfig = CustomWebImageConfig(),
     val customImageApiKey: String = "",
+    /**
+     * 读取设置/凭据时出的问题。
+     *
+     * 以前读失败会被静默换成默认值，运行时表现成"没配密钥"，用户会去重填一把没坏的 key。
+     * 非空时 CUSTOM/DEEPSEEK 分支必须优先报这个原因，而不是照常发一个不带鉴权的请求。
+     */
+    val configProblem: String? = null,
 )
 
 internal data class RemoteFetchedDocument(

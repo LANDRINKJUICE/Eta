@@ -186,6 +186,34 @@ internal fun CapabilityEndpointDetailScreen(
                     }
                 }
             }
+            // 删除只成功了一半：接口已经不在盘上，密钥还留着。这是结论不是选择，
+            // 所以只有一个按钮，按掉就回列表——这一页要编辑的那份已经不存在了。
+            GlassDialog(
+                show = form.deletePartialNotice != null,
+                backdrop = backdrop,
+                title = stringResource(R.string.capability_endpoint_delete_confirm_title),
+                summary = form.deletePartialNotice.orEmpty(),
+                onDismissRequest = {
+                    form.dismissDeletePartialNotice()
+                    onBack()
+                },
+            ) {
+                GlassDialogButton(
+                    onClick = {
+                        form.dismissDeletePartialNotice()
+                        onBack()
+                    },
+                    role = GlassDialogButtonRole.Primary,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_done),
+                        style = MiuixTheme.textStyles.button,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         },
     ) {
         if (!form.loaded && form.readFailure == null) {
@@ -448,7 +476,8 @@ private fun CapabilityMappingFields(
                 CapabilityField(
                     label = stringResource(R.string.capability_field_content),
                     value = form.draft.contentField,
-                    placeholder = CustomWebFetchConfig.DEFAULT_CONTENT_FIELD,
+                    // 留空在运行时是"直接取响应原文"，把 content 当占位符会让人以为留空就等于它。
+                    placeholder = stringResource(R.string.capability_field_content_raw),
                     mono = true,
                     onChange = { field -> form.editEndpoint { it.copy(contentField = field) } },
                 )
