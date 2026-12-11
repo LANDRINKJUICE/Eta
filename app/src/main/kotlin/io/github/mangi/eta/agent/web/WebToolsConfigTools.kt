@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.web
 
 import android.content.Context
 import io.github.mangi.eta.agent.site.SiteCapabilities
+import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.data.model.CustomEndpoint
 import io.github.mangi.eta.data.model.CustomWebFetchConfig
 import io.github.mangi.eta.data.model.CustomWebImageConfig
@@ -116,12 +117,35 @@ internal object WebToolsConfigTools {
                 else -> throw invalid("action 只能是 ${ACTIONS.joinToString(" / ")}，当前是「$action」")
             }
         } catch (problem: ConfigFailure) {
-            failure(tool, action, problem.code, problem.stage, problem.message.orEmpty())
+            failure(
+                tool,
+                action,
+                problem.code,
+                problem.stage,
+                problem.message.orEmpty(),
+                JSONObject()
+                    .put("attempt", JSONObject().put("tool", tool).put("action", action))
+                    .put("expected", problem.code),
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             // 意外失败也要带 action：模型只看返回分不清是 status 读炸了还是 set 写炸了。
-            failure(tool, action, "WEB_CONFIG_FAILED", "unexpected", describe(error))
+            AndroidAgentLogger.warnThrottled("web_config_failure") {
+                "配置工具意外失败 tool=$tool action=$action error=${error.javaClass.name}: ${error.message}"
+            }
+            failure(tool, action, "WEB_CONFIG_FAILED", "unexpected", describe(error), diagnose(error, tool, action, capabilityOfTool(tool)))
+        } catch (error: Throwable) {
+            // ExceptionInInitializerError / NoClassDefFoundError 不是 Exception：
+            // 类初始化失败时整个工具都用不了，必须报稳定的 code，不能把混淆后的类名丢给模型。
+            failure(
+                tool,
+                action,
+                "WEB_CONFIG_TOOL_UNAVAILABLE",
+                "init",
+                "配置工具初始化失败：${describe(error)}",
+                diagnose(error, tool, action, capabilityOfTool(tool)),
+            )
         }
     }
 
@@ -927,17 +951,80 @@ internal object WebToolsConfigTools {
     private fun invalid(message: String): ConfigFailure =
         ConfigFailure("WEB_CONFIG_INVALID", "validate", message)
 
-    private fun failure(tool: String, action: String, code: String, stage: String, message: String): JSONObject =
-        JSONObject()
-            .put("ok", false)
-            .put("tool", tool)
-            .put("action", action)
-            .put("code", code)
-            .put("stage", stage)
-            .put("message", message)
+    /**
+     * 失败返回：code / stage / message 给模型看，diagnostics 留给我排查。
+     *
+     * 没有诊断就只能靠用户复述现象猜原因（这次 `v57` 就是这么来的）：
+     * message 说人话，diagnostics 里放尝试了什么、实际拿到什么、异常链长什么样。
+     */
+    private fun failure(
+        tool: String,
+        action: String,
+        code: String,
+        stage: String,
+        message: String,
+        diagnostics: JSONObject? = null,
+    ): JSONObject = JSONObject()
+        .put("ok", false)
+        .put("tool", tool)
+        .put("action", action)
+        .put("code", code)
+        .put("stage", stage)
+        .put("message", message)
+        .apply { diagnostics?.let { put("diagnostics", it) } }
 
-    private fun describe(error: Throwable): String =
-        "${error.javaClass.simpleName}: ${error.message ?: "无详细信息"}"
+    /** 异常链：类名 + message。Release 下类名会被混淆，但它和 stage/action 一起仍能定位到具体分支。 */
+    private fun exceptionChain(error: Throwable): JSONArray {
+        val chain = JSONArray()
+        var current: Throwable? = error
+        var depth = 0
+        while (current != null && depth < 4) {
+            chain.put(
+                JSONObject()
+                    .put("class", current.javaClass.name)
+                    .put("message", current.message.orEmpty()),
+            )
+            current = current.cause
+            depth += 1
+        }
+        return chain
+    }
+
+    /** 出错时把这次调用的事实一并记下来：不写日志的失败等于没留下证据。 */
+    private fun diagnose(error: Throwable, tool: String, action: String, capability: String): JSONObject =
+        JSONObject()
+            .put("attempt", JSONObject().put("tool", tool).put("action", action).put("capability", capability))
+            .put("exception", exceptionChain(error))
+            .put("hint", "同一条 message 会带 throttle key「web_config_failure」写进应用日志，含完整类名与堆栈")
+
+    /**
+     * 失败原因：**只用 message**。
+     *
+     * Release 会混淆本工程的类名，`javaClass.simpleName` 到了设备上就是 `v57` 这种东西——
+     * 模型和用户都看不出哪里坏了，等于静默失败。类名只进日志，不进返回值。
+     */
+    /** 工具 → 能力名；报错时点名是哪个能力，不用模型去猜。 */
+    private fun capabilityOfTool(tool: String): String = when (tool) {
+        SEARCH -> SiteCapabilities.WEB_SEARCH
+        FETCH -> SiteCapabilities.FETCH_URL
+        IMAGES -> SiteCapabilities.SEARCH_IMAGES
+        else -> tool
+    }
+
+    private fun describe(error: Throwable): String {
+        error.message?.takeIf { it.isNotBlank() }?.let { return it }
+        val cause = error.cause
+        cause?.message?.takeIf { it.isNotBlank() }?.let { return it }
+        AndroidAgentLogger.warnThrottled("web_config_failure") {
+            "配置工具失败：${error.javaClass.name} / cause=${cause?.javaClass?.name}"
+        }
+        return when (error) {
+            is ExceptionInInitializerError -> "工具类初始化失败（静态初始化抛了异常）"
+            is NoClassDefFoundError -> "工具类未能加载（上一次初始化已失败）"
+            is OutOfMemoryError -> "内存不足"
+            else -> "内部错误，详见应用日志"
+        }
+    }
 
     private data class State(
         val settings: WebToolsSettings,

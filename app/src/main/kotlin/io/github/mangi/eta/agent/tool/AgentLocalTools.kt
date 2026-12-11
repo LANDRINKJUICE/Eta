@@ -516,7 +516,10 @@ internal class AgentLocalTools(
                         is ActiveDisplayUnavailableException -> "DISPLAY_UNAVAILABLE"
                         else -> "TOOL_ERROR"
                     },
-                    message = throwable.message ?: throwable.javaClass.simpleName,
+                    // 不要回 simpleName：Release 会把它混淆成 `v57`，用户和模型都看不出哪儿错了。
+                    message = throwable.message?.takeIf { it.isNotBlank() }
+                        ?: throwable.cause?.message?.takeIf { it.isNotBlank() }
+                        ?: "工具执行失败，详见应用日志",
                 ),
             )
         }.let { result ->
