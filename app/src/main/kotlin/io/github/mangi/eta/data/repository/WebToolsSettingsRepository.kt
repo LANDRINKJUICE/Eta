@@ -29,6 +29,7 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -154,6 +155,16 @@ internal object WebToolsSettingsRepository {
      *
      * 空标签在列表里就是一格空白，所以解析不出 host 时退回能力名，不返回空串。
      */
+    /** 列表行的一行摘要：只留 host + path，查询串里可能带着用户填的密钥。 */
+    fun endpointHost(endpoint: CustomEndpoint): String {
+        val url = endpoint.url.trim()
+        if (url.isEmpty()) return ""
+        return runCatching {
+            val parsed = url.toHttpUrlOrNull() ?: return@runCatching hostOf(url)
+            parsed.host + parsed.encodedPath.trimEnd('/')
+        }.getOrElse { hostOf(url) }
+    }
+
     fun endpointName(endpoint: CustomEndpoint): String {
         val named = endpoint.name.trim()
         if (named.isNotEmpty()) return named

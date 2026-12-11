@@ -9,7 +9,6 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.site.SiteCapabilities
 import io.github.mangi.eta.agent.web.ConfigurableWebBackends
 import io.github.mangi.eta.agent.web.WebHttpTransport
-import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.data.model.CustomEndpoint
 import io.github.mangi.eta.data.model.WebHttpMethod
 import io.github.mangi.eta.data.model.WebToolsCredentials
@@ -54,21 +53,9 @@ internal val CapabilityKind.dataCapabilityName: String
     }
 
 /**
- * 有未保存的接口草稿时，用户点了「切到某份」「新建」或「返回」：先记下来等确认，不静默丢掉草稿。
- */
-internal sealed interface PendingEndpointAction {
-    data class Switch(val endpointId: String) : PendingEndpointAction
-
-    data object Create : PendingEndpointAction
-
-    /** 返回键或顶栏返回：同样是丢弃草稿，只是走的是"离开这一页"。 */
-    data object Leave : PendingEndpointAction
-}
-
-/**
  * 「测试连接」被拦下的原因。
  *
- * 探针打的是磁盘上生效的那份：三种情况测出来都不是表单里这份，得分开告诉用户差在哪。
+ * 探针打的是磁盘上生效的那份：三种情况测出来都不是页面里这份，得分开告诉用户差在哪。
  */
 internal enum class EndpointDraftTestBlock {
     /** 新建还没落盘：磁盘上没有这份。 */
@@ -77,7 +64,7 @@ internal enum class EndpointDraftTestBlock {
     /** 有未保存修改：测到的是磁盘上的旧值。 */
     Dirty,
 
-    /** 正在编辑另一份：运行时会走生效的那份。 */
+    /** 编辑的不是生效那份：运行时会走生效的那份。 */
     NotActive,
 }
 
@@ -104,36 +91,26 @@ private class EndpointSaveResult(
 private class EndpointDeleteResult(
     val settings: WebToolsSettings,
     val credentials: WebToolsCredentials,
-    val remaining: List<CustomEndpoint>,
-)
-
-private class DeepSeekSaveResult(
-    val settings: WebToolsSettings,
-    val credentials: WebToolsCredentials,
-    val hasProviderKey: Boolean,
 )
 
 /**
- * 二级页里 DeepSeek / 自定义接口的读写。
+ * 详情页里 DeepSeek / 自定义接口的读写。
  *
- * 自定义接口从「一份」变成「多份可命名保存 + 选一份生效」：列表与生效 id 走数据层，
- * 表单只编辑当前这一份草稿。点行只是载入表单，行尾「设为生效」才写盘，
- * 所以这条写盘路径和保存、删除共用一把锁。
+ * 一份接口一屏：进来时锁定 [initialEndpointId] 那一份（null = 新建），保存、测试、删除都只对它。
+ * 列表页不再持有草稿，所以这里没有切行、没有"设为生效"——生效与否由列表页点行决定。
  */
 internal class CapabilityEndpointFormState(
     private val context: Context,
     private val scope: CoroutineScope,
     private val capability: CapabilityKind,
+    /** 详情页要编辑的那一份；null 表示新建。 */
+    private val initialEndpointId: String? = null,
     /** 表单一动，上一次测试连接的结果就作废。 */
     private val onEdited: () -> Unit = {},
-    /** 生效接口被立刻改动后叫一声：来源快照要重读，否则页面还显示旧的生效状态。 */
-    private val onEndpointCommitted: () -> Unit = {},
 ) {
     var settings by mutableStateOf(WebToolsSettings())
         private set
     var credentials by mutableStateOf(WebToolsCredentials())
-        private set
-    var hasProviderDeepSeekKey by mutableStateOf(false)
         private set
     /** 读盘失败时保持 false：表单不显示、保存按钮不出现，避免拿默认值把磁盘上的真配置盖掉。 */
     var loaded by mutableStateOf(false)
@@ -159,17 +136,8 @@ internal class CapabilityEndpointFormState(
     var draftApiKey by mutableStateOf("")
         private set
 
-    /** 待确认的切换 / 新建 / 返回：有未保存修改时点下去不立刻执行。 */
-    var pendingAction by mutableStateOf<PendingEndpointAction?>(null)
-        private set
     var deleteConfirmVisible by mutableStateOf(false)
         private set
-
-    /** 已点下去还没落盘的生效项：高亮立刻跟上，写盘结果回来再收敛。 */
-    private var pendingActiveId by mutableStateOf<String?>(null)
-
-    /** 连点不同行的写盘序号：只有最后一次点击的结果能改界面，先回来的旧结果整条丢掉。 */
-    private var activateEpoch = 0
 
     /** 草稿上一次与磁盘对齐时的样子；与它不同就是有未保存修改。 */
     private var endpointBaseline = draft
@@ -182,31 +150,18 @@ internal class CapabilityEndpointFormState(
     /** 读盘与写盘共用一把锁：重读不能插在保存中间，否则草稿会被保存前的磁盘值盖回去。 */
     private val diskLock = Mutex()
 
-    val endpoints: List<CustomEndpoint>
+    private val endpoints: List<CustomEndpoint>
         get() = WebToolsSettingsRepository.endpointsFor(settings, capability.dataCapabilityName)
 
-    /**
-     * 列表里高亮哪一行：永远是磁盘上真的在生效的那份。
-     *
-     * 以前新建时返回空串，列表全不亮，而磁盘上旧接口还在生效——用户会以为没有接口在用。
-     */
+    /** 磁盘上真的在生效的那份：详情页据此判断"测的是不是这一份"。 */
     val activeEndpointId: String
-        get() = pendingActiveId
-            ?: WebToolsSettingsRepository.activeEndpoint(settings, capability.dataCapabilityName)?.id.orEmpty()
+        get() = WebToolsSettingsRepository.activeEndpoint(settings, capability.dataCapabilityName)?.id.orEmpty()
 
-    /** 正在编辑没落盘的那份：列表末尾要给它留一行，否则"正在新建"在列表上看不见。 */
-    val isCreatingEndpoint: Boolean
-        get() = draft.id.isEmpty()
-
-    /** 草稿这份有没有在跑：不是它就意味着表单里的东西不影响运行时。 */
-    val draftIsActive: Boolean
-        get() = draft.id.isNotEmpty() && draft.id == activeEndpointId
-
-    /** 有未保存的接口修改：切行 / 新建前必须先问，否则草稿会被静默覆盖。 */
+    /** 有未保存的接口修改。 */
     val hasEndpointDraftChanges: Boolean
         get() = draft != endpointBaseline || draftApiKey != apiKeyBaseline
 
-    /** 「测试连接」拦下的原因；null 表示表单与磁盘一致，可以测。 */
+    /** 「测试连接」拦下的原因；null 表示页面里这份与磁盘上的生效配置一致，可以测。 */
     val draftTestBlock: EndpointDraftTestBlock?
         get() = when {
             draft.id.isEmpty() -> EndpointDraftTestBlock.Unsaved
@@ -263,7 +218,6 @@ internal class CapabilityEndpointFormState(
     private suspend fun readDisk() {
         try {
             val diskSettings = WebToolsSettingsRepository.settings()
-            val providerKey = WebToolsSettingsRepository.deepSeekProviderCredentials() != null
             val diskCredentials = try {
                 WebToolsSettingsRepository.credentials(context)
             } catch (_: WebToolsCredentialsUnavailable) {
@@ -271,7 +225,6 @@ internal class CapabilityEndpointFormState(
                 readFailure = context.getString(R.string.web_tools_credentials_lost)
                 null
             }
-            hasProviderDeepSeekKey = providerKey
             if (hasUnsavedChanges) {
                 // 草稿优先：磁盘在别处被改过就明说，别让保存时悄悄覆盖。
                 val changedElsewhere = !diskSettings.sameEndpointsAs(savedSettings) ||
@@ -284,9 +237,20 @@ internal class CapabilityEndpointFormState(
                 savedCredentials = credentials
                 conflict = null
                 if (diskCredentials != null) readFailure = null
-                // 只有正在编辑的这份已经不在磁盘上（别处删过）才换一份：
-                // 点开备用接口编辑、走开再回来，表单不该被悄悄换成生效的那份。
-                if (shouldFollowDisk() && endpoints.none { it.id == draft.id }) {
+                if (!loaded) {
+                    // 详情页只编辑进来时选定的那一份；找不到就按新建处理，不悄悄换成生效的那份。
+                    val target = endpoints.firstOrNull { it.id == initialEndpointId }
+                    if (target != null) {
+                        applyDraft(target)
+                    } else {
+                        applyDraft(newCustomEndpoint(capability))
+                        if (initialEndpointId != null) {
+                            message = context.getString(R.string.capability_endpoint_missing)
+                            messageIsError = true
+                        }
+                    }
+                } else if (shouldFollowDisk() && endpoints.none { it.id == draft.id }) {
+                    // 正在编辑的这份已被别处删掉：换成生效那份，不能让表单指向空处。
                     applyDraft(activeOrFirstEndpoint())
                 }
             }
@@ -301,10 +265,10 @@ internal class CapabilityEndpointFormState(
      * 什么时候允许表单跟着磁盘走。
      *
      * 正在写盘时读磁盘会拿到写之前的值，表单会被拉回去；正在新建时那份草稿还没有 id，
-     * 回前台重读不能把它换成别的接口——用户会以为自己刚点的「新建」白点了。
+     * 回前台重读不能把它换成别的接口——用户会以为自己刚敲的内容没了。
      */
     private fun shouldFollowDisk(): Boolean =
-        !saving && pendingActiveId == null && (draft.id.isNotEmpty() || !loaded)
+        !saving && (draft.id.isNotEmpty() || !loaded)
 
     private fun activeOrFirstEndpoint(): CustomEndpoint =
         WebToolsSettingsRepository.activeEndpoint(settings, capability.dataCapabilityName)
@@ -348,64 +312,6 @@ internal class CapabilityEndpointFormState(
         onEdited()
     }
 
-    /** 还原：草稿退回该份已保存的值（新建时就是清空），只动表单，不碰磁盘。 */
-    fun revertDraft() {
-        draft = endpointBaseline
-        draftApiKey = apiKeyBaseline
-        message = null
-        onEdited()
-    }
-
-    /**
-     * 点某一行 = 把这一份载入表单，不写盘。
-     *
-     * 只想看一眼备用接口就把它切上去，是最容易误触的写法：生效与否交给行尾的「设为生效」。
-     */
-    fun requestEdit(endpointId: String) {
-        if (pendingAction != null || endpointId == draft.id) return
-        if (hasEndpointDraftChanges) {
-            pendingAction = PendingEndpointAction.Switch(endpointId)
-            return
-        }
-        loadDraft(endpointId)
-    }
-
-    fun requestCreate() {
-        if (pendingAction != null) return
-        if (hasEndpointDraftChanges) {
-            pendingAction = PendingEndpointAction.Create
-            return
-        }
-        startNewEndpoint()
-    }
-
-    /** 返回键 / 顶栏返回：有未保存草稿先问一句，确认后再真的走。 */
-    fun requestLeave() {
-        if (pendingAction != null) return
-        pendingAction = PendingEndpointAction.Leave
-    }
-
-    /** 确认后返回 true 表示"放弃草稿并离开"，由界面自己调 onBack；其余动作在这里就执行完。 */
-    fun confirmPendingAction(): Boolean {
-        val action = pendingAction ?: return false
-        pendingAction = null
-        return when (action) {
-            is PendingEndpointAction.Switch -> {
-                loadDraft(action.endpointId)
-                false
-            }
-            PendingEndpointAction.Create -> {
-                startNewEndpoint()
-                false
-            }
-            PendingEndpointAction.Leave -> true
-        }
-    }
-
-    fun cancelPendingAction() {
-        pendingAction = null
-    }
-
     fun requestDelete() {
         if (draft.id.isEmpty()) return
         deleteConfirmVisible = true
@@ -413,80 +319,6 @@ internal class CapabilityEndpointFormState(
 
     fun cancelDelete() {
         deleteConfirmVisible = false
-    }
-
-    private fun startNewEndpoint() {
-        applyDraft(newCustomEndpoint(capability))
-        message = null
-        onEdited()
-    }
-
-    /** 把列表里的某一份载入表单；生效与否由 [setActive] 负责，这里不碰磁盘。 */
-    private fun loadDraft(endpointId: String) {
-        val target = endpoints.firstOrNull { it.id == endpointId }
-        // 渲染与点击之间这一份被别处删了：表单回到生效的那份，不留一份指向空处的草稿。
-        applyDraft(target ?: activeOrFirstEndpoint())
-        message = null
-        onEdited()
-    }
-
-    /**
-     * 行尾「设为生效」：把某一份设为生效，乐观高亮先走，落盘结果回来再收敛或回滚。
-     *
-     * 只换"这份能力用哪一份接口"，不动表单也不动来源后端：后端切换由 CapabilityDetailState.select
-     * 统一落盘，那里还要解除站点接管；这里再写一遍就成了两处真相。
-     */
-    fun setActive(endpointId: String) {
-        if (endpointId == activeEndpointId) return
-        val capabilityName = capability.dataCapabilityName
-        val epoch = ++activateEpoch
-        pendingActiveId = endpointId
-        scope.launch {
-            try {
-                val written = withContext(Dispatchers.IO) {
-                    diskLock.withLock {
-                        // 事务式：只改"生效的是哪一份"，不拿页面手里的整份快照去覆盖磁盘。
-                        WebToolsSettingsRepository.updateSettings { disk ->
-                            WebToolsSettingsRepository.selectEndpoint(disk, capabilityName, endpointId)
-                        }
-                    }
-                }
-                // 写盘是串行的，成功就一定真的落到了磁盘：过期点击的结果也照实收下，
-                // 后一次点击失败时回滚才有正确的基准。只有界面动作归最新一次点击所有。
-                savedSettings = written
-                settings = settings.withEndpointStateOf(written)
-                if (epoch != activateEpoch) {
-                    AndroidAgentLogger.warnThrottled("capability_endpoint_activate_stale") {
-                        "过期生效结果只落本地基准，界面交给后一次点击：$capabilityName / $endpointId"
-                    }
-                    return@launch
-                }
-                // 成功不需要一句话：行尾的「已生效」就是回执；留着上一条红字反而自相矛盾。
-                message = null
-                messageIsError = false
-                onEndpointCommitted()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                // 过期失败没有动过磁盘，界面归后一次点击；回滚反而会把它刚写好的状态踩掉。
-                if (epoch != activateEpoch) {
-                    AndroidAgentLogger.warnThrottled("capability_endpoint_activate_failed_stale") {
-                        "过期的生效失败已丢弃：$capabilityName / $endpointId: ${describeFailure(error)}"
-                    }
-                    return@launch
-                }
-                // 回滚高亮：本地接口状态退回上次落盘的，同时留下可见的红条。
-                settings = settings.withEndpointStateOf(savedSettings)
-                message = context.getString(
-                    R.string.capability_endpoint_select_failed,
-                    describeFailure(error),
-                )
-                messageIsError = true
-            } finally {
-                // 只由最后一次点击收高亮：连点 A→B 时 A 的完成会把 B 的高亮当场抹掉。
-                if (epoch == activateEpoch) pendingActiveId = null
-            }
-        }
     }
 
     /** 保存当前这份：有 id 就更新，没有就新建并立刻设为生效。 */
@@ -513,7 +345,6 @@ internal class CapabilityEndpointFormState(
                     draftApiKey = result.apiKey
                     apiKeyBaseline = result.apiKey
                 }
-                pendingActiveId = null
                 conflict = null
                 readFailure = null
                 message = context.getString(
@@ -538,7 +369,7 @@ internal class CapabilityEndpointFormState(
         saving = true
         scope.launch {
             try {
-                val saved = withContext(Dispatchers.IO) {
+                val (written, writtenCredentials) = withContext(Dispatchers.IO) {
                     diskLock.withLock {
                         val latestProviderKey = WebToolsSettingsRepository.deepSeekProviderCredentials() != null
                         validateDeepSeekEndpoint(
@@ -548,22 +379,21 @@ internal class CapabilityEndpointFormState(
                             hasProviderDeepSeekKey = latestProviderKey,
                         )
                         // 先设置后凭据：设置写不进去时不要留下一个只在凭据里存在的密钥。
-                        val written = WebToolsSettingsRepository.updateSettings { disk ->
+                        val writtenSettings = WebToolsSettingsRepository.updateSettings { disk ->
                             disk.copy(deepSeek = draftSettings.deepSeek)
                         }
                         // 只写这一个字段：整份凭据覆盖会抹掉别的接口刚存下的密钥。
-                        val writtenCredentials = WebToolsSettingsRepository.updateCredentials(context) { current ->
+                        val writtenSecrets = WebToolsSettingsRepository.updateCredentials(context) { current ->
                             current.copy(deepSeekApiKey = secrets.deepSeekApiKey)
                         }
-                        DeepSeekSaveResult(written, writtenCredentials, latestProviderKey)
+                        writtenSettings to writtenSecrets
                     }
                 }
-                hasProviderDeepSeekKey = saved.hasProviderKey
-                savedSettings = saved.settings
-                savedCredentials = saved.credentials
+                savedSettings = written
+                savedCredentials = writtenCredentials
                 // 保存期间又改了密钥：保留用户的新输入，别把刚敲的字打回旧值，也别再报"已保存"。
                 val typedDuringSave = credentials.deepSeekApiKey != secrets.deepSeekApiKey
-                if (!typedDuringSave) credentials = saved.credentials
+                if (!typedDuringSave) credentials = writtenCredentials
                 conflict = null
                 readFailure = null
                 message = context.getString(
@@ -585,8 +415,8 @@ internal class CapabilityEndpointFormState(
         }
     }
 
-    /** 删除当前这份；删完自动接上剩余第一份，没有了就退回内置。 */
-    fun confirmDelete() {
+    /** 删除当前这份；删完由调用方离开这一页——列表会在重读后自己收敛到剩余的接口。 */
+    fun confirmDelete(onDeleted: () -> Unit) {
         if (!deleteConfirmVisible) return
         deleteConfirmVisible = false
         val target = draft
@@ -601,22 +431,14 @@ internal class CapabilityEndpointFormState(
                 savedCredentials = result.credentials
                 settings = settings.withEndpointStateOf(result.settings)
                 credentials = result.credentials
-                // 在飞的那次「设为生效」目标可能刚被删掉：作废它，别让高亮停在已经不存在的行上。
-                activateEpoch++
-                pendingActiveId = null
-                val active = WebToolsSettingsRepository
-                    .activeEndpoint(result.settings, capability.dataCapabilityName)
-                applyDraft(active ?: result.remaining.firstOrNull() ?: newCustomEndpoint(capability))
-                message = if (result.remaining.isEmpty()) {
-                    context.getString(R.string.capability_endpoint_deleted_builtin)
-                } else {
-                    context.getString(
-                        R.string.capability_endpoint_deleted_next,
-                        WebToolsSettingsRepository.endpointName(active ?: result.remaining.first()),
-                    )
-                }
+                // 删掉的是这一页正在编辑的那份：表单已经不对应任何落盘记录，留着等于让人继续改一份不存在的接口。
+                draft = newCustomEndpoint(capability)
+                endpointBaseline = draft
+                draftApiKey = ""
+                apiKeyBaseline = ""
                 messageIsError = false
-                onEndpointCommitted()
+                message = null
+                onDeleted()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -672,8 +494,7 @@ internal class CapabilityEndpointFormState(
         val writtenCredentials = WebToolsSettingsRepository.updateCredentials(context) { current ->
             WebToolsSettingsRepository.withEndpointApiKey(current, target.id, capabilityName, "")
         }
-        val remaining = WebToolsSettingsRepository.endpointsFor(written, capabilityName)
-        return EndpointDeleteResult(written, writtenCredentials, remaining)
+        return EndpointDeleteResult(written, writtenCredentials)
     }
 
     private fun describeInvalid(error: Throwable): String {
@@ -701,7 +522,7 @@ private fun WebToolsSettings.sameEndpointsAs(other: WebToolsSettings): Boolean =
 /**
  * 接口这段状态整段取自磁盘结果。
  *
- * 立刻生效的写盘成功后用它对齐本地草稿：只换接口，不碰用户还没保存的 DeepSeek 草稿。
+ * 写盘成功后用它对齐本地草稿：只换接口，不碰用户还没保存的 DeepSeek 草稿。
  */
 private fun WebToolsSettings.withEndpointStateOf(other: WebToolsSettings): WebToolsSettings = copy(
     endpoints = other.endpoints,
@@ -883,8 +704,8 @@ private fun rejectUnknownPlaceholders(
         R.string.capability_error_unknown_placeholder,
         args = listOf(
             field,
-            unknown.joinToString(", ") { "{{$it}}" },
-            allowed.joinToString(", ") { "{{$it}}" },
+            unknown.joinToString(", ") { "{{" + it + "}}" },
+            allowed.joinToString(", ") { "{{" + it + "}}" },
         ),
     )
 }

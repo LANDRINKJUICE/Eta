@@ -11,19 +11,19 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicSecureTextField
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Article
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -32,9 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,8 +47,10 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.CustomEndpoint
 import io.github.mangi.eta.data.repository.WebToolsSettingsRepository
 import io.github.mangi.eta.ui.components.EtaMonospace
+import io.github.mangi.eta.ui.components.StatusError
 import io.github.mangi.eta.ui.components.StatusSuccess
 import io.github.mangi.eta.ui.components.StatusWarning
+import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
 import java.util.Date
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -72,6 +76,9 @@ internal val CapabilityKind.icon: ImageVector
 /** 站点格不走二级页，色相和图标单独放在这里，不为它造一个能力枚举项。 */
 internal val SitesHue: Color = Color(240, 184, 110)
 
+/** 行尾状态标签的四种外观：灰字、告警色字、成功色字、胶囊。 */
+internal enum class CapabilityTagStyle { Muted, Warning, Success, Chip }
+
 /** 二级页分组容器：26dp 圆角 + 1dp 描边；分隔线内缩由每行自己画。 */
 @Composable
 internal fun CapabilityGroup(
@@ -89,18 +96,25 @@ internal fun CapabilityGroup(
     )
 }
 
-/** 单选 / 站点行：选中态只染色该行，分隔线从单选点右侧开始。 */
+/**
+ * 来源行 / 站点行：圆点 + 名称 + 一行事实 + 状态标签，行尾可选箭头。
+ *
+ * 点行等于"立刻切到它"；箭头是另一个目标（进详情页改它），所以它单独可点，
+ * 不然想改配置的人会被切来源打断。
+ */
 @Composable
-internal fun CapabilityRow(
-    selected: Boolean,
+internal fun CapabilitySourceRow(
     hue: Color,
     title: String,
     summary: String,
+    selected: Boolean,
     showDivider: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tag: String? = null,
-    tagColor: Color = Color.Unspecified,
+    tagStyle: CapabilityTagStyle = CapabilityTagStyle.Muted,
+    chevron: Boolean = false,
+    onChevronClick: (() -> Unit)? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     Column(
@@ -113,37 +127,90 @@ internal fun CapabilityRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(horizontal = 18.dp, vertical = 15.dp),
+                .padding(horizontal = 18.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(13.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             CapabilityRadio(selected = selected, hue = hue)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MiuixTheme.textStyles.body1.copy(fontSize = 15.5.sp, fontWeight = FontWeight.W600),
+                    style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp, fontWeight = FontWeight.W600),
                     color = colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = summary,
-                    style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
-                    color = colors.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
+                if (summary.isNotEmpty()) {
+                    Text(
+                        text = summary,
+                        style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
+                        color = colors.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
             }
             if (tag != null) {
-                Text(
-                    text = tag,
-                    style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp),
-                    color = tagColor,
-                    maxLines = 1,
+                CapabilityTag(text = tag, style = tagStyle, hue = hue)
+            }
+            if (chevron) {
+                CapabilityChevron(
+                    onClick = onChevronClick ?: onClick,
+                    contentDescription = title,
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CapabilityTag(text: String, style: CapabilityTagStyle, hue: Color) {
+    val colors = MiuixTheme.colorScheme
+    if (style == CapabilityTagStyle.Chip) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(11.dp))
+                .background(hue.copy(alpha = 0.14f))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = text,
+                style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp, fontWeight = FontWeight.W600),
+                color = hue,
+                maxLines = 1,
+            )
+        }
+        return
+    }
+    Text(
+        text = text,
+        style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp),
+        color = when (style) {
+            CapabilityTagStyle.Warning -> StatusWarning
+            CapabilityTagStyle.Success -> StatusSuccess
+            else -> colors.disabledOnSecondaryVariant
+        },
+        maxLines = 1,
+    )
+}
+
+/** 行尾箭头：点击区域撑到 30dp，箭头本身只有 15sp，不给手指出难题。 */
+@Composable
+private fun CapabilityChevron(onClick: () -> Unit, contentDescription: String) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .clickable(onClickLabel = contentDescription, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "›",
+            style = MiuixTheme.textStyles.body1.copy(fontSize = 17.sp),
+            color = MiuixTheme.colorScheme.disabledOnSecondaryVariant,
+            modifier = Modifier.padding(bottom = 2.dp),
+        )
     }
 }
 
@@ -161,157 +228,79 @@ internal fun CapabilityAddRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(horizontal = 18.dp, vertical = 15.dp),
+                .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(13.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(
                 imageVector = MiuixIcons.Glass.Add,
                 contentDescription = null,
                 tint = hue,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(18.dp),
             )
             Text(
                 text = text,
-                style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp, fontWeight = FontWeight.W500),
+                style = MiuixTheme.textStyles.body1.copy(fontSize = 14.5.sp, fontWeight = FontWeight.W600),
                 color = hue,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
-/**
- * 接口列表的一行：点行只把这份载入表单，行尾胶囊才写盘。
- *
- * 单选圆点只有 19dp，单当年控件点击目标太窄；而且"点行 = 切到它"会让人在只想看一眼备用接口时
- * 把它切上去。"编辑"和"设为生效"分成两个目标，点行时就不用猜意图。
- */
+/** 保存 / 测试 / 删除共用一套按钮骨架，只有配色不同：设计稿里三处都是同尺寸的文字胶囊。 */
 @Composable
-internal fun CapabilityEndpointRow(
-    hue: Color,
-    title: String,
-    summary: String,
-    showDivider: Boolean,
-    active: Boolean,
-    onClick: (() -> Unit)?,
-    onActivate: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MiuixTheme.colorScheme
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(if (active) hue.copy(alpha = 0.055f) else Color.Transparent),
-    ) {
-        // 这行没有圆点，分隔线跟着文字起点走；沿用 52dp 会凭空缩进一截。
-        if (showDivider) CapabilityDivider(start = 18.dp)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
-                .padding(horizontal = 18.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(13.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MiuixTheme.textStyles.body1.copy(fontSize = 15.5.sp, fontWeight = FontWeight.W600),
-                    color = colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (summary.isNotEmpty()) {
-                    Text(
-                        text = summary,
-                        style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
-                        color = colors.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 3.dp),
-                    )
-                }
-            }
-            when {
-                active -> Text(
-                    text = stringResource(R.string.capability_endpoint_active_tag),
-                    style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, fontWeight = FontWeight.W600),
-                    color = hue,
-                    maxLines = 1,
-                )
-
-                onActivate != null -> EndpointActivateChip(hue = hue, onClick = onActivate)
-            }
-        }
-    }
-}
-
-/** 行尾「设为生效」：胶囊比文字宽出一圈，点击区域撑到 28dp 高，别让手指去够一行小字。 */
-@Composable
-private fun EndpointActivateChip(hue: Color, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(hue.copy(alpha = 0.16f))
-            .clickable(onClick = onClick)
-            .heightIn(min = 28.dp)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.capability_endpoint_activate),
-            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, fontWeight = FontWeight.W600),
-            color = hue,
-            maxLines = 1,
-        )
-    }
-}
-
-/** 表单里的次要动作（还原之类）：小号文字按钮，点击区域同样不缩到 24dp 以下。 */
-@Composable
-internal fun CapabilityInlineAction(
+private fun CapabilityActionButton(
+    tint: Color,
     text: String,
-    hue: Color,
+    busy: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
+    Row(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .heightIn(min = 28.dp)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
+            .fillMaxWidth()
+            .height(46.dp)
+            .clip(RoundedCornerShape(23.dp))
+            .background(tint.copy(alpha = if (enabled) 0.12f else 0.06f))
+            .border(1.dp, tint.copy(alpha = if (enabled) 0.22f else 0.10f), RoundedCornerShape(23.dp))
+            .clickable(enabled = enabled && !busy, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.footnote1.copy(fontSize = 13.sp, fontWeight = FontWeight.W600),
-            color = hue,
-            maxLines = 1,
-        )
+        if (busy) {
+            InfiniteProgressIndicator(size = 17.dp)
+        } else {
+            Text(
+                text = text,
+                style = MiuixTheme.textStyles.button.copy(fontSize = 15.sp, fontWeight = FontWeight.W600),
+                color = if (enabled) tint else tint.copy(alpha = 0.5f),
+            )
+        }
     }
 }
 
 @Composable
 internal fun CapabilityTestButton(
-    hue: Color,
     text: String,
     testing: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CapabilityActionButton(
-        hue = hue,
+        // 测试连接是次要动作：灰底。主色要留给真正写盘的那一下。
+        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         text = text,
         busy = testing,
-        enabled = true,
-        icon = Icons.Rounded.ArrowForward,
+        enabled = enabled,
         onClick = onClick,
         modifier = modifier,
     )
 }
 
-/** 保存与测试连接共用同一套按钮骨架，只有图标和忙碌态不同。 */
 @Composable
 internal fun CapabilitySaveButton(
     hue: Color,
@@ -322,20 +311,17 @@ internal fun CapabilitySaveButton(
     modifier: Modifier = Modifier,
 ) {
     CapabilityActionButton(
-        hue = hue,
+        tint = hue,
         text = text,
         busy = saving,
         enabled = enabled,
-        icon = Icons.Rounded.Save,
         onClick = onClick,
         modifier = modifier,
     )
 }
 
-/** 删除与保存并排：同一个骨架，换图标和配色（传 error 色）就够，不另造一种按钮。 */
 @Composable
 internal fun CapabilityDeleteButton(
-    hue: Color,
     text: String,
     saving: Boolean,
     enabled: Boolean,
@@ -343,11 +329,10 @@ internal fun CapabilityDeleteButton(
     modifier: Modifier = Modifier,
 ) {
     CapabilityActionButton(
-        hue = hue,
+        tint = StatusError,
         text = text,
         busy = saving,
         enabled = enabled,
-        icon = Icons.Rounded.Delete,
         onClick = onClick,
         modifier = modifier,
     )
@@ -355,59 +340,6 @@ internal fun CapabilityDeleteButton(
 
 /** 接口行的标题：没起名就按数据层的规则退回 host，空标签在列表里就是一格空白。 */
 internal fun CustomEndpoint.displayName(): String = WebToolsSettingsRepository.endpointName(this)
-
-/**
- * 接口行的摘要只要 host + path。
- *
- * 整条地址带占位符（`?q={{query}}`）与查询串，整行显示会被省略号吃光，host 反而看不见。
- */
-internal fun CustomEndpoint.displaySummary(): String {
-    val raw = url.trim()
-    if (raw.isEmpty()) return raw
-    return raw.substringAfter("://")
-        .substringBefore('?')
-        .substringBefore('#')
-        .trimEnd('/')
-}
-
-@Composable
-private fun CapabilityActionButton(
-    hue: Color,
-    text: String,
-    busy: Boolean,
-    enabled: Boolean,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(46.dp)
-            .clip(RoundedCornerShape(23.dp))
-            .background(hue.copy(alpha = if (enabled) 0.14f else 0.06f))
-            .clickable(enabled = enabled && !busy, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        if (busy) {
-            InfiniteProgressIndicator(size = 17.dp)
-        } else {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = hue,
-                modifier = Modifier.size(17.dp),
-            )
-        }
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.button.copy(fontSize = 15.sp, fontWeight = FontWeight.W600),
-            color = if (enabled) hue else hue.copy(alpha = 0.5f),
-            modifier = Modifier.padding(start = 8.dp),
-        )
-    }
-}
 
 /** 失败与告警必须一眼看见：色点 + 文字进带描边的容器，不塞进页脚小字。 */
 @Composable
@@ -419,12 +351,12 @@ internal fun CapabilityNotice(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(color.copy(alpha = 0.10f))
-            .border(1.dp, color.copy(alpha = 0.28f), RoundedCornerShape(26.dp))
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .border(1.dp, color.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(11.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
             modifier = Modifier
@@ -441,7 +373,7 @@ internal fun CapabilityNotice(
     }
 }
 
-/** 表单控件在 26dp 分组容器里的统一内边距与间距，字段不再各自算位置。 */
+/** 详情页分组容器里的统一内边距与间距：字段不再各自算位置。 */
 @Composable
 internal fun CapabilityFormColumn(
     content: @Composable ColumnScope.() -> Unit,
@@ -451,6 +383,182 @@ internal fun CapabilityFormColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
     )
+}
+
+/**
+ * 两列字段行。
+ *
+ * 单独一个字段时右列留空，否则它会跟自己并排的那一列争宽度，看起来像被拉成整行。
+ */
+@Composable
+internal fun CapabilityFieldRow(
+    first: @Composable () -> Unit,
+    second: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(modifier = Modifier.weight(1f)) { first() }
+        Box(modifier = Modifier.weight(1f)) {
+            if (second != null) second()
+        }
+    }
+}
+
+/**
+ * 详情页的一个输入格：标签在框外上方，框内只有值。
+ *
+ * 留空表示"用默认值"的字段把默认值放进 [placeholder]，界面不再另写一句解释。
+ */
+@Composable
+internal fun CapabilityField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    mono: Boolean = false,
+    singleLine: Boolean = true,
+) {
+    val colors = MiuixTheme.colorScheme
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp),
+            color = colors.disabledOnSecondaryVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(bottom = 5.dp),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(13.dp))
+                .background(colors.surfaceContainerHighest)
+                .border(1.dp, colors.outline.copy(alpha = 0.05f), RoundedCornerShape(13.dp))
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+        ) {
+            if (value.isEmpty() && placeholder != null) {
+                Text(
+                    text = placeholder,
+                    style = fieldStyle(colors.onSurface, mono),
+                    color = colors.disabledOnSecondaryVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BasicTextField(
+                state = rememberDraftTextFieldState(value, onChange),
+                textStyle = fieldStyle(colors.onSurface, mono),
+                cursorBrush = SolidColor(colors.primary),
+                lineLimits = if (singleLine) {
+                    TextFieldLineLimits.SingleLine
+                } else {
+                    TextFieldLineLimits.MultiLine(maxHeightInLines = 3)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** 密钥格：默认遮住，输入框高度与普通字段一致。 */
+@Composable
+internal fun CapabilitySecretField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+) {
+    val colors = MiuixTheme.colorScheme
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp),
+            color = colors.disabledOnSecondaryVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(bottom = 5.dp),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(13.dp))
+                .background(colors.surfaceContainerHighest)
+                .border(1.dp, colors.outline.copy(alpha = 0.05f), RoundedCornerShape(13.dp))
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+        ) {
+            if (value.isEmpty() && placeholder != null) {
+                Text(
+                    text = placeholder,
+                    style = fieldStyle(colors.onSurface, mono = true),
+                    color = colors.disabledOnSecondaryVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BasicSecureTextField(
+                state = rememberDraftTextFieldState(value, onChange),
+                textStyle = fieldStyle(colors.onSurface, mono = true),
+                cursorBrush = SolidColor(colors.primary),
+                textObfuscationMode = TextObfuscationMode.Hidden,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** 只在几个固定选项里选一个的字段：外观与输入格一致，点开由调用方给选择器。 */
+@Composable
+internal fun CapabilityChoiceField(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MiuixTheme.colorScheme
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp),
+            color = colors.disabledOnSecondaryVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(bottom = 5.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(13.dp))
+                .background(colors.surfaceContainerHighest)
+                .border(1.dp, colors.outline.copy(alpha = 0.05f), RoundedCornerShape(13.dp))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = value,
+                style = fieldStyle(colors.onSurface, mono = false),
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "›",
+                style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp),
+                color = colors.disabledOnSecondaryVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun fieldStyle(color: Color, mono: Boolean): TextStyle {
+    val base = MiuixTheme.textStyles.body2.copy(
+        fontSize = if (mono) 12.5.sp else 13.5.sp,
+        color = color,
+        lineHeight = 19.sp,
+    )
+    if (!mono) return base
+    return base.copy(fontFamily = EtaMonospace)
 }
 
 @Composable
@@ -630,8 +738,9 @@ internal fun CapabilityTile(
     }
 }
 
+/** 分隔线从圆点右侧开始（18dp 内边距 + 18dp 圆点 + 12dp 间距）。 */
 @Composable
-internal fun CapabilityDivider(start: Dp = 52.dp) {
+internal fun CapabilityDivider(start: Dp = 48.dp) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -646,93 +755,34 @@ private fun CapabilityRadio(selected: Boolean, hue: Color) {
     val colors = MiuixTheme.colorScheme
     Box(
         modifier = Modifier
-            .size(19.dp)
+            .size(18.dp)
             .border(
-                1.5.dp,
-                if (selected) hue else colors.onSurface.copy(alpha = 0.2f),
-                CircleShape,
+                width = 1.5.dp,
+                color = if (selected) hue else colors.onSurface.copy(alpha = 0.24f),
+                shape = CircleShape,
             ),
         contentAlignment = Alignment.Center,
     ) {
         if (selected) {
             Box(
                 modifier = Modifier
-                    .size(12.dp)
+                    .size(10.dp)
                     .clip(CircleShape)
                     .background(hue),
             )
         }
     }
-
-
 }
 
-/**
- * 内置 / DeepSeek / 自定义合并成一行「接口」，在这里横向选。
- * 以前四行单选把同一个决定拆成四行，屏幕要多滚一屏，切换还要来回点。
- */
+/** 状态层只给错误码与诊断值，文案在这里按当前语言取。 */
 @Composable
-internal fun CapabilityEndpointBlock(
-    hue: Color,
-    title: String,
-    summary: String,
-    options: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    showDivider: Boolean,
-    warning: String? = null,
-) {
-    val colors = MiuixTheme.colorScheme
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (showDivider) CapabilityDivider()
-        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 15.dp)) {
-            Text(
-                text = title,
-                style = MiuixTheme.textStyles.body1.copy(fontSize = 15.5.sp, fontWeight = FontWeight.W600),
-                color = colors.onSurface,
-            )
-            Text(
-                text = summary,
-                style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
-                color = colors.onSurfaceVariantSummary,
-                modifier = Modifier.padding(top = 3.dp),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                options.forEachIndexed { index, label ->
-                    val selected = index == selectedIndex
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) hue.copy(alpha = 0.16f) else colors.surfaceContainerHighest.copy(alpha = 0.45f))
-                            .clickable { onSelect(index) }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MiuixTheme.textStyles.footnote1.copy(
-                                fontSize = 13.sp,
-                                fontWeight = if (selected) FontWeight.W600 else FontWeight.W500,
-                            ),
-                            color = if (selected) hue else colors.onSurfaceVariantSummary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            if (warning != null) {
-                Text(
-                    text = warning,
-                    style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp),
-                    color = StatusWarning,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-        }
-    }
+internal fun CapabilityFailure.text(): String = when (error) {
+    CapabilityError.LoadFailed -> stringResource(R.string.capability_load_failed, detail.orEmpty())
+    CapabilityError.SiteMissing -> stringResource(R.string.capability_error_site_missing)
+    CapabilityError.SiteOperationMissing ->
+        stringResource(R.string.capability_error_site_operation_missing, siteName.orEmpty())
+    CapabilityError.CustomUrlMissing -> stringResource(R.string.capability_error_custom_url_missing)
+    CapabilityError.DeepSeekKeyMissing -> stringResource(R.string.ui_misc_web_deepseek_key_required)
+    CapabilityError.SiteNotBound -> stringResource(R.string.capability_test_site_not_bound)
+    CapabilityError.Unexpected -> stringResource(R.string.capability_error_failed, detail.orEmpty())
 }

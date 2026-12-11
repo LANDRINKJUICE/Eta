@@ -29,6 +29,14 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data class Capabilities(val capability: CapabilityKind? = null) : AppRoute
 
+    /** 一份自定义接口的详情；endpointId 为空是新建。 */
+    @Serializable
+    data class CapabilityEndpoint(val capability: CapabilityKind, val endpointId: String = "") : AppRoute
+
+    /** DeepSeek 后端的地址与密钥。 */
+    @Serializable
+    data class CapabilityDeepSeek(val capability: CapabilityKind) : AppRoute
+
     @Serializable
     data object ImageGenSettings : AppRoute
 

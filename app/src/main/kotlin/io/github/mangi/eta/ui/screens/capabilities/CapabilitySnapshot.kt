@@ -29,6 +29,7 @@ internal data class CapabilitySnapshot(
     val fetchBackend: WebToolBackend,
     val imageBackend: WebToolBackend,
     val deepSeekConfigured: Boolean,
+    val deepSeekBaseUrl: String,
     val customSearchConfigured: Boolean,
     val customFetchConfigured: Boolean,
     val customImageConfigured: Boolean,
@@ -45,6 +46,9 @@ internal data class CapabilitySnapshot(
     val duplicateWarnings: List<String>,
     /** 定义文件损坏而被目录丢弃的站点。 */
     val brokenWarnings: List<String>,
+    /** 三个能力各自已保存的自定义接口与生效项；详情页按当前能力取。 */
+    val endpointsByCapability: Map<String, List<io.github.mangi.eta.data.model.CustomEndpoint>>,
+    val activeEndpointByCapability: Map<String, String>,
 )
 
 /** 一级宫格与二级页读同一份数据；文件与 cookie 都在调用方的 IO 线程里读。 */
@@ -63,6 +67,7 @@ internal suspend fun loadCapabilitySnapshot(context: Context): CapabilitySnapsho
         fetchBackend = settings.fetchBackend,
         imageBackend = settings.imageBackend,
         // 运行时优先网页工具专用密钥，其次模型提供商密钥；UI 判定必须与之一致。
+        deepSeekBaseUrl = settings.deepSeek.baseUrl,
         deepSeekConfigured = credentials?.deepSeekApiKey?.isNotBlank() == true ||
             WebToolsSettingsRepository.deepSeekProviderCredentials() != null,
         // 多份接口后新配置不写老字段：一律看当前生效的那份。
@@ -92,5 +97,11 @@ internal suspend fun loadCapabilitySnapshot(context: Context): CapabilitySnapsho
             "$name 被 ${list.size} 个操作同时声明，实际生效：${list.first().siteName} · ${list.first().title}"
         },
         brokenWarnings = SiteStore.broken(context).map { (file, reason) -> "$file：$reason" },
+        endpointsByCapability = SiteCapabilities.ALL.associateWith { name ->
+            WebToolsSettingsRepository.endpointsFor(settings, name)
+        },
+        activeEndpointByCapability = SiteCapabilities.ALL.associateWith { name ->
+            WebToolsSettingsRepository.activeEndpoint(settings, name)?.id.orEmpty()
+        },
     )
 }

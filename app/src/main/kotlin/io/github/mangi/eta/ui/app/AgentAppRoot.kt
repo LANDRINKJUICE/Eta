@@ -61,6 +61,8 @@ import io.github.mangi.eta.ui.screens.sites.SiteDetailScreen
 import io.github.mangi.eta.ui.screens.sites.SitesScreen
 import io.github.mangi.eta.ui.screens.capabilities.CapabilitiesScreen
 import io.github.mangi.eta.ui.screens.capabilities.CapabilityDetailScreen
+import io.github.mangi.eta.ui.screens.capabilities.CapabilityEndpointDetailScreen
+import io.github.mangi.eta.ui.screens.capabilities.DeepSeekEndpointScreen
 import io.github.mangi.eta.ui.screens.settings.AppearanceSettingsScreen
 import io.github.mangi.eta.ui.IncomingShareRequest
 import io.github.mangi.eta.ui.screens.settings.SettingsScreen
@@ -730,8 +732,22 @@ fun AgentAppRoot(
                                 onBack = ::popRoute,
                                 // TODO: 待站点编辑器路由（预填 capability）落地后替换；现在只能落到站点页的导入入口。
                                 onCreateSite = { pushRoute(AppRoute.Sites) },
+                                onEditEndpoint = { endpointId ->
+                                    pushRoute(AppRoute.CapabilityEndpoint(capability, endpointId.orEmpty()))
+                                },
+                                onEditDeepSeek = { pushRoute(AppRoute.CapabilityDeepSeek(capability)) },
                             )
                         }
+                    }
+                    entry<AppRoute.CapabilityEndpoint>(swipeDismiss = activeSwipeDismiss) { route ->
+                        CapabilityEndpointDetailScreen(
+                            capability = route.capability,
+                            endpointId = route.endpointId.ifBlank { null },
+                            onBack = ::popRoute,
+                        )
+                    }
+                    entry<AppRoute.CapabilityDeepSeek>(swipeDismiss = activeSwipeDismiss) { route ->
+                        DeepSeekEndpointScreen(capability = route.capability, onBack = ::popRoute)
                     }
                     entry<AppRoute.ImageGenSettings>(swipeDismiss = activeSwipeDismiss) {
                         ImageGenSettingsScreen(

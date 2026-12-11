@@ -30,6 +30,24 @@ import org.json.JSONObject
 /** 二级页里可选的来源；每个能力只列自己支持的那几个。 */
 internal enum class CapabilitySource { BuiltinBing, BuiltinRead, DeepSeek, Custom, Sites }
 
+/** 列表行的种类：内置 / DeepSeek / 一份自定义接口 / 一个接管站点。 */
+internal enum class CapabilityRowKind { Builtin, DeepSeek, Custom, Site }
+
+/**
+ * 列表页的一行。文案不在这里拼：名称与摘要按 [kind] 由界面取资源或取 host，
+ * 状态层只给数据，否则中英文切换会在状态里留下旧语言字符串。
+ */
+internal data class CapabilityRowUi(
+    val kind: CapabilityRowKind,
+    val id: String,
+    val name: String,
+    val host: String,
+    val selected: Boolean,
+    val configured: Boolean,
+    /** 只有 DeepSeek 与自定义接口有配置项，才给行尾箭头。 */
+    val hasChevron: Boolean,
+)
+
 /** 状态层只给错误码与诊断值；文案在界面层按当前语言取（见 CapabilityFailure.text）。 */
 internal enum class CapabilityError {
     /** 读磁盘失败。 */
@@ -132,6 +150,8 @@ internal class CapabilityDetailState(
         private set
     var result by mutableStateOf<CapabilityTestOutcome?>(null)
         private set
+    var rows by mutableStateOf<List<CapabilityRowUi>>(emptyList())
+        private set
 
     /** 写盘必须串行：连点不同来源时，最后落盘的必须对应最后一次点击。 */
     private val writeLock = Mutex()
@@ -182,7 +202,51 @@ internal class CapabilityDetailState(
         selectedSiteId = next.takenSite[capabilityName]
         // cookie 库读失败时登录态不可信，把失败原因一并显示，别让用户以为站点真的掉了登录。
         warnings = next.duplicateWarnings + next.brokenWarnings + listOfNotNull(next.sessionReadFailure)
+        rows = buildRows(next)
     }
+
+    /** 来源行：内置一项、DeepSeek 一项、每份已保存接口一项；站点由界面另起一组。 */
+    private fun buildRows(next: CapabilitySnapshot): List<CapabilityRowUi> {
+        val endpoints = next.endpointsByCapability[capabilityName].orEmpty()
+        val activeId = next.activeEndpointByCapability[capabilityName].orEmpty()
+        val current = selectedSource
+        val result = mutableListOf<CapabilityRowUi>()
+        result += CapabilityRowUi(
+            kind = CapabilityRowKind.Builtin,
+            id = "",
+            name = "",
+            host = "",
+            selected = current == builtinSource(),
+            configured = true,
+            hasChevron = false,
+        )
+        if (capability != CapabilityKind.Image) {
+            result += CapabilityRowUi(
+                kind = CapabilityRowKind.DeepSeek,
+                id = "",
+                name = "",
+                host = next.deepSeekBaseUrl,
+                selected = current == CapabilitySource.DeepSeek,
+                configured = next.deepSeekConfigured,
+                hasChevron = true,
+            )
+        }
+        endpoints.forEach { endpoint ->
+            result += CapabilityRowUi(
+                kind = CapabilityRowKind.Custom,
+                id = endpoint.id,
+                name = WebToolsSettingsRepository.endpointName(endpoint),
+                host = WebToolsSettingsRepository.endpointHost(endpoint),
+                selected = current == CapabilitySource.Custom && endpoint.id == activeId,
+                configured = endpoint.url.isNotBlank(),
+                hasChevron = true,
+            )
+        }
+        return result
+    }
+
+    private fun builtinSource(): CapabilitySource =
+        if (capability == CapabilityKind.Read) CapabilitySource.BuiltinRead else CapabilitySource.BuiltinBing
 
     /** 站点在当前能力下用哪个操作接管：搜图优先图集卡片，搜索/读取优先非写操作。 */
     private fun operationFor(site: CapabilitySite): SiteOperation? = when (capability) {
@@ -217,6 +281,47 @@ internal class CapabilityDetailState(
     fun selectSite(siteId: String) {
         selectedSiteId = siteId
         select(CapabilitySource.Sites, siteId)
+    }
+
+    /** 列表行 → 对应来源。选一份已保存接口时同时把生效指针指过去。 */
+    fun selectRow(row: CapabilityRowUi) {
+        when (row.kind) {
+            CapabilityRowKind.Builtin -> select(builtinSource())
+            CapabilityRowKind.DeepSeek -> select(CapabilitySource.DeepSeek)
+            CapabilityRowKind.Custom -> selectEndpoint(row.id)
+            CapabilityRowKind.Site -> selectSite(row.id)
+        }
+    }
+
+    private fun selectEndpoint(endpointId: String) {
+        clearResult()
+        scope.launch {
+            writeLock.withLock {
+                try {
+                    withContext(Dispatchers.IO) { persistEndpoint(endpointId) }
+                    apply(withContext(Dispatchers.IO) { loadCapabilitySnapshot(context) })
+                    failure = null
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    failure = error.toFailure()
+                    runCatching { apply(withContext(Dispatchers.IO) { loadCapabilitySnapshot(context) }) }
+                }
+            }
+        }
+    }
+
+    /** 切接口与切后端必须一次落盘：分两次写，中间失败就会出现"接口换了、后端还是内置"。 */
+    private suspend fun persistEndpoint(endpointId: String) {
+        WebToolsSettingsRepository.updateSettings { settings ->
+            val next = WebToolsSettingsRepository.selectEndpoint(settings, capabilityName, endpointId)
+            when (capability) {
+                CapabilityKind.Search -> next.copy(searchBackend = WebToolBackend.CUSTOM)
+                CapabilityKind.Read -> next.copy(fetchBackend = WebToolBackend.CUSTOM)
+                CapabilityKind.Image -> next.copy(imageBackend = WebToolBackend.CUSTOM)
+            }
+        }
+        SiteCapabilityBinding.bind(context, capabilityName, null, null)
     }
 
     /** 来源、站点或表单变化时调用：旧结果描述的是旧配置，留着就会替新配置背书。 */

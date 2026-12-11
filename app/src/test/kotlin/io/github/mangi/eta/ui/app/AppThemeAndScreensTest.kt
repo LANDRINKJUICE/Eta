@@ -57,7 +57,9 @@ import io.github.mangi.eta.ui.screens.characters.CharacterLibraryScreen
 import io.github.mangi.eta.ui.screens.characters.CharacterMemoryScreen
 import io.github.mangi.eta.ui.screens.characters.CharacterPersonaScreen
 import io.github.mangi.eta.ui.screens.capabilities.CapabilityDetailScreen
+import io.github.mangi.eta.ui.screens.capabilities.CapabilityEndpointDetailScreen
 import io.github.mangi.eta.ui.screens.capabilities.CapabilityKind
+import io.github.mangi.eta.ui.screens.capabilities.DeepSeekEndpointScreen
 import io.github.mangi.eta.ui.screens.enhance.SystemEnhanceScreen
 import io.github.mangi.eta.ui.screens.mcp.McpServersScreen
 import io.github.mangi.eta.ui.screens.memory.AgentMemoryScreen
@@ -259,6 +261,8 @@ class AppThemeAndScreensTest {
                                 capability = CapabilityKind.Search,
                                 onBack = { backPressedCount++ },
                                 onCreateSite = {},
+                                onEditEndpoint = {},
+                                onEditDeepSeek = {},
                             )
                             6 -> AgentSkillsScreen(state = skillsState, onAction = {})
                             7 -> SubagentSettingsScreen(onBack = { backPressedCount++ })
@@ -297,12 +301,21 @@ class AppThemeAndScreensTest {
                             27 -> AgentAppRoot()
                             28 -> ConversationTitleSettingsScreen(onBack = { backPressedCount++ })
                             29 -> AssistantOverlaySettingsScreen(onBack = { backPressedCount++ })
+                            30 -> CapabilityEndpointDetailScreen(
+                                capability = CapabilityKind.Search,
+                                endpointId = null,
+                                onBack = { backPressedCount++ },
+                            )
+                            31 -> DeepSeekEndpointScreen(
+                                capability = CapabilityKind.Search,
+                                onBack = { backPressedCount++ },
+                            )
                         }
                     }
                 }
             }
 
-            for (index in 0..29) {
+            for (index in 0..31) {
                 screenIndex = index
                 looper.idle()
                 measureAndLayoutActivity(activity)

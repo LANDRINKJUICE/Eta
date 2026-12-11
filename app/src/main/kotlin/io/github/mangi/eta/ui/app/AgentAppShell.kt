@@ -525,6 +525,8 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
     is AppRoute.Terminal -> stringResource(R.string.route_terminal)
     is AppRoute.Tools -> stringResource(R.string.route_tools)
     is AppRoute.Capabilities -> stringResource(route.capability?.titleRes ?: R.string.capability_title)
+    is AppRoute.CapabilityEndpoint -> stringResource(R.string.capability_endpoint_detail_title)
+    is AppRoute.CapabilityDeepSeek -> stringResource(R.string.capability_row_deepseek)
     is AppRoute.ImageGenSettings -> stringResource(R.string.image_gen_settings_title)
     is AppRoute.ImageGenGallery -> stringResource(R.string.image_gen_gallery_title)
     is AppRoute.Skills -> stringResource(R.string.route_skills)
