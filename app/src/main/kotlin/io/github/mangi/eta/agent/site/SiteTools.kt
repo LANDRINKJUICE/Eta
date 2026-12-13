@@ -129,6 +129,10 @@ internal class SiteTools(private val context: Context) {
                             "已更新自定义站点「${site.name}」。建议先 site_test 试跑一次。"
                         },
                     )
+                    .apply {
+                        val warnings = SiteCardChecks.warnings(site)
+                        if (warnings.isNotEmpty()) put("warnings", SiteCardChecks.toJson(warnings))
+                    }
             },
             onFailure = { error -> invalidSite("site_update", error.message, (error as? SiteImportException)?.code) },
         )
@@ -224,6 +228,9 @@ internal class SiteTools(private val context: Context) {
                         // "再补一个 operation"，手边有现成写法就不用去翻源码。
                         put("template", SITE_TEMPLATE)
                         put("template_hint", TEMPLATE_HINT)
+                        // 卡片缺 link/image 这类"能导入但用起来缺东西"的定义，当场提示。
+                        val warnings = SiteCardChecks.warnings(site)
+                        if (warnings.isNotEmpty()) put("warnings", SiteCardChecks.toJson(warnings))
                     }
             },
             onFailure = { error -> invalidSite("site_add", error.message, (error as? SiteImportException)?.code) },

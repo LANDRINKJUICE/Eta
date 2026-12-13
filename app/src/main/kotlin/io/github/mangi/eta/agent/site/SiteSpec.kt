@@ -88,8 +88,9 @@ internal object SiteSpec {
             row(
                 "card", "object", false,
                 "卡片渲染（正式位置在 operation，写在 request 里也认）：" +
-                    "{kind: list|gallery（默认 list，内置站点用 gallery；引擎原样带出，UI 按有没有本地图片选样式，写错不报错）, " +
-                    "title, subtitle, item:{title, subtitle, meta, link, image}, " +
+                    "{kind: list|gallery（默认 list；gallery 只出图、其余只出文字，写错不报错但会退化成文字）, " +
+                    "title, subtitle, item:{title, subtitle, meta, link, image}（item 没有 link 时条目点不动，" +
+                    "site_add/site_update 会在 warnings 里提示 SITE_CARD_LINK_MISSING）, " +
                     "image_rewrite:[{from: 正则, to: 替换}]（按顺序替换，正则无效只记日志）, " +
                     "image_budget_mb / image_max_bytes / image_timeout_ms / image_wall_clock_ms / image_concurrency 调下载策略}",
             ),
@@ -487,6 +488,9 @@ internal object SiteSpec {
         "SITE_CAPABILITY_FAILED" to "能力接管/解除失败：看 message 里的实际原因（站点不存在、操作不存在、定义写回失败）",
         "SITE_CAPABILITY_UNSAFE" to "该站点没有本地定义文件，改写会把源码里的 sign_secret 写进存储；先在站点页保存一次定义再接管",
         "UNKNOWN_TOOL" to "工具名不在目录里：如果是站点操作，检查 tool_name 是否拼错，或该站点已被删除",
+        // ---- 卡片体检（site_add / site_update 的 warnings，不拦导入）----
+        "SITE_CARD_LINK_MISSING" to "card.item 没有 link：卡片条目点了没反应。补一个指向详情的字段，例如 \"link\": \"\${item.html_url}\"；确实是纯展示卡片可以不管",
+        "SITE_CARD_IMAGE_MISSING" to "kind=gallery 但 card.item 没有 image：这张卡会退化成纯文字。补 \"image\": \"\${item.封面字段}\"，或把 kind 改回 list",
         "SITE_CAPABILITY_INVALID" to "capability 取值非法，或和 tool_name 同时写了：取值只能是 web_search / fetch_url / search_images，按 message 里的实际值改；声明了 capability 就不写 tool_name（工具名已由能力名决定），两个只能留一个",
         // ---- external ----
         "SITE_EXTERNAL_EMPTY_COMMAND" to "mode=external 但这一步没写 command（或只有空白）：在 request.command（flow 步骤就写在步骤里）写要执行的命令；导入时缺 command 会被直接拦下",

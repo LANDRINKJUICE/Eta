@@ -1167,6 +1167,56 @@ class SiteOperationTest {
         assertEquals("site_example_search", operation.toolName())
     }
 
+    @Test
+    fun `card checks flag missing link and gallery without image`() {
+        val site = builtinSite()
+        val errors = mutableListOf<String>()
+        val operations = SiteOperationParser.parse(
+            site,
+            JSONObject(
+                """
+                {"operations":[
+                  {"name":"plain","request":{"mode":"http","url":"https://api.example.com/a"},
+                   "card":{"kind":"list","item":{"title":"${'$'}{item.t}"}}},
+                  {"name":"gallery","request":{"mode":"http","url":"https://api.example.com/b"},
+                   "card":{"kind":"gallery","item":{"title":"${'$'}{item.t}","image":"${'$'}{item.i}","link":"${'$'}{item.u}"}}},
+                  {"name":"ok","request":{"mode":"http","url":"https://api.example.com/c"},
+                   "card":{"kind":"list","item":{"title":"${'$'}{item.t}","link":"${'$'}{item.u}"}}}
+                ]}
+                """.trimIndent(),
+            ),
+            errors,
+        )
+        assertTrue("errors=$errors", errors.isEmpty())
+        val warnings = SiteCardChecks.warnings(site.copy(operations = operations))
+        // plain 缺 link；gallery 有 image 不报缺图；ok 什么都不报。
+        assertEquals(1, warnings.count { it.code == "SITE_CARD_LINK_MISSING" })
+        assertEquals(1, warnings.count { it.operation == "plain" && it.code == "SITE_CARD_LINK_MISSING" })
+        assertEquals(0, warnings.count { it.code == "SITE_CARD_IMAGE_MISSING" })
+        assertEquals(0, warnings.count { it.operation == "ok" })
+    }
+
+    @Test
+    fun `card checks flag gallery card without image field`() {
+        val site = builtinSite()
+        val errors = mutableListOf<String>()
+        val operations = SiteOperationParser.parse(
+            site,
+            JSONObject(
+                """
+                {"operations":[
+                  {"name":"broken","request":{"mode":"http","url":"https://api.example.com/a"},
+                   "card":{"kind":"gallery","item":{"title":"${'$'}{item.t}","link":"${'$'}{item.u}"}}}
+                ]}
+                """.trimIndent(),
+            ),
+            errors,
+        )
+        assertTrue("errors=$errors", errors.isEmpty())
+        val warnings = SiteCardChecks.warnings(site.copy(operations = operations))
+        assertEquals(listOf("SITE_CARD_IMAGE_MISSING"), warnings.map { it.code })
+    }
+
     private fun builtinSite() = SiteDefinition(
         id = "example",
         name = "示例",

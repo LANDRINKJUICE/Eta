@@ -1919,3 +1919,19 @@ pixiv 等 `kind=gallery` 的卡片行为完全没改：副标题仍是 `${keywor
   （纯文字卡零图片字段、声明但取空、3 成 1、全成功）。
 - 遗留：`MAX_CARD_ITEMS`/`MAX_DOWNLOADED_IMAGES` 仍是硬编码 20；`image_remote_only` 仍是死分支；
   `IMAGE_BUDGET_BYTES` 注释写 24MB、实际 40MB。
+
+### 13.5 导入时的卡片体检（同日追加）
+
+`card.item` 少写 `link` 时，卡片能正常显示但条目点不动——用户会以为功能坏了，
+实际是定义里没有地址（GitHub 的字段是 `html_url`，写成 `url` 就取不到）。
+
+`site_add` / `site_update` 现在返回 `warnings`，只提示不拦导入：
+
+| code | 触发条件 | 提示 |
+|---|---|---|
+| `SITE_CARD_LINK_MISSING` | `card.item` 没有 `link` | 条目点击无效，补 `"link": "${item.html_url}"` 这类字段 |
+| `SITE_CARD_IMAGE_MISSING` | `kind=gallery` 但 `card.item` 没有 `image` | 这张卡会退化成纯文字，补 image 或把 kind 改回 list |
+
+判据只看定义声明了什么，不看运行时取到什么（导入时还没有响应）。
+两个 code 已登记进 `site_schema.error_fixes`，模型能按 code 查到修法。
+单测见 `SiteOperationTest`：`card checks flag missing link...` / `card checks flag gallery card without image field`。
