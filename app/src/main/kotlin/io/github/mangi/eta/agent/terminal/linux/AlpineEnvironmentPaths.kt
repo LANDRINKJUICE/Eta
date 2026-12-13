@@ -22,7 +22,9 @@ internal object AlpineEnvironmentPaths {
     const val NODE_TOOLS_REVISION = 3
     const val SSH_TOOLS_REVISION = 1
     const val MAGPIE_GATEWAY_REVISION = 1
-    const val DSH_TOOLS_REVISION = 2
+    // revision 3：dsh 从 0.2.3-alpha.3 升到 0.3.0-rc.1（Node 26.13.1 仍满足其 engines 要求）。
+    // 已就绪环境需要重走安装才会换到新版本；升级不会冲掉 /root/.dsh 里的面板插件。
+    const val DSH_TOOLS_REVISION = 3
 
     fun environmentDir(context: Context): File =
         LinuxEnvironmentPaths.environmentDir(context, LinuxDistribution.ALPINE)

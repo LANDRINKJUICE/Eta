@@ -35,7 +35,7 @@
 
 ### 0.1 版本与依赖
 
-- dsh `0.2.3-alpha.3`（npm `alpha` 标签最新）
+- dsh `0.3.0-rc.1`（npm `next` 标签；`latest` 仍是 0.2.2-rc.5）
 - 它的 `engines.node` 是 `^24.22.3 || >=26.13.1`，所以受管 Node 从 26.8.1 升到 **26.13.1**；
   两者 ABI 都是 147，已装原生模块无需重编
 - 安装命令带 `--prefix /usr/local`（npm 全局前缀默认跟随 node 目录，不固定会散落各处、卸不净）
@@ -1502,9 +1502,9 @@ Linux 工具环境页可安装、停止、卸载。不集成 provider、不做�
 
 实现要点（真机前已在本机实测验证）：
 
-- **版本**：dsh 用 `0.2.3-alpha.3`（npm 上 `alpha` 标签的最新版）。它的 `engines.node` 要求
+- **版本**：dsh 用 `0.3.0-rc.1`（npm 上 `next` 标签的最新版）。它的 `engines.node` 要求
   `^24.22.3 || >=26.13.1`，因此把受管 Node 从 26.8.1 升到 **26.13.1**；两者 ABI 都是 147，
-  已装的原生模块无需重编。`NODE_TOOLS_REVISION` 提到 3、`DSH_TOOLS_REVISION` 提到 2，
+  已装的原生模块无需重编。`NODE_TOOLS_REVISION` 提到 3、`DSH_TOOLS_REVISION` 提到 3，
   已装用户会重走一次安装。
 - 安装命令固定 `--prefix /usr/local`：npm 的全局前缀默认跟随 node 安装目录
   （Debian 在 `/opt/eta/node/<ver>`、Alpine 在 `/usr`），不固定会让程序散落各处、卸载删不净。
@@ -1935,3 +1935,28 @@ pixiv 等 `kind=gallery` 的卡片行为完全没改：副标题仍是 `${keywor
 判据只看定义声明了什么，不看运行时取到什么（导入时还没有响应）。
 两个 code 已登记进 `site_schema.error_fixes`，模型能按 code 查到修法。
 单测见 `SiteOperationTest`：`card checks flag missing link...` / `card checks flag gallery card without image field`。
+
+### 0.7 dsh 升级到 0.3.0-rc.1（2026-12-14）
+
+**版本**：`0.2.3-alpha.3` → `0.3.0-rc.1`（npm `next` 标签；`latest` 仍是 0.2.2-rc.5）。
+Node 26.13.1 已满足其 `engines`（`^24.22.3 || >=26.13.1`），不需要再动 Node。
+
+**升级方式**：与原来同一条 npm 命令，只换版本号；`--prefix /usr/local` 与 `--allow-scripts`
+保持不变（少了后者，node-pty/koffi 这些原生模块会缺产物，dsh 的终端能力会坏）。
+
+**插件与数据不受影响**：面板插件装在 `/root/.dsh/profiles/`，不在 dsh 安装目录里，
+升级后逐个比对过——`profiles/web/node_modules` 与升级前完全一致（含 `dsh-eta-panel`），
+`dsh.profile.bundles` 数量不变，会话目录不变。
+
+**唯一变化**：`@deepseek-ai/dsh-deepseek-chat-import` 从 profile 里被移除。这不是丢失——
+0.3.0 的 `dsh-official-bundles` 把它列进了 `RETIRED_BUNDLES`（"导入 DeepSeek 会话"已并入核心），
+升级时按设计主动摘掉；手动加回去会被下一次启动再删掉，别再试。
+
+**配套改动**：
+
+- `DSH_INSTALL_SCRIPT` 版本号改成 `0.3.0-rc.1`；
+- `DSH_TOOLS_REVISION` 2 → 3：已装用户重走一次安装才会换到新版本；
+- 本文 0.1 / 第 12 章两处版本描述同步更新。
+
+**真机验证项**：升级后第一次打开面板应仍免 token 进入（插件幂等补齐）；
+终端、子进程能力正常（原生模块）；插件列表里 `dsh-eta-panel` 仍在。
