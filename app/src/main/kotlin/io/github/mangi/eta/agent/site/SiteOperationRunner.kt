@@ -1909,6 +1909,9 @@ internal class SiteOperationRunner(
             var budgetLeft = budgetTotal
             // 先只拼文本、记下要下载的图，稍后并发下载：串行时 20 张图就是 20 个 RTT。
             val pendingImages = mutableListOf<Triple<Int, JSONObject, Pair<String, String>>>()
+            // 卡片里真的取到过图片地址的条数：只有它才是"缺图"的分母。
+            // 用渲染条数当分母会让纯文字卡片永远被判成"全军覆没"（见 image_state 的注释）。
+            var imageRequested = 0
             for (index in 0 until minOf(list.length(), MAX_CARD_ITEMS)) {
                 val element = list.opt(index)
                 val scoped = values + mapOf(
@@ -1917,6 +1920,7 @@ internal class SiteOperationRunner(
                 )
                 val item = renderItem(itemTemplate, element, scoped)
                 val image = item.optString("image")
+                if (image.isNotBlank()) imageRequested += 1
                 if (image.isNotBlank() && pendingImages.size < MAX_DOWNLOADED_IMAGES && budgetLeft > 0) {
                     // 记下"改写后的地址 + 原始地址"：改写地址 404 时还能退回原图，不至于整条丢图。
                     val rewritten = CardImageRewrite.apply(card.optJSONArray("image_rewrite"), image)
@@ -2031,27 +2035,53 @@ internal class SiteOperationRunner(
                 }
             }
             output.put("items", rendered)
-            if (list.length() > MAX_CARD_ITEMS) {
-                output.put("truncated", true).put("total", list.length())
-            }
-            // 把"为什么有的条目没图"说清楚：不然用户只看到一堆文字，不知道是策略还是失败。
-            val missingImage = rendered.length() - downloadedImages
-            if (missingImage > 0) {
-                // 用本次实际预算算，而不是常量：卡片可以覆盖 image_budget_mb。
-                val usedMb = (budgetTotal - budgetLeft) / (1024 * 1024.0)
-                val reasons = buildList {
-                    if (tooLargeImages > 0) add("超过单张上限 $tooLargeImages")
-                    if (overBudgetImages > 0) add("预算不足 $overBudgetImages")
-                    if (timedOutImages > 0) add("下载超时 $timedOutImages")
-                    if (failedImages > 0) add("下载失败 $failedImages")
+            val gallery = card.optString("kind", "list") == "gallery"
+            if (gallery) {
+                // 图片卡保持原样：只有截断时才带 total。
+                if (list.length() > MAX_CARD_ITEMS) {
+                    output.put("truncated", true).put("total", list.length())
                 }
+            } else {
+                // 文字卡头部一直显示总数，不能只在截断时才出现。
+                output.put("total", list.length())
+                if (list.length() > MAX_CARD_ITEMS) {
+                    output.put("truncated", true)
+                }
+            }
+            // 图片卡保持原来的行为（缺图时给一句说明）；
+            // 文字卡不写这句话——它和卡片数据没有绑定关系，纯文字卡片上必然误报。
+            if (gallery) {
+                val missingImage = rendered.length() - downloadedImages
+                if (missingImage > 0) {
+                    val usedMb = (budgetTotal - budgetLeft) / (1024 * 1024.0)
+                    val reasons = buildList {
+                        if (tooLargeImages > 0) add("超过单张上限 $tooLargeImages")
+                        if (overBudgetImages > 0) add("预算不足 $overBudgetImages")
+                        if (timedOutImages > 0) add("下载超时 $timedOutImages")
+                        if (failedImages > 0) add("下载失败 $failedImages")
+                    }
+                    output.put(
+                        "image_note",
+                        "共 ${rendered.length()} 条，${downloadedImages} 条带本地高清图；" +
+                            "其余 $missingImage 条没有图" +
+                            (if (reasons.isEmpty()) "（接口未提供）" else "（${reasons.joinToString("、")}）") +
+                            "。预算按原分辨率计，已用 ${"%.1f".format(usedMb)}MB；" +
+                            "需要更多可以在 card 里设 image_budget_mb。",
+                    )
+                }
+            } else if (itemTemplate.has("image")) {
                 output.put(
-                    "image_note",
-                    "共 ${rendered.length()} 条，${downloadedImages} 条带本地高清图；" +
-                        "其余 $missingImage 条没有图" +
-                        (if (reasons.isEmpty()) "（接口未提供）" else "（${reasons.joinToString("、")}）") +
-                        "。预算按原分辨率计，已用 ${"%.1f".format(usedMb)}MB；" +
-                        "需要更多可以在 card 里设 image_budget_mb。",
+                    "image_state",
+                    JSONObject()
+                        .put("declared", true)
+                        .put("requested", imageRequested)
+                        .put("downloaded", downloadedImages)
+                        .put("too_large", tooLargeImages)
+                        .put("over_budget", overBudgetImages)
+                        .put("timed_out", timedOutImages)
+                        .put("failed", failedImages)
+                        .put("budget_bytes", budgetTotal)
+                        .put("used_bytes", budgetTotal - budgetLeft),
                 )
             }
         }
@@ -2462,7 +2492,7 @@ internal class SiteOperationRunner(
         /**
          * 整卡配图总墙钟上限。
          *
-         * 到点先出卡片，没下完的条目在 image_note 里标原因。
+         * 到点先出卡片，没下完的条目在 image_state 里给数字原因。
          * 8 秒是上限而不是常态：正常网络 1–2 秒就全部完成。
          */
         const val CARD_IMAGE_WALL_CLOCK_MS = 12_000L

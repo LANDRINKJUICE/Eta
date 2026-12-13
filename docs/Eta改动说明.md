@@ -1886,3 +1886,36 @@ ui/screens/presets/
 - **改臂数或重试上限**：`ARM_COUNT`、`PresetTexts.defaultArms()`、
   三条内置的 arms（`ARMOR_ARMS` / `CHAT_ARMS`）、`PresetPolicy.MAX_ATTEMPTS_LIMIT` 是**联动**的，
   改一个就要跑 `everyBuiltinShipsAFullSetOfArms`。
+
+---
+
+## 13. 文字卡只放数据（2026-12-13）
+
+### 13.1 问题
+
+纯文字站点卡片（例如搜 GitHub 仓库）底部会多出一句：
+`共 5 条，0 条带本地高清图；其余 5 条没有图（接口未提供）。预算按原分辨率计…`
+用户读成「搜图结果为 0」。根因是判定式 `missingImage = 渲染条数 - 下载成功数`，
+与卡片是否声明 `image` 无关——纯文字卡片必然触发；`reasons` 为空时还会补一句「接口未提供」。
+
+### 13.2 改法（只动文字卡）
+
+- `kind=list` 的卡片不再产出 `image_note`；若 `card.item` 声明了 `image`，只给结构化
+  `image_state`（`declared/requested/downloaded/too_large/over_budget/timed_out/failed/budget_bytes/used_bytes`）。
+- 界面不再为文字卡渲染任何图片统计；卡片组只放站点数据、计数和「展开/收起」这类操作词。
+- 文字卡按「信纸」版重排：`01/02` 编号、标题单行、描述两行、meta 独立一行、整行点击跳转（无链接则不可点）、
+  默认露 3 条 + 「展开其余 N 条」/「收起」。
+- 混排取消：一张卡只走一种形态——`kind=gallery` 只出图，其余只出文字。
+- 文字卡 `total` 永远输出（只在 >1 时显示），头部不再只在截断时才有总数。
+
+### 13.3 图片卡保持原样
+
+pixiv 等 `kind=gallery` 的卡片行为完全没改：副标题仍是 `${keyword}`（"Eta" 是模型选的搜索词），
+缺图时仍输出原来的 `image_note` 说明，`total` 仍只在截断时给。
+
+### 13.4 测试与遗留
+
+- 未新增单测：`buildCard` 仍是 `SiteOperationRunner` 的私有实例方法，抽纯函数后再补
+  （纯文字卡零图片字段、声明但取空、3 成 1、全成功）。
+- 遗留：`MAX_CARD_ITEMS`/`MAX_DOWNLOADED_IMAGES` 仍是硬编码 20；`image_remote_only` 仍是死分支；
+  `IMAGE_BUDGET_BYTES` 注释写 24MB、实际 40MB。

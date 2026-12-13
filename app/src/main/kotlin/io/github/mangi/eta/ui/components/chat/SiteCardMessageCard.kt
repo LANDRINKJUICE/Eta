@@ -10,14 +10,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshotFlow
@@ -35,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,6 +100,8 @@ internal fun SiteCardMessageCard(
         ?: card.optJSONObject("item")?.let { single -> org.json.JSONArray().put(single) }
     val title = card.optString("title")
     val subtitle = card.optString("subtitle").takeIf { it.isNotBlank() }
+    // 卡片形态由站点声明决定：gallery 只出图，其余只出文字。
+    val kind = card.optString("kind", "list")
 
     // 把有本地图片的条目挑出来走图片卡片；没有图的条目退化成文字行。
     val visual = remember(message.command) {
@@ -146,7 +153,7 @@ internal fun SiteCardMessageCard(
                 }
                 // 右侧显示总条数：让人知道这是"从 N 条里抽出来看"的，不是全部。
                 val total = card.optInt("total", 0)
-                if (total > 0) {
+                if (total > 1) {
                     Text(
                         text = stringResource(R.string.sites_card_total, total),
                         style = MiuixTheme.textStyles.footnote2,
@@ -163,23 +170,31 @@ internal fun SiteCardMessageCard(
                 color = MiuixTheme.colorScheme.error,
             )
 
-            imagePaths.isEmpty() -> TextRows(visual, message)
-
-            // 图集统一走"主图 + 缩略胶片"：高度恒定、不裁切、切换即时。
-            else -> SiteGalleryCard(
+            // 一张卡只走一种形态：gallery 只出图，其余只出文字。
+            // 不做"一半图一半字"的混排——那种布局最容易乱，也看不出重点；
+            // gallery 但一张图都没下到时退回文字，至少信息还在。
+            kind == "gallery" && imagePaths.isNotEmpty() -> SiteGalleryCard(
                 visual = visual.filter { it.imagePath != null },
                 imagePaths = imagePaths,
                 messageId = message.id,
             )
+
+            // 图集卡一张图都没下到时，退回文字行；这里保持旧行为，不过滤空白条目。
+            kind == "gallery" -> TextRows(visual, message, dropBlankRows = false)
+
+            else -> TextRows(visual, message)
         }
 
-        // 图片预算/缺失原因：让人知道为什么有些条目只有文字，不是静默少图。
-        card.optString("image_note").takeIf { it.isNotBlank() }?.let { note ->
-            Text(
-                text = note,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
+        // 图片卡保持原来的缺图说明；文字卡不渲染任何引擎话术——
+        // 那句话跟卡片数据没有绑定关系，纯文字卡片上必然误报（"0 条带本地高清图"）。
+        if (kind == "gallery") {
+            card.optString("image_note").takeIf { it.isNotBlank() }?.let { note ->
+                Text(
+                    text = note,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
         }
     }
 }
@@ -473,11 +488,33 @@ private fun SiteGalleryCard(
     }
 }
 
-/** 无图条目：标题 / 副标题 / 元信息三行；有 link 时整行可点。 */
+/** 折叠前默认露出的条数：手机上一屏放不下太多行，先给三条，其余收起来。 */
+private const val TEXT_CARD_PREVIEW = 3
+
+/**
+ * 无图条目：编号 / 标题 / 描述 / meta 四层，整行可点跳转。
+ *
+ * 硬约束：卡片里只放站点数据、计数和"展开/收起"这类操作词。
+ * 不放引擎或模型生成的句子——那些字与当前结果没有绑定关系，换个站点就会变成误导。
+ */
 @Composable
-private fun TextRows(visual: List<VisualItem>, message: ToolActivityMessageUi) {
-    val context = LocalContext.current
-    if (visual.isEmpty()) {
+private fun TextRows(
+    visual: List<VisualItem>,
+    message: ToolActivityMessageUi,
+    modifier: Modifier = Modifier,
+    dropBlankRows: Boolean = true,
+) {
+    // 只认有文字内容的条目：图集卡下载失败时会退到文字，别在这里画出空白行。
+    val rows = if (dropBlankRows) {
+        visual.filter { entry ->
+            entry.item.optString("title").isNotBlank() ||
+                entry.item.optString("subtitle").isNotBlank() ||
+                entry.item.optString("meta").isNotBlank()
+        }
+    } else {
+        visual
+    }
+    if (rows.isEmpty()) {
         Text(
             text = message.resultSummary ?: "没有结果",
             style = MiuixTheme.textStyles.body2,
@@ -485,10 +522,11 @@ private fun TextRows(visual: List<VisualItem>, message: ToolActivityMessageUi) {
         )
         return
     }
-    // 没有图片的条目也收进同一套卡片框架里：和图片卡保持一致的圆角、底色与描边，
-    // 否则同一张卡片里一半有框一半没框，看起来像两套东西拼在一起。
+    var expanded by rememberSaveable(message.id) { mutableStateOf(false) }
+    val shown = if (expanded) rows else rows.take(TEXT_CARD_PREVIEW)
+
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(MiuixTheme.colorScheme.surfaceContainerHigh)
@@ -498,66 +536,119 @@ private fun TextRows(visual: List<VisualItem>, message: ToolActivityMessageUi) {
                 shape = RoundedCornerShape(20.dp),
             ),
     ) {
-        visual.forEachIndexed { index, entry ->
-            val item = entry.item
-            val link = item.optString("link").takeIf { it.isNotBlank() }
-            if (index > 0) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .height(1.dp)
-                        .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.08f)),
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (link != null) Modifier.clickable { openCardLink(context, link) } else Modifier,
-                    )
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    item.optString("title").takeIf { it.isNotBlank() }?.let {
-                        Text(
-                            text = it,
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    val line = listOfNotNull(
-                        item.optString("subtitle").takeIf { it.isNotBlank() },
-                        item.optString("meta").takeIf { it.isNotBlank() },
-                    ).joinToString(" · ")
-                    if (line.isNotBlank()) {
-                        Text(
-                            text = line,
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (link != null) {
-                    ImageCardChipButton(
-                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                        label = stringResource(R.string.sites_image_open_short),
-                        surfaceBg = MiuixTheme.colorScheme.surfaceContainer,
-                        contentColor = MiuixTheme.colorScheme.onSurface,
-                        onClick = { openCardLink(context, link) },
-                    )
-                }
-            }
+        shown.forEachIndexed { index, entry ->
+            if (index > 0) CardRowDivider()
+            CardTextRow(rank = index + 1, item = entry.item)
+        }
+        if (rows.size > TEXT_CARD_PREVIEW) {
+            CardRowDivider()
+            CardTextAction(
+                expanded = expanded,
+                remaining = rows.size - shown.size,
+                onToggle = { expanded = !expanded },
+            )
         }
     }
+}
+
+@Composable
+private fun CardTextRow(rank: Int, item: JSONObject) {
+    val context = LocalContext.current
+    val link = item.optString("link").takeIf { it.isNotBlank() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (link != null) Modifier.clickable { openCardLink(context, link) } else Modifier,
+            )
+            .padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 11.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = rank.toString().padStart(2, '0'),
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f),
+            modifier = Modifier.width(22.dp).padding(top = 2.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            item.optString("title").takeIf { it.isNotBlank() }?.let {
+                Text(
+                    text = it,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            item.optString("subtitle").takeIf { it.isNotBlank() }?.let {
+                Text(
+                    text = it,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            item.optString("meta").takeIf { it.isNotBlank() }?.let {
+                Text(
+                    text = it,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 5.dp),
+                )
+            }
+        }
+        if (link != null) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.5f),
+                modifier = Modifier.padding(start = 8.dp, top = 2.dp).size(12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CardTextAction(expanded: Boolean, remaining: Int, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (expanded) {
+                stringResource(R.string.sites_card_collapse)
+            } else {
+                stringResource(R.string.sites_card_expand_more, remaining)
+            },
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun CardRowDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+            .height(1.dp)
+            .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.07f)),
+    )
 }
 
 /**

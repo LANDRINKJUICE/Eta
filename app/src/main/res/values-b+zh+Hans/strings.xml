@@ -1176,6 +1176,8 @@
   <string name="sites_session_read_failed">登录态读取失败</string>
   <string name="sites_broken_file">文件有问题：%1$s</string>
   <string name="sites_card_total">共 %1$d 条</string>
+  <string name="sites_card_expand_more">展开其余 %1$d 条</string>
+  <string name="sites_card_collapse">收起</string>
   <string name="sites_image_save_short">保存</string>
   <string name="sites_image_open_short">打开</string>
   <string name="sites_image_saved">图片已保存到相册</string>

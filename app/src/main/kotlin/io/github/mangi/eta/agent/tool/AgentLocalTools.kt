@@ -338,7 +338,7 @@ internal class AgentLocalTools(
         val trace = args.optBoolean("trace", false)
         // 与界面「试跑」共用 SiteTester：两条路径必须给出同样结果，包括默认值的处理。
         val result = SiteTester.test(context, siteId, operationName, arguments, dryRun = dryRun, trace = trace)
-        // 整份透传：诊断字段（output_note / image_note / image_failures / engine …）
+        // 整份透传：诊断字段（output_note / image_state / image_failures / engine …）
         // 以前被白名单裁掉，模型和测试只能看到 message，等于把排查入口堵死。
         return JSONObject(result.toString()).apply {
             put("tool", "site_test")

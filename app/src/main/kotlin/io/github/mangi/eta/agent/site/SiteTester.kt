@@ -38,7 +38,7 @@ internal object SiteTester {
             // 参数与模型调用走同一条解析：定义里的 default 会先填上，再被 arguments 覆盖。
             // 之前这里固定传空对象，导致"定义写着可选、试跑却报必填"。
             val result = runner.run(operation, arguments, dryRun = dryRun, trace = trace)
-            // 整份透传：引擎新增的诊断字段（output_note / image_note / image_failures /
+            // 整份透传：引擎新增的诊断字段（output_note / image_state / image_failures /
             // capture_headers_missing / engine …）以前被白名单裁掉，导致"引擎写了、试跑看不到"，
             // 测试报告只能看到一句 message。
             JSONObject(result.toString()).apply {

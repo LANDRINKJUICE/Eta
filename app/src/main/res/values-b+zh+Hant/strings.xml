@@ -1491,6 +1491,8 @@
   <string name="sites_session_read_failed">登入狀態讀取失敗</string>
   <string name="sites_broken_file">檔案有問題：%1$s</string>
   <string name="sites_card_total">共 %1$d 條</string>
+  <string name="sites_card_expand_more">展開其餘 %1$d 條</string>
+  <string name="sites_card_collapse">收起</string>
   <string name="sites_image_save_short">儲存</string>
   <string name="sites_image_open_short">開啟</string>
   <string name="sites_image_saved">圖片已儲存到相簿</string>
