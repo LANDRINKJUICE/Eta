@@ -537,6 +537,9 @@ internal class AgentRuntimeRunExecutor(
                             event = event.kind,
                             attempt = event.attempt,
                             reason = event.reason,
+                            // 臂名与事件同一行落盘：事后要判断"哪条臂真的管用"，
+                            // 只有 attempt 序号是不够的（臂序会随模板族变化）。
+                            arm = event.arm,
                         )
                     }
                 },

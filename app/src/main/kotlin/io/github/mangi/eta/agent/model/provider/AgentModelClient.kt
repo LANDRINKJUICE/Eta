@@ -136,6 +136,34 @@ internal object AgentModelClient {
     ): ModelResponse.Text {
         config.validate()
         val initialCapabilities = capabilitiesProvider()
+        // 工具目录先算：系统提示里的"主动调用工具"那一段要按本轮实际可见的工具决定说不说。
+        // 顺序反过来（先拼提示、后算工具）就只能等下一轮才知道该不该说，等于每轮都白说一遍。
+        fun toolsFor(capabilities: AgentToolCapabilities): JSONArray {
+            if (rewriteReply) return JSONArray()
+            val tools = AgentToolCatalog.build(
+                terminalTools = config.terminalTools,
+                browserTools = config.browserTools,
+                deviceDirectTools = config.deviceDirectTools,
+                deviceSensitiveReadTools = config.deviceSensitiveReadTools,
+                deviceSensitiveActionTools = config.deviceSensitiveActionTools,
+                skillGitHubDiscovery = true,
+                skillGitHubInstall = true,
+                memoryTools = memoryContext.enabled,
+                memoryWritable = roleplayContext == null,
+                capabilities = capabilities,
+                localWebSearch = !config.usesHostedWebSearch,
+                disabledTools = Prefs.disabledTools(),
+            )
+            for (index in 0 until additionalTools.length()) {
+                tools.put(additionalTools.opt(index))
+            }
+            val profiled = preset?.let { PresetToolFilter.apply(tools, it.policy.tools) } ?: tools
+            return toolFilter?.invoke(profiled) ?: profiled
+        }
+        val tools = toolsFor(initialCapabilities)
+        // 一个工具都不发的时候（预设档位裁空 / 改写回复），提示词里不能再命令模型"主动调用工具"：
+        // 那会让它每轮先试一次不存在的能力，再吃一条 PRESET_TOOL_BLOCKED。
+        val toolsDisabled = tools.length() == 0
         val messages = AgentPromptBuilder.buildInitialMessages(
             config,
             prompt,
@@ -148,6 +176,7 @@ internal object AgentModelClient {
             executionContext = executionContext,
             extraSystemContext = extraSystemContext,
             preset = preset,
+            toolsDisabled = toolsDisabled,
         )
         if (rewriteReply) {
             messages.put(messages.length() - 1, AgentConversationCodec.userTextMessage(
@@ -174,30 +203,8 @@ internal object AgentModelClient {
             executionContext,
             extraSystemContext,
             preset,
+            toolsDisabled = toolsDisabled,
         ).length()
-        fun toolsFor(capabilities: AgentToolCapabilities): JSONArray {
-            if (rewriteReply) return JSONArray()
-            val tools = AgentToolCatalog.build(
-                terminalTools = config.terminalTools,
-                browserTools = config.browserTools,
-                deviceDirectTools = config.deviceDirectTools,
-                deviceSensitiveReadTools = config.deviceSensitiveReadTools,
-                deviceSensitiveActionTools = config.deviceSensitiveActionTools,
-                skillGitHubDiscovery = true,
-                skillGitHubInstall = true,
-                memoryTools = memoryContext.enabled,
-                memoryWritable = roleplayContext == null,
-                capabilities = capabilities,
-                localWebSearch = !config.usesHostedWebSearch,
-                disabledTools = Prefs.disabledTools(),
-            )
-            for (index in 0 until additionalTools.length()) {
-                tools.put(additionalTools.opt(index))
-            }
-            val profiled = preset?.let { PresetToolFilter.apply(tools, it.policy.tools) } ?: tools
-            return toolFilter?.invoke(profiled) ?: profiled
-        }
-        val tools = toolsFor(initialCapabilities)
         onEvent(
             AgentEvent.RunStarted(
                 initialImages = images.size,
@@ -222,6 +229,7 @@ internal object AgentModelClient {
                     executionContext,
                     extraSystemContext,
                     preset,
+                    toolsDisabled = toolsDisabled,
                 )
                 for (index in 0 until systemMessages.length()) {
                     messages.put(index, systemMessages.getJSONObject(index))

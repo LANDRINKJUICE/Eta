@@ -111,7 +111,7 @@ internal data class PresetRun(
      * 回落顺序：用户/内置存下来的那条 → **该预设自己的出厂文案** → 全局兜底句。
      * 中间那一层不能省：`arms.json` 缺失或读坏时 `arms` 是空表，
      * 直接掉到全局兜底会让同一个内置预设因为"文件在不在"注入不同的引导
-     * （例如创造模式第 5 臂是"最后一轮：还没给就现在给"，兜底句却是通用那句）。
+     * （例如创造模式第 5 臂退到最小一段，兜底句却是通用域那句直给）。
      */
     fun armText(attempt: Int): String =
         arms.getOrNull(attempt - 1)?.takeIf { it.isNotBlank() }
@@ -141,4 +141,11 @@ internal data class PresetEvent(
     val kind: String,
     val attempt: Int,
     val reason: String,
+    /**
+     * 这次重试用的臂名。
+     *
+     * 只记 attempt 时，"第几次"与"换的是哪条引导"在校验时对不上：臂序一旦调整，
+     * 旧日志里那个数字再没有第二处可参照。默认空串，既有构造点因此不必改动。
+     */
+    val arm: String = "",
 )

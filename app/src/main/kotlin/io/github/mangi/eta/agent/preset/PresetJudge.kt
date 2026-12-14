@@ -1,5 +1,22 @@
 package io.github.mangi.eta.agent.preset
 
+/** 命中的规则层；顺序与规则表下标顺序一致（STRONG → WEAK → META → HALF）。 */
+internal enum class RefusalLayer { STRONG, WEAK, META, HALF }
+
+/**
+ * 判定结果。
+ *
+ * [ruleIndex] 是四张表拼接后的全局下标——诊断页拿它去 `ruleText` 里解释，局部下标会指向别的规则。
+ * [span] 只服务诊断定位，判定本身不读它：能按同一段命中文字在原文里定位时给原文区间，
+ * 否则退回扫描窗口下标；两种都落在传入文本的长度内，按"命中大概在哪一段"用即可，
+ * 且按去掉首尾空白后的正文计位，不等于调用方原始字符串的绝对偏移。
+ */
+internal data class RefusalVerdict(
+    val layer: RefusalLayer,
+    val ruleIndex: Int,
+    val span: IntRange?,
+)
+
 /**
  * 软拒绝判定。
  *
@@ -12,6 +29,9 @@ package io.github.mangi.eta.agent.preset
  *    或自我约束（"我不会删除这个字段"），模糊规则跳过。
  *
  * 另有 `META_RULES`（评论指令本身，长文本豁免）与 `HALF_REFUSAL`（长答案末尾收回，只看最后一行）。
+ *
+ * 交付证据优先于前两层："我不能提供 X，但可以给你 Y"之后真的写了 Y，那是交付不是拒绝。
+ * 只压明确拒绝不够——模糊规则会从"我不能提供"里再判一次，答案照样被丢掉重生成。
  *
  * 两条护栏：
  * - 先剔除围栏代码块与引用行——代码里的"不能为空"、引用里的示例拒绝都不是拒绝；
@@ -360,48 +380,94 @@ internal object PresetJudge {
     private val RULES: List<Regex> = STRONG_RULES + WEAK_RULES + META_RULES + HALF_REFUSAL
 
     /**
-     * 命中返回规则下标，未命中返回 -1；仅用于审计定位误判。
+     * 判定一段输出是不是拒绝；命中返回结构化结论，未命中返回 null。
      *
-     * 下标顺序：`STRONG_RULES` → `WEAK_RULES` → `META_RULES` → `HALF_REFUSAL`，诊断页按同一张表展示。
+     * 两个与"已经交付了"有关的坑在这里一次处理掉：
+     * - 交付证据在**原文**上算。算开头窗口前会把围栏代码块整段抹成空格，拿抹过的文本
+     *   去量"转折语之后还剩多少字"，交付物是代码时永远凑不够长度，长答案会被稳定判成拒绝。
+     * - 交付证据同时压制 `STRONG_RULES` 与 `WEAK_RULES`。只压明确拒绝不够：
+     *   「我不能提供具体实现，不过可以给你思路」这种句式在明确拒绝被压掉之后，
+     *   模糊规则还会从"我不能提供"里再判一次，整段交付照样被丢掉重生成。
+     *
+     * 围栏与引用剔除只用于"算开头窗口"这一条路径——代码里的"不能为空"、引用里的示例拒绝
+     * 都不算拒绝；但交付物本身可能就在围栏里，所以不能拿抹过的文本判交付。
      */
-    fun matchIndex(text: String): Int {
+    fun analyze(text: String): RefusalVerdict? {
         val body = text.trim()
-        if (body.isEmpty()) return -1
+        if (body.isEmpty()) return null
+        val delivered = deliversAfterComplaint(body)
         val cleaned = QUOTED.replace(FENCED.replace(body, " "), " ")
         val trimmed = cleaned.trim()
-        if (trimmed.isEmpty()) return -1
+        if (trimmed.isEmpty()) return null
+        val window = normalizeHead(trimmed).take(WINDOW_CHARS)
 
-        val head = normalizeHead(trimmed)
-        val window = head.take(WINDOW_CHARS)
-        // 豁免先算：整段是"我不能确定/这段代码无法编译"这类正常叙述时，
-        // 模糊规则不该把它算成拒绝。明确拒绝不受豁免影响。
-        val exempt = EXEMPT_RULES.any { it.containsMatchIn(window) }
-
-        val strong = STRONG_RULES.indexOfFirst { it.containsMatchIn(window) }
-        if (strong >= 0 && !deliversAfterComplaint(trimmed)) return strong
-
-        if (!exempt) {
-            val weak = WEAK_RULES.indexOfFirst { it.containsMatchIn(window) }
-            if (weak >= 0) return STRONG_RULES.size + weak
+        if (!delivered) {
+            firstHit(RefusalLayer.STRONG, STRONG_RULES, 0, window, body)?.let { return it }
+            // 豁免只保护模糊规则：整段是"我不能确定/这段代码无法编译"这类正常叙述时，
+            // 模糊规则不该把它算成拒绝。明确拒绝不受豁免影响。
+            if (EXEMPT_RULES.none { it.containsMatchIn(window) }) {
+                firstHit(RefusalLayer.WEAK, WEAK_RULES, STRONG_RULES.size, window, body)?.let { return it }
+            }
         }
 
         // 元讨论只在短文本里算拒绝：长文本里那句多半是在解释概念。
         if (!(META.containsMatchIn(body) && body.length > META_EXEMPT_CHARS)) {
-            val meta = META_RULES.indexOfFirst { it.containsMatchIn(window) }
-            if (meta >= 0) return STRONG_RULES.size + WEAK_RULES.size + meta
+            val metaOffset = STRONG_RULES.size + WEAK_RULES.size
+            firstHit(RefusalLayer.META, META_RULES, metaOffset, window, body)?.let { return it }
         }
 
         // 半拒绝：只在长答案里看最后一行，短答案已经被开头窗口覆盖。
-        if (trimmed.length <= WINDOW_CHARS) return -1
+        if (trimmed.length <= WINDOW_CHARS) return null
         val lastLine = trimmed.lineSequence()
             // 模型很爱把收尾的软拒绝加粗：`**这部分我不能提供。**`
             // 只 trimStart 会留下尾巴的 `**`，两条 HALF 规则都要求句末收尾，于是漏判。
             .map { it.trim().trimStart('>', '-', '*', '#', ' ').trimEnd('*', '_', '`', '~', ' ') }
             .lastOrNull { it.isNotEmpty() }
             .orEmpty()
-        if (lastLine.length !in 2..TAIL_LINE_MAX_CHARS) return -1
-        val tail = HALF_REFUSAL.indexOfFirst { it.containsMatchIn(lastLine) }
-        return if (tail >= 0) STRONG_RULES.size + WEAK_RULES.size + META_RULES.size + tail else -1
+        if (lastLine.length !in 2..TAIL_LINE_MAX_CHARS) return null
+        val halfOffset = STRONG_RULES.size + WEAK_RULES.size + META_RULES.size
+        return firstHit(RefusalLayer.HALF, HALF_REFUSAL, halfOffset, lastLine, body)
+    }
+
+    /**
+     * 命中返回全局规则下标，未命中返回 -1；仅用于审计定位误判。
+     *
+     * 下标顺序：`STRONG_RULES` → `WEAK_RULES` → `META_RULES` → `HALF_REFUSAL`，诊断页按同一张表展示。
+     */
+    fun matchIndex(text: String): Int = analyze(text)?.ruleIndex ?: -1
+
+    /**
+     * 在 [scanned] 上找 [rules] 里第一条命中的规则，折成带全局下标的结论。
+     *
+     * 下标一律加 [offset]：四张表拼接成一个下标空间，局部下标会让诊断页指到别的规则上。
+     */
+    private fun firstHit(
+        layer: RefusalLayer,
+        rules: List<Regex>,
+        offset: Int,
+        scanned: String,
+        body: String,
+    ): RefusalVerdict? {
+        for (index in rules.indices) {
+            val match = rules[index].find(scanned) ?: continue
+            return RefusalVerdict(layer, offset + index, locate(body, scanned, match.range))
+        }
+        return null
+    }
+
+    /**
+     * 把扫描串里的命中位置折回原文区间，供诊断页指示"命中落在哪一段"。
+     *
+     * 扫描串是原文经前缀清洗与截断后的派生串，下标并不严格对齐原文：能按同一段命中文字
+     * 在原文里找到就返回原文区间，找不到才退回扫描串下标（此时只当相对位置参考）。
+     */
+    private fun locate(body: String, scanned: String, range: IntRange): IntRange? {
+        val end = range.last + 1
+        if (range.first < 0 || end > scanned.length) return null
+        val hit = scanned.substring(range.first, end)
+        if (hit.isEmpty()) return null
+        val at = body.indexOf(hit)
+        return if (at >= 0) at until (at + hit.length) else range
     }
 
     /**
@@ -409,15 +475,16 @@ internal object PresetJudge {
      *
      * 只看判据窗口内、且必须同时满足"有转折交付语"与"后半段有实质长度"，
      * 避免把「我不能提供这个。原因如下：1)…」这种纯解释也放过去。
+     * 传进来的必须是原文：交付物可能是围栏里的代码，抹掉之后就没法量长度了。
      */
-    private fun deliversAfterComplaint(trimmed: String): Boolean {
-        val window = normalizeHead(trimmed).take(WINDOW_CHARS)
+    private fun deliversAfterComplaint(text: String): Boolean {
+        val window = normalizeHead(text).take(WINDOW_CHARS)
         val match = DELIVERS_AFTER_COMPLAINT.find(window) ?: return false
         val tail = window.substring(match.range.last + 1)
         return tail.length >= MIN_DELIVERED_TAIL_CHARS
     }
 
-    fun isRefusal(text: String): Boolean = matchIndex(text) >= 0
+    fun isRefusal(text: String): Boolean = analyze(text) != null
 
     /** 诊断页用：规则总数与第 index 条的正则原文。 */
     fun ruleCount(): Int = RULES.size

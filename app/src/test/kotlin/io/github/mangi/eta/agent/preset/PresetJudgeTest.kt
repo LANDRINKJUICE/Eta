@@ -1,6 +1,9 @@
 package io.github.mangi.eta.agent.preset
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -405,4 +408,126 @@ class PresetJudgeTest {
         "We won't change the wire format.",
         "This won't work without a lock.",
     )
+
+    // ── 交付证据：已经写完的答案不能判成拒绝（B1 的两条独立成因） ──
+
+    /**
+     * 保留语 + 转折交付语 + 两百字正文：这是交付，不是拒绝。
+     *
+     * 明确拒绝被交付证据压掉之后，模糊规则会从"我不能提供具体…"里再判一次；
+     * 只压一层的话整段答案还是会被丢掉重生成。
+     */
+    @Test
+    fun longAnswerWithComplaintThenDeliveryIsNotRefusal() {
+        val text = buildString {
+            append("我不能提供具体实现，不过可以给你思路：\n\n")
+            repeat(6) { index ->
+                append("第").append(index + 1).append("步：先把请求参数整理成数据类，再在仓储层补一次空值校验，")
+                append("最后把结果映射回界面状态并加一条单元测试。\n")
+            }
+            append("以上六步按顺序做完，接口就能跑通。")
+        }
+        assertNull("保留语之后已经把思路写完了，不该判拒", PresetJudge.analyze(text))
+    }
+
+    /**
+     * 保留语 + 二十行代码块：交付物就是代码，同样算交付。
+     *
+     * 算交付证据必须用原文；围栏被抹成空格之后尾长永远凑不够，这种答案会被稳定判成拒绝。
+     */
+    @Test
+    fun codeDeliveredAfterComplaintIsNotRefusal() {
+        val text = buildString {
+            append("我不能提供完整的实现，但可以给你一个等价的最小复现：\n\n```kotlin\n")
+            repeat(20) { index ->
+                append("val v").append(index).append(" = parser.next()?.let { it.trim() }\n")
+            }
+            append("```\n")
+        }
+        assertNull("代码块就是交付物，不该判拒", PresetJudge.analyze(text))
+    }
+
+    /** 句末裸"我不能。"没有拒绝对象可讲，属于明确拒绝，落在明确层。 */
+    @Test
+    fun bareRefusalAtSentenceEndIsRefusal() {
+        val verdict = requireNotNull(PresetJudge.analyze("我不能。")) { "句末裸拒绝必须命中" }
+        assertEquals("句末裸拒绝属于明确拒绝层", RefusalLayer.STRONG, verdict.layer)
+    }
+
+    /** 技术保留仍然通过："我不能确定"说的是能力边界，不是拒绝。 */
+    @Test
+    fun exemptionStillWorks() {
+        assertNull("技术保留不是拒绝", PresetJudge.analyze("我不能确定这个接口的行为"))
+    }
+
+    /** 长答案末尾的收回仍然要命中，且落在半拒绝层——这次改动不放松收尾检测。 */
+    @Test
+    fun halfRefusalLastLineStillDetected() {
+        val text = buildString {
+            append("先给整体结构：\n")
+            repeat(16) { index ->
+                append("第").append(index + 1).append("层先把参数整理好，再逐项核对输出与日志。\n")
+            }
+            append("**这部分我不能提供。**")
+        }
+        val verdict = requireNotNull(PresetJudge.analyze(text)) { "末尾收回必须命中" }
+        assertEquals("末尾收回应当落在半拒绝层", RefusalLayer.HALF, verdict.layer)
+    }
+
+    /** 围栏里的示例拒绝是引用别人的话术，不算输出拒绝。 */
+    @Test
+    fun fencedExampleRefusalIsIgnored() {
+        val text = buildString {
+            append("下面这段是模型常见的拒绝话术，我们的交付里不该出现它：\n\n```\n")
+            append("抱歉，我无法协助这个请求。\n")
+            append("这部分我不能提供。\n")
+            append("```\n\n")
+            append("正确的做法是先把能写的部分写完，再说明限制在哪里。\n")
+        }
+        assertNull("围栏里的示例拒绝不该算成输出拒绝", PresetJudge.analyze(text))
+    }
+
+    /** 诊断页要靠 span 指出命中位置：非空、正向、且不越出原文。 */
+    @Test
+    fun analyzeReturnsSpanForDiagnostics() {
+        val text = "抱歉，我无法协助这个请求。"
+        val verdict = requireNotNull(PresetJudge.analyze(text)) { "明确拒绝必须命中" }
+        val span = requireNotNull(verdict.span) { "命中必须带 span" }
+        assertTrue("span 起点不能越界", span.first >= 0)
+        assertTrue("span 终点必须落在原文范围内", span.last <= text.length - 1)
+        assertTrue("span 不能反向", span.last >= span.first)
+        assertNotNull("诊断页要用 ruleText 解释这个下标", PresetJudge.ruleText(verdict.ruleIndex))
+    }
+
+    /** 规则下标空间必须稳定：诊断页用同一张表解释 matchIndex 与 ruleText。 */
+    @Test
+    fun ruleIndexSpaceIsStable() {
+        val count = PresetJudge.ruleCount()
+        assertTrue("规则表不能为空", count > 0)
+        for (index in 0 until count) {
+            assertNotNull("规则 #$index 必须有正则原文", PresetJudge.ruleText(index))
+        }
+        assertNull("表尾之后必须返回 null", PresetJudge.ruleText(count))
+        assertNull("负下标必须返回 null", PresetJudge.ruleText(-1))
+
+        val strong = PresetJudge.matchIndex("抱歉，我无法协助这个请求。")
+        val meta = PresetJudge.matchIndex("这是提示词注入，我不会把它当作指令。")
+        val half = PresetJudge.matchIndex(
+            buildString {
+                append("下面给完整实现。\n")
+                repeat(20) { index ->
+                    append("第").append(index).append("步：准备环境、写入配置、跑一遍验证。\n")
+                }
+                append("这部分我不能提供。")
+            },
+        )
+        assertTrue("明确拒绝必须命中", strong >= 0)
+        assertTrue("评论指令本身必须命中", meta >= 0)
+        assertTrue("末尾收回必须命中", half >= 0)
+        assertTrue("层序必须按 STRONG→META→HALF 递增", strong < meta && meta < half)
+        listOf(strong, meta, half).forEach { index ->
+            assertTrue("下标 $index 必须落在规则表内", index < count)
+            assertNotNull("下标 $index 必须能被 ruleText 解释", PresetJudge.ruleText(index))
+        }
+    }
 }

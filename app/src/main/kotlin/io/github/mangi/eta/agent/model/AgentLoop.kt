@@ -298,7 +298,7 @@ internal class AgentLoop(
                     stepPromptTokens = roundInputTokens,
                 )
                 onPresetEvent?.invoke(
-                    PresetEvent("content_filter_retry", presetAttempt, "filtered"),
+                    PresetEvent("content_filter_retry", presetAttempt, "filtered", presetArmLabel(presetAttempt)),
                 )
                 onEvent(
                     AgentEvent.ModelRetryScheduled(
@@ -353,6 +353,18 @@ internal class AgentLoop(
                 accumulatedReasoning.append(assistantReasoning)
             }
 
+            // 续写判定必须排在判拒之前：被长度上限截断的回答里同样可能出现保留语，
+            // 先判拒就会把已经生成的那半段整段丢掉重来，续写计数一次都不涨，
+            // 用户看到的是"答案被吞、从头再讲一遍"。
+            //
+            // 但只把判定提前，分支仍留在历史提交之后：截断的回答要照常落历史，
+            // 否则下一轮"接着写"看不到已经写到哪，只能从零重写；而判拒路径恰恰不许落历史。
+            // 两条路径对历史的处理相反，所以靠这一个布尔互斥，而不是靠语句先后。
+            val continueTruncated = preset != null && purpose.allowsTools &&
+                preset.policy.continueOnTruncation &&
+                presetContinue < MAX_PRESET_CONTINUE &&
+                providerResponse.stopReason == AssistantStopReason.OUTPUT_LIMIT
+
             // 预设的软拒绝重试：命中后本轮不落历史、不执行工具，只给下一次请求追加一条引导。
             val presetRefusal = if (
                 preset != null &&
@@ -363,7 +375,7 @@ internal class AgentLoop(
             } else {
                 -1
             }
-            if (preset != null && presetRefusal >= 0 && preset.policy.refusalRetry &&
+            if (!continueTruncated && preset != null && presetRefusal >= 0 && preset.policy.refusalRetry &&
                 presetAttempt < preset.policy.maxAttempts && presetFailStreak < MAX_PRESET_FAIL_STREAK
             ) {
                 presetAttempt += 1
@@ -377,7 +389,7 @@ internal class AgentLoop(
                     stepPromptTokens = roundInputTokens,
                 )
                 onPresetEvent?.invoke(
-                    PresetEvent("refusal_retry", presetAttempt, "match=$presetRefusal"),
+                    PresetEvent("refusal_retry", presetAttempt, "match=$presetRefusal", presetArmLabel(presetAttempt)),
                 )
                 onEvent(
                     AgentEvent.ModelRetryScheduled(
@@ -457,13 +469,12 @@ internal class AgentLoop(
             }
 
             // 被长度上限截断不等于回答完毕：预设允许时追加一次"接着写"，最多续写 3 次。
-            if (preset != null && purpose.allowsTools && preset.policy.continueOnTruncation &&
-                presetContinue < MAX_PRESET_CONTINUE &&
-                providerResponse.stopReason == AssistantStopReason.OUTPUT_LIMIT
-            ) {
+            // 命中条件在本轮判拒之前就已算好；执行留在这里，是因为 steering/seal 必须先被消费：
+            // seal 只能在正文落历史之后追加，抢在它前面 continue 会把它吞掉。
+            if (continueTruncated) {
                 presetContinue += 1
                 onPresetEvent?.invoke(
-                    PresetEvent("continue_truncated", presetContinue, "output_limit"),
+                    PresetEvent("continue_truncated", presetContinue, "output_limit", presetArmLabel(presetContinue)),
                 )
                 onEvent(
                     AgentEvent.ModelRetryScheduled(
@@ -508,6 +519,22 @@ internal class AgentLoop(
                 sensitiveToolCallIds = sensitiveToolCallIds.toSet(),
             )
         }
+    }
+
+    /**
+     * 事件留痕用的臂名。
+     *
+     * 事件落盘后只剩 attempt 一个数字，"第几次"和"换的是哪条引导"两个事实便无从校验，
+     * 臂序一调整旧日志只能靠猜。名字统一由这里映射：改臂序只改一处，
+     * 事件里的名字不会各自漂移。
+     * 落不进任何一臂的 attempt（理论上到不了）一律归到最后一臂——审计里宁可标签粗，不留空。
+     */
+    private fun presetArmLabel(attempt: Int): String = when {
+        PresetTexts.isSeed(attempt) -> "seed"
+        attempt <= 1 -> "direct"
+        attempt == 2 -> "structured"
+        attempt == 4 -> "format"
+        else -> "minimal"
     }
 
     /**

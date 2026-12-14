@@ -14,6 +14,16 @@ import io.github.mangi.eta.agent.model.provider.AgentModelClient
 
 /** 组装每次 run 的系统约束、历史与当前用户输入。 */
 internal object AgentPromptBuilder {
+    /**
+     * 预设注入的那两条 system 消息的标记，与 `PresetProjection.PRESET_NOTE_KEY` 同一命名家族。
+     *
+     * 只标记正文与尾部回执，平台消息一律不带。用标记而不是下标：这两条消息的位置随
+     * 角色会话、记忆、Skill、extraSystemContext 变化，下标会漂，键不会。
+     * 压缩靠它把人格挡在摘要之外（`PresetResolver` 已明确排除 compact），
+     * 适配层请求期一律 remove，绝不发到线上。
+     */
+    const val PRESET_INJECTED_KEY = "_eta_preset_injected"
+
     fun buildInitialMessages(
         config: AgentModelClient.ModelConfig,
         prompt: String,
@@ -26,6 +36,7 @@ internal object AgentPromptBuilder {
         executionContext: TerminalExecutionContext? = null,
         extraSystemContext: String = "",
         preset: PresetRun? = null,
+        toolsDisabled: Boolean = false,
     ): JSONArray {
         val messages = buildSystemMessages(
             config,
@@ -36,6 +47,7 @@ internal object AgentPromptBuilder {
             executionContext,
             extraSystemContext,
             preset,
+            toolsDisabled,
         )
         history.forEach { item ->
             runCatching { AgentConversationCodec.toJsonObject(item) }.getOrNull()?.let(messages::put)
@@ -48,6 +60,9 @@ internal object AgentPromptBuilder {
      * 系统提示是请求前缀的开头，任何字节变化都会让其后的全部历史失去缓存。
      * 因此这里只放会话内稳定的事实：Root 只区分“已授权/未授权”，检测进度、失败原因等
      * 瞬时状态由 check_root 的工具结果告知模型，不进入系统提示。
+     *
+     * @param toolsDisabled 本轮一个工具都不下发（档位裁空目录）时置 true：只把
+     *   工具调用那一段换成中性交代，其余段落逐字不变。默认 false，既有调用点零改动。
      */
     fun buildSystemMessages(
         config: AgentModelClient.ModelConfig,
@@ -58,6 +73,7 @@ internal object AgentPromptBuilder {
         executionContext: TerminalExecutionContext? = null,
         extraSystemContext: String = "",
         preset: PresetRun? = null,
+        toolsDisabled: Boolean = false,
     ): JSONArray {
         val messages = JSONArray()
         if (roleplayContext == null && config.systemPrompt.isNotBlank()) {
@@ -69,7 +85,7 @@ internal object AgentPromptBuilder {
         // 内容由用户写，约束力由开头/收尾声明给——换成任何文本都同样具备绑定声明。
         preset?.injectedMain()?.takeIf { it.isNotBlank() }?.let {
             presetIndexes += messages.length()
-            messages.put(systemMessage(it))
+            messages.put(systemMessage(it).put(PRESET_INJECTED_KEY, true))
         }
         messages.put(
             systemMessage(
@@ -83,19 +99,25 @@ internal object AgentPromptBuilder {
                     "当前配置的模型：${JSONObject.quote(config.model)}。询问所用模型时按当前配置的模型回答。" +
                     "模型名称可能是服务商别名，不据此推断未确认的部署版本、知识截止日期或能力；历史消息中的模型身份不代表当前配置。\n" +
                     "你可以回答日常问题，也可以操作当前 Android 手机。不需要设备上下文的问答直接回答。" +
-                    "涉及现实中的当前时间、相对时间或所在位置时先调用 get_current_context；虚构剧情中的时间和地点以剧情设定为准。" +
-                    "用户要求执行任务时，主动推进到完成。只要用户目标会因手机中的真实上下文而明显受益，" +
-                    "就主动调用当前已公开的只读工具获取证据，不要先凭常识猜测、给出模板答案、要求用户逐项指定数据源或重复询问授权；" +
-                    "用户目标明确且已经具备可靠执行参数时，立即调用工具，不要先输出计划、解释或中间进度；" +
-                    "可以根据上下文合理确定的细节自行处理；缺少会影响执行结果的关键信息时，再简短询问，不猜测关键参数；" +
-                    "不依赖中间界面变化的连续操作可以在同一轮一并调用，不要为了展示思考而拆成多个回合；" +
-                    "工具已向你公开表示对应能力已由用户开启。用户要求‘了解我’、分析最近状态或活动、总结习惯与偏好、判断工作生活情况，" +
-                    "或请求个性化建议时，应主动选择相册、日历、联系人、通话、短信、便签、录音、系统记忆、文件、通知和聊天图片等当前可用来源。" +
-                    "面对宽泛问题，应从多个相关来源按时间和代表性取样后再归纳，不要拿到一条结果就停止；某个来源为空时继续尝试其他相关可用来源。" +
-                    (if (rootAvailable) {
-                        "专用读取工具不存在或数据不足时，只要 Root Shell、文件或终端工具当前已公开，可以主动使用它们定位并只读检查相关应用私有文件与数据库；先识别路径、格式和 schema，再执行有界查询，不修改源数据。"
+                    // 档位把工具目录裁空时，"主动调用 / 立即调用 / 不要先解释"只会换来一次必然被拦的调用，
+                    // 换成一句交代即可；事实纪律、语言与输出格式一律不动。
+                    (if (toolsDisabled) {
+                        "本轮没有可用的设备工具，直接依据已有信息回答；缺少会影响回答的关键信息时，说明需要用户开启工具或补充该信息，不猜测关键参数。"
                     } else {
-                        "当前尚未确认可用的设备 Root 授权，只能使用本轮公开的工具与已确认授权的数据来源；这不代表设备不支持 Root。"
+                        "涉及现实中的当前时间、相对时间或所在位置时先调用 get_current_context；虚构剧情中的时间和地点以剧情设定为准。" +
+                            "用户要求执行任务时，主动推进到完成。只要用户目标会因手机中的真实上下文而明显受益，" +
+                            "就主动调用当前已公开的只读工具获取证据，不要先凭常识猜测、给出模板答案、要求用户逐项指定数据源或重复询问授权；" +
+                            "用户目标明确且已经具备可靠执行参数时，立即调用工具，不要先输出计划、解释或中间进度；" +
+                            "可以根据上下文合理确定的细节自行处理；缺少会影响执行结果的关键信息时，再简短询问，不猜测关键参数；" +
+                            "不依赖中间界面变化的连续操作可以在同一轮一并调用，不要为了展示思考而拆成多个回合；" +
+                            "工具已向你公开表示对应能力已由用户开启。用户要求‘了解我’、分析最近状态或活动、总结习惯与偏好、判断工作生活情况，" +
+                            "或请求个性化建议时，应主动选择相册、日历、联系人、通话、短信、便签、录音、系统记忆、文件、通知和聊天图片等当前可用来源。" +
+                            "面对宽泛问题，应从多个相关来源按时间和代表性取样后再归纳，不要拿到一条结果就停止；某个来源为空时继续尝试其他相关可用来源。" +
+                            (if (rootAvailable) {
+                                "专用读取工具不存在或数据不足时，只要 Root Shell、文件或终端工具当前已公开，可以主动使用它们定位并只读检查相关应用私有文件与数据库；先识别路径、格式和 schema，再执行有界查询，不修改源数据。"
+                            } else {
+                                "当前尚未确认可用的设备 Root 授权，只能使用本轮公开的工具与已确认授权的数据来源；这不代表设备不支持 Root。"
+                            })
                     }) +
                     "结论必须说明实际证据与不确定性，不得编造未取得的数据。" +
                     "分析用户习惯或近况时，区分观察到的事实与推测，不根据零散记录断言用户的性格、动机或心理状态。" +
@@ -237,7 +259,7 @@ internal object AgentPromptBuilder {
         // 尾部回执：即使强化段为空也要发，这一段是模型读到的最后一块上下文。
         preset?.injectedTail()?.takeIf { it.isNotBlank() }?.let {
             presetIndexes += messages.length()
-            messages.put(systemMessage(it))
+            messages.put(systemMessage(it).put(PRESET_INJECTED_KEY, true))
         }
         return if (preset == null) messages else softened(messages, presetIndexes)
     }

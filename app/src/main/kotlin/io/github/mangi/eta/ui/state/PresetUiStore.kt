@@ -84,7 +84,7 @@ internal class PresetUiStore(
             val main = runCatching { PresetStore.readMain(appContext, presetId) }.getOrDefault("")
             val boost = runCatching { PresetStore.readBoost(appContext, presetId) }.getOrDefault("")
             val policy = runCatching { PresetStore.readPolicy(appContext, presetId) }
-                .getOrDefault(PresetPolicy.DEFAULT)
+                .getOrDefault(PresetStore.policyFallback())
             val frame = runCatching { PresetStore.readFrame(appContext, presetId) }
                 .getOrDefault(PresetFrame.DEFAULT)
             withContext(Dispatchers.Main) {
@@ -117,7 +117,8 @@ internal class PresetUiStore(
             }
             val main = runCatching { PresetStore.readMain(appContext, presetId) }.getOrDefault("")
             val boost = runCatching { PresetStore.readBoost(appContext, presetId) }.getOrDefault("")
-            val policy = runCatching { PresetStore.readPolicy(appContext, presetId) }.getOrDefault(PresetPolicy.DEFAULT)
+            val policy = runCatching { PresetStore.readPolicy(appContext, presetId) }
+                .getOrDefault(PresetStore.policyFallback())
             val arms = runCatching { PresetStore.readArms(appContext, presetId) }.getOrDefault(emptyList())
                 .let { stored -> List(PresetStore.ARM_COUNT) { stored.getOrElse(it) { "" } } }
             val frame = runCatching { PresetStore.readFrame(appContext, presetId) }

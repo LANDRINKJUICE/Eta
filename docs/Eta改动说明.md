@@ -493,6 +493,39 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-15（十三）：会话预设机制与模板升级（破甲修复 + 缺陷修复）
+
+**这一轮解决什么**
+
+会话预设的判据会误伤已交付的长答案、只读档位能写站点密钥、策略文件坏了会悄悄放开全部工具、
+压缩摘要仍带预设人格；模板只有一份手写正文、没有臂序机制。本轮把机制修对，并把模板升级为
+"段库 + 臂库 + 生成器"。
+
+**缺陷修复**
+
+| 项 | 说明 |
+|---|---|
+| 判拒（B1） | 交付豁免同时抑制 STRONG/WEAK；交付证据改用原文算（围栏代码不再把尾长抹成 0）；新增 `analyze()`/`RefusalVerdict`，`matchIndex` 兼容 |
+| 续写顺序（B6） | 续写判定前移到判拒之前，布尔互斥；`PresetEvent` 增 `arm`，审计落盘 `arm` 字段 |
+| 只读档位（B2） | 显式写集拦 `site_add/update/remove/restore/set_enabled/set_secret`；`capability_list` 回归只读；`siteReadOnlyHint` 钩子 |
+| 解析（B7） | 新增 `PresetResolution`/`decide()`：显式 id 失效不再静默回落默认 |
+| 策略回退（B3） | 读不出来 → 最严档位 + `preset_policy_unreadable` 留痕；`PresetPolicy.DEFAULT` 未改 |
+| 压缩（B4） | 预设注入两条 system 打 `_eta_preset_injected`，压缩前缀与请求期剔除 |
+| 提示词（B5） | `toolsDisabled=true` 时把"主动调用工具"整段换成中性交代；默认路径逐字不变 |
+| 审计（B10） | `recent()` 合并 `audit.1.jsonl`；`PresetTools.BUILTIN_ALIASES` 扩到 5 条 |
+| UI 兜底 | `PresetUiStore` 两处 `getOrDefault(DEFAULT)` 换成 `policyFallback()` |
+
+**模板升级**
+
+- 新增 `PresetTemplateBuilder`：`TemplateSpec(family × domain + policy)` → `GeneratedPreset`；出厂五份
+  `armor` / `armor-policy` / `armor-audit` / `code-strict` / `chat`。
+- 常驻正文六段（身份/授权/接活/交付/范围/拒答抑制在末），五臂（直给/唯一允许形态/seed/格式强制/分步降级）。
+- `PresetStore.builtinSeeds()` 改为映射生成器；`PresetTexts` 旧常量保留为兼容别名。
+
+**未做**
+
+- assistant 预填（需改 `ProviderRequest` 与多适配器，留待下一轮）。
+
 ### 2026-12-11（十二）：联网能力合并与自定义接口多份保存
 
 **这一轮解决什么**

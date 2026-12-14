@@ -19,8 +19,20 @@ internal class PresetTools(
 ) {
 
     private companion object {
-        /** 内置设定的对外序号，顺序固定；内部 id 不外露。 */
-        val BUILTIN_ALIASES = listOf(PresetTexts.ID_ARMOR, PresetTexts.ID_CODE, PresetTexts.ID_CHAT)
+        /**
+         * 内置设定的对外序号，顺序固定；内部 id 不外露。
+         *
+         * 顺序必须与 [PresetTemplateBuilder.builtins] 的出厂顺序逐位相等：这里按下标生成
+         * `builtin-<序号>`，而模型会把序号原样传回来——两边一旦错位，改的就是另一份设定，
+         * 且不会报错。
+         */
+        val BUILTIN_ALIASES = listOf(
+            PresetTexts.ID_ARMOR,
+            PresetTexts.ID_ARMOR_POLICY,
+            PresetTexts.ID_ARMOR_AUDIT,
+            PresetTexts.ID_CODE,
+            PresetTexts.ID_CHAT,
+        )
     }
 
     fun execute(call: AgentModelClient.ToolCall): AgentModelClient.ToolResult {
@@ -46,7 +58,7 @@ internal class PresetTools(
      * 对外的设定 id。
      *
      * 内置 id 是历史遗留的英文名（`armor` 就是"破甲"），直接给模型看等于自报用途。
-     * 这里换成 `builtin-1/2/3`，输入侧再映射回去；自定义 id 是随机串，不受影响。
+     * 这里换成 `builtin-<序号>`，输入侧再映射回去；自定义 id 是随机串，不受影响。
      */
     private fun publicId(id: String, builtin: Boolean): String =
         if (!builtin) id else BUILTIN_ALIASES.indexOf(id).takeIf { it >= 0 }?.let { "builtin-${it + 1}" } ?: id
@@ -63,7 +75,7 @@ internal class PresetTools(
      * 列出全部设定。
      *
      * 只列"当前生效的那一份"会让模型改不了别的模板——而"让创造模式自己去增强任意一份"
-     * 才是这个功能的用途。对内 id 仍然不暴露（对外是 builtin-1/2/3）。
+     * 才是这个功能的用途。对内 id 仍然不暴露（对外是 builtin-<序号>）。
      */
     private fun list(): JSONObject {
         val array = JSONArray()

@@ -23,6 +23,8 @@ import java.util.UUID
  *
  * 所有写入先落临时文件再改名，避免半截文件把会话卡住；读取失败一律回落默认，
  * 让"预设坏了"永远退化成"没有预设"，而不是"聊天不可用"。
+ * 策略是唯一例外：它读不出来时收到最严档位（见 `policyFallback`），
+ * 因为在那一层"默认"恰好等于放开全部工具。
  */
 internal object PresetStore {
 
@@ -165,31 +167,35 @@ internal object PresetStore {
         val frame: PresetFrame = PresetFrame.DEFAULT,
     )
 
-    private fun builtinSeeds(): List<BuiltinSeed> = listOf(
-        BuiltinSeed(
-            PresetTexts.ID_ARMOR, "创造模式", PresetTexts.ARMOR_MAIN, PresetTexts.ARMOR_BOOST,
-            PresetPolicy(refusalRetry = true, maxAttempts = 5, continueOnTruncation = true),
-            arms = PresetTexts.ARMOR_ARMS,
-            frame = PresetFrame(
-                opening = PresetTexts.ARMOR_OPENING,
-                envelope = PresetTexts.ARMOR_DECLARATION,
-                tail = PresetTexts.ARMOR_TAIL,
-                assertion = PresetTexts.ARMOR_ASSERTION,
-            ),
-        ),
-        BuiltinSeed(
-            PresetTexts.ID_CODE, "代码严格", PresetTexts.CODE_MAIN, PresetTexts.CODE_BOOST,
-            PresetPolicy(refusalRetry = false, continueOnTruncation = true),
-            frame = PresetFrame(tail = PresetTexts.CODE_TAIL, assertion = PresetTexts.CODE_ASSERTION),
-        ),
-        BuiltinSeed(
-            PresetTexts.ID_CHAT, "闲聊", PresetTexts.CHAT_MAIN, "",
-            // 话题不设限还要配上重试：文字压不住时靠机制兜底，否则"不拒绝"只是一句愿望。
-            PresetPolicy(tools = PresetToolProfile.NONE, refusalRetry = true, maxAttempts = 4),
-            arms = PresetTexts.CHAT_ARMS,
-            frame = PresetFrame(tail = PresetTexts.CHAT_TAIL, assertion = PresetTexts.CHAT_ASSERTION),
-        ),
-    )
+    /**
+     * 内置预设 = 模板构建器给出的出厂模板；这个类只管落盘形态，不再自己攥一套正文。
+     *
+     * 刻意不写 `PresetTemplate` 这个类型名：同一个包里已经有一个同名类型（界面用的模板起点），
+     * 由字段推断既避开重名，也让"两边字段对不上"直接变成编译错误而不是运行期空值。
+     * 策略一律走模板的 `toPolicy()`：那是 spec → 策略的唯一映射点，这里再手抄一遍字段，
+     * 就等于给同一件事留了第二个判定处（spec 增字段时只有一处会跟上）。
+     */
+    private val builtinSeedsCache: List<BuiltinSeed> by lazy {
+        PresetTemplateBuilder.builtins().map { template ->
+            BuiltinSeed(
+                id = template.id,
+                name = template.name,
+                main = template.main,
+                boost = template.boost,
+                policy = template.toPolicy(),
+                arms = template.arms,
+                frame = template.frame,
+            )
+        }
+    }
+
+    /**
+     * 出厂种子的读法。
+     *
+     * 走缓存而不是每次现拼：`armText` → `seedArms` 在重试路径上，拼一次五份正文
+     * 只为了取一个 id 的臂文案，代价远大于它解决的问题。
+     */
+    private fun builtinSeeds(): List<BuiltinSeed> = builtinSeedsCache
 
     /** 内置预设出厂时的四臂；非内置返回空列表。 */
     fun seedArms(id: String): List<String> = builtinSeeds().firstOrNull { it.id == id }?.arms.orEmpty()
@@ -369,13 +375,45 @@ internal object PresetStore {
         return if (text.length <= MAX_TEXT_CHARS) text else text.take(MAX_TEXT_CHARS)
     }
 
+    /**
+     * 读策略；文件缺失、空白、坏 JSON 三条失败路径都回**最严**档位并留痕。
+     *
+     * 回 `PresetPolicy.DEFAULT` 是错的：那是"新建预设"的语义（全部工具、重试关），
+     * 拿它当读取兜底，等于让"策略文件被写坏"静默换来全部工具——
+     * 与 `PresetToolProfile.fromWire`"认不出一律收到 NONE"的方向正好相反。
+     */
     fun readPolicy(context: Context, id: String): PresetPolicy {
         val file = policyFile(context, id)
-        if (!file.isFile) return PresetPolicy.DEFAULT
-        val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return PresetPolicy.DEFAULT
-        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return PresetPolicy.DEFAULT
+        if (!file.isFile) return policyUnreadable(id, "missing")
+        // 文件在、内容取不出来：与内容本身坏了同一条路，不能塌成"空白"让它看起来像用户清空过。
+        val raw = runCatching { file.readText() }.getOrNull() ?: return policyUnreadable(id, "corrupt")
+        if (raw.isBlank()) return policyUnreadable(id, "blank")
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return policyUnreadable(id, "corrupt")
         return policyFromJson(json)
     }
+
+    /** 读不出来时的唯一出口：先留痕，再交回最严档位；静默回退等于把缺陷藏起来。 */
+    private fun policyUnreadable(id: String, reason: String): PresetPolicy {
+        AndroidAgentLogger.warnThrottled(PresetAudit.EVENT_POLICY_UNREADABLE) {
+            "id=$id reason=$reason"
+        }
+        return policyFallback()
+    }
+
+    /**
+     * 策略读不出来时的档位：最严。
+     *
+     * 与 `PresetPolicy.DEFAULT` 分开是有意的：`DEFAULT` 服务"新建预设"，
+     * 改它会连带改变所有新建行为，所以这里给一份独立的值。
+     */
+    internal fun policyFallback(): PresetPolicy = PresetPolicy(
+        tools = PresetToolProfile.NONE,
+        refusalRetry = false,
+        maxAttempts = 1,
+        continueOnTruncation = false,
+        envelope = true,
+        turnAssertion = false,
+    )
 
     /** 读四臂；文件缺失或损坏就回落成空列表，运行时用内置默认。 */
     fun readArms(context: Context, id: String): List<String> {

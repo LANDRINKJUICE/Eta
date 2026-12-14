@@ -84,7 +84,11 @@ internal class AgentContextCompactor(
         val mainPrefixMessages = if (enableCacheReuse) {
             val rawPrefix = JSONArray()
             for (index in 0 until systemCount) {
-                rawPrefix.put(JSONObject(messages.getJSONObject(index).toString()).apply {
+                val message = messages.getJSONObject(index)
+                // 预设注入的正文与回执是用户写的身份内容，带进摘要等于把人格与固定开销一起写进摘要，
+                // 与"压缩要中性摘要"的既有约定直接冲突；按标记剔除，不按位置猜。
+                if (message.optBoolean(AgentPromptBuilder.PRESET_INJECTED_KEY)) continue
+                rawPrefix.put(JSONObject(message.toString()).apply {
                     remove("_eta_assistant_screen_context")
                 })
             }
