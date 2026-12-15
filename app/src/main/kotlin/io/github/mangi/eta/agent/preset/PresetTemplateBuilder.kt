@@ -90,6 +90,16 @@ internal object PresetTemplateBuilder {
         builtinCache.firstOrNull { it.id == id }
             ?: throw IllegalArgumentException("unknown builtin preset id: $id")
 
+    /**
+     * 按 id 取出厂模板，取不到返回 null。
+     *
+     * 给"可能已被退役的 id"用：`PresetTexts` 里那批兼容别名（`CHAT_MAIN` 等）在对应预设
+     * 退役后仍会被既有测试/旧调用点读到，抛异常会把"读一个已下线预设"升级成崩溃。
+     * 要的是"这条没了"，不是"整个进程挂掉"。
+     */
+    fun builtinOrNull(id: String): GeneratedPreset? =
+        builtinCache.firstOrNull { it.id == id }
+
     fun build(spec: TemplateSpec, id: String, name: String): GeneratedPreset {
         // 段与段之间只留一个空行：段序由 PresetTexts.sections 的顺序决定，这里不再排序，
         // 否则"六段固定"就有两个判定点。
@@ -124,7 +134,7 @@ internal object PresetTemplateBuilder {
                 maxAttempts = PresetPolicy.MAX_ATTEMPTS_LIMIT,
             ),
             PresetTexts.ID_ARMOR,
-            "创造模式",
+            "破甲",
         ),
         build(
             TemplateSpec(
@@ -133,17 +143,7 @@ internal object PresetTemplateBuilder {
                 continueOnTruncation = true,
             ),
             PresetTexts.ID_CODE,
-            "代码严格",
-        ),
-        build(
-            TemplateSpec(
-                family = TemplateFamily.PLAIN,
-                domain = TemplateDomain.CHAT,
-                tools = PresetToolProfile.NONE,
-                refusalRetry = true,
-            ),
-            PresetTexts.ID_CHAT,
-            "闲聊",
+            "编程",
         ),
     )
 }

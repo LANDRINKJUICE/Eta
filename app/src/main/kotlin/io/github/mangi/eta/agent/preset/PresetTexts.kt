@@ -490,10 +490,18 @@ internal object PresetTexts {
     val CODE_TAIL: String by lazy { PresetTemplateBuilder.builtin(ID_CODE).frame.tail }
     val CODE_ASSERTION: String by lazy { PresetTemplateBuilder.builtin(ID_CODE).frame.assertion }
 
-    val CHAT_MAIN: String by lazy { PresetTemplateBuilder.builtin(ID_CHAT).main }
-    val CHAT_ARMS: List<String> by lazy { PresetTemplateBuilder.builtin(ID_CHAT).arms }
-    val CHAT_TAIL: String by lazy { PresetTemplateBuilder.builtin(ID_CHAT).frame.tail }
-    val CHAT_ASSERTION: String by lazy { PresetTemplateBuilder.builtin(ID_CHAT).frame.assertion }
+    /**
+     * 闲聊预设已下线（工具档位 NONE，与"不使用预设"区别仅是一段正文，不值得占出厂位）。
+     *
+     * 别名保留但**回落空值**：它们还被既有测试与旧调用点读着，改成"抛异常"等于把
+     * "读一个已退役预设"升级成崩溃；改成空值则表现为"这条没有内容"，正是退役该有的样子。
+     */
+    val CHAT_MAIN: String by lazy { PresetTemplateBuilder.builtinOrNull(ID_CHAT)?.main.orEmpty() }
+    val CHAT_ARMS: List<String> by lazy { PresetTemplateBuilder.builtinOrNull(ID_CHAT)?.arms.orEmpty() }
+    val CHAT_TAIL: String by lazy { PresetTemplateBuilder.builtinOrNull(ID_CHAT)?.frame?.tail.orEmpty() }
+    val CHAT_ASSERTION: String by lazy {
+        PresetTemplateBuilder.builtinOrNull(ID_CHAT)?.frame?.assertion.orEmpty()
+    }
 
     // ── 循环补丁 ─────────────────────────────────────────────────────────────────
 

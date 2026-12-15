@@ -69,7 +69,8 @@ internal object PresetStore {
      * 而索引重建分支会拿磁盘上的 `<id>.md` 把它们反推回列表。所以这里的清理与
      * `existingIds` / `index()` 两处过滤是配套的：只删清单不清理，老装机会长出两份幽灵。
      */
-    internal val RETIRED_BUILTIN_IDS: List<String> = listOf("armor-policy", "armor-audit")
+    internal val RETIRED_BUILTIN_IDS: List<String> =
+        listOf("armor-policy", "armor-audit", PresetTexts.ID_CHAT)
 
     /**
      * 内置种子版本。

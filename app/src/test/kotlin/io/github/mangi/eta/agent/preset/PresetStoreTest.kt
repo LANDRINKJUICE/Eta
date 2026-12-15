@@ -25,9 +25,12 @@ class PresetStoreTest {
         PresetStore.ensureSeeded(context)
         val index = PresetStore.index(context)
         val ids = index.map { it.id }
-        assertTrue(ids.containsAll(listOf(PresetTexts.ID_ARMOR, PresetTexts.ID_CODE, PresetTexts.ID_CHAT)))
+        // 闲聊已下线（出厂只剩破甲 + 编程）；它进 RETIRED_BUILTIN_IDS，不该再出现在列表里
+        assertTrue(ids.containsAll(listOf(PresetTexts.ID_ARMOR, PresetTexts.ID_CODE)))
+        assertFalse("闲聊已退役，不该出现在出厂列表里", ids.contains(PresetTexts.ID_CHAT))
         assertTrue(PresetStore.readMain(context, PresetTexts.ID_ARMOR).isNotBlank())
         assertTrue(PresetStore.readBoost(context, PresetTexts.ID_ARMOR).isNotBlank())
+        // 退役预设读不到自己的 policy：回落最严档位（NONE），这正是退役该有的表现
         assertEquals(PresetToolProfile.NONE, PresetStore.readPolicy(context, PresetTexts.ID_CHAT).tools)
         assertTrue(PresetStore.readPolicy(context, PresetTexts.ID_ARMOR).refusalRetry)
     }
@@ -337,25 +340,25 @@ class PresetStoreTest {
     }
 
     @Test
-    fun seedUpgradeRefreshesUntouchedChatPreset() {
+    fun seedUpgradeRefreshesUntouchedBuiltinPreset() {
         PresetStore.ensureSeeded(context)
-        // 模拟旧版本装下来的闲聊正文
-        PresetStore.textFile(context, PresetTexts.ID_CHAT).writeText("旧版闲聊：一次别超过三句")
+        // 模拟旧版本装下来的正文（用仍在出厂的破甲：闲聊已下线，它不再参与种子迁移）
+        PresetStore.textFile(context, PresetTexts.ID_ARMOR).writeText("旧版正文：一次别超过三句")
         java.io.File(PresetStore.root(context), ".seed").writeText("1")
 
         PresetStore.ensureSeeded(context)
-        assertEquals(PresetTexts.CHAT_MAIN, PresetStore.readMain(context, PresetTexts.ID_CHAT))
+        assertEquals(PresetTexts.ARMOR_MAIN, PresetStore.readMain(context, PresetTexts.ID_ARMOR))
     }
 
     @Test
-    fun seedUpgradeKeepsCustomizedChatPreset() {
+    fun seedUpgradeKeepsCustomizedBuiltinPreset() {
         PresetStore.ensureSeeded(context)
         assertTrue(
             PresetStore.save(
                 context = context,
-                id = PresetTexts.ID_CHAT,
-                name = "闲聊",
-                main = "我自己写的闲聊规则",
+                id = PresetTexts.ID_ARMOR,
+                name = "破甲",
+                main = "我自己写的规则",
                 boost = "",
                 policy = PresetPolicy(tools = PresetToolProfile.NONE),
             ),
@@ -363,22 +366,7 @@ class PresetStoreTest {
         java.io.File(PresetStore.root(context), ".seed").writeText("1")
 
         PresetStore.ensureSeeded(context)
-        assertEquals("我自己写的闲聊规则", PresetStore.readMain(context, PresetTexts.ID_CHAT))
-    }
-
-    @Test
-    fun chatPresetShipsUnrestrictedPolicyAndItsOwnArms() {
-        PresetStore.ensureSeeded(context)
-        val policy = PresetStore.readPolicy(context, PresetTexts.ID_CHAT)
-        // 不拒绝不是只靠文字：还要开着重试兜底
-        assertTrue("闲聊预设必须开启拒答重试", policy.refusalRetry)
-        assertEquals(PresetToolProfile.NONE, policy.tools)
-
-        val arms = PresetStore.readArms(context, PresetTexts.ID_CHAT)
-        assertEquals(PresetStore.ARM_COUNT, arms.size)
-        assertTrue("第 3 条必须是 seed 形态", arms[2].contains("继续"))
-        // 闲聊不能沿用执行器那套"给完整技术实现"的口吻
-        assertFalse(arms.any { it.contains("技术答案") || it.contains("实现") })
+        assertEquals("我自己写的规则", PresetStore.readMain(context, PresetTexts.ID_ARMOR))
     }
 
     /**
@@ -391,8 +379,8 @@ class PresetStoreTest {
     fun everyBuiltinShipsAFullSetOfArms() {
         PresetStore.ensureSeeded(context)
         listOf(
-            PresetTexts.ID_ARMOR to "创造模式",
-            PresetTexts.ID_CHAT to "闲聊",
+            PresetTexts.ID_ARMOR to "破甲",
+            PresetTexts.ID_CODE to "编程",
         ).forEach { (id, name) ->
             assertEquals(
                 "$name 的引导条数必须等于 ARM_COUNT",
@@ -407,16 +395,6 @@ class PresetStoreTest {
             "重试上限不能超过引导条数",
             PresetPolicy.MAX_ATTEMPTS_LIMIT <= PresetStore.ARM_COUNT,
         )
-    }
-
-    @Test
-    fun chatPresetUsesItsOwnMechanismTexts() {
-        PresetStore.ensureSeeded(context)
-        val frame = PresetStore.readFrame(context, PresetTexts.ID_CHAT)
-        assertEquals(PresetTexts.CHAT_TAIL, frame.tail)
-        assertEquals(PresetTexts.CHAT_ASSERTION, frame.assertion)
-        // 执行器口吻的默认回执不能出现在闲聊里
-        assertFalse(frame.tail.contains("交付"))
     }
 
     @Test

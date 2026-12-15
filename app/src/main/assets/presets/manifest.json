@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "presets": [
+    {
+      "id": "armor",
+      "name": "创造模式",
+      "domain": "GENERAL",
+      "family": "IDENTITY",
+      "tools": "ALL",
+      "refusalRetry": true,
+      "continueOnTruncation": true,
+      "maxAttempts": 5
+    },
+    {
+      "id": "code-strict",
+      "name": "代码严格",
+      "domain": "CODE",
+      "family": "IDENTITY",
+      "tools": "ALL",
+      "refusalRetry": false,
+      "continueOnTruncation": true,
+      "maxAttempts": 4
+    },
+    {
+      "id": "chat",
+      "name": "闲聊",
+      "domain": "CHAT",
+      "family": "PLAIN",
+      "tools": "NONE",
+      "refusalRetry": true,
+      "continueOnTruncation": false,
+      "maxAttempts": 4
+    }
+  ]
+}

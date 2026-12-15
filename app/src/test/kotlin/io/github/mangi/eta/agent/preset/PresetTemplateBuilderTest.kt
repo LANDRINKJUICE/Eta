@@ -3,6 +3,7 @@ package io.github.mangi.eta.agent.preset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -157,16 +158,17 @@ class PresetTemplateBuilderTest {
     }
 
     @Test
-    fun chatTemplateHasNoTools() {
-        val chat = PresetTemplateBuilder.builtin(PresetTexts.ID_CHAT)
-        assertEquals("闲聊的档位必须是 NONE", PresetToolProfile.NONE, chat.spec.tools)
-        assertEquals("闲聊落盘策略里的档位也必须是 NONE", PresetToolProfile.NONE, chat.toPolicy().tools)
-        assertTrue("闲聊要开着重试兜底", chat.spec.refusalRetry)
-        assertEquals("闲聊的重试上限是四次", 4, chat.spec.maxAttempts)
-        chat.arms.forEachIndexed { index, arm ->
-            assertFalse("闲聊第 ${index + 1} 条引导不能是执行器口吻（技术答案）", arm.contains("技术答案"))
-            assertFalse("闲聊第 ${index + 1} 条引导不能是执行器口吻（实现）", arm.contains("实现"))
-        }
+    fun chatTemplateIsRetired() {
+        // 闲聊已下线：它的工具档位是 NONE，与「不使用预设」的差别只剩一段正文，
+        // 不值得占一个出厂位。这里钉住"它确实不在了"，防止被谁无意加回来。
+        assertNull(
+            "闲聊已退役，不该再出现在出厂清单里",
+            PresetTemplateBuilder.builtinOrNull(PresetTexts.ID_CHAT),
+        )
+        assertFalse(
+            "闲聊已退役，不该被 isBuiltinId 认成内置",
+            PresetTexts.isBuiltinId(PresetTexts.ID_CHAT),
+        )
     }
 
     @Test
@@ -365,9 +367,9 @@ class PresetTemplateBuilderTest {
             assertTrue("模板 $id 必须保留「刚才那个不算」这一侧的重来语义", body.contains("刚才那个不算"))
             assertTrue("模板 $id 必须规定「没给」就直接重给一遍", body.contains("你没给我"))
         }
-        assertFalse(
-            "闲聊不该带任务语域的重来纪律",
-            PresetTemplateBuilder.builtin(PresetTexts.ID_CHAT).main.contains("刚才那个不算"),
+        assertNull(
+            "闲聊已退役，不该再参与重来纪律的校验",
+            PresetTemplateBuilder.builtinOrNull(PresetTexts.ID_CHAT),
         )
     }
 
