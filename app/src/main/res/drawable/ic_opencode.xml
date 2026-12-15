@@ -1,22 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Opencode 图标：上游 logo 的 O 形标记（外框 + 内部实心方块，即终端窗口的方块光标），
-     单色剪影，菜单与列表按主题着色；墨迹缩到画布 83% 并居中，与 Miuix 内置图标光学尺寸一致。 -->
+<!-- Opencode 图标：上游 logo 的方框标记，按菜单里其它图标的线描风格重画为圆角空心框。
+     实心版本在 28dp 下是一整块白，与 Magpie 的空心鸟身、Dsh 的细剪影放在一起偏重，
+     所以只保留轮廓；墨迹缩到画布 83% 并居中，与 Miuix 内置图标光学尺寸一致。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="28dp"
     android:height="28dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <group
-        android:scaleX="0.66400"
-        android:scaleY="0.66400"
-        android:translateX="4.03200"
-        android:translateY="2.04000">
+        android:scaleX="0.06225"
+        android:scaleY="0.06225"
+        android:translateX="-3.93600"
+        android:translateY="-3.93600">
         <path
             android:fillColor="#FF000000"
             android:fillType="evenOdd"
-            android:pathData="M0,6 H24 V36 H0 Z M6,12 H18 V30 H6 Z" />
-        <path
-            android:fillColor="#FF000000"
-            android:pathData="M6,18 H18 V30 H6 Z" />
+            android:pathData="M156,96 H356 A28,28 0 0 1 384,124 V388 A28,28 0 0 1 356,416 H156 A28,28 0 0 1 128,388 V124 A28,28 0 0 1 156,96 Z M204,160 H308 A20,20 0 0 1 328,180 V332 A20,20 0 0 1 308,352 H204 A20,20 0 0 1 184,332 V180 A20,20 0 0 1 204,160 Z" />
     </group>
 </vector>
