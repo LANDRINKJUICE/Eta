@@ -485,18 +485,22 @@ internal class AgentRuntimeRunExecutor(
             )
             // 预设这一轮没生效时，给模型一句话（只投影本次请求，不落历史）。
             // 压缩/改写本来就不带预设，不当成"失效"。
+            //
+            // 收一个局部 val：`presetResolution` 在回调里被赋值，编译器不给它做 smart cast，
+            // 直接用 `is` 分支会报"captured by a changing closure"。
+            val resolvedOnce = presetResolution
             val presetNotice: String? = if (
                 request.operation != AgentRuntimeWire.OP_COMPACT &&
                 request.operation != AgentRuntimeWire.OP_REWRITE_REPLY
             ) {
-                when (presetResolution) {
+                when (resolvedOnce) {
                     is PresetResolution.Missing -> PresetTexts.inactiveNotice(
                         PresetTexts.PRESET_INACTIVE_MISSING,
-                        presetResolution.id,
+                        resolvedOnce.id,
                     )
                     is PresetResolution.Empty -> PresetTexts.inactiveNotice(
                         PresetTexts.PRESET_INACTIVE_EMPTY,
-                        presetResolution.id,
+                        resolvedOnce.id,
                     )
                     else -> null
                 }
