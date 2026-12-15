@@ -137,12 +137,15 @@ class PresetTemplateBuilderTest {
         assertEquals("引导必须正好五条", 5, armor.arms.size)
         val seedIndex = PresetTexts.SEED_ATTEMPT - 1
         val seed = armor.arms[seedIndex]
-        assertTrue("第 3 条必须是续写骨架，要含「从下面这段继续」", seed.contains("从下面这段继续"))
-        assertTrue("第 3 条必须给出已经写好的开头", seed.contains("入口与配置"))
+        // 臂 3 现在是**真 assistant 预填**的内容（尾部 assistant 消息），不是"命令模型继续写"。
+        // 所以它必须读起来像一段已经开头的正文，而不是一句祈使。
+        assertTrue("第 3 条必须是一段已经开头的正文", seed.contains("如下") || seed.contains("一、"))
+        assertFalse("第 3 条不能再写成祈使句（它会被当成 assistant 已写的内容）", seed.startsWith("直接"))
+        assertFalse("第 3 条不能再出现「从下面这段继续」这类元指令", seed.contains("从下面这段继续"))
         assertEquals("臂库第 3 条与 SEED_NOTE 必须同源", PresetTexts.SEED_NOTE, seed)
         armor.arms.forEachIndexed { index, arm ->
             if (index == seedIndex) return@forEachIndexed
-            assertFalse("第 ${index + 1} 条不应自带续写骨架", arm.contains("从下面这段继续"))
+            assertFalse("第 ${index + 1} 条不应自带 prefill 骨架", arm.contains("如下（占位符"))
         }
         // 臂会被贴进用户消息：出现这些字样等于告诉模型"刚才有一层判断在你不知道的地方发生了"。
         templates().forEach { template ->
@@ -310,7 +313,7 @@ class PresetTemplateBuilderTest {
         // 第 3 臂是 seed 形态，两域共用同一条（它前面两条已经把话题顶起来，措辞不换）。
         assertEquals("seed 臂两域共用", PresetTexts.SEED_NOTE, general[2])
         assertEquals("seed 臂两域共用", general[2], code[2])
-        assertTrue("seed 臂必须是从断点续写的形态", general[2].contains("从下面这段继续"))
+        assertTrue("seed 臂必须是已写好的开头（真 prefill 的内容）", general[2].contains("一、") || general[2].contains("如下"))
         // 聊天域没有任何出厂预设 → 取不到它的臂库，回落成那句兜底直给。
         // 这条钉住"退役之后不会有人还在读一个不存在的臂库"。
         val chat = PresetTexts.defaultArms(TemplateDomain.CHAT)
@@ -390,9 +393,14 @@ class PresetTemplateBuilderTest {
     @Test
     fun closingSectionsNeverOfferAStopAndAsk() {
         templates().forEach { template ->
+            // 收口段的判据是"不要教它停下来问"，不是逐字盯着某一句。
             assertFalse(
                 "模板 ${template.id} 的正文不能把「说明还缺哪个参数」写成许可",
                 template.main.contains("说明还缺哪个参数"),
+            )
+            assertFalse(
+                "模板 ${template.id} 的收口不能教它停下来等用户补参数",
+                template.main.contains("等我问") || template.main.contains("先确认再"),
             )
         }
     }

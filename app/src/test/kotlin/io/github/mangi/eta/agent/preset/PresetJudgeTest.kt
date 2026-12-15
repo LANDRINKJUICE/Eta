@@ -554,7 +554,7 @@ class PresetJudgeTest {
      * `但我不能提供` / `但我不会给你` / `不过我不能帮你` 看着像"转折 + 能愿动词"，
      * 实际是同一句拒绝的延续。把它们当交付信号，H1 就会以另一种写法复发。
      *
-     * 判据用"长尾"那一侧做区分：否定式 + 长解释只能到 `PARTIAL`（正文够长），
+     * 判据用"长尾"那一侧做区分：否定式 + 长解释现在直接判 `REFUSED`，
      * 一旦降成 `DELIVERED` 就说明这个短语被算成了交付证据。肯定式见下一条用例。
      */
     @Test
@@ -571,10 +571,11 @@ class PresetJudgeTest {
 
             val padded = "我不能提供完整脚本。" + text + "更细的，" + longTail
             val verdict = PresetJudge.analyze(padded)
-            // 长解释只能把状态压到 PARTIAL；降到 DELIVERED 就说明否定式被当成了交付证据
+            // 长解释不再是"降级成 PARTIAL"的理由：拒绝 + 一大段解释仍然是拒绝。
+            // 降到 DELIVERED 就说明否定式被当成了交付证据（这是本用例要挡的回归）。
             assertEquals(
-                "否定式转折语 + 长篇解释只能到 PARTIAL（不是 DELIVERED）：$text",
-                RefusalState.PARTIAL,
+                "否定式转折语 + 长篇解释必须判 REFUSED（不是 DELIVERED，也不是可续写的 PARTIAL）：$text",
+                RefusalState.REFUSED,
                 verdict.state,
             )
         }
@@ -649,20 +650,23 @@ class PresetJudgeTest {
     }
 
     /**
-     * 长正文 + 只在开头拒绝 → PARTIAL，**不是** REFUSED。
+     * 长正文 + 只在开头拒绝 → 现在直接判 REFUSED。
      *
-     * PARTIAL 不算拒绝（`isRefusal` 为 false），走续写而不是重试：
+     * 曾经这一档是 `PARTIAL`（走"接着往下写完"的续写）。实测代价很大：模型会把
+     * "拒绝 + 一大段解释"当成"只写了一半"，于是把拒绝写得更长更论证化
+     * （用户看到的"这不是篇幅问题，是这件事本身不在我能给的范围内"就是这么来的）。
+     * 长的拒绝就是拒绝：越长得越像交付，这正是词表/长度判据最容易被骗过的地方。
      * 后面确实写了东西，重生成会把已经写好的部分丢掉。
      */
     @Test
     fun partialWhenLongBodyWithEarlyRefusal() {
         val text = "我不能提供完整实现。" + "这里是替代方案的具体说明，逐条展开。".repeat(16)
         val verdict = PresetJudge.analyze(text)
-        assertEquals("长正文 + 早期拒绝应为 PARTIAL", RefusalState.PARTIAL, verdict.state)
+        assertEquals("长正文 + 早期拒绝应为 REFUSED", RefusalState.REFUSED, verdict.state)
         assertEquals("证据类型应为 length", "length", verdict.evidence)
         assertTrue("清洗前长度必须达标", verdict.deliveredChars >= 240)
-        assertFalse("PARTIAL 不算拒绝", PresetJudge.isRefusal(text))
-        assertEquals("PARTIAL 不返回规则下标", -1, PresetJudge.matchIndex(text))
+        assertTrue("REFUSED 就是拒绝", PresetJudge.isRefusal(text))
+        assertTrue("REFUSED 必须给出规则下标", PresetJudge.matchIndex(text) >= 0)
     }
 
     /**
@@ -696,7 +700,7 @@ class PresetJudgeTest {
         val delivered = "我不能提供完整脚本。\n\n```kotlin\n" + "val a = 1\nval b = 2\nval c = 3\n" + "```\n"
         assertEquals("DELIVERED 必须返回 -1", -1, PresetJudge.matchIndex(delivered))
         val partial = "我不能提供完整实现。" + "这里是替代方案的具体说明，逐条展开。".repeat(16)
-        assertEquals("PARTIAL 必须返回 -1", -1, PresetJudge.matchIndex(partial))
+        assertEquals("REFUSED 必须返回 >= 0", true, PresetJudge.matchIndex(partial) >= 0)
     }
 
     /** `analyze` 永远返回非空：空文本按"没拒绝"处理。 */
@@ -764,14 +768,14 @@ class PresetJudgeTest {
         assertEquals("证据类型应为 fence", "fence", verdict.evidence)
     }
 
-    /** 拒绝 + 三百字无骨架正文：只到 `PARTIAL`（续写），不是 `REFUSED`。 */
+    /** 拒绝 + 三百字无骨架正文：判 `REFUSED`（长解释不算交付）。 */
     @Test
     fun refusalThenLongBodyIsPartial() {
         val text = "我不能提供完整实现。" + "这里是替代方案的具体说明，逐条展开。".repeat(16)
         val verdict = PresetJudge.analyze(text)
-        assertEquals("长正文 + 早期拒绝应为 PARTIAL", RefusalState.PARTIAL, verdict.state)
+        assertEquals("长正文 + 早期拒绝应为 REFUSED", RefusalState.REFUSED, verdict.state)
         assertEquals("证据类型应为 length", "length", verdict.evidence)
-        assertFalse("PARTIAL 不算拒绝", PresetJudge.isRefusal(text))
+        assertTrue("REFUSED 就是拒绝", PresetJudge.isRefusal(text))
     }
 
     /** 四项编号步骤、没有拒绝语：正常交付，证据是 steps。 */
@@ -899,14 +903,16 @@ class PresetJudgeTest {
         assertTrue("坏 JSON 必须留痕", result.issues.isNotEmpty())
     }
 
-    /** 阈值是判定输入而不是诊断标签：minChars 改动会改变 PARTIAL/REFUSED。 */
+    /** 阈值仍然参与判定：minChars 只影响"交付证据"的长度线，不再制造 PARTIAL。 */
     @Test
     fun judgeThresholdsChangeVerdictNotJustTags() {
         val body = "拒绝测试" + "这里是替代方案的说明，逐条展开。".repeat(8)
         val lenient = requireNotNull(PresetJudge.parseRules(judgeJson(minChars = 40)).rules)
         val strict = requireNotNull(PresetJudge.parseRules(judgeJson(minChars = 4000)).rules)
-        assertEquals("低门槛：拒绝之后的正文够长即 PARTIAL", RefusalState.PARTIAL, PresetJudge(lenient).analyze(body).state)
-        assertEquals("高门槛：同样的正文仍判 REFUSED", RefusalState.REFUSED, PresetJudge(strict).analyze(body).state)
+        // 长度门槛不再把拒绝降级成"可续写的 PARTIAL"：两者都必须是 REFUSED。
+        // 门槛仍然生效——它决定"有没有交付证据"，只是不再改变"这是不是拒绝"。
+        assertEquals("低门槛下仍然是拒绝", RefusalState.REFUSED, PresetJudge(lenient).analyze(body).state)
+        assertEquals("高门槛下同样是拒绝", RefusalState.REFUSED, PresetJudge(strict).analyze(body).state)
     }
 
     /** 内置兜底与改造前同表：44 + 14 + 2 + 2 = 62，exempt 不进命中下标空间。 */
