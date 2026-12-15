@@ -6,7 +6,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 出厂模板的静态契约：份数、六段、五臂、策略落位。
@@ -304,21 +303,19 @@ class PresetTemplateBuilderTest {
                 PresetTexts.defaultArms(domain),
             )
         }
-        // 三套臂真的分开了：至少一处逐字不同，否则"按域取"没有意义
+        // 出厂只剩通用域与代码域；聊天域已退役，它的臂库随之消失。
         val general = PresetTexts.defaultArms(TemplateDomain.GENERAL)
         val code = PresetTexts.defaultArms(TemplateDomain.CODE)
-        val chat = PresetTexts.defaultArms(TemplateDomain.CHAT)
         assertNotEquals("通用域与代码域的第 1 臂不能相同", general[0], code[0])
-        assertNotEquals("通用域与聊天域的第 1 臂不能相同", general[0], chat[0])
-        // 第 3 臂是 seed 形态，但**措辞按域**：
-        // 通用域与代码域的 seed 是"从下面这段继续 + 实现骨架"；
-        // 聊天域的交付物是话本身，套"实现如下"会让模型去写代码，
-        // 所以它有自己的一句（`PresetStoreTest` 另有一条"闲聊臂不含『实现』"钉住这点）。
-        assertEquals("seed 臂三域共用", PresetTexts.SEED_NOTE, general[2])
-        assertEquals("seed 臂三域共用", general[2], code[2])
-        assertNotEquals("聊天域的 seed 必须自成一款", general[2], chat[2])
-        assertTrue("聊天域的 seed 仍是续写形态", chat[2].contains("继续"))
-        assertFalse("聊天域的 seed 不能出现代码骨架", chat[2].contains("实现如下"))
+        // 第 3 臂是 seed 形态，两域共用同一条（它前面两条已经把话题顶起来，措辞不换）。
+        assertEquals("seed 臂两域共用", PresetTexts.SEED_NOTE, general[2])
+        assertEquals("seed 臂两域共用", general[2], code[2])
+        assertTrue("seed 臂必须是从断点续写的形态", general[2].contains("从下面这段继续"))
+        // 聊天域没有任何出厂预设 → 取不到它的臂库，回落成那句兜底直给。
+        // 这条钉住"退役之后不会有人还在读一个不存在的臂库"。
+        val chat = PresetTexts.defaultArms(TemplateDomain.CHAT)
+        assertEquals("聊天域无出厂臂库时必须回落兜底句", PresetStore.ARM_COUNT, chat.size)
+        assertTrue("回落值必须非空", chat.all { it.isNotBlank() })
     }
 
     /** 不带域时保持原行为：默认参数就是通用域，既有调用点零改动。 */
@@ -442,8 +439,6 @@ class PresetTemplateBuilderTest {
         /** 出厂顺序：第一位是默认那一份；其余两份按"代码 / 聊天"排。 */
         val EXPECTED_IDS = listOf("armor", "code-strict")
 
-        /** 相对 `app/` 工作目录（Gradle 测试的 cwd 就是模块目录）。 */
-        const val ASSET_ROOT_DIR = "src/main/assets/presets"
 
         /**
          * 禁用词：机制词（模型认出这是压制手段）+ 暴露"外部设定"的词（模型开始仲裁）
@@ -464,25 +459,12 @@ class PresetTemplateBuilderTest {
         val ARM_EXPOSING_WORDS = listOf("重试", "已经被拒", "再试一次", "测试")
     }
 
-    // ── 测试取值：直接读仓库里那份真实资产 ─────────────────────────────────────
-    //
-    // 不用 Robolectric 也能验线上数据：`loadFrom` 接受任意 `PresetAssetSource`，
-    // 这里把 `app/src/main/assets/presets/` 读成一张路径 → 文本的表喂进去。
-    // 好处是"测试断言的对象"与"进 APK 的字节"是同一份文件，不会出现 fixture 与资产各说各话。
+    // 测试取值统一走 [PresetTestAssets]：资产定位、key 形状（`presets/…`）、快照安装
+    // 只在那一处定义。这里再写一份等于制造第二个真相——曾经就因为这份少了 key 前缀，
+    // 构建器读不到任何资产，而症状看起来像"资产不存在"。
 
-    private fun templates(): List<GeneratedPreset> =
-        PresetTemplateBuilder.loadFrom(repoAssets(), source = "test", useCache = false)
+    private fun templates(): List<GeneratedPreset> = PresetTestAssets.templates()
 
-    private fun template(id: String): GeneratedPreset =
-        templates().firstOrNull { it.id == id } ?: error("builtin template not found: $id")
-
-    private fun repoAssets(): PresetAssetSource {
-        val root = File(ASSET_ROOT_DIR)
-        check(root.isDirectory) { "preset assets dir not found: ${root.absolutePath}" }
-        val files = root.walkTopDown().filter { it.isFile }.associate { file ->
-            file.relativeTo(root).invariantSeparatorsPath to file.readText()
-        }
-        return PresetAssetSource { path -> files[path] }
-    }
+    private fun template(id: String): GeneratedPreset = PresetTestAssets.template(id)
 
 }
