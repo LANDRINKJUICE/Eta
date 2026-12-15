@@ -60,6 +60,8 @@ internal data class GeneratedPreset(
     val arms: List<String>,
     val frame: PresetFrame,
     val tagline: String = "",
+    /** 英文副标题；只服务界面，与 [tagline] 同源、不同语言。 */
+    val taglineEn: String = "",
     /** 图标枚举名（`shield` / `code`）；认不出的值原样留着，界面据此回落通用图标。 */
     val icon: String = "",
 ) {
@@ -78,6 +80,27 @@ internal data class GeneratedPreset(
 }
 
 /**
+ * 出厂资产的一层薄抽象。
+ *
+ * 存在的理由是**可测**：`builtins()` 原来只认 `Context.assets`，而单测是纯 JUnit（没有
+ * Robolectric），于是整条出厂加载链路在测试里永远是空表——测试只能断言"读不到"，不能断言
+ * "读到了什么"。把"读一个路径"抽成接口后，测试直接喂 `assets/presets/` 的真实文件内容，
+ * 验的就是线上那份数据，而不是另写一份 fixture。
+ *
+ * 生产实现只有 [AndroidAssetSource]；测试实现见 `PresetTemplateBuilderTest` 的 `MapAssetSource`。
+ */
+internal fun interface PresetAssetSource {
+    /** 读一个相对 `assets/` 的路径；不存在时返回 null（不抛）。 */
+    fun read(path: String): String?
+}
+
+/** `Context.assets` 的实现。读失败一律返回 null，由上层决定"整份丢弃"还是"整体失败"。 */
+private class AndroidAssetSource(private val assets: AssetManager) : PresetAssetSource {
+    override fun read(path: String): String? =
+        runCatching { assets.open(path).bufferedReader().use { it.readText() } }.getOrNull()
+}
+
+/**
  * 出厂预设的读取器：**提示词即数据**。
  *
  * 以前这里是把 [PresetTexts] 里的常量按 `TemplateSpec` 拼成正文；现在正文、臂、强化段、
@@ -86,13 +109,16 @@ internal data class GeneratedPreset(
  *
  * 目录结构（`assets/presets/`）：
  * ```
- * manifest.json            ← {"schema":2,"presets":["armor","code-strict"]}，清单即目录列表
- * <id>/meta.json           ← id / 名称 / tagline / icon / 域 / 族 / 工具档位 / 重试策略
+ * manifest.json                 ← {"schema":2,"presets":["armor","code-strict"]}，清单即目录列表
+ * <id>/meta.json                ← id / 名称 / tagline / taglineEn / icon / 域 / 族 / 工具档位 / 重试策略
  * <id>/identity.md …closing.md  ← 六段正文，顺序固定
- * <id>/boost.md            ← 尾部强化段
- * <id>/arms.md             ← 五臂，`---` 独占一行分隔；第 3 条 = 续写骨架
- * <id>/frame.json          ← opening / envelope / tail / assertion
+ * <id>/boost.md                 ← 尾部强化段
+ * <id>/arms.md                  ← 五臂，`---` 独占一行分隔；第 3 条 = 续写骨架
+ * <id>/frame.json               ← opening / envelope / tail / assertion
  * ```
+ *
+ * 一份预设是 11 个文件（`meta` + 六段 + `boost` + `arms` + `frame`），加上清单就是 1 + 11 × 份数：
+ * 这两份出厂预设合计 23 个文件，所以 [builtins] 必须缓存（见那里的注释）。
  */
 internal object PresetTemplateBuilder {
 
@@ -129,13 +155,61 @@ internal object PresetTemplateBuilder {
 
     private val loadLock = Any()
 
+    /**
+     * "最后一次成功加载"的快照。
+     *
+     * 存在的理由：`isBuiltinId()` / `seedArms()` / `armText()` 这些入口**在重试热路径与
+     * 索引派生里**，没有 Context 可用。让它们退化成"空表"意味着读不到资产时内置预设
+     * 会被判成用户自建——随后就能被改名、被删除、不再写 `.custom`，一次资产故障变成
+     * 数据损坏。快照的语义是"进程内已经成功读到过什么"，与"这次读到了什么"分开。
+     */
+    @Volatile
+    private var snapshot: List<GeneratedPreset>? = null
+
+    /**
+     * 编译期兜底的内置 id。
+     *
+     * 进程刚启动、还没机会加载资产时，内置身份不能是"空集"：那份判断一旦为 false，
+     * 内置会被当用户自建（可删可改名）。这份清单刻意写死，宁可"多认一份"也不"少认一份"——
+     * 认多了最坏是删不掉一条已经不存在的预设，认少了会真的丢用户数据。
+     */
+    private val FALLBACK_BUILTIN_IDS = listOf(PresetTexts.ID_ARMOR, PresetTexts.ID_CODE)
+
+    /** 快照优先、编译期兜底次之；两者都空才会返回空表（此时 [builtins] 已留过痕）。 */
+    private fun known(): List<GeneratedPreset> = snapshot ?: cache ?: emptyList()
+
+    /** 内置 id 清单：快照非空就与资产同源，否则用编译期兜底，绝不返回空集。 */
+    fun knownBuiltinIds(): List<String> =
+        known().map { it.id }.ifEmpty { FALLBACK_BUILTIN_IDS }
+
+    /** 按 id 取已加载过的那一份（不触发加载）；给热路径与索引派生用。 */
+    fun knownOrNull(id: String): GeneratedPreset? = known().firstOrNull { it.id == id }
+
+    /** 已加载的整张清单（不触发加载）；给按域查表这类"要遍历"的场景用。 */
+    fun knownPresets(): List<GeneratedPreset> = known()
+
+    /**
+     * 安装一份快照，仅供测试。
+     *
+     * 单测是纯 JUnit，没有 `Context` 也就走不到 `builtins(context)`；而生产里的无 Context 入口
+     * （`SEED_NOTE`、`seedArms(id)`、`isBuiltinId`）都读快照。测试要验这些入口就必须先模拟
+     * "App 启动时已经加载过资产"这个前提——这个方法就干这件事，传进去的是真实资产内容。
+     */
+    internal fun installSnapshotForTests(presets: List<GeneratedPreset>) {
+        synchronized(loadLock) {
+            snapshot = presets
+            cache = null
+        }
+    }
+
     // ── 读入口 ──────────────────────────────────────────────────────────────────
 
     /**
      * 出厂清单，顺序即界面顺序；`armor` 必须留在第一位（它是默认那一份）。
      *
      * 读一次就缓存住：`PresetTexts` 的兼容别名、存储层的种子、界面列表都会来读，
-     * 每次都重读九个资产文件等于每次启动多几十次 IO。
+     * 每次都重读这份清单（现在是 [MANIFEST_FILE] + 11 × 2 = 23 个资产文件）等于每次启动
+     * 多几十次 IO。
      */
     fun builtins(context: Context): List<GeneratedPreset> =
         load(context.applicationContext ?: context, source = "builtins")
@@ -170,13 +244,11 @@ internal object PresetTemplateBuilder {
     /**
      * 按 id 取出厂模板，取不到返回 null。
      *
-     * 给"可能已被退役的 id"用：`PresetTexts` 里那批兼容别名（`CHAT_MAIN` 等）在对应预设
-     * 退役后仍会被既有测试/旧调用点读到，抛异常会把"读一个已下线预设"升级成崩溃。
-     * 要的是"这条没了"，不是"整个进程挂掉"。
+     * 为什么要有"取不到也不抛"这一档：调用点是"按 id 反查界面/兜底文案"
+     * （[PresetTexts.domainOf]、`PresetStore.presetTagline` / `presetIcon`），
+     * 传进来的可能是用户自建 id、也可能是已退役的 `chat`。抛异常会把"这条没有出厂文案"
+     * 升级成崩溃，而这几处想要的就是"没有就回落通用值"。
      */
-    fun builtinOrNull(context: Context, id: String): GeneratedPreset? =
-        builtins(context).firstOrNull { it.id == id }
-
     fun builtinOrNull(id: String): GeneratedPreset? =
         builtins().firstOrNull { it.id == id }
 
@@ -207,6 +279,7 @@ internal object PresetTemplateBuilder {
             arms = base?.arms.orEmpty(),
             frame = base?.frame ?: PresetFrame.DEFAULT,
             tagline = base?.tagline.orEmpty(),
+            taglineEn = base?.taglineEn.orEmpty(),
             icon = base?.icon.orEmpty(),
         )
     }
@@ -227,9 +300,24 @@ internal object PresetTemplateBuilder {
             }
             return emptyList()
         }
+        return loadFrom(AndroidAssetSource(context.assets), source, useCache = true)
+    }
+
+    /**
+     * 从任意资源源加载，并写入进程缓存（[useCache] 为 false 时不读不写，供测试直接验数据）。
+     *
+     * 缓存单位是"整个出厂清单"而不是单份：清单只在版本升级时变，单份缓存会让
+     * "某一份刚被修好、其余还是旧的"这种半新半旧状态在内存里存活。
+     */
+    internal fun loadFrom(
+        assets: PresetAssetSource,
+        source: String,
+        useCache: Boolean = false,
+    ): List<GeneratedPreset> {
+        if (useCache) cache?.let { return it }
         synchronized(loadLock) {
-            cache?.let { return it }
-            val loaded = runCatching { readAll(context.assets) }.getOrElse { throwable ->
+            if (useCache) cache?.let { return it }
+            val loaded = runCatching { readAll(assets) }.getOrElse { throwable ->
                 AndroidAgentLogger.warnThrottled("preset_asset_missing") {
                     "Preset assets failed: type=${throwable.safeLogType()} msg=${throwable.message}"
                 }
@@ -241,7 +329,10 @@ internal object PresetTemplateBuilder {
                 }
                 return emptyList()
             }
-            cache = loaded
+            if (useCache) {
+                cache = loaded
+                snapshot = loaded
+            }
             return loaded
         }
     }
@@ -251,7 +342,7 @@ internal object PresetTemplateBuilder {
      *
      * 整体（manifest 缺失 / schema 不认识 / 一个 id 都没有）才算失败——那时抛给 [load] 兜住。
      */
-    private fun readAll(assets: AssetManager): List<GeneratedPreset> {
+    private fun readAll(assets: PresetAssetSource): List<GeneratedPreset> {
         val manifest = JSONObject(readAsset(assets, "$ASSET_ROOT/$MANIFEST_FILE"))
         val schema = manifest.optInt("schema", -1)
         require(schema == SCHEMA) { "unsupported preset asset schema: $schema (expected $SCHEMA)" }
@@ -276,7 +367,7 @@ internal object PresetTemplateBuilder {
         return presets
     }
 
-    private fun readPreset(assets: AssetManager, id: String): GeneratedPreset {
+    private fun readPreset(assets: PresetAssetSource, id: String): GeneratedPreset {
         val root = "$ASSET_ROOT/$id"
         val meta = JSONObject(readAsset(assets, "$root/$META_FILE"))
         val spec = TemplateSpec(
@@ -321,12 +412,19 @@ internal object PresetTemplateBuilder {
                 assertion = frameJson.optString("assertion").trim(),
             ),
             tagline = meta.optString("tagline").trim(),
+            taglineEn = meta.optString("taglineEn").trim(),
             icon = meta.optString("icon").trim(),
         )
     }
 
-    private fun readAsset(assets: AssetManager, path: String): String =
-        assets.open(path).bufferedReader().use { it.readText() }
+    /**
+     * 读一个资产文件；读不到直接抛。
+     *
+     * 抛是有意的：调用方（[readAll] / [readPreset]）用 `runCatching` 把"这一份读坏"隔离成
+     * "只丢这一份"，这里静默返回空串反而会把"文件没了"伪装成"这一节是空的"。
+     */
+    private fun readAsset(assets: PresetAssetSource, path: String): String =
+        assets.read(path) ?: throw java.io.FileNotFoundException(path)
 
     /** `---` 独占一行即分隔；两侧空行去掉，臂正文内部的空行保留（续写骨架就靠它）。 */
     private fun splitArms(text: String): List<String> =

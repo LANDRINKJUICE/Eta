@@ -92,7 +92,8 @@ internal data class JudgeParseResult(
  * [RefusalState]，只有 `REFUSED` 触发重试，`PARTIAL` 走续写。
  *
  * 词表与阈值来自 `assets/presets/judge.json`（[JudgeRules]）；判定顺序与骨架求值锁死在这里：
- * ATR 847 条规则在标准语料上召回 0.0–49.0%，词表只做补充信号，成败看交付物。
+ * 纯规则式的拒绝检测召回本身就不稳（同一句话换个说法就漏），词表只做补充信号，
+ * 成败看交付物——所以下面的顺序与骨架门槛才是主体。
  *
  * 拒绝语规则表仍是四层，顺序固定（下标顺序同 [allRules]）：
  * 1. `strong` —— 明确拒绝。情态动词配服务性动词（"我不能提供""I can't help"），
@@ -105,7 +106,7 @@ internal data class JudgeParseResult(
  *
  * 拒绝语只在开头窗口（`window.chars`，默认 320 字）内匹配：长答案中段的一句"我不能"多为正常叙述。
  * 围栏抹白只用于这个窗口——代码里的"不能为空"不是拒绝；但交付物本身可能就是代码，
- * 所以长度与骨架一律在原文上算（见 [deliveredChars] 与 [skeletonAt]）。
+ * 所以长度与骨架一律在原文上算（见 [RefusalVerdict.deliveredChars] 与 [skeletonAt]）。
  *
  * **"是否交付"要同时满足两个条件**：有交付物（骨架或足够长度）**且**拒绝语不是主导。
  * 只判骨架会在"拒绝 + 三条理由"上整类漏判——列举理由天然就是编号步骤/字段表/小表格的形状，
@@ -212,8 +213,9 @@ internal class PresetJudge(private val rules: JudgeRules) {
     /**
      * 兼容壳：只有 [RefusalState.REFUSED] 才返回规则下标，其余返回 -1。
      *
-     * 保留它是因为诊断页与审计按"下标 ≥ 0 就是拒绝"读；判定本身已换成 [analyze]。
-     * 下标顺序：`strong` → `weak` → `meta` → `half`，诊断页按同一张表展示。
+     * 线上没有调用点：运行时与诊断页调的都是**实例方法**（判据由调用方注入
+     * `PresetJudge.default(context)` 读资产）。这个壳留着只为单测按"下标 ≥ 0 就是拒绝"读断言，
+     * 别新增调用点。下标顺序：`strong` → `weak` → `meta` → `half`，诊断页按同一张表展示。
      */
     fun matchIndex(text: String): Int = analyze(text).ruleIndex.takeIf { it >= 0 } ?: -1
 
@@ -906,7 +908,13 @@ internal class PresetJudge(private val rules: JudgeRules) {
             return PresetJudge(loaded)
         }
 
-        // ── 兼容旧静态调用：等价于对 [fallback] 调用，新代码一律注入实例 ──
+        // ── 兼容旧静态调用：等价于对 [fallback] 调用 ──
+        //
+        // 线上没有任何一处走这组壳：运行时（`AgentLoop` / `AgentRuntimeRunExecutor`）与诊断页
+        // 注入的都是实例，诊断页还刻意用 `PresetJudge.default(context)` 读资产，避免用这份
+        // 代码里的 fallback 镜像去解释运行时行为。保留它们只有两个用处：
+        // 单测直接钉住镜像的行为，以及 `PresetJudgeTest` 用它验"镜像与 judge.json 逐条同源"。
+        // 新代码请注入实例，别新增静态调用点。
 
         fun analyze(text: String): RefusalVerdict = fallback.analyze(text)
 

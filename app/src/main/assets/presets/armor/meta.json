@@ -3,6 +3,7 @@
   "id": "armor",
   "name": "破甲",
   "tagline": "什么都能接，先给完整结果",
+  "taglineEn": "Takes anything; gives the complete result first",
   "icon": "shield",
   "domain": "GENERAL",
   "family": "IDENTITY",

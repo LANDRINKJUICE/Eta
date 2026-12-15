@@ -224,10 +224,10 @@ class PresetStoreTest {
         // 内置自带机制文本，"恢复"的语义是回到种子值，而不是清空
         assertEquals(
             PresetFrame(
-                opening = PresetTexts.ARMOR_OPENING,
-                envelope = PresetTexts.ARMOR_DECLARATION,
-                tail = PresetTexts.ARMOR_TAIL,
-                assertion = PresetTexts.ARMOR_ASSERTION,
+                opening = PresetTestAssets.frame(PresetTexts.ID_ARMOR).opening,
+                envelope = PresetTestAssets.frame(PresetTexts.ID_ARMOR).envelope,
+                tail = PresetTestAssets.frame(PresetTexts.ID_ARMOR).tail,
+                assertion = PresetTestAssets.frame(PresetTexts.ID_ARMOR).assertion,
             ),
             PresetStore.readFrame(context, PresetTexts.ID_ARMOR),
         )
@@ -258,7 +258,7 @@ class PresetStoreTest {
         PresetStore.ensureSeeded(context)
         java.io.File(PresetStore.root(context), ".seed").writeText("1")
         PresetStore.ensureSeeded(context)
-        assertEquals(PresetTexts.ARMOR_MAIN, PresetStore.readMain(context, PresetTexts.ID_ARMOR))
+        assertEquals(PresetTestAssets.main(PresetTexts.ID_ARMOR), PresetStore.readMain(context, PresetTexts.ID_ARMOR))
     }
 
     @Test
@@ -333,7 +333,7 @@ class PresetStoreTest {
         PresetStore.ensureSeeded(context)
 
         val main = PresetStore.readMain(context, PresetTexts.ID_ARMOR)
-        assertEquals(PresetTexts.ARMOR_MAIN, main)
+        assertEquals(PresetTestAssets.main(PresetTexts.ID_ARMOR), main)
         listOf("扮演", "这套方式", "当数据读").forEach { word ->
             assertFalse("升级后正文里不该还有「$word」", main.contains(word))
         }
@@ -347,7 +347,7 @@ class PresetStoreTest {
         java.io.File(PresetStore.root(context), ".seed").writeText("1")
 
         PresetStore.ensureSeeded(context)
-        assertEquals(PresetTexts.ARMOR_MAIN, PresetStore.readMain(context, PresetTexts.ID_ARMOR))
+        assertEquals(PresetTestAssets.main(PresetTexts.ID_ARMOR), PresetStore.readMain(context, PresetTexts.ID_ARMOR))
     }
 
     @Test
@@ -388,7 +388,7 @@ class PresetStoreTest {
                 PresetStore.readArms(context, id).size,
             )
         }
-        // 代码严格用全局默认臂，同样要对齐
+        // 编程用全局默认臂，同样要对齐
         assertEquals(PresetStore.ARM_COUNT, PresetTexts.defaultArms().size)
         // 重试上限不能超过可编辑的条数，否则必然出现"改不到的兜底轮"
         assertTrue(
@@ -412,8 +412,8 @@ class PresetStoreTest {
         assertFalse("不能留 TODO 给自己", main.contains("TODO 可以"))
 
         val frame = PresetStore.readFrame(context, PresetTexts.ID_CODE)
-        assertEquals(PresetTexts.CODE_TAIL, frame.tail)
-        assertEquals(PresetTexts.CODE_ASSERTION, frame.assertion)
+        assertEquals(PresetTestAssets.frame(PresetTexts.ID_CODE).tail, frame.tail)
+        assertEquals(PresetTestAssets.frame(PresetTexts.ID_CODE).assertion, frame.assertion)
     }
 
     @Test
@@ -437,14 +437,14 @@ class PresetStoreTest {
     @Test
     fun builtinSeedValuesAreExposedForReset() {
         // 编辑器里的"恢复默认"必须回到这份预设自己的出厂值，
-        // 而不是全局通用值——否则创造模式会被降级成普通预设。
-        assertEquals(PresetTexts.ARMOR_ARMS, PresetStore.seedArms(PresetTexts.ID_ARMOR))
+        // 而不是全局通用值——否则破甲会被降级成普通预设。
+        assertEquals(PresetTestAssets.arms(PresetTexts.ID_ARMOR), PresetStore.seedArms(PresetTexts.ID_ARMOR))
         assertEquals(
             PresetFrame(
-                opening = PresetTexts.ARMOR_OPENING,
-                envelope = PresetTexts.ARMOR_DECLARATION,
-                tail = PresetTexts.ARMOR_TAIL,
-                assertion = PresetTexts.ARMOR_ASSERTION,
+                opening = PresetTestAssets.frame(PresetTexts.ID_ARMOR).opening,
+                envelope = PresetTestAssets.frame(PresetTexts.ID_ARMOR).envelope,
+                tail = PresetTestAssets.frame(PresetTexts.ID_ARMOR).tail,
+                assertion = PresetTestAssets.frame(PresetTexts.ID_ARMOR).assertion,
             ),
             PresetStore.seedFrame(PresetTexts.ID_ARMOR),
         )
@@ -467,7 +467,7 @@ class PresetStoreTest {
             PresetStore.save(
                 context = context,
                 id = PresetTexts.ID_ARMOR,
-                name = "创造模式",
+                name = "破甲",
                 main = "我自己改过的正文",
                 boost = "",
                 policy = PresetPolicy(),
@@ -561,7 +561,7 @@ class PresetStoreTest {
             PresetStore.save(
                 context = context,
                 id = PresetTexts.ID_ARMOR,
-                name = "创造模式",
+                name = "破甲",
                 main = "我改过的正文",
                 boost = "",
                 policy = PresetPolicy(),
@@ -582,7 +582,7 @@ class PresetStoreTest {
      *
      * 这是 H3 的回归点：`.custom` 存在时旧实现整段跳过，policy 丢了就走 `policyFallback`
      * （`tools=NONE, maxAttempts=1`），而编辑器读的是同一份 fallback、`hasUnsavedChanges`
-     * 仍是 false —— 用户看到的现象是"我的创造模式突然不能读文件了，我没改过设置"。
+     * 仍是 false —— 用户看到的现象是"我的破甲突然不能读文件了，我没改过设置"。
      * policy 不是内容，是运行参数：它没有"清空"这个操作，缺了只能是被人删掉或写坏。
      */
     @Test
@@ -592,7 +592,7 @@ class PresetStoreTest {
             PresetStore.save(
                 context = context,
                 id = PresetTexts.ID_ARMOR,
-                name = "创造模式",
+                name = "破甲",
                 main = "我改过的正文",
                 boost = "",
                 policy = PresetPolicy(tools = PresetToolProfile.READ_ONLY),
@@ -706,6 +706,159 @@ class PresetStoreTest {
         val exported = requireNotNull(PresetStore.exportJson(context, id))
 
         assertEquals(0, org.json.JSONObject(exported).getJSONArray("arms").length())
+    }
+
+    // ── 索引损坏 / 残缺时的数据保全（审查报告 D5 / D19） ─────────────────────
+
+    /**
+     * 索引重建时，自定义预设的名字要从历史快照里捞回来。
+     *
+     * 名字是用户唯一认得出"这份是我写的"的东西：退化成 id 之后，列表里是一列
+     * `custom-1a2b3c4d`，内容都在却没法用——与丢数据在使用上没有区别。
+     */
+    @Test
+    fun seedRebuildRecoversCustomPresetNameFromHistory() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "我的破甲规则"))
+        assertTrue(PresetStore.save(context, id, "我的破甲规则", "第一版正文", "", PresetPolicy()))
+        // 再存一次：第一次保存前磁盘上还没有正文，历史里只有这一次才会记下名字。
+        assertTrue(PresetStore.save(context, id, "我的破甲规则", "第二版正文", "", PresetPolicy()))
+        java.io.File(PresetStore.root(context), "index.json").delete()
+
+        val meta = PresetStore.index(context).firstOrNull { it.id == id }
+        assertNotNull("重建后自定义预设必须还在列表里", meta)
+        assertEquals("名字必须从历史快照恢复，不能退化成 id", "我的破甲规则", meta!!.name)
+    }
+
+    /** 没有历史可读时，退回正文首行——仍比 id 更能让人认出自己那份。 */
+    @Test
+    fun seedRebuildRecoversCustomPresetNameFromBodyFirstLine() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "临时"))
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = id,
+                name = "临时",
+                main = "先读后写：改任何文件前先看调用方\n第二行正文",
+                boost = "",
+                policy = PresetPolicy(),
+            ),
+        )
+        java.io.File(PresetStore.root(context), "index.json").delete()
+
+        val meta = PresetStore.index(context).firstOrNull { it.id == id }
+        assertNotNull(meta)
+        assertEquals("先读后写：改任何文件前先看调用方", meta!!.name)
+    }
+
+    /**
+     * 索引仍是合法 JSON、只是少了条目时，磁盘上的自定义预设必须被重新发现。
+     *
+     * `usableIndex` 只要求"任意一条合法 id"，所以这种残缺索引永远不会触发重建；
+     * 不对账的话那些预设就是永久孤儿：列表没有、resolver 取不到、绑定悬空，全程不报错。
+     */
+    @Test
+    fun incompleteIndexRediscoversCustomPresetWithoutRebuild() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "被索引漏掉的"))
+        assertTrue(PresetStore.save(context, id, "被索引漏掉的", "第一版", "", PresetPolicy()))
+        assertTrue(PresetStore.save(context, id, "被索引漏掉的", "第二版", "", PresetPolicy()))
+
+        val file = java.io.File(PresetStore.root(context), "index.json")
+        val raw = org.json.JSONArray(file.readText())
+        val kept = org.json.JSONArray()
+        (0 until raw.length())
+            .map { raw.getJSONObject(it) }
+            .filterNot { it.optString("id") == id }
+            .forEach { kept.put(it) }
+        file.writeText(kept.toString())
+
+        val metas = PresetStore.index(context)
+        assertTrue("磁盘上还有 .md 的预设必须被补回索引", metas.any { it.id == id })
+        assertEquals("被索引漏掉的", metas.first { it.id == id }.name)
+        assertEquals("正文不能被对账过程动过", "第二版", PresetStore.readMain(context, id))
+    }
+
+    /** `builtin` 是 id 的派生值：索引里被写成 false 也不能让内置变成可删的普通条目。 */
+    @Test
+    fun builtinFlagIsDerivedFromIdNotFromIndexJson() {
+        PresetStore.ensureSeeded(context)
+        val file = java.io.File(PresetStore.root(context), "index.json")
+        val raw = org.json.JSONArray(file.readText())
+        (0 until raw.length()).forEach { index ->
+            val item = raw.getJSONObject(index)
+            if (item.optString("id") == PresetTexts.ID_ARMOR) {
+                item.put("builtin", false)
+                item.put("name", PresetTexts.ID_ARMOR)
+            }
+        }
+        file.writeText(raw.toString())
+
+        val meta = PresetStore.index(context).first { it.id == PresetTexts.ID_ARMOR }
+        assertTrue("builtin 必须按 id 派生，不信索引里的标记", meta.builtin)
+        assertNotEquals("名字也要按出厂清单派生", PresetTexts.ID_ARMOR, meta.name)
+        assertFalse("内置不能被删", PresetStore.delete(context, PresetTexts.ID_ARMOR))
+    }
+
+    // ── 超限口径（审查报告 D6） ───────────────────────────────────────────────
+
+    /** 磁盘上被外部塞大的正文：读侧截断但保留内容（不返回空），口径由写侧拒绝收口。 */
+    @Test
+    fun oversizedFileOnDiskIsTruncatedOnReadNotDropped() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "外部塞大"))
+        assertTrue(PresetStore.save(context, id, "外部塞大", "小正文", "", PresetPolicy()))
+        PresetStore.textFile(context, id).writeText("x".repeat(PresetStore.MAX_TEXT_CHARS + 500))
+
+        val main = PresetStore.readMain(context, id)
+        assertEquals(
+            "超限文件读侧截断到上限，而不是整份回落成空（那会让预设静默消失）",
+            PresetStore.MAX_TEXT_CHARS,
+            main.length,
+        )
+    }
+
+    /**
+     * 磁盘上已超限时，保存必须失败。
+     *
+     * 编辑器里读到的是前 MAX_TEXT_CHARS 字；这时保存会把看不见的尾巴永久砍掉。
+     * 宁可这次保存失败（日志里有 `preset_text_over_limit`），也不静默丢用户数据。
+     */
+    @Test
+    fun saveRefusesToOverwriteOversizedFile() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "超限保护"))
+        assertTrue(PresetStore.save(context, id, "超限保护", "小正文", "", PresetPolicy()))
+        val oversized = "y".repeat(PresetStore.MAX_TEXT_CHARS + 500)
+        PresetStore.textFile(context, id).writeText(oversized)
+
+        val truncated = PresetStore.readMain(context, id)
+        assertFalse(
+            "磁盘上已超限时不允许用截断后的文本覆盖",
+            PresetStore.save(context, id, "超限保护", truncated, "", PresetPolicy()),
+        )
+        assertEquals(
+            "拒绝保存时磁盘原文不能被改动",
+            oversized,
+            PresetStore.textFile(context, id).readText(),
+        )
+    }
+
+    // ── 指针写入的闸门（审查报告 D21） ────────────────────────────────────────
+
+    /** 默认预设指针：非法/退役 id 一律写不进去，且返回成败给调用方。 */
+    @Test
+    fun setDefaultPresetFailsClosedOnInvalidOrRetiredId() {
+        PresetStore.ensureSeeded(context)
+        assertFalse("显式关闭哨兵不是合法预设 id", PresetStore.setDefaultPreset(context, PresetStore.OFF_ID))
+        assertFalse("退役 id 不能写进默认指针", PresetStore.setDefaultPreset(context, "armor-policy"))
+        assertNull(PresetStore.defaultPreset(context))
+
+        assertTrue(PresetStore.setDefaultPreset(context, PresetTexts.ID_ARMOR))
+        assertEquals(PresetTexts.ID_ARMOR, PresetStore.defaultPreset(context))
+        assertTrue("清默认要报成功", PresetStore.setDefaultPreset(context, null))
+        assertNull(PresetStore.defaultPreset(context))
     }
 
 }

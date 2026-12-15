@@ -15,7 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.preset.PresetStore
+import io.github.mangi.eta.ui.model.PresetEditorUi
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -76,6 +79,34 @@ internal fun PresetInlineHint(
 }
 
 /**
+ * "正在读盘"的一行。
+ *
+ * 存在的唯一理由是把"还没读到"和"一份都没有"分开画：两者以前都是空白，
+ * 于是每次进页面第一帧都会先闪一句空态文案。转圈 + 一句话，不占内容位置。
+ */
+@Composable
+internal fun PresetLoadingLine(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircularProgressIndicator(size = 18.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+    }
+}
+
+/**
  * 页内一次性提示。
  *
  * 之前用整张 Card 承载一行字，视觉上像多了一个分组；现在只占一行：色点 + 小字，
@@ -107,43 +138,42 @@ internal fun PresetNoticeLine(
     }
 }
 
+/** 超限提示：上限数字来自数据层常量，界面不另抄一份。 */
+@Composable
+internal fun presetOverLimitText(limit: Int, field: String? = null): String =
+    if (field == null) {
+        stringResource(R.string.preset_over_limit, limit)
+    } else {
+        stringResource(R.string.preset_over_limit_field, field, limit)
+    }
+
 /**
- * 顶栏下方的状态行：有未保存改动时才出现，跟着 Tab 一起常驻。
+ * 超限字段名：顶栏只有一句提示，不说清是哪个框，用户在机制 Tab 写超了也找不到源头。
  *
- * 保存按钮挪进顶栏以后，"现在到底存没存"必须另有一处说出来，
- * 否则用户点完保存只能靠自己记。
+ * 顺序与 [PresetEditorUi.overLimit] 的判定顺序一致，保证画出来的就是先被拦下的那个。
  */
 @Composable
-internal fun PresetStatusLine(
-    text: String,
-    isError: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .background(
-                    if (isError) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary,
-                    CircleShape,
-                ),
+internal fun presetOverLimitField(editor: PresetEditorUi): String? {
+    val max = PresetStore.MAX_TEXT_CHARS
+    return when {
+        editor.main.length > max -> stringResource(R.string.preset_field_main)
+        editor.boost.length > max -> stringResource(R.string.preset_field_boost)
+        editor.arms.any { it.length > max } -> stringResource(
+            presetArmLabelRes(editor.arms.indexOfFirst { it.length > max }.coerceAtLeast(0)),
         )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.footnote1,
-            color = if (isError) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
+        editor.frame.opening.length > max -> stringResource(R.string.preset_frame_opening)
+        editor.frame.envelope.length > max -> stringResource(R.string.preset_frame_envelope)
+        editor.frame.tail.length > max -> stringResource(R.string.preset_frame_tail)
+        editor.frame.assertion.length > max -> stringResource(R.string.preset_frame_assertion)
+        else -> null
     }
 }
 
-/** 超限提示：上限数字来自数据层常量，界面不另抄一份。 */
-@Composable
-internal fun presetOverLimitText(limit: Int): String =
-    stringResource(R.string.preset_over_limit, limit)
+/** 五条引导的标题资源：顺序与存储一致，顶栏报超限时也用它定位。 */
+internal fun presetArmLabelRes(index: Int): Int = when (index) {
+    0 -> R.string.preset_editor_arm1
+    1 -> R.string.preset_editor_arm2
+    2 -> R.string.preset_editor_arm3
+    3 -> R.string.preset_editor_arm4
+    else -> R.string.preset_editor_arm5
+}

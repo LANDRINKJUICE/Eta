@@ -21,6 +21,22 @@ internal enum class PresetToolProfile(val wireValue: String) {
             if (normalized.isNullOrBlank()) return ALL
             return entries.firstOrNull { it.wireValue == normalized } ?: NONE
         }
+
+        /**
+         * 严格解析：认不出返回 null，由调用方决定怎么处置。
+         *
+         * 与 [fromWire] 的分工是**失败方向**不同，不能合并：
+         * - [fromWire] 服务"读可能被写坏的落盘文件"——必须给一个值，认不出就朝最严的方向错；
+         * - 这一条服务"导入文件或模型刚传进来的值"——不认识就明说，不能静默收成某个档位，
+         *   那等于用户的工具权限被悄悄改掉。
+         *
+         * 抽出来是因为曾有两个调用点各写一遍 `entries.firstOrNull { it.wireValue == … }`
+         * （导入校验、`profile_update`），任一处漏改就会长出一条宽松路径。
+         */
+        fun parseStrict(value: String?): PresetToolProfile? {
+            val normalized = value?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+            return entries.firstOrNull { it.wireValue == normalized }
+        }
     }
 }
 
@@ -30,7 +46,13 @@ internal data class PresetPolicy(
     val refusalRetry: Boolean = false,
     val maxAttempts: Int = 4,
     val continueOnTruncation: Boolean = false,
-    /** 是否启用开头/收尾声明与尾部回执；关掉后只发正文与强化段。 */
+    /**
+     * 是否启用开头/收尾声明与尾部回执；关掉后只发正文与强化段。
+     *
+     * 注意与 [PresetFrame.envelope] 的区别：**这个**是开关，**那个**是收尾声明的正文。
+     * 同名字段分属两个类型是历史遗留（落盘键名都叫 `envelope`，改了要迁移），
+     * 调用处一律把布尔那个写成 `envelopeEnabled` 以免读错（见 [PresetTexts.injectedMain]）。
+     */
     val envelope: Boolean = true,
     /**
      * 是否在每轮用户输入末尾追加临场重申。
@@ -59,6 +81,12 @@ internal data class PresetPolicy(
  * 这三段决定"约束力从哪来"，也是唯一需要用户能改的机制层；改坏了可以一键恢复默认。
  */
 internal data class PresetFrame(
+    /**
+     * 收尾声明：正文之后的一句话。
+     *
+     * 与 [PresetPolicy.envelope] 分属两个类型：那个是"要不要发这一段"的开关，
+     * 这个是"这一段说什么"的正文。留空表示用 [PresetTexts.DEFAULT_ENVELOPE]。
+     */
     val envelope: String = "",
     val tail: String = "",
     val assertion: String = "",
@@ -88,7 +116,7 @@ internal data class PresetMeta(
      * 内置预设是否被改过（存在 `.custom` 标记）。
      *
      * 改过的内置不再跟随 `SEED_VERSION` 升级——这是有意的（不能把用户的正文冲掉），
-     * 但必须在界面上说出来，否则用户永远不知道自己的创造模式收不到后续改进。
+     * 但必须在界面上说出来，否则用户永远不知道自己的破甲收不到后续改进。
      */
     val customized: Boolean = false,
     /**
@@ -99,6 +127,13 @@ internal data class PresetMeta(
      * 与"加目录即加预设"直接冲突。
      */
     val tagline: String = "",
+    /**
+     * 英文界面的副标题。
+     *
+     * 只给 locale 选择用：`tagline` 是资产里的中文原文，英文界面直接显示它会中英混排。
+     * 自定义预设与旧资产没有这一项，界面回落到 [tagline]。
+     */
+    val taglineEn: String = "",
     /** 图标名（`shield` / `code` / `generic`）；未知名字由界面回落通用图标，不抛。 */
     val icon: String = "",
 )
@@ -121,7 +156,7 @@ internal data class PresetRun(
      * 回落顺序：用户/内置存下来的那条 → **该预设自己的出厂文案** → 全局兜底句。
      * 中间那一层不能省：`arms.json` 缺失或读坏时 `arms` 是空表，
      * 直接掉到全局兜底会让同一个内置预设因为"文件在不在"注入不同的引导
-     * （例如创造模式第 5 臂退到最小一段，兜底句却是通用域那句直给）。
+     * （例如破甲第 5 臂退到最小一段，兜底句却是通用域那句直给）。
      *
      * 最后那层兜底句**按域取**：本类型没有域字段（结构红线，不能加），
      * 域由 [PresetTexts.domainOf] 从 id 反查；非内置一律通用域。

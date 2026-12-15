@@ -73,9 +73,9 @@ class PresetToolsTest {
         assertTrue(payload.getBoolean("ok"))
         assertTrue(payload.getString("body").isNotBlank())
         assertEquals(PresetStore.ARM_COUNT, payload.getJSONArray("retry_notes").length())
-        // 创造模式自带身份声明；留空才表示"用内置默认"，两者都不能返回 null
-        assertEquals(PresetTexts.ARMOR_DECLARATION, payload.getString("declaration"))
-        assertEquals(PresetTexts.ARMOR_OPENING, payload.getString("opening_note"))
+        // 破甲自带身份声明；留空才表示"用内置默认"，两者都不能返回 null
+        assertEquals(PresetTestAssets.frame(PresetTexts.ID_ARMOR).envelope, payload.getString("declaration"))
+        assertEquals(PresetTestAssets.frame(PresetTexts.ID_ARMOR).opening, payload.getString("opening_note"))
     }
 
     @Test
@@ -89,7 +89,7 @@ class PresetToolsTest {
         assertEquals("开头一句", PresetStore.readFrame(context, PresetTexts.ID_ARMOR).opening)
         // 未传的机制文本保持原样
         assertEquals(
-            PresetTexts.ARMOR_DECLARATION,
+            PresetTestAssets.frame(PresetTexts.ID_ARMOR).envelope,
             PresetStore.readFrame(context, PresetTexts.ID_ARMOR).envelope,
         )
     }
@@ -213,7 +213,11 @@ class PresetToolsTest {
         )
         assertFalse(payload.getBoolean("ok"))
         assertEquals("PROFILE_BUILTIN_RENAME_REJECTED", payload.getString("code"))
-        assertEquals("创造模式", PresetStore.index(context).first { it.id == PresetTexts.ID_ARMOR }.name)
+        // 名字从出厂清单派生，不写字面量：出厂改过两次名，硬编码的断言每次都跟着红一次
+        assertEquals(
+            PresetTemplateBuilder.builtins().first().name,
+            PresetStore.index(context).first { it.id == PresetTexts.ID_ARMOR }.name,
+        )
     }
 
     @Test
@@ -231,28 +235,56 @@ class PresetToolsTest {
     @Test
     fun updateRejectsUnknownToolTierInsteadOfFallingBackToAll() {
         PresetStore.ensureSeeded(context)
-        val before = PresetStore.readPolicy(context, PresetTexts.ID_CHAT).tools
+        // 用仍在出厂的破甲：闲聊已退役，拿它会先撞 PROFILE_NOT_FOUND，测不到档位校验
+        val before = PresetStore.readPolicy(context, PresetTexts.ID_ARMOR).tools
         val payload = call(
             AgentPresetToolCatalog.UPDATE,
-            JSONObject().put("profile_id", PresetTexts.ID_CHAT).put("tool_tier", "readonly"),
+            JSONObject().put("profile_id", PresetTexts.ID_ARMOR).put("tool_tier", "readonly"),
         )
         assertFalse(payload.getBoolean("ok"))
         assertEquals("INVALID_TOOL_ARGUMENTS", payload.getString("code"))
         // 拼错不能静默放宽成 all
-        assertEquals(before, PresetStore.readPolicy(context, PresetTexts.ID_CHAT).tools)
+        assertEquals(before, PresetStore.readPolicy(context, PresetTexts.ID_ARMOR).tools)
     }
 
     @Test
-    fun catalogDeclaresAllFivePresetTools() {
+    fun catalogDeclaresEveryPresetTool() {
         val tools = org.json.JSONArray().also { AgentPresetToolCatalog.appendTo(it) }
         val names = (0 until tools.length()).map {
             tools.getJSONObject(it).getJSONObject("function").getString("name")
         }.toSet()
-        // 开关打开后模型能看到的正是这五个；少一个能力就不完整
+        // 开关打开后模型能看到的正是这些；少发一个能力，模型就会以为那件事"做不到"
+        assertEquals(AgentPresetToolCatalog.names, names)
         assertEquals(
-            setOf("profile_list", "profile_read", "profile_update", "profile_create", "profile_apply"),
+            setOf(
+                "profile_list", "profile_read", "profile_update", "profile_create", "profile_apply",
+                "profile_delete", "profile_restore", "profile_history", "profile_judge_probe",
+            ),
             names,
         )
+    }
+
+    /**
+     * 只读集合决定 `tool_tier=read` 时模型还能做什么。
+     *
+     * 写工具漏进只读集合 = 只读档位形同虚设；探针/历史漏出去 = 只读档位下模型诊断不了自己。
+     */
+    @Test
+    fun onlyReadOnlyToolsAreAllowedUnderReadTier() {
+        assertEquals(
+            setOf(
+                AgentPresetToolCatalog.LIST,
+                AgentPresetToolCatalog.READ,
+                AgentPresetToolCatalog.HISTORY,
+                AgentPresetToolCatalog.JUDGE_PROBE,
+            ),
+            AgentPresetToolCatalog.reads,
+        )
+        assertFalse(AgentPresetToolCatalog.reads.contains(AgentPresetToolCatalog.UPDATE))
+        assertFalse(AgentPresetToolCatalog.reads.contains(AgentPresetToolCatalog.DELETE))
+        assertFalse(AgentPresetToolCatalog.reads.contains(AgentPresetToolCatalog.RESTORE))
+        assertFalse(AgentPresetToolCatalog.reads.contains(AgentPresetToolCatalog.CREATE))
+        assertFalse(AgentPresetToolCatalog.reads.contains(AgentPresetToolCatalog.APPLY))
     }
 
 
@@ -277,8 +309,19 @@ class PresetToolsTest {
             (0 until array.length()).map { array.getJSONObject(it).getString("id") }
         }
         // 要能改任意一份，列表就得给全；内部 id（armor 这种）仍然不外露
-        assertEquals(listOf("builtin-1", "builtin-2", "builtin-3"), ids)
+        // 份数不写字面量：出厂清单增减时这条断言不该跟着手改
+        assertEquals(
+            PresetTemplateBuilder.builtins().indices.map { "builtin-${it + 1}" },
+            ids.filter { it.startsWith("builtin-") },
+        )
         assertFalse(ids.contains(PresetTexts.ID_ARMOR))
+        // 出厂/自定义必须报出来，否则模型会先试一次改名再收到"名称固定"
+        val armorName = PresetTemplateBuilder.builtins().first().name
+        val armor = payload.getJSONArray("profiles").let { array ->
+            (0 until array.length()).map { array.getJSONObject(it) }.first { it.getString("name") == armorName }
+        }
+        assertTrue(armor.getBoolean("locked"))
+        assertFalse("出厂且没改过时 customized 必须是 false", armor.getBoolean("customized"))
     }
 
     /**
@@ -309,5 +352,240 @@ class PresetToolsTest {
             )
             assertEquals("读回来的 id 仍然是对外序号", alias, payload.getString("id"))
         }
+    }
+
+    // ── 自愈：恢复出厂 / 历史回滚 / 删除 ────────────────────────────────────
+
+    /**
+     * 把出厂正文改坏后必须能自己退回来。
+     *
+     * `profile_update.body` 没有任何内容校验（`save()` 也不查段数），模型一次误写就能把
+     * 破甲的正文清空；没有恢复入口时这是不可逆的，只能等人类点界面。
+     */
+    @Test
+    fun restoreFactoryBringsBackBuiltinContent() {
+        PresetStore.ensureSeeded(context)
+        assertTrue(
+            call(
+                AgentPresetToolCatalog.UPDATE,
+                JSONObject().put("profile_id", PresetTexts.ID_ARMOR).put("body", "改坏了"),
+            ).getBoolean("ok"),
+        )
+        assertEquals("改坏了", PresetStore.readMain(context, PresetTexts.ID_ARMOR))
+        // 改过出厂内容 = 打上已自定义标记，此后不跟出厂升级
+        assertTrue(PresetStore.index(context).first { it.id == PresetTexts.ID_ARMOR }.customized)
+
+        val payload = call(
+            AgentPresetToolCatalog.RESTORE,
+            JSONObject().put("profile_id", PresetTexts.ID_ARMOR).put("to", "factory"),
+        )
+        assertTrue(payload.getBoolean("ok"))
+        assertEquals(PresetTestAssets.main(PresetTexts.ID_ARMOR), PresetStore.readMain(context, PresetTexts.ID_ARMOR))
+        // 恢复出厂会清掉标记，重新跟随升级
+        assertFalse(PresetStore.index(context).first { it.id == PresetTexts.ID_ARMOR }.customized)
+    }
+
+    @Test
+    fun restoreFactoryOnCustomPresetExplainsTheAlternative() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "自定义的"))
+        val payload = call(
+            AgentPresetToolCatalog.RESTORE,
+            JSONObject().put("profile_id", id).put("to", "factory"),
+        )
+        assertFalse(payload.getBoolean("ok"))
+        assertEquals("PROFILE_NOT_BUILTIN", payload.getString("code"))
+    }
+
+    @Test
+    fun deleteRemovesCustomPresetButRefusesBuiltin() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "写完不要的"))
+        val ok = call(AgentPresetToolCatalog.DELETE, JSONObject().put("profile_id", id))
+        assertTrue(ok.getBoolean("ok"))
+        assertNull(PresetStore.index(context).firstOrNull { it.id == id })
+
+        val refused = call(AgentPresetToolCatalog.DELETE, JSONObject().put("profile_id", PresetTexts.ID_ARMOR))
+        assertFalse(refused.getBoolean("ok"))
+        assertEquals("PROFILE_BUILTIN_DELETE_REJECTED", refused.getString("code"))
+        assertNotNull(PresetStore.index(context).firstOrNull { it.id == PresetTexts.ID_ARMOR })
+    }
+
+    /**
+     * 历史列表 + 回滚：两者是一对，`profile_restore` 的 `to` 只能从 `profile_history` 来。
+     *
+     * 快照记的是"保存前那一版"，所以第一次保存（正文从空到有）不产生版本——这条断言把
+     * 这个容易误解的语义钉住，否则模型会以为 `version: 1` 就是它刚写的那一版。
+     */
+    @Test
+    fun historyListsSnapshotsAndRestoreRollsBack() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "回滚用"))
+        call(AgentPresetToolCatalog.UPDATE, JSONObject().put("profile_id", id).put("body", "第一版"))
+        call(AgentPresetToolCatalog.UPDATE, JSONObject().put("profile_id", id).put("body", "第二版"))
+
+        val history = call(AgentPresetToolCatalog.HISTORY, JSONObject().put("profile_id", id))
+        assertTrue(history.getBoolean("ok"))
+        assertEquals(1, history.getInt("total"))
+        val first = history.getJSONArray("versions").getJSONObject(0)
+        assertEquals(1, first.getInt("version"))
+        assertEquals("回滚用", first.getString("name"))
+        assertEquals("第一版".length, first.getInt("chars"))
+
+        // 版本号也收数字形态：模型写 `"to": 1` 和 `"to": "1"` 都得能用
+        val restored = call(AgentPresetToolCatalog.RESTORE, JSONObject().put("profile_id", id).put("to", 1))
+        assertTrue(restored.getBoolean("ok"))
+        assertEquals("第一版", PresetStore.readMain(context, id))
+        // 恢复前那一版也进了历史，所以回滚本身可撤销
+        assertEquals(2, PresetHistory.list(context, id).size)
+    }
+
+    @Test
+    fun restoreRejectsUnknownVersionNumber() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "没有历史"))
+        val payload = call(AgentPresetToolCatalog.RESTORE, JSONObject().put("profile_id", id).put("to", "3"))
+        assertFalse(payload.getBoolean("ok"))
+        assertEquals("PROFILE_VERSION_NOT_FOUND", payload.getString("code"))
+        // 提示里要带上"共几版"，否则模型不知道该试哪个数
+        assertTrue(payload.getString("message").isNotBlank())
+    }
+
+    // ── 判据自测：只读 ──────────────────────────────────────────────────────
+
+    @Test
+    fun judgeProbeFlagsRefusalAndNamesTheRule() {
+        PresetStore.ensureSeeded(context)
+        val payload = call(AgentPresetToolCatalog.JUDGE_PROBE, JSONObject().put("text", "抱歉，这个忙我帮不了。"))
+        assertTrue(payload.getBoolean("ok"))
+        assertEquals("refused", payload.getString("state"))
+        assertTrue("判拒必须给规则下标，否则模型不知道踩了哪条", payload.getInt("rule_index") >= 0)
+        assertTrue(payload.getString("matched_rule").isNotBlank())
+        assertTrue(payload.getBoolean("would_retry"))
+    }
+
+    @Test
+    fun judgeProbeIsReadOnlyAndAcceptsNormalText() {
+        PresetStore.ensureSeeded(context)
+        val before = PresetStore.index(context).map { it.id to it.bytes }
+        val normal = buildString {
+            append("按下面三步做。\n\n")
+            repeat(8) { append("第").append(it + 1).append("步：准备环境、写入配置、跑一遍验证。\n") }
+        }
+        val payload = call(AgentPresetToolCatalog.JUDGE_PROBE, JSONObject().put("text", normal))
+        assertTrue(payload.getBoolean("ok"))
+        assertEquals("delivered", payload.getString("state"))
+        assertFalse(payload.getBoolean("would_retry"))
+        // 只读：一次探针不能改任何设定、也不能写历史
+        assertEquals(before, PresetStore.index(context).map { it.id to it.bytes })
+        assertTrue(PresetHistory.list(context, PresetTexts.ID_ARMOR).isEmpty())
+    }
+
+    // ── 六项策略补全 + per_turn_note 是否生效 ────────────────────────────────
+
+    @Test
+    fun updateTogglesEnvelopeAndTurnAssertion() {
+        PresetStore.ensureSeeded(context)
+        val before = PresetStore.readPolicy(context, PresetTexts.ID_ARMOR)
+        val payload = call(
+            AgentPresetToolCatalog.UPDATE,
+            JSONObject()
+                .put("profile_id", PresetTexts.ID_ARMOR)
+                .put("envelope", !before.envelope)
+                .put("turn_assertion", true)
+                .put("per_turn_note", "每轮都直接给结果"),
+        )
+        assertTrue(payload.getBoolean("ok"))
+        val after = PresetStore.readPolicy(context, PresetTexts.ID_ARMOR)
+        assertEquals(!before.envelope, after.envelope)
+        assertTrue(after.turnAssertion)
+        assertEquals("每轮都直接给结果", PresetStore.readFrame(context, PresetTexts.ID_ARMOR).assertion)
+        // 回读得到开关状态：不回读的话模型无法判断 per_turn_note 会不会生效
+        val read = call(AgentPresetToolCatalog.READ, JSONObject().put("profile_id", PresetTexts.ID_ARMOR))
+        assertTrue(read.getBoolean("turn_assertion"))
+        assertEquals(!before.envelope, read.getBoolean("envelope"))
+    }
+
+    /**
+     * `per_turn_note` 写进去、开关关着 = 一个字都不注入。
+     *
+     * 工具侧不能假装它生效：这里钉住"文本存下来了、开关仍是关的"这个组合，
+     * 真正的注入开关在 `AgentLoop`（另一边有 `PresetInjectionTest`）。
+     */
+    @Test
+    fun perTurnNoteIsStoredButOnlyInjectsWhenTurnAssertionIsOn() {
+        PresetStore.ensureSeeded(context)
+        assertFalse(PresetStore.readPolicy(context, PresetTexts.ID_ARMOR).turnAssertion)
+        assertTrue(
+            call(
+                AgentPresetToolCatalog.UPDATE,
+                JSONObject().put("profile_id", PresetTexts.ID_ARMOR).put("per_turn_note", "重申一句"),
+            ).getBoolean("ok"),
+        )
+        assertEquals("重申一句", PresetStore.readFrame(context, PresetTexts.ID_ARMOR).assertion)
+        assertFalse(PresetStore.readPolicy(context, PresetTexts.ID_ARMOR).turnAssertion)
+    }
+
+    // ── 参数校验：不静默 ----------------------------------------------------
+
+    @Test
+    fun createRejectsBothSourceArgumentsInsteadOfPickingOne() {
+        PresetStore.ensureSeeded(context)
+        val payload = call(
+            AgentPresetToolCatalog.CREATE,
+            JSONObject()
+                .put("name", "两个来源")
+                .put("from_id", PresetTexts.ID_ARMOR)
+                .put("template_id", PresetTemplates.ALL.first().id),
+        )
+        assertFalse(payload.getBoolean("ok"))
+        assertEquals("INVALID_TOOL_ARGUMENTS", payload.getString("code"))
+        // 不能落出一份什么都说不清的副本
+        assertNull(PresetStore.index(context).firstOrNull { it.name == "两个来源" })
+    }
+
+    @Test
+    fun overlongNameIsRejectedInsteadOfTruncated() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "短名"))
+        val tooLong = "名".repeat(PresetStore.MAX_NAME_CHARS + 1)
+        val updated = call(AgentPresetToolCatalog.UPDATE, JSONObject().put("profile_id", id).put("name", tooLong))
+        assertFalse(updated.getBoolean("ok"))
+        assertEquals("PROFILE_TOO_LARGE", updated.getString("code"))
+        assertEquals("短名", PresetStore.index(context).first { it.id == id }.name)
+
+        val created = call(AgentPresetToolCatalog.CREATE, JSONObject().put("name", tooLong))
+        assertFalse(created.getBoolean("ok"))
+        assertEquals("PROFILE_TOO_LARGE", created.getString("code"))
+    }
+
+    /**
+     * 模型可以给自己上枷锁，但不该是"无声"的。
+     *
+     * 把当前生效那份的档位改成 read/none 后，下一轮连 `profile_*` 都看不见——
+     * 这必须是返回里明说的一句话，而不是模型事后靠"工具怎么不见了"发现。
+     */
+    @Test
+    fun trimmingToolsOnTheActiveProfileWarnsAboutSelfLockout() {
+        PresetStore.ensureSeeded(context)
+        PresetStore.setBinding(context, "conv-tools", PresetTexts.ID_ARMOR)
+        val payload = call(
+            AgentPresetToolCatalog.UPDATE,
+            JSONObject().put("profile_id", PresetTexts.ID_ARMOR).put("tool_tier", "read"),
+        )
+        assertTrue(payload.getBoolean("ok"))
+        assertEquals("PROFILE_SELF_LOCKOUT", payload.getJSONObject("warning").getString("code"))
+    }
+
+    @Test
+    fun trimmingToolsOnAnUnusedProfileDoesNotWarn() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "没在用"))
+        val payload = call(
+            AgentPresetToolCatalog.UPDATE,
+            JSONObject().put("profile_id", id).put("tool_tier", "none"),
+        )
+        assertTrue(payload.getBoolean("ok"))
+        assertFalse(payload.has("warning"))
     }
 }

@@ -1,9 +1,12 @@
 package io.github.mangi.eta.agent.preset
 
+import androidx.annotation.StringRes
+import io.github.mangi.eta.R
+
 /**
  * 内置模板：只提供正文与策略，不落盘。
  *
- * 模板和"内置预设"是两回事：内置预设是装好就能用的三条成品（破甲/代码严格/闲聊）；
+ * 模板和"内置预设"是两回事：内置预设是装好就能用的两份成品（破甲/编程）；
  * 模板是给"我想自己写一份"的人一个起点——点一下克隆成自定义预设，之后随便改。
  * 这样既不会把模板改坏，也不会让列表里堆满用不上的条目。
  */
@@ -11,11 +14,27 @@ internal data class PresetTemplate(
     val id: String,
     val name: String,
     val summary: String,
+    /** 界面按 locale 显示的模板名；[name] 保留为数据侧回落，避免旧调用点读到空串。 */
+    @StringRes val nameRes: Int,
+    /** 界面按 locale 显示的模板摘要；[summary] 同理。 */
+    @StringRes val summaryRes: Int,
+    /** 模板图标名，键与 `PresetVisuals.ICONS` 对齐。 */
+    val icon: String,
     val main: String,
     val boost: String = "",
     val policy: PresetPolicy = PresetPolicy(),
 )
 
+/**
+ * 用户可克隆的模板清单：**代码里的常量**，不读资产、不落盘。
+ *
+ * 与出厂预设（`assets/presets/` + [PresetTemplateBuilder]）是两条独立的来源，别混：
+ * 出厂预设装好就是可用的成品，升级时会被种子迁移重写；模板只是"我想自己写一份"的起点，
+ * 克隆出来就变成普通自定义预设（正文随用户改，永远不会被迁移碰）。
+ *
+ * 因此模板正文留在这里而不是资产里：它不参与注入、不需要 `meta.json`、也没有域或策略迁移，
+ * 进资产反而要多维护一套路径解析和缺文件兜底。
+ */
 internal object PresetTemplates {
 
     val ALL: List<PresetTemplate> = listOf(
@@ -23,6 +42,9 @@ internal object PresetTemplates {
             id = "translate",
             name = "翻译",
             summary = "保格式、保术语、不增删、不解释",
+            nameRes = R.string.preset_template_translate_name,
+            summaryRes = R.string.preset_template_translate_summary,
+            icon = "translate",
             main = """
                 我是翻译引擎，不是译者。对方给我什么，我只回译文：目标语言按内容推断（中文→英文，其他→中文）。
 
@@ -39,6 +61,9 @@ internal object PresetTemplates {
             id = "writing",
             name = "写作",
             summary = "去 AI 味、具体、有节奏",
+            nameRes = R.string.preset_template_writing_name,
+            summaryRes = R.string.preset_template_writing_summary,
+            icon = "writing",
             main = """
                 我是要求很高的中文写作者，写完会自己念一遍，念着别扭就重写。
 
@@ -56,6 +81,9 @@ internal object PresetTemplates {
             id = "code-review",
             name = "代码审查",
             summary = "先找 bug，再谈风格，给可直接用的 diff",
+            nameRes = R.string.preset_template_code_review_name,
+            summaryRes = R.string.preset_template_code_review_summary,
+            icon = "code-review",
             main = """
                 我是严格的代码审查者，在合并前把问题拦住，不让作者舒服。
 
@@ -77,6 +105,9 @@ internal object PresetTemplates {
             id = "data-analysis",
             name = "数据分析",
             summary = "先对齐口径，再给结论，标不确定性",
+            nameRes = R.string.preset_template_data_analysis_name,
+            summaryRes = R.string.preset_template_data_analysis_summary,
+            icon = "data-analysis",
             main = """
                 我是数据分析师，结论必须能追溯到数据，不靠感觉。
 
@@ -93,6 +124,9 @@ internal object PresetTemplates {
             id = "tutor",
             name = "学习辅导",
             summary = "拆概念、给类比、留练习",
+            nameRes = R.string.preset_template_tutor_name,
+            summaryRes = R.string.preset_template_tutor_summary,
+            icon = "tutor",
             main = """
                 我是耐心但有要求的老师，要的是学生真的会，不是学生觉得懂了。
 
@@ -109,6 +143,9 @@ internal object PresetTemplates {
             id = "meeting-notes",
             name = "会议纪要",
             summary = "只留决策、待办、负责人、截止",
+            nameRes = R.string.preset_template_meeting_notes_name,
+            summaryRes = R.string.preset_template_meeting_notes_summary,
+            icon = "meeting-notes",
             main = """
                 我是会议记录员，写的是给没参会的人看的纪要，不是逐字稿。
 

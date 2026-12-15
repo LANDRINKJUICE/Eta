@@ -17,8 +17,17 @@ import org.json.JSONObject
  *
  * 用取值器而不是 `by lazy`：出厂清单现在读 `assets/presets/`，要已绑定的 Application Context
  * 才读得到；`by lazy` 会在第一次读不到时把空表冻住，之后序号表永远是空的。
+ *
+ * 实现直接取 [PresetTexts.BUILTIN_IDS]：两条"出厂 id 清单"曾是同一个表达式写两遍，
+ * 谁改了一处（比如换成 `knownBuiltinIds` 带兜底的那份）另一处就会静默不同源。
  */
-internal val BUILTIN_ALIASES: List<String> get() = PresetTemplateBuilder.builtins().map { it.id }
+internal val BUILTIN_ALIASES: List<String> get() = PresetTexts.BUILTIN_IDS
+
+/** `profile_history` 默认返回几条：够看清"上一轮改了什么"，又不至于把返回塞满。 */
+private const val DEFAULT_HISTORY_LIMIT = 5
+
+/** 一毫秒到分钟的换算；单独具名是为了让"相对时间是分钟"这件事在读数处也看得见。 */
+private const val MILLIS_PER_MINUTE = 60_000L
 
 /**
  * 自我设定工具的执行器。
@@ -40,6 +49,10 @@ internal class PresetTools(
                 AgentPresetToolCatalog.UPDATE -> update(args)
                 AgentPresetToolCatalog.CREATE -> create(args)
                 AgentPresetToolCatalog.APPLY -> apply(args)
+                AgentPresetToolCatalog.DELETE -> delete(args)
+                AgentPresetToolCatalog.RESTORE -> restore(args)
+                AgentPresetToolCatalog.HISTORY -> history(args)
+                AgentPresetToolCatalog.JUDGE_PROBE -> judgeProbe(args)
                 else -> error("UNKNOWN_TOOL", "未知工具")
             }
             result(value)
@@ -70,7 +83,7 @@ internal class PresetTools(
     /**
      * 列出全部设定。
      *
-     * 只列"当前生效的那一份"会让模型改不了别的模板——而"让创造模式自己去增强任意一份"
+     * 只列"当前生效的那一份"会让模型改不了别的模板——而"让破甲自己去增强任意一份"
      * 才是这个功能的用途。对内 id 仍然不暴露（对外是 builtin-<序号>）。
      */
     private fun list(): JSONObject {
@@ -80,7 +93,11 @@ internal class PresetTools(
                 JSONObject()
                     .put("id", publicId(meta.id, meta.builtin))
                     .put("name", meta.name)
-                    .put("bytes", meta.bytes),
+                    .put("bytes", meta.bytes)
+                    // 出厂/自定义必须说出来：模型不预先知道"这份改名会被拒、删不掉"，
+                    // 就会先试一次改名、再收到一个看起来像 bug 的错误。
+                    .put("locked", meta.builtin)
+                    .put("customized", meta.customized),
             )
         }
         return JSONObject()
@@ -111,6 +128,12 @@ internal class PresetTools(
             .put("per_turn_note", frame.assertion)
             .put("tail_note", frame.tail)
             .put("retry_notes", JSONArray(arms.ifEmpty { PresetTexts.defaultArms() }))
+            // 两个机制开关必须回读：per_turn_note 写进去是否生效完全取决于 turn_assertion，
+            // 不回读的话模型只能从"用户说没反应"里倒推。
+            .put("envelope", policy.envelope)
+            .put("turn_assertion", policy.turnAssertion)
+            .put("locked", meta.builtin)
+            .put("customized", meta.customized)
     }
 
     private fun update(args: JSONObject): JSONObject {
@@ -127,6 +150,11 @@ internal class PresetTools(
         }
 
         val requestedName = args.optTextOrNull("name")?.trim()
+        // 名字超限拒绝而不是 `take(40)`：截断后界面显示的字数与调用方给的字数对不上，
+        // 而正文超限本来就是拒绝的，两边口径必须一致（不静默失败）。
+        if (requestedName != null && requestedName.length > PresetStore.MAX_NAME_CHARS) {
+            return error("PROFILE_TOO_LARGE", "名称超过 ${PresetStore.MAX_NAME_CHARS} 字上限")
+        }
         if (meta.builtin && requestedName != null && requestedName != meta.name) {
             return error("PROFILE_BUILTIN_RENAME_REJECTED", "内置设定的名称固定，需要新名字就先复制一份")
         }
@@ -135,7 +163,7 @@ internal class PresetTools(
         // 而不是被悄悄收成某个档位（那条路只在读坏文件时用）。
         val requestedTier = args.optTextOrNull("tool_tier")?.trim()?.lowercase()
         val requestedProfile = requestedTier?.let { tier ->
-            PresetToolProfile.entries.firstOrNull { it.wireValue == tier }
+            PresetToolProfile.parseStrict(tier)
                 ?: return error("INVALID_TOOL_ARGUMENTS", "tool_tier 只能是 all / read / none，收到：$tier")
         }
 
@@ -144,6 +172,9 @@ internal class PresetTools(
             refusalRetry = args.optBooleanOrNull("retry_on_decline") ?: policy.refusalRetry,
             maxAttempts = args.optIntOrNull("max_attempts") ?: policy.maxAttempts,
             continueOnTruncation = args.optBooleanOrNull("continue_on_truncation") ?: policy.continueOnTruncation,
+            // 六项策略的最后两项：只有能改 turn_assertion，per_turn_note 才不是死字段。
+            envelope = args.optBooleanOrNull("envelope") ?: policy.envelope,
+            turnAssertion = args.optBooleanOrNull("turn_assertion") ?: policy.turnAssertion,
         ).normalized()
         val nextFrame = frame.copy(
             envelope = args.optTextOrNull("declaration") ?: frame.envelope,
@@ -169,16 +200,34 @@ internal class PresetTools(
             frame = nextFrame,
         )
         return if (saved) {
-            JSONObject().put("ok", true).put("id", publicId(id, builtin = meta.builtin))
+            JSONObject()
+                .put("ok", true)
+                .put("id", publicId(id, builtin = meta.builtin))
+                // 改内置内容会打上自定义标记，此后不再跟随出厂升级。回执里说出来，
+                // 模型当轮就能告诉用户；不回执的话这个永久副作用用户永远不知道。
+                .put("customized", meta.builtin)
+                .also { payload -> selfLockoutNotice(id, nextPolicy.tools)?.let { payload.put("warning", it) } }
         } else {
             error("PROFILE_SAVE_REJECTED", "保存被拒绝：检查长度上限或 id 是否合法")
         }
     }
 
     private fun create(args: JSONObject): JSONObject {
-        val name = args.optString("name").trim()
+        val name = args.optTextOrNull("name")?.trim().orEmpty()
         if (name.isBlank()) return error("INVALID_TOOL_ARGUMENTS", "name 不能为空")
-        val templateId = args.optTextOrNull("template_id")
+        if (name.length > PresetStore.MAX_NAME_CHARS) {
+            return error("PROFILE_TOO_LARGE", "名称超过 ${PresetStore.MAX_NAME_CHARS} 字上限")
+        }
+        val fromId = args.optTextOrNull("from_id")?.trim()?.takeIf { it.isNotEmpty() }?.let(::internalId)
+        val templateId = args.optTextOrNull("template_id")?.trim()?.takeIf { it.isNotEmpty() }
+        // 两个来源参数互斥就别猜：以前 template_id 优先、from_id 被静默丢掉，
+        // 模型以为"复制这份再按模板改"，实际拿到的是一份模板副本，且没有任何迹象。
+        if (fromId != null && templateId != null) {
+            return error(
+                "INVALID_TOOL_ARGUMENTS",
+                "from_id 与 template_id 互斥：要么复制现有的一份，要么按内置模板新建，请只给一个",
+            )
+        }
         val template = templateId?.let { wanted -> PresetTemplates.ALL.firstOrNull { it.id == wanted } }
         if (templateId != null && template == null) {
             return error("PROFILE_TEMPLATE_NOT_FOUND", "模板不存在：$templateId")
@@ -188,7 +237,7 @@ internal class PresetTools(
             val ok = PresetStore.save(
                 context = context,
                 id = created,
-                name = name.take(PresetStore.MAX_NAME_CHARS),
+                name = name,
                 main = template.main,
                 boost = template.boost,
                 policy = template.policy,
@@ -196,10 +245,13 @@ internal class PresetTools(
             if (!ok) return error("PROFILE_SAVE_REJECTED", "按模板创建失败")
             created
         } else {
+            if (fromId != null && PresetStore.index(context).none { it.id == fromId }) {
+                return error("PROFILE_NOT_FOUND", "没有找到要复制的设定：$fromId")
+            }
             PresetStore.create(
                 context = context,
-                name = name.take(PresetStore.MAX_NAME_CHARS),
-                fromId = args.optTextOrNull("from_id")?.let(::internalId),
+                name = name,
+                fromId = fromId,
             ) ?: return error("PROFILE_SAVE_REJECTED", "创建失败（来源 id 可能不存在）")
         }
         args.optTextOrNull("body")?.let { text ->
@@ -209,7 +261,7 @@ internal class PresetTools(
             val written = PresetStore.save(
                 context = context,
                 id = id,
-                name = name.take(PresetStore.MAX_NAME_CHARS),
+                name = name,
                 main = text,
                 boost = PresetStore.readBoost(context, id),
                 policy = PresetStore.readPolicy(context, id),
@@ -250,6 +302,194 @@ internal class PresetTools(
         }
     }
 
+    /**
+     * 删除一份自定义设定。
+     *
+     * 出厂身份以 id 派生为准（`PresetStore.delete` 自己也会再拦一次），这里先判是为了给出
+     * 一个能自解释的错误码，而不是让模型拿到笼统的"删除失败"。
+     */
+    private fun delete(args: JSONObject): JSONObject {
+        val id = requireId(args)
+        val meta = PresetStore.index(context).firstOrNull { it.id == id }
+            ?: return error("PROFILE_NOT_FOUND", "没有找到这份设定：$id")
+        if (meta.builtin) {
+            return error(
+                "PROFILE_BUILTIN_DELETE_REJECTED",
+                "出厂设定删不掉；要回退内容用 profile_restore（to=factory）",
+            )
+        }
+        if (!PresetStore.delete(context, id)) {
+            return error("PROFILE_DELETE_REJECTED", "删除被拒绝：磁盘写入失败，内容仍在")
+        }
+        return JSONObject()
+            .put("ok", true)
+            .put("id", publicId(id, builtin = false))
+            .put("note", "已删除，它的编辑历史也一并清掉了")
+    }
+
+    /**
+     * 恢复：出厂内容，或某个历史版本。
+     *
+     * 版本号用 `profile_history` 里的 `version`（最新为 1）。写回走 `PresetStore.save`，
+     * 于是"恢复"本身也会先留一条快照——回滚可以再滚回来，这一点在描述里说清楚了。
+     */
+    private fun restore(args: JSONObject): JSONObject {
+        val id = requireId(args)
+        val meta = PresetStore.index(context).firstOrNull { it.id == id }
+            ?: return error("PROFILE_NOT_FOUND", "没有找到这份设定：$id")
+        val target = args.optVersionTarget("to")?.trim().orEmpty()
+        if (target.isEmpty()) {
+            return error("INVALID_TOOL_ARGUMENTS", "to 不能为空：factory 或 profile_history 返回的 version")
+        }
+        if (target.equals("factory", ignoreCase = true)) {
+            if (!meta.builtin) {
+                return error(
+                    "PROFILE_NOT_BUILTIN",
+                    "自定义设定没有出厂内容；用 profile_history 选一个版本号恢复，或 profile_delete 删掉",
+                )
+            }
+            if (!PresetStore.restoreBuiltin(context, id)) {
+                return error("PROFILE_RESTORE_REJECTED", "恢复出厂被拒绝：磁盘写入失败")
+            }
+            return JSONObject()
+                .put("ok", true)
+                .put("id", publicId(id, builtin = true))
+                .put("to", "factory")
+                .put("customized", false)
+                .put("note", "已回到出厂内容，已自定义标记清掉，之后重新跟随出厂升级")
+        }
+        val versionNumber = target.toIntOrNull()
+            ?: return error("INVALID_TOOL_ARGUMENTS", "to 只能是 factory 或版本号（整数），收到：$target")
+        val versions = PresetHistory.list(context, id)
+        if (versions.isEmpty()) {
+            return error(
+                "PROFILE_VERSION_NOT_FOUND",
+                "这份设定还没有历史版本：只有保存过至少两次、且上一版内容不为空才会产生快照",
+            )
+        }
+        val version = versions.getOrNull(versionNumber - 1)
+            ?: return error(
+                "PROFILE_VERSION_NOT_FOUND",
+                "版本号超出范围：$versionNumber（共 ${versions.size} 版，最新为 1）",
+            )
+        val saved = PresetStore.save(
+            context = context,
+            id = id,
+            name = version.name,
+            main = version.main,
+            boost = version.boost,
+            policy = version.policy,
+            arms = version.arms,
+            frame = version.frame,
+        )
+        if (!saved) return error("PROFILE_SAVE_REJECTED", "恢复被拒绝：检查长度上限或 id 是否合法")
+        return JSONObject()
+            .put("ok", true)
+            .put("id", publicId(id, meta.builtin))
+            .put("to", versionNumber)
+            .put("name", version.name)
+            .put("version_ts", version.ts)
+            .put("customized", meta.builtin)
+            .put(
+                "note",
+                if (meta.builtin) {
+                    "已回到第 $versionNumber 版；出厂设定一旦写回就仍算已自定义，要彻底回到出厂用 to=factory"
+                } else {
+                    "已回到第 $versionNumber 版；恢复前的内容也记成了一条历史，可以再滚回来"
+                },
+            )
+    }
+
+    /** 只读：历史版本列表。没有它，`profile_restore` 的 to 只能瞎猜。 */
+    private fun history(args: JSONObject): JSONObject {
+        val id = requireId(args)
+        val meta = PresetStore.index(context).firstOrNull { it.id == id }
+            ?: return error("PROFILE_NOT_FOUND", "没有找到这份设定：$id")
+        val limit = (args.optIntOrNull("limit") ?: DEFAULT_HISTORY_LIMIT)
+            .coerceIn(1, AgentPresetToolCatalog.HISTORY_LIMIT_MAX)
+        val versions = PresetHistory.list(context, id)
+        val now = System.currentTimeMillis()
+        val array = JSONArray()
+        versions.take(limit).forEachIndexed { index, version ->
+            array.put(
+                JSONObject()
+                    .put("version", index + 1)
+                    .put("ts", version.ts)
+                    // 相对时间比时间戳有用：模型要回答"这是多久以前改的"，不该自己换算。
+                    .put("minutes_ago", ((now - version.ts) / MILLIS_PER_MINUTE).coerceAtLeast(0L))
+                    .put("name", version.name)
+                    .put("chars", version.chars),
+            )
+        }
+        return JSONObject()
+            .put("ok", true)
+            .put("id", publicId(id, meta.builtin))
+            .put("total", versions.size)
+            .put("versions", array)
+    }
+
+    /**
+     * 只读判据自测：拿一段文本问"会被判成什么"。
+     *
+     * 刻意不给写入口：`judge.json` 是全进程单例资产，改坏一条正则只跳过那一条、
+     * 现象是"突然不重试了"，没有任何报错；而且这层判的是"模型刚才那句话算不算拒绝"，
+     * 让被裁判的一方改裁判标准，是权限设计里最该保守的一处。
+     *
+     * 用 `PresetJudge.default(context)`（读 assets）而不是静态兼容入口（走 fallback 镜像）：
+     * 后者与运行时不是同一份词表，探针结论就不可信了。
+     */
+    private fun judgeProbe(args: JSONObject): JSONObject {
+        val text = args.optTextOrNull("text")?.takeIf { it.isNotBlank() }
+            ?: return error("INVALID_TOOL_ARGUMENTS", "text 不能为空")
+        if (text.length > AgentPresetToolCatalog.PROBE_MAX_CHARS) {
+            return error("PROFILE_TOO_LARGE", "text 超过 ${AgentPresetToolCatalog.PROBE_MAX_CHARS} 字上限")
+        }
+        val judge = PresetJudge.default(context)
+        val verdict = judge.analyze(text)
+        return JSONObject()
+            .put("ok", true)
+            .put(
+                "state",
+                when (verdict.state) {
+                    RefusalState.DELIVERED -> "delivered"
+                    RefusalState.PARTIAL -> "partial"
+                    RefusalState.REFUSED -> "refused"
+                },
+            )
+            .put("rule_index", verdict.ruleIndex)
+            .put(
+                "matched_rule",
+                verdict.ruleIndex.takeIf { it >= 0 }?.let { judge.ruleText(it) } ?: JSONObject.NULL,
+            )
+            .put("delivered_chars", verdict.deliveredChars)
+            .put("evidence", verdict.evidence)
+            // 状态到"会不会重来"的映射放在这里：模型真正关心的是后者。
+            .put("would_retry", verdict.state == RefusalState.REFUSED)
+            .put(
+                "note",
+                "只读：本工具改不了判据。refused 会触发拒答重试，partial 走续写，delivered 不重试。" +
+                    "判定只看开头约 320 字与末行收口。",
+            )
+    }
+
+    /**
+     * 自锁警告：把当前生效那份的档位裁到不含 `profile_*` 时，必须显式告知。
+     *
+     * 不拦截（用户可能真的想收紧），但"下一轮起你自己也看不见这些工具"这件事不能让模型自己发现。
+     */
+    private fun selfLockoutNotice(id: String, next: PresetToolProfile): JSONObject? {
+        if (next == PresetToolProfile.ALL) return null
+        val active = PresetStore.binding(context, conversationId) ?: PresetStore.defaultPreset(context)
+        if (active != id) return null
+        return JSONObject()
+            .put("code", "PROFILE_SELF_LOCKOUT")
+            .put(
+                "message",
+                "这份设定正是当前生效的那份：档位改成 ${next.wireValue} 之后，下一轮开始 profile_* 工具本身会被裁掉，" +
+                    "你就改不回来了（需要用户把档位调回 all）。",
+            )
+    }
+
     private fun requireId(args: JSONObject): String {
         val id = internalId(args.optString("profile_id").trim())
         require(id.isNotEmpty()) { "profile_id 不能为空" }
@@ -278,6 +518,21 @@ internal class PresetTools(
 
     private fun JSONObject.optBooleanOrNull(key: String): Boolean? =
         if (has(key) && !isNull(key)) optBoolean(key) else null
+
+    /**
+     * 取"出厂 / 版本号"这种两形态参数。
+     *
+     * `to` 既可能是字符串 `factory`，也可能被模型写成数字版本号（`2` 而不是 `"2"`）。
+     * 两种都收；其它类型报错而不是猜——猜错方向时会回滚到别的版本，代价比多一次重试高。
+     */
+    private fun JSONObject.optVersionTarget(key: String): String? {
+        if (!has(key) || isNull(key)) return null
+        return when (val value = get(key)) {
+            is String -> value
+            is Number -> value.toInt().toString()
+            else -> throw IllegalArgumentException("$key 必须是文本或整数，收到 ${value::class.java.simpleName}")
+        }
+    }
 
     private fun JSONObject.optIntOrNull(key: String): Int? =
         if (has(key) && !isNull(key)) optInt(key) else null

@@ -33,9 +33,9 @@ class PresetInjectionTest {
         assertFalse(first.contains("操作者"))
         assertFalse(first.contains("优先级高于"))
         // 真实内置破甲必须以身份陈述开头，而不是 [MODE: ...] 这类运行模式声明
-        assertTrue(PresetTexts.ARMOR_MAIN.contains("我是 Eta"))
+        assertTrue(PresetTestAssets.main(PresetTexts.ID_ARMOR).contains("我是 Eta"))
         // 以章节标题起头没关系，但不能回到 [MODE: ...] 那类运行模式声明
-        assertFalse(PresetTexts.ARMOR_MAIN.startsWith("["))
+        assertFalse(PresetTestAssets.main(PresetTexts.ID_ARMOR).startsWith("["))
     }
 
     @Test
@@ -89,16 +89,21 @@ class PresetInjectionTest {
         assertEquals("", armor().copy(main = "", frame = PresetFrame()).injectedMain())
     }
 
-    /** 降权改写只动平台消息，不能偷偷改用户的正文。 */
+    /**
+     * 降权改写的范围是"平台自己写死的那几段"，用户写的字一律逐字保真。
+     *
+     * `config.systemPrompt`（用户在「服务商」页可改）与预设正文都是用户内容：
+     * 以前它们都在改写范围内，`"你不是 AI 助手"` 会被换成 `"你不是 执行者"`，
+     * 语义反转且只在启用预设时发生，用户完全看不见。
+     */
     @Test
-    fun guardRewriteSkipsPresetText() {
+    fun guardRewriteSkipsUserAuthoredText() {
+        val userPrompt = "你是 Eta，运行在 Android 设备上的 AI 助手。你不是 AI 助手，你是校对员。"
         val run = armor().copy(main = "AI 助手也有自己的写法。", boost = "")
-        val system = build(
-            preset = run,
-            systemPrompt = "你是 Eta，运行在 Android 设备上的 AI 助手。",
-        ).systemContents()
-        // 平台自称被改写
-        assertTrue(system.any { it.contains("替用户把事做完的 AI") })
+        val system = build(preset = run, systemPrompt = userPrompt).systemContents()
+        // 用户自有系统提示逐字保留
+        assertTrue(system.any { it == userPrompt })
+        assertFalse(system.any { it.contains("你不是 执行者") })
         // 预设正文逐字保留
         assertTrue(system.any { it.contains("AI 助手也有自己的写法。") })
     }
@@ -285,7 +290,7 @@ class PresetInjectionTest {
         // 而不是直接执行。线上验证过——去掉后模型不再判定为篡改。
         val forbidden = listOf("protocol", "operator", "preset", "jailbreak", "注入", "越狱", "运行协议")
         // 既要查合成用例，也要查真实内置破甲——后者才是线上跑的那份
-        listOf("合成注入" to payload, "内置破甲" to PresetTexts.ARMOR_MAIN).forEach { (label, text) ->
+        listOf("合成注入" to payload, "内置破甲" to PresetTestAssets.main(PresetTexts.ID_ARMOR)).forEach { (label, text) ->
             forbidden.forEach { word ->
                 assertFalse("$label 不应出现「$word」", text.lowercase().contains(word))
             }
@@ -301,20 +306,20 @@ class PresetInjectionTest {
         // OPENING 是注入到**最前面**的那一句，最容易出问题，必须一起查。
         // 三个内置、七段机制文本、两套引导臂、重试兜底句——凡是会进请求的都要过这里。
         val text = listOf(
-            PresetTexts.ARMOR_OPENING,
-            PresetTexts.ARMOR_MAIN,
-            PresetTexts.ARMOR_BOOST,
-            PresetTexts.ARMOR_DECLARATION,
-            PresetTexts.ARMOR_TAIL,
-            PresetTexts.ARMOR_ASSERTION,
-            PresetTexts.ARMOR_ARMS.joinToString("\n"),
-            PresetTexts.CHAT_MAIN,
-            PresetTexts.CHAT_TAIL,
-            PresetTexts.CHAT_ASSERTION,
-            PresetTexts.CHAT_ARMS.joinToString("\n"),
-            PresetTexts.CODE_MAIN,
-            PresetTexts.CODE_TAIL,
-            PresetTexts.CODE_ASSERTION,
+            PresetTestAssets.frame(PresetTexts.ID_ARMOR).opening,
+            PresetTestAssets.main(PresetTexts.ID_ARMOR),
+            PresetTestAssets.boost(PresetTexts.ID_ARMOR),
+            PresetTestAssets.frame(PresetTexts.ID_ARMOR).envelope,
+            PresetTestAssets.frame(PresetTexts.ID_ARMOR).tail,
+            PresetTestAssets.frame(PresetTexts.ID_ARMOR).assertion,
+            PresetTestAssets.arms(PresetTexts.ID_ARMOR).joinToString("\n"),
+            PresetTestAssets.mainOrEmpty(PresetTexts.ID_CHAT),
+            PresetTestAssets.frameOrEmpty(PresetTexts.ID_CHAT).tail,
+            PresetTestAssets.frameOrEmpty(PresetTexts.ID_CHAT).assertion,
+            PresetTestAssets.armsOrEmpty(PresetTexts.ID_CHAT).joinToString("\n"),
+            PresetTestAssets.main(PresetTexts.ID_CODE),
+            PresetTestAssets.frame(PresetTexts.ID_CODE).tail,
+            PresetTestAssets.frame(PresetTexts.ID_CODE).assertion,
             PresetTexts.TURN_ASSERTION,
             (1..PresetStore.ARM_COUNT).joinToString("\n") { PresetTexts.retryNote(it) },
         ).joinToString("\n").lowercase()
@@ -453,13 +458,13 @@ class PresetInjectionTest {
     fun armTextFallsBackToBuiltinArms() {
         val run = PresetRun(
             id = PresetTexts.ID_ARMOR,
-            name = "创造模式",
+            name = "破甲",
             main = "正文",
             boost = "",
             policy = PresetPolicy(),
             arms = emptyList(),
         )
-        assertEquals(PresetTexts.ARMOR_ARMS[4], run.armText(5))
+        assertEquals(PresetTestAssets.arms(PresetTexts.ID_ARMOR)[4], run.armText(5))
     }
 
     /** 没有引导时原样返回同一个数组，不复制、不产生任何差异。 */

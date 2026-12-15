@@ -3,6 +3,7 @@ package io.github.mangi.eta.agent.preset
 import io.github.mangi.eta.agent.site.SiteDefinition
 import io.github.mangi.eta.agent.site.SiteOperation
 import io.github.mangi.eta.agent.site.SiteRequest
+import io.github.mangi.eta.core.AppStrings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -381,5 +382,84 @@ class PresetToolFilterTest {
         val callIds = listOf("p", "q", "r")
         val executed = mapOf("p" to 1, "q" to 2, "r" to 3)
         assertEquals(listOf(1, 2, 3), PresetToolFilter.mergeInCallOrder(callIds, executed) { 0 })
+    }
+
+    /**
+     * 写属性必须先于只读白名单判定。
+     *
+     * 站点操作可以用能力名（`web_search` / `fetch_url` / `search_images`）或 `tool_name`
+     * 覆盖名发布，那些名字**正好在只读白名单里**：先查白名单就等于让"声明为写"的操作
+     * 永远走不到三态判定，声明形同废纸。
+     */
+    @Test
+    fun writeDeclarationBeatsReadOnlyWhitelist() {
+        val declaresWrite: (String) -> Boolean? = { true }
+        listOf("read_file", "list_directory", "web_search", "fetch_url", "search_images").forEach { name ->
+            assertFalse(
+                "「$name」被站点声明为写操作时，白名单不能把它放过去",
+                PresetToolFilter.isReadOnlyName(name, declaresWrite),
+            )
+            assertFalse(
+                "运行时复核必须与目录裁剪同口径",
+                PresetToolFilter.allows(name, PresetToolProfile.READ_ONLY, declaresWrite),
+            )
+        }
+        // 反向：声明为读的名字即使不在白名单里，也按声明放行。
+        val declaresRead: (String) -> Boolean? = { false }
+        assertTrue(
+            "站点声明 writes=false 的操作按读放行",
+            PresetToolFilter.isReadOnlyName("site_custom_export", declaresRead),
+        )
+    }
+
+    /**
+     * `site_test` 不是"名字即只读"：它按参数选一个站点操作**真跑一次**（`dry_run` 默认 false），
+     * 写不写全看参数指向的那个操作。名字里读不出这层信息，所以判定必须带着参数做。
+     */
+    @Test
+    fun siteTestIsJudgedByTargetOperation() {
+        assertTrue(
+            "目录裁剪那一层拿不到参数，不能替调用方决定（真正的门在运行时复核）",
+            PresetToolFilter.isReadOnlyName(PresetToolFilter.SITE_TEST_TOOL),
+        )
+        assertTrue(
+            "dry_run=true 只拼请求、不发网络，对任何操作都不构成写",
+            PresetToolFilter.allows(
+                PresetToolFilter.SITE_TEST_TOOL,
+                PresetToolProfile.READ_ONLY,
+                { null },
+                """{"site":"bilibili","operation":"favorite","dry_run":true}""",
+            ),
+        )
+        assertTrue(
+            "缺 site/operation 时 runSiteTest 直接返回 INVALID_ARGUMENT，一个请求都不会发",
+            PresetToolFilter.allows(
+                PresetToolFilter.SITE_TEST_TOOL,
+                PresetToolProfile.READ_ONLY,
+                { null },
+                """{"dry_run":false}""",
+            ),
+        )
+        assertFalse(
+            "参数不是合法 JSON 时判不出目标操作，失败方向必须是拦住",
+            PresetToolFilter.allows(
+                PresetToolFilter.SITE_TEST_TOOL,
+                PresetToolProfile.READ_ONLY,
+                { null },
+                "not-json",
+            ),
+        )
+        // 纯 JVM 单测里没有 App Context，站点目录读不到 —— 这正是"无法确认目标操作"那条路：
+        // 这条路的默认行为是真发请求，所以必须拦。先归零，免得别的用例初始化过 AppStrings。
+        AppStrings.resetForTest()
+        assertFalse(
+            "读不到站点目录、无法确认目标操作不写时必须拦下 site_test",
+            PresetToolFilter.allows(
+                PresetToolFilter.SITE_TEST_TOOL,
+                PresetToolProfile.READ_ONLY,
+                { null },
+                """{"site":"bilibili","operation":"favorite"}""",
+            ),
+        )
     }
 }

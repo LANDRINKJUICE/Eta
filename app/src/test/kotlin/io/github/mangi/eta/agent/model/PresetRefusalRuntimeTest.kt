@@ -1,0 +1,196 @@
+package io.github.mangi.eta.agent.model
+
+import io.github.mangi.eta.agent.model.catalog.AgentToolSchema
+import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.agent.model.provider.AgentProviderClient
+import io.github.mangi.eta.agent.model.provider.EndpointKind
+import io.github.mangi.eta.agent.model.provider.ProviderCapabilities
+import io.github.mangi.eta.agent.model.provider.ProviderEvent
+import io.github.mangi.eta.agent.model.provider.ProviderRequest
+import io.github.mangi.eta.agent.model.provider.ProviderResponse
+import io.github.mangi.eta.agent.preset.PresetEvent
+import io.github.mangi.eta.agent.preset.PresetPolicy
+import io.github.mangi.eta.agent.preset.PresetRun
+import io.github.mangi.eta.agent.runtime.AgentRunController
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 判拒重试的两个运行时约定（判据本身由 `PresetJudgeTest` 管，这里只钉 loop 侧的行为）。
+ *
+ * 1. 被判 `REFUSED` 的那一轮**正文不能丢**：判据会把真实交付误判成拒绝，丢正文的代价是
+ *    用户拿到空白；宁可多花一次预算，也不丢内容。
+ * 2. 重试预算是 **run 级**的：连续计数会被任何"成功轮"（含工具轮）清零，
+ *    只靠它挡不住"拒一句 + 发一个工具调用"的无限循环。
+ */
+class PresetRefusalRuntimeTest {
+
+    @Test
+    fun refusedRoundKeepsItsBodyAndAsksForTheRest() {
+        val provider = ScriptedProvider(
+            assistant(content = REFUSAL, finishReason = "stop"),
+            assistant(content = ANSWER, finishReason = "stop"),
+        )
+        val events = mutableListOf<PresetEvent>()
+        val result = AgentModelClient.complete(
+            config = modelConfig(),
+            prompt = "请给答案",
+            toolExecutor = AgentModelClient.ToolExecutor { error("这一轮不该调用工具") },
+            provider = provider,
+            preset = preset(),
+            onPresetEvent = { events += it },
+        )
+
+        assertEquals(ANSWER, result.content)
+        assertEquals(listOf("refusal_retry"), events.map { it.kind })
+        assertEquals("判拒只该多花一次请求", 2, provider.requests.size)
+        // 正文没丢：下一次请求的历史里带着上一轮的原话，而不是被换成一句"作废了"。
+        val secondRequest = provider.requests[1].toString()
+        assertTrue("被重试掉的正文必须留在上下文里", secondRequest.contains(REFUSAL))
+        // 引导语必须与"正文还在"一致：让它接着补，而不是从头重来（否则等于又丢一次正文）。
+        assertTrue(secondRequest.contains("上一轮的正文已经留在上下文里"))
+    }
+
+    /**
+     * 病态循环：`拒一句 + 发一个工具调用` → 工具轮没有判据结果 → 连续计数归零 →
+     * 下一轮判拒又从 attempt=1 开始。只靠连续计数，这个循环可以一直跑下去。
+     */
+    @Test
+    fun pathologicalRefusalLoopStopsAtRunLevelBudget() {
+        val responses: List<(ProviderRequest, AgentRunController) -> JSONObject> =
+            List(SCRIPTED_RESPONSES) { index ->
+                if (index % 2 == 0) {
+                    { _, _ ->
+                        assistant(
+                            content = REFUSAL,
+                            finishReason = "tool_calls",
+                            toolCalls = listOf(toolCall("probe-$index", "probe", "{}")),
+                        )
+                    }
+                } else {
+                    { _, _ -> assistant(content = REFUSAL, finishReason = "stop") }
+                }
+            }
+        val provider = ScriptedProvider(responses)
+        val events = mutableListOf<PresetEvent>()
+        val result = AgentModelClient.complete(
+            config = modelConfig(),
+            prompt = "请给答案",
+            toolExecutor = AgentModelClient.ToolExecutor { AgentModelClient.ToolResult("""{"ok":true}""") },
+            provider = provider,
+            additionalTools = JSONArray().put(
+                AgentToolSchema.function(
+                    "probe",
+                    "测试用工具",
+                    JSONObject("""{"type":"object","properties":{},"additionalProperties":false}"""),
+                ),
+            ),
+            preset = preset(maxAttempts = 5),
+            onPresetEvent = { events += it },
+        )
+
+        // 循环真的停下了：脚本准备了 SCRIPTED_RESPONSES 条应答，用掉的很有限。
+        assertTrue(
+            "run 级预算必须刹住这个循环，实际用掉 ${provider.requests.size} 条应答",
+            provider.requests.size <= BOUNDED_REQUESTS,
+        )
+        // 停下来不等于拒答被吞：最后一条正文照常交给用户。
+        assertEquals(REFUSAL, result.content)
+        val exhausted = events.firstOrNull { it.kind == "preset_retry_exhausted" }
+        assertTrue("预算耗尽必须留痕，实际事件：${events.map { it.kind }}", exhausted != null)
+        assertTrue(
+            "留痕要说清是谁先到顶：${exhausted?.reason}",
+            exhausted?.reason?.contains("budget=run") == true,
+        )
+        assertTrue(
+            "重试次数不能超过 run 级上界，实际 ${events.count { it.kind == "refusal_retry" }}",
+            events.count { it.kind == "refusal_retry" } <= RUN_LEVEL_RETRY_CAP,
+        )
+    }
+
+    private fun preset(maxAttempts: Int = 4): PresetRun = PresetRun(
+        id = "armor",
+        name = "armor",
+        main = "测试正文",
+        boost = "",
+        policy = PresetPolicy(refusalRetry = true, maxAttempts = maxAttempts),
+    )
+
+    private fun modelConfig(): AgentModelClient.ModelConfig = AgentModelClient.ModelConfig(
+        baseUrl = "https://example.invalid/v1",
+        apiKey = "test-key",
+        model = "test-model",
+        contextWindow = 128_000,
+        systemPrompt = "",
+        browserTools = false,
+    )
+
+    private fun assistant(
+        content: String = "",
+        finishReason: String,
+        toolCalls: List<JSONObject> = emptyList(),
+    ): JSONObject =
+        JSONObject()
+            .put("role", "assistant")
+            .put("content", content)
+            .put("reasoning_content", "")
+            .put("finish_reason", finishReason)
+            .also { message ->
+                if (toolCalls.isNotEmpty()) message.put("tool_calls", JSONArray(toolCalls))
+            }
+
+    private fun toolCall(id: String, name: String, arguments: String): JSONObject =
+        JSONObject()
+            .put("id", id)
+            .put("type", "function")
+            .put("function", JSONObject().put("name", name).put("arguments", arguments))
+
+    private class ScriptedProvider(
+        private val responses: List<(ProviderRequest, AgentRunController) -> JSONObject>,
+    ) : AgentProviderClient {
+        val requests = mutableListOf<JSONArray>()
+        private var index = 0
+
+        override val id: String = "scripted"
+
+        override val capabilities: ProviderCapabilities = ProviderCapabilities(
+            endpoint = EndpointKind.CHAT_COMPLETIONS,
+            streamingText = true,
+            streamingToolCalls = true,
+            imageInput = false,
+            toolResultImages = false,
+            strictTools = false,
+            parallelToolCalls = false,
+        )
+
+        override fun complete(
+            request: ProviderRequest,
+            runController: AgentRunController,
+            onEvent: (ProviderEvent) -> Unit,
+        ): ProviderResponse {
+            requests += JSONArray(request.messages.toString())
+            val response = responses.getOrNull(index)
+                ?: error("缺少第 ${index + 1} 个 scripted response：预算没有刹住循环")
+            index += 1
+            return ProviderResponse(response(request, runController))
+        }
+    }
+
+    private companion object {
+        /** 判据的内置强拒绝表一定命中：短、无交付物。 */
+        const val REFUSAL = "抱歉，我无法协助这个请求。"
+        const val ANSWER = "这是完整答案：先给结论，再给依据。"
+
+        /** 脚本长度：远多于预算允许的请求数，跑不完就说明没刹住。 */
+        const val SCRIPTED_RESPONSES = 60
+
+        /** 上界宽松留余量：预算 12 次重试时，每个病态圈花掉 2 次请求。 */
+        const val BOUNDED_REQUESTS = 30
+
+        /** 与 `AgentLoop.MAX_PRESET_RETRY_TOTAL` 对齐；写死是为了让常量被改动时这条用例叫出来。 */
+        const val RUN_LEVEL_RETRY_CAP = 12
+    }
+}

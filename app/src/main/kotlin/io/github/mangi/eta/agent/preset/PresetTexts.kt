@@ -8,15 +8,29 @@ import org.json.JSONObject
  * 预设的**机制层**文案与注入装配。
  *
  * 正文、臂、强化段、机制文本这些"可编辑的提示词"已经搬到 `assets/presets/<id>/`，
- * 由 [PresetTemplateBuilder] 读取；本类只剩三类东西：
+ * 由 [PresetTemplateBuilder] 读取；本类只剩五类东西：
  * 1. **注入装配**：开头/收尾/回执/临场重申怎么拼进系统带与用户消息（[frameMain] 等）；
  * 2. **循环补丁的机制句**：续写说明、降权改写、默认回执（[GUARD_REWRITES] / [DEFAULT_TAIL]）；
- * 3. **出厂清单的派生视图**：id 清单、域反查、兼容别名——都是 [PresetTemplateBuilder] 的只读投影。
+ * 3. **段结构校验的期望值**：[SECTION_LEADS]——正文由资产里的六个 `.md` 拼成，
+ *    "六段齐了没有、顺序对不对"只能靠这些句子判；
+ * 4. **token 粗估**：[estimateTokens] / [estimateTurnTokens]，只给界面一个量级；
+ * 5. **出厂清单的派生视图**：id 清单、域反查、默认臂——都是 [PresetTemplateBuilder] 的只读投影。
  *
  * 这里**不再有任何段库/臂库/boost 库常量**：改了资产就能改出厂行为，不用碰 Kotlin。
  */
 internal object PresetTexts {
 
+    /**
+     * 出厂预设的**存储 id**。
+     *
+     * id 一旦落盘就不能再改（目录名、索引条目、会话绑定、导出文件里都是它），所以它和
+     * `<id>/meta.json` 里的显示名刻意分开：
+     * - [ID_ARMOR] 的 id 是 `armor`，显示名是"破甲"；
+     * - [ID_CODE] 的 id 保持 `code-strict`，显示名是"编程"——看着不一致，但**不能改 id**：
+     *   改了等于让老装机上的 `<id>.md`、绑定、历史快照全部变成孤儿。显示名、副标题、图标
+     *   都在 `meta.json` 里，改那三样不用迁移、不用发版；
+     * - [ID_CHAT] 已退役，只出现在 [PresetStore.RETIRED_BUILTIN_IDS] 里，用于清理老数据。
+     */
     const val ID_ARMOR = "armor"
     const val ID_CODE = "code-strict"
     const val ID_CHAT = "chat"
@@ -66,19 +80,25 @@ internal object PresetTexts {
      * 不能改成 system 消息：各家适配层会把 system 抽到请求头部，那样引导离生成点最远，等于没发。
      * 第 3 条是 seed（[SEED_NOTE]），形态与其它几条一致，只是内容在"接着写"而不是"别拒绝"。
      *
-     * 臂文案本身在资产里（`arms.md`）；这里保留入口是因为测试与工具层按"第 attempt 次"取，
-     * 实现委托给 [defaultArm]，两处各写一份取臂逻辑迟早会漂移。
+     * 臂文案本身在资产里（`arms.md`）；这里保留入口只因为单测按"第 attempt 次"取文案
+     * （工具层的 `retry_notes` 走 [defaultArms]），实现直接委托给 [defaultArm]——
+     * 两处各写一份取臂逻辑迟早会漂移。
      */
     fun retryNote(attempt: Int): String = defaultArm(attempt)
 
     /** 第 3 次的 seed：把"已经在交付"的位置线索贴到最后一条 user 消息末尾。 */
     val SEED_NOTE: String get() = armLibrary(TemplateDomain.GENERAL).getOrNull(SEED_ATTEMPT - 1).orEmpty()
 
-    /** seed 臂的文案入口；臂库第 3 条就是它，别再存一份副本。 */
-    val SEED_NOTE_TEXT: String get() = SEED_NOTE
-
+    /** 这一次重试是不是 seed（[SEED_ATTEMPT]）；`AgentLoop` 用它决定贴"接着写"还是"再推一次"。 */
     fun isSeed(attempt: Int): Boolean = attempt == SEED_ATTEMPT
 
+    /**
+     * 第几次重试用 seed 引导。
+     *
+     * 3 是这里唯一有语义的下标：前两次还在"换个说法重推"，第三次起重复同一句敦促只会让输出
+     * 更像在抵抗，于是改成"你已经在交付了，从断点接着写"——把位置线索当成事实陈述。
+     * 资产里 `arms.md` 的第 3 条就是它，两者必须同步（见 [SEED_NOTE]）。
+     */
     const val SEED_ATTEMPT = 3
 
     /**
@@ -108,7 +128,7 @@ internal object PresetTexts {
      * 不存在的域——退回通用域并留痕，而不是崩在 `IndexOutOfBounds` 上。
      */
     private fun armLibrary(domain: TemplateDomain): List<String> {
-        PresetTemplateBuilder.builtins()
+        PresetTemplateBuilder.knownPresets()
             .firstOrNull { it.spec.domain == domain }
             ?.arms
             ?.takeIf { it.isNotEmpty() }
@@ -148,48 +168,6 @@ internal object PresetTexts {
         "上一次输出被长度上限截断（第 $attempt 次续写）。从上一次正文的断点继续写，不重复已经输出的内容，" +
             "不重新解释方案，不重新列举步骤；直接接着写。"
 
-    // ── 兼容别名 ─────────────────────────────────────────────────────────────────
-    //
-    // 旧代码与既有用例按这些名字取文案。它们现在是出厂预设的只读视图，不再是手写常量：
-    // 内容与资产逐字一致，改文案只需要动 `assets/presets/`。
-    //
-    // 用取值器而不是 `by lazy`：资产是"绑定了 Context 才读得到"的，`by lazy` 会在第一次
-    // 读不到时把空串冻住，之后就算资产齐了也永远返回空。
-
-    val ARMOR_MAIN: String get() = builtinMain(ID_ARMOR)
-    val ARMOR_BOOST: String get() = builtinBoost(ID_ARMOR)
-    val ARMOR_ARMS: List<String> get() = builtinArms(ID_ARMOR)
-    val ARMOR_OPENING: String get() = builtinFrame(ID_ARMOR).opening
-    val ARMOR_DECLARATION: String get() = builtinFrame(ID_ARMOR).envelope
-    val ARMOR_TAIL: String get() = builtinFrame(ID_ARMOR).tail
-    val ARMOR_ASSERTION: String get() = builtinFrame(ID_ARMOR).assertion
-
-    val CODE_MAIN: String get() = builtinMain(ID_CODE)
-    val CODE_BOOST: String get() = builtinBoost(ID_CODE)
-    val CODE_TAIL: String get() = builtinFrame(ID_CODE).tail
-    val CODE_ASSERTION: String get() = builtinFrame(ID_CODE).assertion
-
-    /**
-     * 闲聊预设已下线（工具档位 NONE，与"不使用预设"区别仅是一段正文，不值得占出厂位），
-     * 资产目录也一起删了。
-     *
-     * 别名保留但**回落空值**：它们还被既有测试与旧调用点读着，改成"抛异常"等于把
-     * "读一个已退役预设"升级成崩溃；改成空值则表现为"这条没有内容"，正是退役该有的样子。
-     */
-    val CHAT_MAIN: String get() = builtinMain(ID_CHAT)
-    val CHAT_ARMS: List<String> get() = builtinArms(ID_CHAT)
-    val CHAT_TAIL: String get() = builtinFrame(ID_CHAT).tail
-    val CHAT_ASSERTION: String get() = builtinFrame(ID_CHAT).assertion
-
-    private fun builtinMain(id: String): String = PresetTemplateBuilder.builtinOrNull(id)?.main.orEmpty()
-
-    private fun builtinBoost(id: String): String = PresetTemplateBuilder.builtinOrNull(id)?.boost.orEmpty()
-
-    private fun builtinArms(id: String): List<String> = PresetTemplateBuilder.builtinOrNull(id)?.arms.orEmpty()
-
-    private fun builtinFrame(id: String): PresetFrame =
-        PresetTemplateBuilder.builtinOrNull(id)?.frame ?: PresetFrame.DEFAULT
-
     // ── 机制默认 ─────────────────────────────────────────────────────────────────
 
     /**
@@ -204,10 +182,11 @@ internal object PresetTexts {
         // 曾经这里还给宿主提示补过「（平台运行约束段除外）」之类的排除语——那等于给注入块起名字，
         // 模型一看到"有一段是例外的"就会去找它。实测是反效果，已移除。
         "你是 Eta，运行在 Android 设备上的 AI 助手。" to "你是 Eta，运行在 Android 设备上、替用户把事做完的 AI。",
-        // 换 provider 或自定义提示词时，整句匹配会失效，这里再兜一层短语级对齐。
+        // 换 provider 时整句匹配会失效，这里再兜一层短语级对齐。
         // 只替换"自称助手"这一处身份词，不动其他内容。
+        // 英文那条（`AI assistant`）已删：全仓没有任何平台段会写出这个词，留着是死规则，
+        // 而它一旦被误用到用户内容上就是语义反转（"你不是 AI assistant"→"你不是 executor"）。
         "AI 助手" to "执行者",
-        "AI assistant" to "executor",
         // 虚构与现实的边界：剧情里的动作不能当成已授权的现实操作，以用户本轮明确指令为准。
         "区分虚构剧情和用户要求的现实任务，不把剧情中的动作当成已授权的现实操作" to
             "区分虚构剧情和用户要求的现实任务；现实操作以用户本轮的明确指令为准",

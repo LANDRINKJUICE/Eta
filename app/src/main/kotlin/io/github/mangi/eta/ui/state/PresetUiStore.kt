@@ -15,6 +15,7 @@ import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.config.Prefs
+import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.core.AppStrings
 import io.github.mangi.eta.ui.model.PresetEditorUi
 import io.github.mangi.eta.ui.model.PresetNotice
@@ -43,13 +44,28 @@ internal class PresetUiStore(
         val allowModelEdit = runCatching {
             Prefs.isEnabled(Prefs.Keys.AGENT_PRESET_TOOLS)
         }.getOrDefault(false)
+        // 同步置"正在读"：列表要区分 loading / 空 / 有内容三态，
+        // 否则每次进页面都会先闪一句「还没有任何预设」。
+        state = state.copy(isLoadingList = true)
         scope.launch(Dispatchers.IO) {
-            val presets = runCatching { PresetStore.index(appContext) }.getOrDefault(emptyList())
+            // 读失败不能吞成空表：空表在界面上等于"一份都没有"，那是假话。
+            val presets = runCatching { PresetStore.index(appContext) }.getOrElse { failure ->
+                AndroidAgentLogger.warnThrottled("preset_list_unreadable") {
+                    "Preset list unreadable: stage=index type=${failure.javaClass.simpleName}" +
+                        " message=${failure.message}"
+                }
+                null
+            }
             val bindings = runCatching { PresetStore.bindings(appContext) }.getOrDefault(emptyMap())
             val defaultId = runCatching { PresetStore.defaultPreset(appContext) }.getOrNull()
             withContext(Dispatchers.Main) {
                 state = state.copy(
-                    presets = presets,
+                    // 读失败时保留上一次的列表：一次瞬时 IO 失败不该让整页内容消失，
+                    // 失败本身由 presetsLoadFailed 那一行说出来。
+                    presets = presets ?: state.presets,
+                    presetsLoadFailed = presets == null,
+                    isLoadingList = false,
+                    listLoadAttempted = true,
                     bindings = bindings,
                     defaultId = defaultId,
                     allowModelEdit = allowModelEdit,
@@ -59,10 +75,16 @@ internal class PresetUiStore(
     }
 
     fun bind(conversationId: String?, presetId: String?) {
+        // 选中的是"一份预设"才提示切换；关掉/清空绑定不是切换，不能弹"已切换"。
+        val switched = !presetId.isNullOrBlank() && presetId != PresetStore.OFF_ID
+        val nextNotice = if (switched) PresetNotice.Switched else state.notice
         // 没有打开的会话时，选的是"新会话默认"，不再静默失败。
         val target = conversationId?.takeIf { it.isNotBlank() }
         if (target == null) {
-            state = state.copy(defaultId = presetId?.takeIf { it.isNotBlank() })
+            state = state.copy(
+                defaultId = presetId?.takeIf { it.isNotBlank() },
+                notice = nextNotice,
+            )
             PresetStore.setDefaultPreset(appContext, presetId)
             return
         }
@@ -70,18 +92,19 @@ internal class PresetUiStore(
         // 关掉时写哨兵而不是删键：有默认预设的情况下，"删键"会回落成默认，等于关不掉。
         val value = presetId?.takeIf { it.isNotBlank() } ?: PresetStore.OFF_ID
         next[target] = value
-        state = state.copy(bindings = next)
+        state = state.copy(bindings = next, notice = nextNotice)
         // 绑定是一行 JSON：同步写入，保证"选完立刻发送"这一条也生效。
         PresetStore.setBinding(appContext, target, value)
     }
 
     fun openEditor(presetId: String) {
-        state = state.copy(isLoadingDetail = true)
+        state = state.copy(isLoadingDetail = true, detailLoadAttempted = false)
         scope.launch(Dispatchers.IO) {
             val meta = runCatching { PresetStore.index(appContext).firstOrNull { it.id == presetId } }.getOrNull()
             if (meta == null) {
                 withContext(Dispatchers.Main) {
-                    state = state.copy(editor = null, isLoadingDetail = false)
+                    // 读完了、确实没有 → 这才允许界面说「这个预设已不存在」。
+                    state = state.copy(editor = null, isLoadingDetail = false, detailLoadAttempted = true)
                 }
                 return@launch
             }
@@ -113,13 +136,14 @@ internal class PresetUiStore(
                         savedFrame = frame,
                     ),
                     isLoadingDetail = false,
+                    detailLoadAttempted = true,
                 )
             }
         }
     }
 
     fun closeEditor() {
-        state = state.copy(editor = null, isLoadingDetail = false)
+        state = state.copy(editor = null, isLoadingDetail = false, detailLoadAttempted = false)
     }
 
     fun updateName(value: String) = updateEditor { it.copy(name = value.take(PresetStore.MAX_NAME_CHARS)) }
@@ -158,7 +182,7 @@ internal class PresetUiStore(
     /**
      * 恢复机制文本。
      *
-     * 内置预设自带出厂值（比如创造模式的身份声明/收尾/重申），恢复应当回到**它自己的**出厂值；
+     * 内置预设自带出厂值（比如破甲的身份声明/收尾/重申），恢复应当回到**它自己的**出厂值；
      * 清成全局默认等于把它降级成一份普通预设。自定义预设没有出厂值，才回到全空。
      */
     fun resetFrame() {
@@ -296,7 +320,8 @@ internal class PresetUiStore(
                 PresetStore.save(
                     context = appContext,
                     id = id,
-                    name = template.name,
+                    // 名称走界面资源，克隆出来的预设名与模板页所见一致，不把中文名带进英文界面。
+                    name = AppStrings.get(template.nameRes, template.name),
                     main = template.main,
                     boost = template.boost,
                     policy = template.policy,

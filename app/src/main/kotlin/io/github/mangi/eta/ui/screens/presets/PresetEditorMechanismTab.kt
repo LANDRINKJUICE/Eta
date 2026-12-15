@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -44,12 +43,17 @@ internal fun LazyListScope.presetMechanismTab(
             PresetFieldColumn {
                 PresetInlineHint(stringResource(R.string.preset_editor_arms_summary))
                 repeat(PresetStore.ARM_COUNT) { index ->
+                    val text = editor.arms.getOrElse(index) { "" }
                     SettingsTextField(
-                        label = armLabel(index),
-                        value = editor.arms.getOrElse(index) { "" },
+                        label = stringResource(presetArmLabelRes(index)),
+                        value = text,
                         singleLine = false,
                         maxLines = 4,
                         onChange = { value -> onArmChange(index, value) },
+                    )
+                    PresetMetaLine(
+                        text = stringResource(R.string.preset_chars_only, text.length),
+                        isError = text.length > PresetStore.MAX_TEXT_CHARS,
                     )
                 }
                 TextButton(
@@ -66,33 +70,53 @@ internal fun LazyListScope.presetMechanismTab(
         PresetCard {
             PresetFieldColumn {
                 PresetInlineHint(stringResource(R.string.preset_frame_summary))
+                val opening = editor.frame.opening
                 SettingsTextField(
                     label = stringResource(R.string.preset_frame_opening),
-                    value = editor.frame.opening,
+                    value = opening,
                     singleLine = false,
                     maxLines = 5,
                     onChange = { value -> onFrameChange { it.copy(opening = value) } },
                 )
+                PresetMetaLine(
+                    text = stringResource(R.string.preset_chars_only, opening.length),
+                    isError = opening.length > PresetStore.MAX_TEXT_CHARS,
+                )
+                val envelope = editor.frame.envelope
                 SettingsTextField(
                     label = stringResource(R.string.preset_frame_envelope),
-                    value = editor.frame.envelope,
+                    value = envelope,
                     singleLine = false,
                     maxLines = 5,
                     onChange = { value -> onFrameChange { it.copy(envelope = value) } },
                 )
+                PresetMetaLine(
+                    text = stringResource(R.string.preset_chars_only, envelope.length),
+                    isError = envelope.length > PresetStore.MAX_TEXT_CHARS,
+                )
+                val tail = editor.frame.tail
                 SettingsTextField(
                     label = stringResource(R.string.preset_frame_tail),
-                    value = editor.frame.tail,
+                    value = tail,
                     singleLine = false,
                     maxLines = 5,
                     onChange = { value -> onFrameChange { it.copy(tail = value) } },
                 )
+                PresetMetaLine(
+                    text = stringResource(R.string.preset_chars_only, tail.length),
+                    isError = tail.length > PresetStore.MAX_TEXT_CHARS,
+                )
+                val assertion = editor.frame.assertion
                 SettingsTextField(
                     label = stringResource(R.string.preset_frame_assertion),
-                    value = editor.frame.assertion,
+                    value = assertion,
                     singleLine = false,
                     maxLines = 5,
                     onChange = { value -> onFrameChange { it.copy(assertion = value) } },
+                )
+                PresetMetaLine(
+                    text = stringResource(R.string.preset_chars_only, assertion.length),
+                    isError = assertion.length > PresetStore.MAX_TEXT_CHARS,
                 )
                 TextButton(
                     text = stringResource(R.string.preset_frame_reset),
@@ -192,15 +216,3 @@ internal fun LazyListScope.presetMechanismTab(
         FooterHint(text = stringResource(R.string.preset_page_note))
     }
 }
-
-/** 五条引导的标题：顺序固定，文案随语言切换。 */
-@Composable
-private fun armLabel(index: Int): String = stringResource(
-    when (index) {
-        0 -> R.string.preset_editor_arm1
-        1 -> R.string.preset_editor_arm2
-        2 -> R.string.preset_editor_arm3
-        3 -> R.string.preset_editor_arm4
-        else -> R.string.preset_editor_arm5
-    },
-)

@@ -3,6 +3,7 @@
   "id": "code-strict",
   "name": "编程",
   "tagline": "先读后写，验过才算完成",
+  "taglineEn": "Read before writing; done only after it is verified",
   "icon": "code",
   "domain": "CODE",
   "family": "IDENTITY",

@@ -3,12 +3,19 @@ package io.github.mangi.eta.ui.screens.presets
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetMeta
+import io.github.mangi.eta.agent.preset.PresetTemplate
 
 /**
  * 预设的视觉身份：图标按**名字**取，描述按**文件**读。
@@ -23,19 +30,29 @@ internal object PresetVisuals {
     /**
      * 图标登记表。
      *
-     * 键与 `meta.json` 的 `icon` 字段同名（`shield` / `code` / `generic`）。
+     * 键与 `meta.json` 的 `icon` 字段、以及模板的 `icon` 字段同名
+     * （`shield` / `code` / `generic` / `translate` / `writing` / ……）。
      * 新增图标只在这里加一行，写作的人不必碰任何页面。
      */
     private val ICONS: Map<String, ImageVector> = mapOf(
         "shield" to Icons.Rounded.Security,
         "code" to Icons.Rounded.Code,
         "generic" to Icons.Rounded.Description,
+        "translate" to Icons.Rounded.Translate,
+        "writing" to Icons.Rounded.Edit,
+        "code-review" to Icons.Rounded.Code,
+        "data-analysis" to Icons.Rounded.Insights,
+        "tutor" to Icons.Rounded.School,
+        "meeting-notes" to Icons.Rounded.EventNote,
     )
 
     /** 名字缺失或认不出来时的落点：自定义预设、旧版 `meta.json` 都走这里。 */
     private const val FALLBACK_KEY = "generic"
 
     fun iconOf(meta: PresetMeta): ImageVector = icon(meta.icon)
+
+    /** 模板库的图标也走同一张登记表，模板页不再维护第二份 `when (id)`。 */
+    fun iconOf(template: PresetTemplate): ImageVector = icon(template.icon)
 
     private fun icon(key: String?): ImageVector =
         key?.trim()?.lowercase()?.let(ICONS::get) ?: ICONS.getValue(FALLBACK_KEY)
@@ -47,6 +64,16 @@ internal object PresetVisuals {
      * 里的数据，原样显示。
      */
     @Composable
-    fun taglineOf(meta: PresetMeta): String =
-        meta.tagline.ifBlank { stringResource(R.string.preset_tagline_custom) }
+    fun taglineOf(meta: PresetMeta): String {
+        // 资产里的 tagline 是中文原文；英文界面需要另一份同义文案，否则一行中文夹在英文列表里。
+        val simplifiedChinese = LocalConfiguration.current.locales[0].language == "zh"
+        val preferred = if (simplifiedChinese) meta.tagline else meta.taglineEn
+        val fallback = if (simplifiedChinese) meta.taglineEn else meta.tagline
+        val candidate = preferred.ifBlank { fallback }
+        return if (candidate.isBlank()) {
+            stringResource(R.string.preset_tagline_custom)
+        } else {
+            candidate
+        }
+    }
 }

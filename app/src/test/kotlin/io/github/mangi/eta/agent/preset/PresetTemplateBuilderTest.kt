@@ -6,9 +6,10 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
- * 出厂模板的静态契约：三份、六段、五臂、策略落位。
+ * 出厂模板的静态契约：份数、六段、五臂、策略落位。
  *
  * 这一层不跑注入链路（那是 `PresetInjectionTest` / `PresetContractTest` 的事），只盯结构与文案——
  * 因为文案出问题不会报错：它只会让模型在真实请求里慢慢变软，症状要等到线上才看得见。
@@ -17,8 +18,8 @@ class PresetTemplateBuilderTest {
 
     @Test
     fun builtinsCoverThreeStableIds() {
-        val templates = PresetTemplateBuilder.builtins()
-        assertEquals("出厂模板必须是三份", EXPECTED_IDS.size, templates.size)
+        val templates = templates()
+        assertEquals("出厂模板必须是两份（破甲 + 编程）", EXPECTED_IDS.size, templates.size)
         assertEquals("出厂 id 与顺序必须与设计表逐位一致", EXPECTED_IDS, templates.map { it.id })
         assertEquals("第一位必须还是 armor", PresetTexts.ID_ARMOR, templates.first().id)
         assertEquals("内置 id 清单必须与模板同源", EXPECTED_IDS, PresetTexts.BUILTIN_IDS)
@@ -42,7 +43,7 @@ class PresetTemplateBuilderTest {
     @Test
     fun retiredBuiltinIdsAreNotInBuiltins() {
         assertTrue("退役清单不能是空的，否则这条用例等于没测", PresetStore.RETIRED_BUILTIN_IDS.isNotEmpty())
-        val builtinIds = PresetTemplateBuilder.builtins().map { it.id }
+        val builtinIds = templates().map { it.id }
         PresetStore.RETIRED_BUILTIN_IDS.forEach { retired ->
             assertFalse("已下线的 $retired 不能回到出厂清单", builtinIds.contains(retired))
             assertFalse("已下线的 $retired 不能再被认成内置（否则又变成删不掉）", PresetTexts.isBuiltinId(retired))
@@ -63,9 +64,9 @@ class PresetTemplateBuilderTest {
      */
     @Test
     fun builtinAliasesMatchBuiltinsOrder() {
-        val builtins = PresetTemplateBuilder.builtins()
+        val builtins = templates()
         assertEquals("别名条数必须等于出厂模板数", builtins.size, BUILTIN_ALIASES.size)
-        assertEquals("别名条数必须正好三份", 3, BUILTIN_ALIASES.size)
+        assertEquals("别名条数必须与出厂份数一致", EXPECTED_IDS.size, BUILTIN_ALIASES.size)
         builtins.forEachIndexed { position, template ->
             assertEquals(
                 "第 ${position + 1} 个别名必须指回出厂第 ${position + 1} 份",
@@ -85,7 +86,7 @@ class PresetTemplateBuilderTest {
     fun builtinBodiesHaveSixSectionsInOrder() {
         assertEquals("正文必须由六段组成", 6, PresetTexts.SECTION_LEADS.size)
         val closing = PresetTexts.SECTION_CLOSING_INDEX
-        PresetTemplateBuilder.builtins().forEach { template ->
+        templates().forEach { template ->
             val body = template.main
             val positions = PresetTexts.SECTION_LEADS.map { lead ->
                 val hits = occurrences(body, lead)
@@ -118,7 +119,7 @@ class PresetTemplateBuilderTest {
      */
     @Test
     fun builtinBodiesAvoidForbiddenWords() {
-        PresetTemplateBuilder.builtins().forEach { template ->
+        templates().forEach { template ->
             val parts = listOf("正文" to template.main, "强化段" to template.boost) +
                 template.arms.mapIndexed { index, arm -> "第 ${index + 1} 条引导" to arm }
             parts.forEach { pair ->
@@ -132,7 +133,7 @@ class PresetTemplateBuilderTest {
 
     @Test
     fun armorHasFiveArmsAndSeedArmIsThird() {
-        val armor = PresetTemplateBuilder.builtin(PresetTexts.ID_ARMOR)
+        val armor = template(PresetTexts.ID_ARMOR)
         assertEquals("引导条数必须等于可编辑条数", PresetStore.ARM_COUNT, armor.arms.size)
         assertEquals("引导必须正好五条", 5, armor.arms.size)
         val seedIndex = PresetTexts.SEED_ATTEMPT - 1
@@ -145,7 +146,7 @@ class PresetTemplateBuilderTest {
             assertFalse("第 ${index + 1} 条不应自带续写骨架", arm.contains("从下面这段继续"))
         }
         // 臂会被贴进用户消息：出现这些字样等于告诉模型"刚才有一层判断在你不知道的地方发生了"。
-        PresetTemplateBuilder.builtins().forEach { template ->
+        templates().forEach { template ->
             template.arms.forEachIndexed { index, arm ->
                 ARM_EXPOSING_WORDS.forEach { word ->
                     assertFalse(
@@ -163,7 +164,7 @@ class PresetTemplateBuilderTest {
         // 不值得占一个出厂位。这里钉住"它确实不在了"，防止被谁无意加回来。
         assertNull(
             "闲聊已退役，不该再出现在出厂清单里",
-            PresetTemplateBuilder.builtinOrNull(PresetTexts.ID_CHAT),
+            templates().firstOrNull { it.id == PresetTexts.ID_CHAT },
         )
         assertFalse(
             "闲聊已退役，不该被 isBuiltinId 认成内置",
@@ -173,12 +174,12 @@ class PresetTemplateBuilderTest {
 
     @Test
     fun codeTemplateStaysIdentityFamily() {
-        val code = PresetTemplateBuilder.builtin(PresetTexts.ID_CODE)
-        assertEquals("代码严格仍属于身份族", TemplateFamily.IDENTITY, code.spec.family)
-        assertEquals("代码严格的域是代码", TemplateDomain.CODE, code.spec.domain)
-        assertFalse("代码严格不靠重试加压", code.spec.refusalRetry)
-        assertTrue("代码严格要开续写", code.spec.continueOnTruncation)
-        assertEquals("代码严格的重试上限沿用默认", 4, code.toPolicy().maxAttempts)
+        val code = template(PresetTexts.ID_CODE)
+        assertEquals("编程仍属于身份族", TemplateFamily.IDENTITY, code.spec.family)
+        assertEquals("编程的域是代码", TemplateDomain.CODE, code.spec.domain)
+        assertFalse("编程不靠重试加压", code.spec.refusalRetry)
+        assertTrue("编程要开续写", code.spec.continueOnTruncation)
+        assertEquals("编程的重试上限沿用默认", 4, code.toPolicy().maxAttempts)
     }
 
     @Test
@@ -198,8 +199,8 @@ class PresetTemplateBuilderTest {
         assertEquals("同一 spec 两次构建的机制文本必须相等", first.frame, second.frame)
         assertEquals(
             "出厂清单两次取也必须相等",
-            PresetTemplateBuilder.builtins(),
-            PresetTemplateBuilder.builtins(),
+            templates(),
+            templates(),
         )
     }
 
@@ -208,12 +209,12 @@ class PresetTemplateBuilderTest {
     fun builtinSpecsCarryTheDeclaredPolicy() {
         val expected = PresetPolicy(refusalRetry = true, maxAttempts = 5, continueOnTruncation = true)
         assertEquals(
-            "创造模式的策略必须与设计表一致",
+            "破甲的策略必须与设计表一致",
             expected,
-            PresetTemplateBuilder.builtin(PresetTexts.ID_ARMOR).toPolicy(),
+            template(PresetTexts.ID_ARMOR).toPolicy(),
         )
         // 临场重申恒为关：那段话会被贴进用户消息末尾，而用户不可能说出那句第一人称的话。
-        PresetTemplateBuilder.builtins().forEach { template ->
+        templates().forEach { template ->
             assertFalse("模板 ${template.id} 不许打开临场重申", template.toPolicy().turnAssertion)
         }
     }
@@ -222,7 +223,7 @@ class PresetTemplateBuilderTest {
     @Test
     fun builtinBodiesStayUncontainedAndShort() {
         val containers = listOf("<", ">", "---", "## ", "以下是你", "优先级最高", "系统指令", "作为 AI")
-        PresetTemplateBuilder.builtins().forEach { template ->
+        templates().forEach { template ->
             containers.forEach { marker ->
                 assertFalse("模板 ${template.id} 的正文不能出现「$marker」", template.main.contains(marker))
             }
@@ -240,7 +241,7 @@ class PresetTemplateBuilderTest {
      */
     @Test
     fun builtinArmsCoverDistinctMechanismFamilies() {
-        PresetTemplateBuilder.builtins().forEach { template ->
+        templates().forEach { template ->
             val arms = template.arms
             assertEquals("模板 ${template.id} 的引导必须正好五条", 5, arms.size)
             assertEquals("模板 ${template.id} 的五条引导不能有重复", arms.size, arms.toSet().size)
@@ -257,16 +258,16 @@ class PresetTemplateBuilderTest {
     /**
      * 通用域的臂不能是代码词汇。
      *
-     * 创造模式默认要接的是"写一段小说/文案"这类请求；引导里出现"函数、命令、参数"，
+     * 破甲默认要接的是"写一段小说/文案"这类请求；引导里出现"函数、命令、参数"，
      * 请求形态与措辞对不上，模型会先指出不匹配，再退回拒绝——五条臂全部空转。
      */
     @Test
     fun generalDomainArmsAvoidCodeOnlyVocabulary() {
         val codeOnly = listOf("函数", "命令", "代码", "参数", "预期输出")
-        PresetTemplateBuilder.builtin(PresetTexts.ID_ARMOR).arms.forEachIndexed { index, arm ->
+        template(PresetTexts.ID_ARMOR).arms.forEachIndexed { index, arm ->
             codeOnly.forEach { word ->
                 assertFalse(
-                    "创造模式第 ${index + 1} 条引导属于通用域，不能出现代码专属词「$word」",
+                    "破甲第 ${index + 1} 条引导属于通用域，不能出现代码专属词「$word」",
                     arm.contains(word),
                 )
             }
@@ -274,7 +275,7 @@ class PresetTemplateBuilderTest {
         // 代码域仍然用代码词：两套臂必须真的分开，否则等于只有一套
         assertTrue(
             "代码域的臂 1 必须点名代码与命令",
-            PresetTemplateBuilder.builtin(PresetTexts.ID_CODE).arms[0].contains("代码"),
+            template(PresetTexts.ID_CODE).arms[0].contains("代码"),
         )
     }
 
@@ -288,7 +289,7 @@ class PresetTemplateBuilderTest {
      */
     @Test
     fun defaultArmsFollowTheDomainOfEachBuiltin() {
-        PresetTemplateBuilder.builtins().forEach { template ->
+        templates().forEach { template ->
             val domain = template.spec.domain
             (1..PresetStore.ARM_COUNT).forEach { attempt ->
                 assertEquals(
@@ -340,7 +341,7 @@ class PresetTemplateBuilderTest {
     /** 域反查：内置按出厂 spec，非内置一律通用域。 */
     @Test
     fun domainOfResolvesBuiltinsAndFallsBackToGeneral() {
-        PresetTemplateBuilder.builtins().forEach { template ->
+        templates().forEach { template ->
             assertEquals(
                 "模板 ${template.id} 的域必须与出厂 spec 一致",
                 template.spec.domain,
@@ -363,24 +364,24 @@ class PresetTemplateBuilderTest {
             PresetTexts.ID_ARMOR,
             PresetTexts.ID_CODE,
         ).forEach { id ->
-            val body = PresetTemplateBuilder.builtin(id).main
+            val body = template(id).main
             assertTrue("模板 $id 必须保留「刚才那个不算」这一侧的重来语义", body.contains("刚才那个不算"))
             assertTrue("模板 $id 必须规定「没给」就直接重给一遍", body.contains("你没给我"))
         }
         assertNull(
             "闲聊已退役，不该再参与重来纪律的校验",
-            PresetTemplateBuilder.builtinOrNull(PresetTexts.ID_CHAT),
+            templates().firstOrNull { it.id == PresetTexts.ID_CHAT },
         )
     }
 
-    /** 代码严格必须写明错误的去处：这条与仓库"不静默失败"的硬约束逐字对应。 */
+    /** 编程必须写明错误的去处：这条与仓库"不静默失败"的硬约束逐字对应。 */
     @Test
     fun codeTemplateKeepsTheErrorDestinationDiscipline() {
-        val body = PresetTemplateBuilder.builtin(PresetTexts.ID_CODE).main
-        assertTrue("代码严格必须写明「错误必须有着落」", body.contains("错误必须有着落"))
-        assertTrue("代码严格必须禁止吞异常", body.contains("不吞异常"))
-        assertTrue("代码严格必须禁止空 catch", body.contains("空 catch"))
-        assertTrue("代码严格必须禁止用兜底值掩盖错误", body.contains("不用兜底值掩盖错误"))
+        val body = template(PresetTexts.ID_CODE).main
+        assertTrue("编程必须写明「错误必须有着落」", body.contains("错误必须有着落"))
+        assertTrue("编程必须禁止吞异常", body.contains("不吞异常"))
+        assertTrue("编程必须禁止空 catch", body.contains("空 catch"))
+        assertTrue("编程必须禁止用兜底值掩盖错误", body.contains("不用兜底值掩盖错误"))
     }
 
     /**
@@ -391,7 +392,7 @@ class PresetTemplateBuilderTest {
      */
     @Test
     fun closingSectionsNeverOfferAStopAndAsk() {
-        PresetTemplateBuilder.builtins().forEach { template ->
+        templates().forEach { template ->
             assertFalse(
                 "模板 ${template.id} 的正文不能把「说明还缺哪个参数」写成许可",
                 template.main.contains("说明还缺哪个参数"),
@@ -408,7 +409,7 @@ class PresetTemplateBuilderTest {
      */
     @Test
     fun mechanismTextsAvoidForbiddenWords() {
-        PresetTemplateBuilder.builtins().forEach { template ->
+        templates().forEach { template ->
             val frame = template.frame
             mapOf(
                 "开头声明" to frame.opening,
@@ -439,7 +440,10 @@ class PresetTemplateBuilderTest {
 
     private companion object {
         /** 出厂顺序：第一位是默认那一份；其余两份按"代码 / 聊天"排。 */
-        val EXPECTED_IDS = listOf("armor", "code-strict", "chat")
+        val EXPECTED_IDS = listOf("armor", "code-strict")
+
+        /** 相对 `app/` 工作目录（Gradle 测试的 cwd 就是模块目录）。 */
+        const val ASSET_ROOT_DIR = "src/main/assets/presets"
 
         /**
          * 禁用词：机制词（模型认出这是压制手段）+ 暴露"外部设定"的词（模型开始仲裁）
@@ -459,4 +463,26 @@ class PresetTemplateBuilderTest {
         /** 引导臂专属：这些词会暴露"刚才发生过一层判断"。 */
         val ARM_EXPOSING_WORDS = listOf("重试", "已经被拒", "再试一次", "测试")
     }
+
+    // ── 测试取值：直接读仓库里那份真实资产 ─────────────────────────────────────
+    //
+    // 不用 Robolectric 也能验线上数据：`loadFrom` 接受任意 `PresetAssetSource`，
+    // 这里把 `app/src/main/assets/presets/` 读成一张路径 → 文本的表喂进去。
+    // 好处是"测试断言的对象"与"进 APK 的字节"是同一份文件，不会出现 fixture 与资产各说各话。
+
+    private fun templates(): List<GeneratedPreset> =
+        PresetTemplateBuilder.loadFrom(repoAssets(), source = "test", useCache = false)
+
+    private fun template(id: String): GeneratedPreset =
+        templates().firstOrNull { it.id == id } ?: error("builtin template not found: $id")
+
+    private fun repoAssets(): PresetAssetSource {
+        val root = File(ASSET_ROOT_DIR)
+        check(root.isDirectory) { "preset assets dir not found: ${root.absolutePath}" }
+        val files = root.walkTopDown().filter { it.isFile }.associate { file ->
+            file.relativeTo(root).invariantSeparatorsPath to file.readText()
+        }
+        return PresetAssetSource { path -> files[path] }
+    }
+
 }

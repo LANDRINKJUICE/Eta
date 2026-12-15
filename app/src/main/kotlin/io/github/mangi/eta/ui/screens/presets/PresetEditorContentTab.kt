@@ -30,8 +30,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 编辑页 · Tab 1「内容」。
  *
  * 90% 的编辑只碰名称和正文，所以这一页只有三块：名称、正文（含补充说明）、六段结构清单。
- * 结构清单是只读的——它告诉你"六段齐不齐"，但不把正文拆成六个框再拼回去：
- * 落盘只有 `main` 一段，拆完重拼在用户改过段首句或段间分隔时会丢字。
+ * 结构清单是只读的——它按**段落是否存在**告诉你"六段齐不齐"（见 [outlineOf]），
+ * 但不把正文拆成六个框再拼回去：落盘只有 `main` 一段，拆完重拼在用户改过段首句
+ * 或段间分隔时会丢字。
  */
 internal fun LazyListScope.presetContentTab(
     editor: PresetEditorUi,
@@ -40,30 +41,32 @@ internal fun LazyListScope.presetContentTab(
     onBoostChange: (String) -> Unit,
 ) {
     item(key = "preset_content_name") {
+        SmallTitle(stringResource(R.string.preset_field_name))
         PresetCard {
             PresetFieldColumn {
                 SettingsTextField(
-                    label = stringResource(R.string.preset_field_name),
+                    label = "",
                     value = editor.name,
                     enabled = !editor.builtin,
                     onChange = onNameChange,
                 )
-                if (editor.name.isBlank()) {
+                if (editor.builtin) {
+                    // 内置名不可改：再显示"内置 · N 字"只是给一个用户永远改不了的数字。
+                    PresetMetaLine(text = stringResource(R.string.preset_builtin_name_fixed))
+                } else if (editor.name.isBlank()) {
                     PresetMetaLine(
                         text = stringResource(R.string.preset_name_required),
                         isError = true,
                     )
                 } else {
-                    val charsText = stringResource(R.string.preset_chars_only, editor.name.length)
-                    val badge = stringResource(R.string.preset_builtin_badge)
                     PresetMetaLine(
-                        text = if (editor.builtin) "$badge · $charsText" else charsText,
+                        text = stringResource(R.string.preset_chars_only, editor.name.length),
                     )
                 }
             }
         }
         // 改过的内置不再跟随内置升级——这是有意的（不能冲掉用户正文），
-        // 但必须说出来，否则用户永远不知道自己的创造模式收不到后续改进。
+        // 但必须说出来，否则用户永远不知道自己的破甲收不到后续改进。
         if (editor.builtin && editor.customized) {
             FooterHint(text = stringResource(R.string.preset_customized_note))
         }
@@ -74,10 +77,10 @@ internal fun LazyListScope.presetContentTab(
         PresetCard {
             PresetFieldColumn {
                 SettingsTextField(
-                    label = stringResource(R.string.preset_field_main),
+                    // 小节标题已经写了「正文」；输入框再挂同名词会让同一屏出现两次同一行字。
+                    label = "",
                     value = editor.main,
                     singleLine = false,
-                    maxLines = 14,
                     onChange = onMainChange,
                 )
                 PresetMetaLine(
@@ -93,10 +96,9 @@ internal fun LazyListScope.presetContentTab(
         PresetCard {
             PresetFieldColumn {
                 SettingsTextField(
-                    label = stringResource(R.string.preset_field_boost),
+                    label = "",
                     value = editor.boost,
                     singleLine = false,
-                    maxLines = 8,
                     onChange = onBoostChange,
                 )
                 PresetMetaLine(
@@ -113,10 +115,10 @@ internal fun LazyListScope.presetContentTab(
         PresetCard {
             PresetFieldColumn {
                 // 正文几千字时每次重组重扫一遍没必要，只在正文变了才重算。
-                val sections = remember(editor.main) { outlineOf(editor.main) }
+                val outline = remember(editor.main) { outlineOf(editor.main) }
                 val missing = stringResource(R.string.preset_body_section_missing)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    sections.forEachIndexed { index, section ->
+                    outline.sections.forEachIndexed { index, section ->
                         PresetOutlineRow(
                             label = stringResource(presetBodyLeadRes(index)),
                             value = if (section.present) {
@@ -128,13 +130,15 @@ internal fun LazyListScope.presetContentTab(
                         )
                     }
                 }
-                PresetInlineHint(stringResource(R.string.preset_body_outline_note))
+                // 文案必须说实话：注入的是整段 main（`PresetTexts.injectedMain`），
+                // 缺段不会让任何一段"不被注入"，这六段只是写法约定。
+                PresetInlineHint(stringResource(R.string.preset_body_outline_note, outline.paragraphCount))
             }
         }
     }
 }
 
-/** 六段结构的一行：命中画实心点，缺失画灰点并把右侧换成"缺失"。 */
+/** 六段结构的一行：这一段在就画实心点，没有这一段就画灰点并把右侧换成"缺失"。 */
 @Composable
 private fun PresetOutlineRow(
     label: String,

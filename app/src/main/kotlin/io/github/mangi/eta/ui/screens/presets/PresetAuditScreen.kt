@@ -225,6 +225,8 @@ private fun auditEventRes(event: String): Int = when (event) {
     "preset_missing" -> R.string.preset_audit_event_missing
     "preset_empty" -> R.string.preset_audit_event_empty
     "content_filter_retry" -> R.string.preset_audit_event_filter
+    "preset_retry_exhausted" -> R.string.preset_audit_event_exhausted
+    "preset_site_test_blocked" -> R.string.preset_audit_event_site_blocked
     else -> R.string.preset_audit_event_other
 }
 

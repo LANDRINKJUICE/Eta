@@ -117,6 +117,14 @@ internal data class SubagentProfile(
             "terminal_daemon",
         )
 
+        /**
+         * 只读工具：**这里出现的名字在任何参数下都不会改动任何东西**。
+         *
+         * `site_test` 刻意不在这里：同一个工具既能只拼请求（`dry_run=true`），也能按默认参数
+         * 对任意站点操作真打一次，写不写全看参数指向的那个操作。名字读不出这层信息，
+         * 于是它归"带参数判定"的一类（预设档位在 `PresetToolFilter` 里做）。
+         * 子智能体不受影响：下面的 `site_` 前缀那一支照旧放行站点工具。
+         */
         val READ_ONLY_TOOLS = setOf(
             "read_file",
             "stat_file",
@@ -148,7 +156,6 @@ internal data class SubagentProfile(
             "search_clipboard_history",
             "get_clipboard",
             "site_list",
-            "site_test",
             "site_read",
             "get_flashlight",
             "get_device_state",

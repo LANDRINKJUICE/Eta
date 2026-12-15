@@ -226,6 +226,16 @@ private fun presetGroups(context: Context): List<ToolGroupUi> {
                 ToolItemUi("profile_update", context.getString(R.string.tool_preset_update), context.getString(R.string.tool_preset_update_desc)),
                 ToolItemUi("profile_create", context.getString(R.string.tool_preset_create), context.getString(R.string.tool_preset_create_desc)),
                 ToolItemUi("profile_apply", context.getString(R.string.tool_preset_bind), context.getString(R.string.tool_preset_bind_desc)),
+                // 自愈与自测四个：漏在这里的话它们能用、但用户看不见也关不掉，
+                // 而"模型能自己删预设"是对外承诺的一部分，必须能被单独关掉。
+                ToolItemUi("profile_delete", context.getString(R.string.tool_preset_delete), context.getString(R.string.tool_preset_delete_desc)),
+                ToolItemUi("profile_restore", context.getString(R.string.tool_preset_restore), context.getString(R.string.tool_preset_restore_desc)),
+                ToolItemUi("profile_history", context.getString(R.string.tool_preset_history), context.getString(R.string.tool_preset_history_desc)),
+                ToolItemUi(
+                    "profile_judge_probe",
+                    context.getString(R.string.tool_preset_judge_probe),
+                    context.getString(R.string.tool_preset_judge_probe_desc),
+                ),
             ),
         ),
     )

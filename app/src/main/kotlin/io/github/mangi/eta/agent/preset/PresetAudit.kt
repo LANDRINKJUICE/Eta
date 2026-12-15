@@ -33,10 +33,13 @@ internal object PresetAudit {
      * 读取最近若干条审计，最新的排在最前（页面从上往下就是时间倒序）。
      *
      * 当前文件与轮转后的上一份一起读。坏行只跳过那一行，不整份放弃。
+     *
+     * 读写共用同一把锁：`record` 的轮转是"删旧轮转 + 改名"两步，不持锁去读会读到
+     * 中间态（上一份没了、当前文件刚刚被移走），表现为诊断页忽然整页空掉。
      */
-    fun recent(context: Context, limit: Int = 50): List<PresetAuditEntry> {
+    fun recent(context: Context, limit: Int = 50): List<PresetAuditEntry> = synchronized(lock) {
         val dir = PresetStore.root(context)
-        return mergeRecent(
+        mergeRecent(
             older = readLines(File(dir, ROTATED_NAME)),
             current = readLines(File(dir, FILE_NAME)),
             limit = limit,
@@ -48,6 +51,7 @@ internal object PresetAudit {
      *
      * 抽成纯函数是因为这里要覆盖的边界（空文件、坏行、跨文件时间交错、超限截断）
      * 只能靠文本喂进来复现：读真文件那条路要 Android Context。
+     * 仍然不碰文件系统；唯一的外部影响是坏行那一条节流日志（见 [parse]）。
      * 时间戳相同时保持"上一份在前"的入参顺序（`sortedBy` 是稳定排序），先后不随机。
      */
     internal fun mergeRecent(
@@ -78,8 +82,21 @@ internal object PresetAudit {
 
     private fun parse(line: String): PresetAuditEntry? {
         if (line.isBlank()) return null
-        val json = runCatching { JSONObject(line) }.getOrNull() ?: return null
-        val event = json.optString("event").trim().takeIf { it.isNotEmpty() } ?: return null
+        // 坏行只跳过那一行（半行写入/被外部截断），但跳过要计数留痕：
+        // 静默跳过会让"审计丢了半段"看起来像"那段时间什么都没发生"。
+        val json = runCatching { JSONObject(line) }.getOrElse {
+            AndroidAgentLogger.warnThrottled("preset_audit_bad_line") {
+                "Preset audit line dropped: reason=json chars=${line.length}"
+            }
+            return null
+        }
+        val event = json.optString("event").trim().takeIf { it.isNotEmpty() }
+        if (event == null) {
+            AndroidAgentLogger.warnThrottled("preset_audit_bad_line") {
+                "Preset audit line dropped: reason=no_event"
+            }
+            return null
+        }
         return PresetAuditEntry(
             ts = json.optLong("ts", 0L),
             event = event,
@@ -116,7 +133,13 @@ internal object PresetAudit {
                 // 同一件事记两条会在轮转时把真记录挤掉，事后还得按时间对齐。
                 .put("arm", arm)
                 .toString()
-        }.getOrNull() ?: return
+        }.getOrElse { throwable ->
+            // 序列化失败等于"这次审计没记"，静默的话诊断页看起来只是少了条记录。
+            AndroidAgentLogger.warnThrottled("preset_audit_failed") {
+                "Preset audit serialize failed: event=$event type=${throwable.safeLogType()}"
+            }
+            return
+        }
         synchronized(lock) {
             runCatching {
                 val dir = PresetStore.root(context)
@@ -124,8 +147,18 @@ internal object PresetAudit {
                 val file = File(dir, FILE_NAME)
                 if (file.isFile && file.length() >= MAX_BYTES) {
                     val rotated = File(dir, ROTATED_NAME)
-                    rotated.delete()
-                    file.renameTo(rotated)
+                    // 轮转的两步都要看结果：删不掉旧的轮转文件，`renameTo` 会失败，
+                    // 之后 append 继续往同一个文件写，它会无限增长而"只留上一份"的假设失效。
+                    if (!rotated.delete() && rotated.isFile) {
+                        AndroidAgentLogger.warnThrottled("preset_audit_rotate_failed") {
+                            "Preset audit rotate failed: reason=delete type=${rotated.name}"
+                        }
+                    }
+                    if (!file.renameTo(rotated)) {
+                        AndroidAgentLogger.warnThrottled("preset_audit_rotate_failed") {
+                            "Preset audit rotate failed: reason=rename bytes=${file.length()}"
+                        }
+                    }
                 }
                 file.appendText(payload + "\n")
             }.onFailure { throwable ->

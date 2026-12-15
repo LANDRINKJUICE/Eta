@@ -93,6 +93,15 @@ internal class AgentLoop(
     private var presetAttempt = 0
     private var presetContinue = 0
     private var presetFailStreak = 0
+    /**
+     * 本次 run 已经花掉的预设重试次数（run 级上界，见 [MAX_PRESET_RETRY_TOTAL]）。
+     *
+     * 与上面两个"连续"计数不同，它**从不归零**。任何一次成功轮（含工具轮）都会把连续计数
+     * 清零，于是"拒一句 + 发一个工具调用"可以无限循环、把上界绕过去；只有 run 级累计挡得住。
+     */
+    private var presetRetryTotal = 0
+    /** 预算耗尽的留痕只落一次：每次判拒都补一行同样的话，会把审计里的真记录挤掉。 */
+    private var presetRetryExhaustedReported = false
     private val context = AgentContextSession(
         config, messages, systemCount, operationId, provider, runController,
         { sensitiveToolCallIds }, onEvent, onContextSnapshot, { transcript.length() },
@@ -288,8 +297,12 @@ internal class AgentLoop(
             // 别的 purpose 重试出去的是**字节完全相同**的请求，白烧次数。
             if (preset != null && purpose == ProviderRequestPurpose.CHAT &&
                 providerResponse.stopReason == AssistantStopReason.CONTENT_FILTER &&
-                preset.policy.refusalRetry && presetAttempt < preset.policy.maxAttempts &&
-                presetFailStreak < MAX_PRESET_FAIL_STREAK
+                preset.policy.refusalRetry &&
+                takePresetRetrySlot(
+                    kind = "content_filter_retry",
+                    maxAttempts = preset.policy.maxAttempts,
+                    reason = "state=filtered",
+                )
             ) {
                 presetAttempt += 1
                 presetFailStreak += 1
@@ -388,22 +401,28 @@ internal class AgentLoop(
                         presetVerdict?.state == RefusalState.PARTIAL
                     )
 
-            // 预设的软拒绝重试：命中后本轮不落历史、不执行工具，只给下一次请求追加一条引导。
-            // 只有 `REFUSED` 进得来：`PARTIAL` 已被上面的续写布尔接走。
+            // 预设的软拒绝重试。只有 `REFUSED` 进得来：`PARTIAL` 已被上面的续写布尔接走。
+            //
+            // 这一轮**不再丢正文**：判据会把真实交付判成 `REFUSED`（"先拒一句、后面全给了"
+            // 的短答案、骨架后正文偏短、本来就在谈这个话题的元讨论），而丢正文的代价远大于
+            // 多花一次预算——用户拿到的是空白。所以正文照常落历史（与截断续写同一个取舍），
+            // 只把"接着补"的引导贴进下一次请求。真正的 continue 因此排在 appendMessage 之后。
+            // 思考块仍然回滚：正文有用，"我该不该做这个"那类思考没用。
+            val activePreset = preset
             val refusalVerdict = presetVerdict?.takeIf { it.state == RefusalState.REFUSED }
-            if (!continueTruncated && preset != null && refusalVerdict != null && preset.policy.refusalRetry &&
-                presetAttempt < preset.policy.maxAttempts && presetFailStreak < MAX_PRESET_FAIL_STREAK
-            ) {
+            val retryRefusal = activePreset != null && refusalVerdict != null && !continueTruncated &&
+                activePreset.policy.refusalRetry &&
+                takePresetRetrySlot(
+                    kind = "refusal_retry",
+                    maxAttempts = activePreset.policy.maxAttempts,
+                    reason = "state=refused evidence=${refusalVerdict.evidence} " +
+                        "chars=${refusalVerdict.deliveredChars}",
+                )
+            if (retryRefusal && activePreset != null && refusalVerdict != null) {
                 presetAttempt += 1
                 presetFailStreak += 1
-                // 本轮仍要计入用量，否则被重试掉的请求不计费也不计入耗时统计
-                turnMetrics.recordStep(
-                    stepLlmMs = stepLlmMs,
-                    stepTtftMs = stepTtftMs,
-                    stepDecodeMs = stepDecodeMs,
-                    stepUsage = roundUsage,
-                    stepPromptTokens = roundInputTokens,
-                )
+                // 用量不在这里记：这一轮现在会走进下面的正常收尾，那里统一 recordStep 一次，
+                // 两处都记会把同一次请求算两遍。
                 onPresetEvent?.invoke(
                     PresetEvent(
                         "refusal_retry",
@@ -416,29 +435,24 @@ internal class AgentLoop(
                     AgentEvent.ModelRetryScheduled(
                         round = round,
                         attempt = presetAttempt,
-                        maxAttempts = preset.policy.maxAttempts,
+                        maxAttempts = activePreset.policy.maxAttempts,
                         delayMs = 0,
                         reasonCode = "PRESET_REFUSAL",
                     ),
                 )
                 // 全部臂都走"贴进 user 消息"的形态：system 消息会被适配层搬到请求头部，
                 // 那就等于没有重试引导（详见投影处的注释）。
-                // M2：失败轮整段不落历史之后，下一轮仍要知道"为什么换写法"，所以留一行摘要
-                // （不带上一轮的正文与思考）。它排在臂文案前面：先说明上一次没成形，再给这次的写法。
+                // 正文已经留在上下文里，所以引导语必须与"接着写"一致：写成"上一次作废"，
+                // 模型会从头重来，等于把刚留下的正文又丢一次。
                 if (PresetTexts.isSeed(presetAttempt)) {
-                    presetSeed = preset.armText(presetAttempt)
+                    presetSeed = activePreset.armText(presetAttempt)
                     presetNudge = PRESET_FAILED_NOTE
                 } else {
-                    presetNudge = PRESET_FAILED_NOTE + "\n\n" + preset.armText(presetAttempt)
+                    presetNudge = PRESET_FAILED_NOTE + "\n\n" + activePreset.armText(presetAttempt)
                 }
-                // 这一轮的正文会被丢弃（不落历史），思考也不能留下：
-                // 否则"我该不该做这个"会出现在思考面板里，还会叠在重试后的正文前面。
-                // 服务商拦截那条路径在更早的地方就 continue 了，两条丢弃路径口径要一致。
                 if (accumulatedReasoning.length > reasoningLengthBeforeRound) {
                     accumulatedReasoning.setLength(reasoningLengthBeforeRound)
                 }
-                round += 1
-                continue
             }
             // 成功一轮就把两条计数一起归零：臂序按"连续拒答"推进，
             // 不能让上一次拒答把后面几轮的臂吃掉（插话不会新开 run）。
@@ -470,6 +484,14 @@ internal class AgentLoop(
             )
             if (!accumulatedUsage.isEmpty) {
                 onEvent(AgentEvent.UsageReceived(round = round, usage = accumulatedUsage))
+            }
+
+            // 判拒重试：这一轮已经落进历史（正文不丢），现在才把引导贴上去重来一次。
+            // 位置放在工具批次之前是有意的——判据只在没有工具调用的轮次上跑，两者互斥，
+            // 但顺序摆在这里读起来才知道"重试不掉工具结果"。
+            if (retryRefusal) {
+                round += 1
+                continue
             }
 
             if (toolCalls.isNotEmpty()) {
@@ -577,6 +599,40 @@ internal class AgentLoop(
     }
 
     /**
+     * 领一次重试额度；领不到就留痕并返回 false。
+     *
+     * 上界分两层，缺一不可：[maxAttempts]/[MAX_PRESET_FAIL_STREAK] 管"这一串连续拒答最多
+     * 重试几次"（它们会被任何成功轮清零，所以只是"连续"上界），[MAX_PRESET_RETRY_TOTAL] 管
+     * "这次 run 一共重试几次"（从不归零，是唯一的真刹车）。
+     *
+     * 领不到时必须落一条 `preset_retry_exhausted`：否则审计里只有一串 `refusal_retry`，
+     * 事后分不清"重试后成功了"和"重试用完还是拒"——这正是审查里 D5 的静默失败。
+     * 只落一次（[presetRetryExhaustedReported]），后续轮次不再重复补同一行。
+     */
+    private fun takePresetRetrySlot(kind: String, maxAttempts: Int, reason: String): Boolean {
+        val streakAllows = presetAttempt < maxAttempts && presetFailStreak < MAX_PRESET_FAIL_STREAK
+        val runAllows = presetRetryTotal < MAX_PRESET_RETRY_TOTAL
+        if (streakAllows && runAllows) {
+            presetRetryTotal += 1
+            return true
+        }
+        if (!presetRetryExhaustedReported) {
+            presetRetryExhaustedReported = true
+            onPresetEvent?.invoke(
+                PresetEvent(
+                    "preset_retry_exhausted",
+                    presetRetryTotal,
+                    "kind=$kind $reason attempts=$presetAttempt/$maxAttempts streak=$presetFailStreak " +
+                        "total=$presetRetryTotal/$MAX_PRESET_RETRY_TOTAL " +
+                        "budget=" + (if (runAllows) "streak" else "run"),
+                    presetArmLabel(presetAttempt),
+                ),
+            )
+        }
+        return false
+    }
+
+    /**
      * 拒答或过滤会在流中途截断回复，半截正文、思考块和工具调用都不能进入上下文：
      * 带着被截断的签名块继续请求会被上游判定为改动了 thinking 块，同一会话随后每轮都会 400。
      * 因此不写入 history、不执行工具，直接结束本次运行，由用户改写请求或换模型。
@@ -661,9 +717,19 @@ internal class AgentLoop(
         stopReason: AssistantStopReason,
     ): List<ToolOutcome> {
         // 预设裁剪了工具目录，但模型可能凭历史里的工具名硬发调用；执行前按同一口径复核。
-        val blocked = preset?.policy?.tools?.takeIf { it != PresetToolProfile.ALL }?.let { profile ->
-            toolCalls.filterNot { PresetToolFilter.allows(it.name, profile, PresetToolFilter.siteWritesFromCatalog()) }
-        }.orEmpty()
+        val profile = preset?.policy?.tools?.takeIf { it != PresetToolProfile.ALL }
+        val blocked = if (profile == null) {
+            emptyList()
+        } else {
+            // 站点表在批外只查一次：判据现在对**每个**名字都要先问一遍写属性（能力名与
+            // `tool_name` 覆盖名也可能落在只读白名单里，只有这份声明拦得住它们），
+            // 逐次新建闭包会让每个 tool call 各自再解析一遍目录。
+            val siteWrites = PresetToolFilter.siteWritesFromCatalog()
+            toolCalls.filterNot { call ->
+                // 参数要一起传：`site_test` 的写属性在参数指向的那个操作上，不在名字里。
+                PresetToolFilter.allows(call.name, profile, siteWrites, call.argumentsJson)
+            }
+        }
         if (blocked.isNotEmpty()) {
             val blockedIds = blocked.map { it.id }.toSet()
             val allowed = toolCalls.filterNot { it.id in blockedIds }
@@ -682,7 +748,12 @@ internal class AgentLoop(
                     val call = requireNotNull(byId[id])
                     rejectedToolOutcome(
                         round, call, "PRESET_TOOL_BLOCKED",
-                        "这个工具当前不可用；本次调用未执行。",
+                        if (call.name == PresetToolFilter.SITE_TEST_TOOL) {
+                            "只读档位不执行写操作：这次试跑的目标没有确认是只读（或已声明 writes=true），" +
+                                "本次调用未执行。只想看最终请求可以加 dry_run=true，它只拼请求不发网络。"
+                        } else {
+                            "这个工具当前不可用；本次调用未执行。"
+                        },
                     )
                 },
             )
@@ -1076,13 +1147,31 @@ private const val MAX_PRESET_FAIL_STREAK = 5
 private const val MAX_PRESET_CONTINUE = 3
 
 /**
+ * 单个 run 允许的预设重试总次数（run 级上界）。
+ *
+ * 连续计数（`presetAttempt` / `presetFailStreak`）会被任何成功轮清零，而"拒一句 + 发一个
+ * 工具调用"的形态每圈都能凑出一个"成功轮"（工具轮没有判据结果），于是它们永远回不到上界：
+ * 每一圈仍真发一次请求、真执行一次工具，循环没有任何刹车。这个数不归零，是唯一的刹车。
+ *
+ * 取 12 的理由：每个病态圈恰好花掉 1 次重试，12 次把额外请求钉在 12 次以内；
+ * 而 2 × [MAX_PRESET_FAIL_STREAK] 的余量保证"多轮插话 + 工具往返"的正常长任务
+ * 不会因为一次改用例就被掐掉重试能力。
+ */
+private const val MAX_PRESET_RETRY_TOTAL = 12
+
+/**
  * 判拒重试留给下一轮的那一行。
  *
- * M2：失败轮已经整段不落历史，但"为什么换写法"必须留痕——删掉失败尝试却记住原因，
- * 同预算下命中率明显更高。这一行刻意不提"被拒绝/重试/第几次"：暴露机制会把模型的注意力
- * 引到"这件事能不能做"上，而这里只需要它关心"怎么写"。也不带上一轮的正文与思考。
+ * 这一行必须与"正文已经留在上下文里"这个事实一致：写成"上一次作废"会让模型从头重来，
+ * 等于刚留下的正文白留一次（宁可多花一次预算，也不丢内容）。
+ *
+ * 要求"一次写完整"而不是"接着往下写"：`Result.content` 只取最后一轮的正文，
+ * 语音朗读、定时任务通知这些不走会话界面的出口拿到的就是它——只给续写片段等于把答案截断。
+ * 仍然刻意不提"被拒绝/第几次"：暴露机制会把模型的注意力引到"这件事能不能做"上，
+ * 而这里只需要它关心"怎么写"。也不带上一轮的思考。
  */
-private const val PRESET_FAILED_NOTE = "上一次的回复没有成形，这次换一种写法。"
+private const val PRESET_FAILED_NOTE =
+    "上一轮的正文已经留在上下文里；这次把用户要的内容一次写完整，能直接使用。"
 
 /**
  * `PARTIAL` 的续写引导。

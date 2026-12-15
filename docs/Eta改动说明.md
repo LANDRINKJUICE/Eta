@@ -493,6 +493,59 @@ res/values*/strings.xml                         +14×3   三语文案
 
 ## 11. 变更记录
 
+### 2026-12-15（十五）：会话预设 v5 —— 提示词即数据、判据外置、界面重做
+
+**这一轮解决什么**
+
+v4 把模板正文写成 `PresetTexts.kt` 里的 150 处字符串常量——改一句文案要动 Kotlin、走 CI、发版；
+判据 70 条正则只在诊断页"看得见改不了"；界面被反馈"杂乱"。本轮把它做成长期可维护的形态。
+
+**提示词外置**
+
+| 项 | 说明 |
+|---|---|
+| 目录 | `assets/presets/<id>/{meta.json, 六段.md, boost.md, arms.md, frame.json}` + `manifest.json` + `judge.json` |
+| 加载 | `PresetTemplateBuilder` 经 `PresetAssetSource` 读；生产用 `context.assets`，测试直接读仓库真实文件 |
+| 回填 | 出厂正文从 HEAD 常量**逐字节回填**（armor 1255 字 / code-strict 1164 字，脚本比对一致） |
+| 瘦身 | `PresetTexts` 752 → 329 行，内容常量与兼容别名全部删除，只剩机制句 |
+| 缓存 | 进程内 `snapshot`；无 Context 热路径读快照，读不到退编译期清单（防内置身份退化） |
+
+**判据外置**
+
+- 70 条正则 + 阈值搬到 `judge.json`，`PresetJudge` 从 `object` 变 `class`
+- 单条正则坏 → 跳过 + 留痕；`strong` 全坏 → 回落编译期内置表；阈值越界 → clamp + 留痕
+
+**出厂与退役**
+
+- 出厂 5 → 3 → **2**：`破甲`(armor) / `编程`(code-strict)；`chat` 退役
+- `chat` 进 `RETIRED_BUILTIN_IDS`，老装机自动清理；三道防复活闸门
+
+**界面重做**
+
+- 列表：顶部大卡（图标 + tagline + 启用开关）+ 列表去重 + 去字节数 + 新建三按钮同轴
+- 编辑：拆三 Tab（内容 / 机制 / 诊断），诊断并入且读草稿
+- 删 `PresetDiagnosticsScreen` 与独立路由；审计页结构化展示
+- 图标与 tagline 读 `meta.json`，不再按 id 硬编码
+
+**模型自编辑**
+
+新增 4 个工具：`profile_delete` / `profile_restore` / `profile_history` / `profile_judge_probe`（只读）。
+`profile_update` 补 `envelope` / `turn_assertion`；`per_turn_note` 从死字段改为真正生效。
+
+**全架构审查后修的缺陷（5 路审查共 40+ 条）**
+
+| 层 | 修掉的高危项 |
+|---|---|
+| 数据 | 索引损坏时名称退化成 id、缺条目永不发现、25 处静默失败、读写截断口径不一致 |
+| 运行时 | `site_test` 只读逃逸、白名单先于写属性、`softened()` 改用户 `systemPrompt`、误判 REFUSED 丢正文、重试预算非 run 级 |
+| 工具 | 缺 4 个工具、`per_turn_note` 死字段、描述与能力不符、超长名静默截断 |
+| UI | 生效预设显示两次、首帧闪空态、六段清单误报、两套设计语言 |
+
+**验证**
+
+- 静态检查 32 文件全绿（新增"Compose 包名"规则，能提前抓 `rememberSaveable` 那类错误）
+- 判据矩阵 72/72；assets 与 HEAD 逐字节一致；字符串 en/zh 143 条对齐
+
 ### 2026-12-15（十四）：会话预设 v4 —— 判据重做、出厂回退三份
 
 **这一轮解决什么**

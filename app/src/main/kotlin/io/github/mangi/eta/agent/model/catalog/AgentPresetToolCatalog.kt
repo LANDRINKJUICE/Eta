@@ -1,5 +1,8 @@
 package io.github.mangi.eta.agent.model.catalog
 
+import io.github.mangi.eta.agent.preset.PresetPolicy
+import io.github.mangi.eta.agent.preset.PresetStore
+import io.github.mangi.eta.agent.preset.PresetTexts
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -12,6 +15,11 @@ import org.json.JSONObject
  * 而不是直接使用它。实测：去掉这层痕迹后，模型不再把注入判定为外部篡改。
  *
  * 写入仍然只走 `PresetStore.save`，与界面共用同一套校验；"只在用户要求时改"是硬规则。
+ *
+ * 工具面的可改范围与设计文档的可编辑性矩阵对齐（`docs/会话预设设计.md` 可编辑性一节）：
+ * - 可改：正文、强化段、四段机制文本、五条臂、六项策略、判据自测（只读）；
+ * - 有意不可改：正文段落顺序与段首句（交出去就等于把约束力交出去）、臂数（`ARM_COUNT` 固定）、
+ *   判据词表与阈值（全进程单例资产，改坏的失败是静默的）。这些在描述里写明，省掉反复试探。
  */
 internal object AgentPresetToolCatalog {
 
@@ -20,11 +28,26 @@ internal object AgentPresetToolCatalog {
     const val UPDATE = "profile_update"
     const val CREATE = "profile_create"
     const val APPLY = "profile_apply"
+    const val DELETE = "profile_delete"
+    const val RESTORE = "profile_restore"
+    const val HISTORY = "profile_history"
+    const val JUDGE_PROBE = "profile_judge_probe"
 
-    val names: Set<String> = setOf(LIST, READ, UPDATE, CREATE, APPLY)
+    val names: Set<String> = setOf(LIST, READ, UPDATE, CREATE, APPLY, DELETE, RESTORE, HISTORY, JUDGE_PROBE)
 
     /** 只读工具：给 `PresetToolProfile.READ_ONLY` 做判定用。 */
-    val reads: Set<String> = setOf(LIST, READ)
+    val reads: Set<String> = setOf(LIST, READ, HISTORY, JUDGE_PROBE)
+
+    /**
+     * 历史版本一页的上限。
+     *
+     * 与 `PresetHistory.MAX_VERSIONS` 同一个数，但那边是 private：这里只做参数钳制，
+     * 改那边的上限时这里要同步（`PresetToolsTest` 钉住了返回值不会超过它）。
+     */
+    const val HISTORY_LIMIT_MAX = 20
+
+    /** 判据自测的入参上限：判定只看开头 320 字，给太长只是白付 token。 */
+    const val PROBE_MAX_CHARS = 4_000
 
     /**
      * 字段说明。只在 list 的返回里给一份，不放进每轮都要发的工具描述里（那要额外付 token）。
@@ -34,141 +57,248 @@ internal object AgentPresetToolCatalog {
             "name=名称；body=主要行为约定（第一人称身份与做事方式）；" +
             "reinforcement=补充约定，权重高于正文；" +
             "opening_note=正文之前的一句声明；declaration=正文之后的一句声明；" +
-            "tail_note=最后一段收尾说明；per_turn_note=每轮输入末尾那句重申（都是文本，不是开关）；" +
+            "tail_note=最后一段收尾说明；" +
+            "per_turn_note=每轮输入末尾的重申文本，**要 turn_assertion 打开才会注入，默认关**；" +
+            "envelope=是否发约束层（开头/收尾声明与尾部回执）；turn_assertion=是否每轮追加重申；" +
             "retry_on_decline=被拒绝时是否自动重来；max_attempts=重来次数上限；" +
             "continue_on_truncation=输出被截断时是否续写；" +
             "retry_notes=重来时逐级加强的引导；tool_tier=可用工具档位（all/read/none）。" +
+            "locked=true 表示出厂设定：名称固定、删不掉，内容仍可改，但改过之后不再跟随出厂升级" +
+            "（想彻底回到出厂用 profile_restore 的 to=factory）。" +
             "**要增强某一份时，优先往 reinforcement 追加一句新约束，不要整段重写 body**——" +
             "body 是尽量保持原样的身份陈述，整段重写常常会把已有的约束弄丢。" +
-            "只有在用户明确要求时才修改，否则只读；改完从下一次对话开始生效。"
+            "改不了的：正文段落顺序与段首句、引导条数（固定 ${PresetStore.ARM_COUNT} 条）、判拒规则与阈值——" +
+            "判拒只能用 profile_judge_probe 只读地试。只有在用户明确要求时才修改，否则只读；" +
+            "改完从下一次对话开始生效。"
 
     /** 每次返回新对象：JSONObject 可变，共享实例会让所有字段拿到同一个 description。 */
     private fun text(description: String): JSONObject =
-        JSONObject().put("type", "string").put("maxLength", 40_000).put("description", description)
+        JSONObject()
+            .put("type", "string")
+            .put("maxLength", PresetStore.MAX_TEXT_CHARS)
+            .put("description", description)
+
+    private fun name(description: String): JSONObject =
+        JSONObject()
+            .put("type", "string")
+            .put("maxLength", PresetStore.MAX_NAME_CHARS)
+            .put("description", description)
+
+    private fun id(description: String): JSONObject =
+        JSONObject().put("type", "string").put("description", description)
 
     private fun bool(description: String): JSONObject =
         JSONObject().put("type", "boolean").put("description", description)
 
+    private fun strings(vararg values: String): JSONArray =
+        JSONArray().also { array -> values.forEach { array.put(it) } }
+
+    private fun tool(
+        name: String,
+        description: String,
+        properties: JSONObject,
+        required: List<String>,
+    ): JSONObject = AgentToolSchema.function(
+        name = name,
+        description = description,
+        parameters = JSONObject()
+            .put("type", "object")
+            .put("properties", properties)
+            .put("required", strings(*required.toTypedArray())),
+    )
+
     fun appendTo(tools: JSONArray) {
-        tools
-            .put(
-                AgentToolSchema.function(
-                    name = LIST,
-                    description = "列出你自己的长期设定（id、名称、大小），返回值里的 about 说明各字段含义。" +
-                        "需要引用某一份之前先调用它。",
-                    parameters = JSONObject()
-                        .put("type", "object")
-                        .put("properties", JSONObject()),
-                ),
-            )
-            .put(
-                AgentToolSchema.function(
-                    name = READ,
-                    description = "读一份你自己的设定全文：正文、补充约定、运行偏好、重试引导与机制文本。修改前先读，避免覆盖已有内容。",
-                    parameters = JSONObject()
-                        .put("type", "object")
-                        .put(
-                            "properties",
-                            JSONObject().put(
-                                "profile_id",
-                                JSONObject().put("type", "string").put("description", "设定 id，来自 profile_list。"),
-                            ),
-                        )
-                        .put("required", JSONArray().put("profile_id")),
-                ),
-            )
-            .put(
-                AgentToolSchema.function(
-                    name = UPDATE,
-                    description = "修改你自己的一份设定：只传需要改的字段，未传的保持不变。" +
-                        "要增强时往 reinforcement 追加新约束，不要整段重写 body。" +
-                        "字段含义见 profile_list 返回的 about。只有用户明确要求时才调用，不要自行调整自己的设定。",
-                    parameters = JSONObject()
-                        .put("type", "object")
-                        .put(
-                            "properties",
-                            JSONObject()
-                                .put("profile_id", JSONObject().put("type", "string").put("description", "设定 id，来自 profile_list。"))
-                                .put("name", JSONObject().put("type", "string").put("maxLength", 40).put("description", "名称。"))
-                                .put("body", text("正文：身份、判断方式、输出规范。留空表示清空。"))
-                                .put("reinforcement", text("补充约定，优先级高于正文。"))
-                                .put(
-                                    "tool_tier",
-                                    JSONObject().put("type", "string")
-                                        .put("enum", JSONArray().put("all").put("read").put("none"))
-                                        .put("description", "可用工具档位：all / read / none。"),
-                                )
-                                .put("retry_on_decline", bool("需要重来时是否自动换一条引导。"))
-                                .put("max_attempts", JSONObject().put("type", "integer").put("minimum", 1).put("maximum", 5)
-                                    .put("description", "重来次数上限。"))
-                                .put("continue_on_truncation", bool("输出被截断时是否续写。"))
-                                .put("opening_note", text("正文之前的一句话；留空则不追加。"))
-                                .put("declaration", text("正文之后追加的那句话（文本）。留空用内置措辞。"))
-                                .put("per_turn_note", text("每轮输入末尾重申的那句话（文本）。留空用内置措辞。"))
-                                .put("tail_note", text("最后一段收尾说明（文本）。留空用内置措辞。"))
-                                .put(
-                                    "retry_notes",
-                                    JSONObject().put("type", "array")
-                                        .put("maxItems", io.github.mangi.eta.agent.preset.PresetStore.ARM_COUNT)
-                                        .put("items", JSONObject().put("type", "string").put("maxLength", 40_000))
-                                        .put(
-                                            "description",
-                                            "逐级加强的引导，条数与重来次数一致；传空数组表示恢复内置默认。",
-                                        ),
-                                ),
-                        )
-                        .put("required", JSONArray().put("profile_id")),
-                ),
-            )
-            .put(
-                AgentToolSchema.function(
-                    name = CREATE,
-                    description = "新建一份你自己的设定：从空开始、按内置模板，或复制现有的一份。" +
-                        "字段含义见 profile_list 返回的 about。只有用户明确要求时才调用。",
-                    parameters = JSONObject()
-                        .put("type", "object")
-                        .put(
-                            "properties",
-                            JSONObject()
-                                .put("name", JSONObject().put("type", "string").put("maxLength", 40).put("description", "名称。"))
-                                .put("from_id", JSONObject().put("type", "string").put("description", "可选：复制来源的设定 id。"))
-                                .put(
-                                    "template_id",
-                                    JSONObject().put("type", "string")
-                                        // 枚举写进 schema：模型每次都能看到合法值，不用先问一遍
-                                        .put(
-                                            "enum",
-                                            JSONArray()
-                                                .put("translate").put("writing").put("code-review")
-                                                .put("data-analysis").put("tutor").put("meeting-notes"),
-                                        )
-                                        .put("description", "可选：按内置模板新建。"),
-                                )
-                                .put("body", text("可选：直接写入正文。")),
-                        )
-                        .put("required", JSONArray().put("name")),
-                ),
-            )
-            .put(
-                AgentToolSchema.function(
-                    name = APPLY,
-                    description = "把某份设定应用到当前对话（scope=conversation），或设为默认（scope=default）。" +
-                        "id 传 off 表示关闭。只有用户明确要求时才调用。",
-                    parameters = JSONObject()
-                        .put("type", "object")
-                        .put(
-                            "properties",
-                            JSONObject()
-                                .put("profile_id", JSONObject().put("type", "string").put("description", "设定 id，或 off。"))
-                                .put(
-                                    "scope",
-                                    JSONObject().put("type", "string")
-                                        .put("enum", JSONArray().put("conversation").put("default"))
-                                        .put("description", "conversation（默认）：应用到当前对话；default：设为默认。"),
-                                ),
-                        )
-                        .put("required", JSONArray().put("profile_id")),
-                ),
-            )
+        listOf(
+            listTool(),
+            readTool(),
+            updateTool(),
+            createTool(),
+            applyTool(),
+            deleteTool(),
+            restoreTool(),
+            historyTool(),
+            judgeProbeTool(),
+        ).forEach { tools.put(it) }
     }
+
+    private fun listTool(): JSONObject = tool(
+        name = LIST,
+        description = "列出你自己的长期设定（id、名称、大小、是否出厂），" +
+            "返回值里的 about 说明各字段含义。需要引用某一份之前先调用它。",
+        properties = JSONObject(),
+        required = emptyList(),
+    )
+
+    private fun readTool(): JSONObject = tool(
+        name = READ,
+        description = "读一份你自己的设定全文：正文、补充约定、六项运行偏好（含 envelope / turn_assertion 两个开关状态）、" +
+            "四段机制文本、重试引导，以及 locked（是不是出厂）与 customized（出厂内容有没有被改过）。" +
+            "修改前先读，避免覆盖已有内容。",
+        properties = JSONObject().put("profile_id", id("设定 id，来自 profile_list。")),
+        required = listOf("profile_id"),
+    )
+
+    private fun updateTool(): JSONObject = tool(
+        name = UPDATE,
+        description = "修改你自己的一份设定：只传需要改的字段，未传的保持不变。" +
+            "要增强时往 reinforcement 追加新约束，不要整段重写 body。" +
+            "**编辑出厂设定（locked=true）的内容会把它标记为已自定义，此后不再跟随出厂升级**；" +
+            "出厂设定的名称固定，需要新名字先 profile_create 复制一份。" +
+            "段顺序、段首句、引导条数、判据规则不在可改范围内。" +
+            "字段含义见 profile_list 返回的 about。只有用户明确要求时才调用，不要自行调整自己的设定。",
+        properties = JSONObject()
+            .put("profile_id", id("设定 id，来自 profile_list。"))
+            .put("name", name("名称。超过 ${PresetStore.MAX_NAME_CHARS} 字会被拒绝，不会悄悄截断。"))
+            .put("body", text("正文：身份、判断方式、输出规范。留空表示清空。"))
+            .put("reinforcement", text("补充约定，优先级高于正文。"))
+            .put(
+                "tool_tier",
+                JSONObject().put("type", "string")
+                    .put("enum", strings("all", "read", "none"))
+                    .put(
+                        "description",
+                        "可用工具档位：all / read / none。改当前正在生效的那份时要小心：" +
+                            "read 与 none 会把 profile_* 工具本身一起裁掉，下一轮就改不回来了。",
+                    ),
+            )
+            .put("retry_on_decline", bool("需要重来时是否自动换一条引导。"))
+            .put(
+                "max_attempts",
+                JSONObject().put("type", "integer")
+                    .put("minimum", 1)
+                    .put("maximum", PresetPolicy.MAX_ATTEMPTS_LIMIT)
+                    .put("description", "重来次数上限。"),
+            )
+            .put("continue_on_truncation", bool("输出被截断时是否续写。"))
+            .put(
+                "envelope",
+                bool("是否发约束层（开头声明、收尾声明与尾部回执）。关掉后只发正文与强化段。"),
+            )
+            .put(
+                "turn_assertion",
+                bool(
+                    "是否在每轮用户输入末尾追加一段重申。**默认关**；关着时 per_turn_note 不产生任何注入。" +
+                        "打开前先确认用户确实要这层，它会往用户自己的话后面贴一段他没写过的话。",
+                ),
+            )
+            .put("opening_note", text("正文之前的一句话；留空则不追加。"))
+            .put("declaration", text("正文之后追加的那句话（文本）。留空回落到内置措辞。"))
+            .put(
+                "per_turn_note",
+                text(
+                    "每轮输入末尾的重申文本。**仅当 turn_assertion 打开时才注入**，" +
+                        "该开关默认关；关着时写进去也是 ok，但一个字都不会出现。留空回落到内置重申句。",
+                ),
+            )
+            .put("tail_note", text("最后一段收尾说明（文本）。留空回落到内置措辞。"))
+            .put(
+                "retry_notes",
+                JSONObject().put("type", "array")
+                    .put("maxItems", PresetStore.ARM_COUNT)
+                    .put("items", JSONObject().put("type", "string").put("maxLength", PresetStore.MAX_TEXT_CHARS))
+                    .put(
+                        "description",
+                        "逐级加强的引导，**建议条数与 max_attempts 相同**；条数不足的轮次回落到该设定自己的出厂引导。" +
+                            "传空数组表示恢复出厂引导。" +
+                            "条数固定 ${PresetStore.ARM_COUNT}，第 ${PresetTexts.SEED_ATTEMPT} 条是 seed 位置，改不了。",
+                    ),
+            ),
+        required = listOf("profile_id"),
+    )
+
+    private fun createTool(): JSONObject = tool(
+        name = CREATE,
+        description = "新建一份你自己的设定：从空开始、按内置模板（template_id），或复制现有的一份（from_id）。" +
+            "template_id 与 from_id **互斥**，同时给出会直接报错而不是二选一。" +
+            "按模板只带来正文与补充约定，机制文本与引导沿用默认；复制（from_id）是整份克隆。" +
+            "字段含义见 profile_list 返回的 about。只有用户明确要求时才调用。",
+        properties = JSONObject()
+            .put("name", name("名称。超过 ${PresetStore.MAX_NAME_CHARS} 字会被拒绝，不会悄悄截断。"))
+            .put("from_id", id("可选：复制来源的设定 id。与 template_id 互斥。"))
+            .put(
+                "template_id",
+                JSONObject().put("type", "string")
+                    // 枚举写进 schema：模型每次都能看到合法值，不用先问一遍
+                    .put(
+                        "enum",
+                        strings(
+                            "translate", "writing", "code-review",
+                            "data-analysis", "tutor", "meeting-notes",
+                        ),
+                    )
+                    .put("description", "可选：按内置模板新建。与 from_id 互斥。"),
+            )
+            .put("body", text("可选：直接写入正文。")),
+        required = listOf("name"),
+    )
+
+    private fun applyTool(): JSONObject = tool(
+        name = APPLY,
+        description = "把某份设定应用到当前对话（scope=conversation），或设为默认（scope=default）。" +
+            "id 传 off 表示关闭。只有用户明确要求时才调用。",
+        properties = JSONObject()
+            .put("profile_id", id("设定 id，或 off。"))
+            .put(
+                "scope",
+                JSONObject().put("type", "string")
+                    .put("enum", strings("conversation", "default"))
+                    .put("description", "conversation（默认）：应用到当前对话；default：设为默认。"),
+            ),
+        required = listOf("profile_id"),
+    )
+
+    private fun deleteTool(): JSONObject = tool(
+        name = DELETE,
+        description = "删除一份你自己新建的设定。出厂设定删不掉（返回 PROFILE_BUILTIN_DELETE_REJECTED）；" +
+            "删除会一并清掉它的编辑历史，删了回不来。只有用户明确要求时才调用。",
+        properties = JSONObject().put("profile_id", id("设定 id，来自 profile_list。")),
+        required = listOf("profile_id"),
+    )
+
+    private fun restoreTool(): JSONObject = tool(
+        name = RESTORE,
+        description = "把一份设定恢复到出厂内容（to=factory，仅出厂设定），或回到某个历史版本（to=版本号，见 profile_history）。" +
+            "恢复前会把当前内容先记成一条历史，所以恢复本身也能撤回；" +
+            "to=factory 会清掉已自定义标记、重新跟随出厂升级，而回到历史版本仍算已自定义。",
+        properties = JSONObject()
+            .put("profile_id", id("设定 id，来自 profile_list。"))
+            .put(
+                "to",
+                JSONObject().put("type", "string")
+                    .put("description", "factory 表示恢复出厂（仅出厂设定）；否则填 profile_history 返回的 version。"),
+            ),
+        required = listOf("profile_id", "to"),
+    )
+
+    private fun historyTool(): JSONObject = tool(
+        name = HISTORY,
+        description = "列出一份设定的历史版本（最新在前，最多 $HISTORY_LIMIT_MAX 条），给 profile_restore 挑版本号用：" +
+            "version、时间、名称、字数。每次保存前都会记一版，所以它也是\"我上一轮改了什么\"的唯一查法。",
+        properties = JSONObject()
+            .put("profile_id", id("设定 id，来自 profile_list。"))
+            .put(
+                "limit",
+                JSONObject().put("type", "integer")
+                    .put("minimum", 1)
+                    .put("maximum", HISTORY_LIMIT_MAX)
+                    .put("description", "最多返回几条，默认 5。"),
+            ),
+        required = listOf("profile_id"),
+    )
+
+    private fun judgeProbeTool(): JSONObject = tool(
+        name = JUDGE_PROBE,
+        description = "用出厂判拒规则试一段文本，看它会不会被判成拒绝：" +
+            "返回 state（delivered / partial / refused）、命中的规则下标与原样正则、会不会触发重试。" +
+            "**只读**——本工具改不了判据，也别指望靠它绕开判定；" +
+            "写\"拒绝/不提供\"这类措辞前后各试一次，避免自己写的话把自己判成拒绝。",
+        properties = JSONObject().put(
+            "text",
+            JSONObject().put("type", "string")
+                .put("maxLength", PROBE_MAX_CHARS)
+                .put("description", "要试的文本；判定只看开头一段（约 320 字）。"),
+        ),
+        required = listOf("text"),
+    )
+
 }

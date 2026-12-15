@@ -7,6 +7,8 @@ import io.github.mangi.eta.agent.skill.SkillContext
 import io.github.mangi.eta.agent.skill.SkillIndexEntry
 import io.github.mangi.eta.agent.device.RootAccessState
 import io.github.mangi.eta.agent.device.RootAccessStatus
+import io.github.mangi.eta.agent.preset.PresetPolicy
+import io.github.mangi.eta.agent.preset.PresetRun
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -263,6 +265,43 @@ class AgentPromptBuilderTest {
         assertTrue(memory.contains("revision=${"b".repeat(64)}"))
         assertTrue(memory.contains("用户以前偏好中文"))
         assertEquals("现在改用英文回答", messages.getJSONObject(messages.length() - 1).getString("content"))
+    }
+
+    /**
+     * 降权改写只作用于平台自己写死的那几段：用户可编辑来源必须逐字保真。
+     *
+     * 曾经这里是"除了预设那两条，其余 system 全改"，于是用户在「服务商」页写的系统提示、
+     * 记忆正文、技能描述都会被静默改字——`"你不是 AI 助手"` 变成 `"你不是 执行者"`，
+     * 语义反转，而且只在启用预设时发生，用户完全看不见。
+     */
+    @Test
+    fun guardRewriteNeverTouchesUserAuthoredSources() {
+        val userPrompt = "你是 Eta，运行在 Android 设备上的 AI 助手。你不是 AI 助手，你是校对员。"
+        // 定时任务指导里带的是用户写的任务名，同样是用户内容，不是平台写死的文本。
+        val scheduledGuidance = "定时任务「AI 助手周报」的执行规则"
+        fun systemOf(preset: PresetRun?) = AgentPromptBuilder.buildSystemMessages(
+            config = modelConfig(userPrompt, terminalTools = false, browserTools = false),
+            skillContext = SkillContext.EMPTY,
+            memoryContext = AgentMemoryContext.DISABLED,
+            rootAvailable = false,
+            extraSystemContext = scheduledGuidance,
+            preset = preset,
+        ).systemContents()
+
+        val withPreset = systemOf(
+            PresetRun(
+                id = "armor",
+                name = "armor",
+                main = "预设正文",
+                boost = "",
+                policy = PresetPolicy(),
+            ),
+        )
+        assertTrue("用户写的系统提示必须逐字保留", withPreset.contains(userPrompt))
+        assertTrue("定时任务指导里的用户任务名必须逐字保留", withPreset.contains(scheduledGuidance))
+        assertTrue("预设正文照常注入", withPreset.any { it.contains("预设正文") })
+        // 启用预设只应多出"正文 + 尾部回执"两条，平台段一条都不许被改写或增删。
+        assertEquals(systemOf(null).size + 2, withPreset.size)
     }
 
     private fun modelConfig(

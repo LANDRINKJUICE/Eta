@@ -75,6 +75,31 @@ class PresetLibraryTest {
         assertTrue(PresetHistory.list(context, id).isEmpty())
     }
 
+    /**
+     * 历史文件坏了要先备份再写，不能一次保存就把旧快照冲掉。
+     *
+     * 旧实现里 `list()` 读坏就返回空表，`record()` 于是当成"没有历史"、直接整份重写：
+     * 最多 20 版旧快照没有任何备份就永久消失——而"改坏了想回滚"正是这个功能的唯一用途。
+     */
+    @Test
+    fun corruptHistoryIsBackedUpBeforeRewriting() {
+        PresetStore.ensureSeeded(context)
+        val id = requireNotNull(PresetStore.create(context, "坏历史"))
+        PresetStore.save(context, id, "坏历史", "v1", "", PresetPolicy())
+        PresetStore.save(context, id, "坏历史", "v2", "", PresetPolicy())
+        val historyFile = java.io.File(PresetStore.root(context), id + ".history.json")
+        historyFile.writeText("{ 这不是 JSON")
+
+        PresetStore.save(context, id, "坏历史", "v3", "", PresetPolicy())
+
+        val backup = java.io.File(PresetStore.root(context), id + ".history.json.bad")
+        assertTrue("坏历史文件必须留证", backup.isFile)
+        assertEquals("{ 这不是 JSON", backup.readText())
+        val versions = PresetHistory.list(context, id)
+        assertTrue("坏文件之后仍要写下这一版", versions.isNotEmpty())
+        assertEquals("v2", versions.first().main)
+    }
+
     @Test
     fun bulkExportImportRoundTripKeepsEveryPreset() {
         PresetStore.ensureSeeded(context)
@@ -95,7 +120,7 @@ class PresetLibraryTest {
         assertFalse(PresetStore.index(context).any { it.id == custom })
 
         val count = requireNotNull(PresetStore.importAll(context, exported))
-        // 三份内置与当前一致 → 跳过；自定义预设新建一份副本
+        // 内置与当前一致 → 跳过；自定义预设新建一份副本
         assertEquals(1, count)
         val after = PresetStore.index(context).map { it.id }.toSet()
         assertTrue(after.containsAll(before - setOf(custom)))
@@ -118,7 +143,7 @@ class PresetLibraryTest {
             PresetStore.save(
                 context = context,
                 id = PresetTexts.ID_ARMOR,
-                name = "创造模式",
+                name = "破甲",
                 main = "我改过的正文",
                 boost = "",
                 policy = PresetPolicy(),
@@ -130,7 +155,7 @@ class PresetLibraryTest {
         val count = requireNotNull(PresetStore.importAll(context, exported))
         assertEquals("只有被改过的那份内置需要作为副本导入", 1, count)
         // 内置本身仍是出厂值，副本里才是改过的内容
-        assertEquals(PresetTexts.ARMOR_MAIN, PresetStore.readMain(context, PresetTexts.ID_ARMOR))
+        assertEquals(PresetTestAssets.main(PresetTexts.ID_ARMOR), PresetStore.readMain(context, PresetTexts.ID_ARMOR))
         assertTrue(
             PresetStore.index(context)
                 .filter { it.id.startsWith("custom-") }

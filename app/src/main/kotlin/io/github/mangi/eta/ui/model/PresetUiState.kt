@@ -60,8 +60,37 @@ internal data class PresetUiState(
     /** 是否允许模型用工具读写预设；默认关闭，减少请求里的元信息。 */
     val allowModelEdit: Boolean = false,
     val isSaving: Boolean = false,
+    /**
+     * 列表正在读盘。
+     *
+     * 没有它的时候"还没读到"与"一份都没有"长得一样：进页面第一帧先闪一句
+     * 「还没有任何预设」，一秒后才变成真正的列表。
+     */
+    val isLoadingList: Boolean = false,
+    /**
+     * 列表至少完成过一次读盘。
+     *
+     * 首帧 `refresh()` 还没被 `LaunchedEffect` 触发，`isLoadingList` 也是 false 初值，
+     * 只看它仍会把"没试过"当成"真的没有"。三态必须是"没试过 / 正在试 / 试过但没有"。
+     */
+    val listLoadAttempted: Boolean = false,
+    /**
+     * 列表读盘失败。
+     *
+     * 读不出来时 `presets` 是空的，但那不代表"没有预设"——空态必须说实话，
+     * 否则用户会去到处找自己那份预设，而真相是一次 IO 失败。
+     */
+    val presetsLoadFailed: Boolean = false,
     /** 详情类页面（编辑器 / 诊断 / 历史）正在读盘；用来区分"还没加载"和"真的不存在"。 */
     val isLoadingDetail: Boolean = false,
+    /**
+     * 详情至少尝试过一次读盘。
+     *
+     * `isLoadingDetail` 初值是 false，而 `openEditor` 在首帧之后才由 `LaunchedEffect` 触发：
+     * 只看 `editor == null && !isLoadingDetail` 会在首帧误报「这个预设已不存在」。
+     * 三态必须是"没试过 / 正在试 / 试过但没有"。
+     */
+    val detailLoadAttempted: Boolean = false,
     val notice: PresetNotice? = null,
 ) {
     fun bindingOf(conversationId: String?): String? =
@@ -81,8 +110,9 @@ internal data class PresetUiState(
         presetId?.let { id -> presets.firstOrNull { it.id == id }?.name }
 }
 
-/** 页内一次性提示，展示后由界面清除。 */
+/** 页内一次性提示，展示后由界面清除；`Switched` 表示切换成功，让用户知道下一条消息已换人格。 */
 internal enum class PresetNotice {
+    Switched,
     Saved,
     SaveFailed,
     Created,
