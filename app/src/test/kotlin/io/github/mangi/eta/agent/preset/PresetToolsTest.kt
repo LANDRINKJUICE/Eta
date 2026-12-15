@@ -3,6 +3,7 @@ package io.github.mangi.eta.agent.preset
 import android.app.Application
 import io.github.mangi.eta.agent.model.catalog.AgentPresetToolCatalog
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.agent.tool.AgentToolRequirements
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -248,6 +249,24 @@ class PresetToolsTest {
     }
 
     @Test
+    /**
+     * 每个 preset 工具都必须在工具需求表里登记。
+     *
+     * 工具能力页对每个条目都查 `AgentToolRequirements.find`，漏一条就会在那个页面抛异常——
+     * 用户侧现象是"打开工具能力页直接闪退"，而根因只是这张表少一行。
+     * 曾经新增四个 `profile_*` 时就漏了，这条用例是那次闪退的回归钉。
+     */
+    @Test
+    fun everyPresetToolHasARequirementEntry() {
+        val missing = AgentPresetToolCatalog.names.filter {
+            AgentToolRequirements.find(it) == null
+        }
+        assertTrue(
+            "以下 preset 工具在 AgentToolRequirements 里没有登记，打开工具能力页会崩：$missing",
+            missing.isEmpty(),
+        )
+    }
+
     fun catalogDeclaresEveryPresetTool() {
         val tools = org.json.JSONArray().also { AgentPresetToolCatalog.appendTo(it) }
         val names = (0 until tools.length()).map {

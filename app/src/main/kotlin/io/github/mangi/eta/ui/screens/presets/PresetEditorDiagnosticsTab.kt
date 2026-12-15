@@ -3,7 +3,9 @@ package io.github.mangi.eta.ui.screens.presets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
@@ -133,10 +135,12 @@ internal fun PresetDiagnosticsTab(
     }
     FooterHint(text = stringResource(R.string.preset_diag_live_note))
 
+    // 两节之间留出分组间距：`FooterHint` 只有 12dp 下边距，紧接下一节标题会挤在一起。
+    Spacer(modifier = Modifier.height(4.dp))
     SmallTitle(stringResource(R.string.preset_diag_judge))
     PresetCard {
-        // 规则总数是开发者关心的数字；这里换成用户能直接做的一步操作。
-        PresetInlineHint(stringResource(R.string.preset_diag_judge_hint))
+        // 不再单独放一行"粘贴一段回复…"：输入框自己的 label 就在说这件事，
+        // 同一句话说两遍是这页看起来最乱的地方。
         PresetFieldColumn {
             SettingsTextField(
                 label = stringResource(R.string.preset_diag_input),

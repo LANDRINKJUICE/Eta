@@ -1708,7 +1708,6 @@
     <string name="preset_audit_arm">arm %1$s</string>
     <string name="preset_diag_preview">Injection preview</string>
     <string name="preset_diag_judge">Refusal rule self-test</string>
-    <string name="preset_diag_judge_hint">Paste a reply to see whether it is judged as a refusal</string>
     <string name="preset_diag_empty">Choose a preset first</string>
     <string name="preset_diag_main">Main text</string>
     <string name="preset_diag_boost">Boost text</string>

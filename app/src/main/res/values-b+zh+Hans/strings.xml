@@ -1689,7 +1689,6 @@
     <string name="preset_audit_arm">臂 %1$s</string>
     <string name="preset_diag_preview">注入预览</string>
     <string name="preset_diag_judge">拒答判定自测</string>
-    <string name="preset_diag_judge_hint">粘贴一段回复，看看会不会被判成拒绝</string>
     <string name="preset_diag_empty">先选一个预设</string>
     <string name="preset_diag_main">正文</string>
     <string name="preset_diag_boost">强化段</string>

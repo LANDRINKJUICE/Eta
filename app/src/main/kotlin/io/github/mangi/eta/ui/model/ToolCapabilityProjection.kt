@@ -4,12 +4,23 @@ import io.github.mangi.eta.agent.tool.AgentToolCapabilities
 import io.github.mangi.eta.agent.tool.AgentToolRequirements
 import io.github.mangi.eta.agent.tool.LocalToolRequirement
 import io.github.mangi.eta.agent.tool.RootRequirement
+import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.ui.screens.capabilities.CapabilityKind
 
-/** 浏览器的几个说明卡展示同一工具的不同操作，要求仍来自实际执行工具。 */
+/**
+ * 浏览器的几个说明卡展示同一工具的不同操作，要求仍来自实际执行工具。
+ *
+ * 查不到时**不抛**：这张表只决定"要不要 root / 这台机器支不支持"，缺一条的正确降级是
+ * "当成不需要额外权限、照常显示"，而不是让整页崩掉。曾经 `requireNotNull` 在新增 preset
+ * 工具后直接把工具能力页打崩了——用户侧的现象是"点开工具页面闪退"，而根因只是少登记一行。
+ * 缺登记仍然要能看见，所以留一条日志（含 id），别让它悄悄过去。
+ */
 internal fun toolCardRequirement(id: String): LocalToolRequirement {
     val toolName = actualToolName(id)
-    return requireNotNull(AgentToolRequirements.find(toolName)) { "Unknown tool card: $id" }
+    return AgentToolRequirements.find(toolName) ?: run {
+        AndroidAgentLogger.warnThrottled("tool_card_requirement_missing") { "Unknown tool card: $id" }
+        LocalToolRequirement(RootRequirement.NONE)
+    }
 }
 
 internal fun visibleOnCurrentDevice(id: String, rootGranted: Boolean, colorOs: Boolean): Boolean {

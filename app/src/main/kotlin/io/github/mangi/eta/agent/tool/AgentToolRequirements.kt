@@ -45,7 +45,11 @@ internal object AgentToolRequirements {
             "skills_list", "skills_read", "skills_read_resource", "skills_list_curated",
             "skills_inspect_github", "skills_install_from_github",
             "generate_image",
+            // 九个 preset 工具全部登记：工具能力页对每个条目都查这张表，
+            // 漏一个就是 `requireNotNull` 抛异常 —— 表现是"打开工具能力页直接闪退"。
+            // 新增 preset 工具时必须同步补这里，`PresetToolsTest` 有一条用例钉住两边数量一致。
             "profile_list", "profile_read", "profile_update", "profile_create", "profile_apply",
+            "profile_delete", "profile_restore", "profile_history", "profile_judge_probe",
             "site_list", "site_add", "site_set_enabled", "site_remove",
             "site_read", "site_update", "site_restore",
             // 这三个之前只靠 site_ 前缀兜底：能用，但依赖表里没登记。
