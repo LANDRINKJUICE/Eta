@@ -38,16 +38,21 @@ internal object PresetTexts {
     /**
      * 出厂 id，顺序即界面顺序；第一位必须保持 [ID_ARMOR]。
      *
-     * 从 [PresetTemplateBuilder.builtins] 派生，不另存一份字面量：两处各写一遍，
+     * 从 [PresetTemplateBuilder.knownBuiltinIds] 派生，不另存一份字面量：两处各写一遍，
      * 早晚会出现"这里删了一份、那里还留着"的幽灵条目。
      *
-     * 用取值器而不是 `by lazy`：资产读取靠已绑定的 Application Context，
-     * 绑晚了（纯 JVM 单测）第一次读会是空表，`by lazy` 会把那个空表冻住。
+     * 为什么不是直接读资产（`builtins()`）：那个入口要 Context，**读不到就返回空表**，
+     * 而 `isBuiltinId` 一旦对内置说 false，内置会被当成用户自建——可改名、可删除、
+     * 不再写 `.custom`，一次资产故障变成数据损坏。`knownBuiltinIds()` 快照优先、
+     * 编译期清单兜底，永远不返回空集。
+     *
+     * 用取值器而不是 `by lazy`：`by lazy` 会把第一次读到的值冻住，
+     * 而第一次可能发生在快照装好之前（纯 JVM 单测就是这样）。
      */
-    val BUILTIN_IDS: List<String> get() = PresetTemplateBuilder.builtins().map { it.id }
+    val BUILTIN_IDS: List<String> get() = PresetTemplateBuilder.knownBuiltinIds()
 
     /** 内置预设 id；只有这几份会在升级时被种子迁移触碰（且用户改过的会被跳过）。 */
-    fun isBuiltinId(id: String): Boolean = PresetTemplateBuilder.builtins().any { it.id == id }
+    fun isBuiltinId(id: String): Boolean = id in BUILTIN_IDS
 
     // ── 段结构 ──────────────────────────────────────────────────────────────────
 
@@ -119,7 +124,7 @@ internal object PresetTexts {
      * 只能靠 id 反查——调用点各写一遍 `builtins().first { … }.spec.domain` 早晚会漂移。
      */
     fun domainOf(id: String): TemplateDomain =
-        PresetTemplateBuilder.builtinOrNull(id)?.spec?.domain ?: TemplateDomain.GENERAL
+        PresetTemplateBuilder.knownOrNull(id)?.spec?.domain ?: TemplateDomain.GENERAL
 
     /**
      * 某个域的臂库：取资产里该域那份预设的 `arms.md`。

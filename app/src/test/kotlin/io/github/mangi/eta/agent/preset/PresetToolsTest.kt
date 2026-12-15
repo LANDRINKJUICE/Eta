@@ -215,7 +215,7 @@ class PresetToolsTest {
         assertEquals("PROFILE_BUILTIN_RENAME_REJECTED", payload.getString("code"))
         // 名字从出厂清单派生，不写字面量：出厂改过两次名，硬编码的断言每次都跟着红一次
         assertEquals(
-            PresetTemplateBuilder.builtins().first().name,
+            PresetTestAssets.templates().first().name,
             PresetStore.index(context).first { it.id == PresetTexts.ID_ARMOR }.name,
         )
     }
@@ -311,12 +311,12 @@ class PresetToolsTest {
         // 要能改任意一份，列表就得给全；内部 id（armor 这种）仍然不外露
         // 份数不写字面量：出厂清单增减时这条断言不该跟着手改
         assertEquals(
-            PresetTemplateBuilder.builtins().indices.map { "builtin-${it + 1}" },
+            PresetTestAssets.templates().indices.map { "builtin-${it + 1}" },
             ids.filter { it.startsWith("builtin-") },
         )
         assertFalse(ids.contains(PresetTexts.ID_ARMOR))
         // 出厂/自定义必须报出来，否则模型会先试一次改名再收到"名称固定"
-        val armorName = PresetTemplateBuilder.builtins().first().name
+        val armorName = PresetTestAssets.templates().first().name
         val armor = payload.getJSONArray("profiles").let { array ->
             (0 until array.length()).map { array.getJSONObject(it) }.first { it.getString("name") == armorName }
         }
@@ -335,7 +335,7 @@ class PresetToolsTest {
     @Test
     fun builtinAliasesRoundTripToTheirOwnPreset() {
         PresetStore.ensureSeeded(context)
-        val expected = PresetTemplateBuilder.builtins()
+        val expected = PresetTestAssets.templates()
         val aliases = call(AgentPresetToolCatalog.LIST).getJSONArray("profiles").let { array ->
             (0 until array.length())
                 .map { array.getJSONObject(it).getString("id") }
