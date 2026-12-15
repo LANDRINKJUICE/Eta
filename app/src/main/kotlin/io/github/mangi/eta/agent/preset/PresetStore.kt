@@ -121,8 +121,14 @@ internal object PresetStore {
      * 18 → 19：出厂清单缩回两份（见 [RETIRED_BUILTIN_IDS]）。这一版**只做退役**，
      * 不重写任何正文——退役段挂在版本号检查之后，若停在 18，老装机永远不会执行清理，
      * 那两份会以 `builtin=false` 的普通条目继续留在列表里。
+     *
+     * 19 → 20：强制重写一次未被改过的内置正文。
+     * 某版在"资产读不到"的窗口里把版本号写成了 19，于是正文停在更早的内容、甚至停在空文件上，
+     * 而版本号已是最新 → 之后每次启动都在版本检查那一行早退，永远不会重写。
+     * 用户侧现象就是"预设完全失效"：注入的正文是空的，身份、尺度、抑制句一样都没有。
+     * 这一版把所有没有 `.custom` 的内置正文重写一遍，把它们从那个状态里拉出来。
      */
-    private const val SEED_VERSION = 19
+    private const val SEED_VERSION = 20
 
     /** 系统内部操作名；与 AgentRuntimeWire.OP_COMPACT 保持一致，避免预设包反向依赖 runtime。 */
     const val OP_COMPACT = "compact"
@@ -1373,8 +1379,19 @@ internal object PresetStore {
         builtinSeeds(context).forEach { item ->
             val customized = customFile(context, item.id).isFile
             runCatching {
-                // 正文是"这条预设还在"的锚点：它没了，整条就是坏的，补回出厂正文。
-                if (!textFile(context, item.id).isFile) writeText(textFile(context, item.id), item.main)
+                // 正文是"这条预设还在"的锚点：它没了或者**是空的**，整条就是坏的，补回出厂正文。
+                //
+                // "是空的"这一条不能少。曾经只判 `isFile`，于是"文件在、内容零字节"这种状态
+                // 永远修不回来：磁盘上留着一个空正文 → 注入的 main 是空串 → 预设看起来完全没生效
+                // （身份、尺度、抑制句全没有），而自愈每次 `index()` 都跑过、每次都觉得"文件在，不用补"。
+                // 这不是理论风险：某版迁移在资产读不到的窗口里把 `.seed` 写成了最新版，
+                // 之后内容就再也没被重写，用户侧的现象正是"预设完全失效"。
+                if (builtinTextMissing(context, item)) {
+                    writeText(textFile(context, item.id), item.main)
+                    AndroidAgentLogger.warnThrottled("preset_body_healed") {
+                        "Preset body healed: id=${item.id} customized=$customized"
+                    }
+                }
                 // 策略先于 `.custom` 早退处理：它是运行参数，缺了就等于用户没做过的行为变化。
                 if (!policyFileUsable(policyFile(context, item.id))) {
                     // 文件在但读不出来时先挪成 `.bad` 再写：与绑定表坏掉时的处置一致。
@@ -1413,6 +1430,18 @@ internal object PresetStore {
                 }
             }
         }
+    }
+
+    /**
+     * 内置正文文件是否"等于没有"：不存在、零字节、或只有空白。
+     *
+     * 三者对注入是同一个结果（`main` 为空 → 什么约束都没发出去），所以自愈时也当成同一件事。
+     */
+    private fun builtinTextMissing(context: Context, item: BuiltinSeed): Boolean {
+        val file = textFile(context, item.id)
+        if (!file.isFile) return true
+        val text = readTextLogged(file, EVENT_TEXT_UNREADABLE, "id=${item.id} op=heal_probe")
+        return text.isNullOrBlank() && item.main.isNotBlank()
     }
 
     /**
