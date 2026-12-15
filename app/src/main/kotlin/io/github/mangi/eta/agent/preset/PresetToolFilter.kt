@@ -76,6 +76,9 @@ internal object PresetToolFilter {
     /** 动态站点操作判定不了写属性时的事件名；同一个事件名在节流窗口内只落一行。 */
     private const val EVENT_SITE_WRITES_UNKNOWN = "preset_site_writes_unknown"
 
+    /** 同名站点操作声明了相反 `writes` 时的事件名：这一条按写拦下，不能静默放行。 */
+    private const val EVENT_SITE_WRITES_CONFLICT = "preset_site_writes_conflict"
+
     /** `site_test` 被只读档位拦下时的事件名（声明为写，或读不到目录而无法确认）。 */
     private const val EVENT_SITE_TEST_BLOCKED = "preset_site_test_blocked"
 
@@ -93,6 +96,12 @@ internal object PresetToolFilter {
 
     /** 判定不了而放行的累计次数（进程内）。 */
     fun unknownSiteWritesCount(): Int = unknownSiteWritesSeen.get()
+
+    /** 写属性冲突而按写拦下的累计次数（进程内）；节流只作用于日志行，计数如实反映走了几次。 */
+    private val conflictSiteWritesSeen = AtomicInteger()
+
+    /** 写属性冲突而按写拦下的累计次数（进程内）。 */
+    fun conflictingSiteWritesCount(): Int = conflictSiteWritesSeen.get()
 
     fun apply(
         tools: JSONArray,
@@ -248,8 +257,12 @@ internal object PresetToolFilter {
      * 没命中就是 `null`（查不到），交给 [allowUnknownSiteWrites] 的放行+留痕分支。
      * `tool_name` 覆盖与接管能力（工具名等于能力名）也一并覆盖，不用另开分支。
      *
-     * 两个站点/操作生成了同一个工具名、且 `writes` 相反时，这条名字从表里摘掉：
-     * 无法判定是哪一条，按"查不到"处理，宁可放行+留痕，也不拿一条操作的声明去拦另一条。
+     * 两个站点/操作生成了同一个工具名、且 `writes` 相反时**按写拦下**（fail-closed）。
+     *
+     * 以前这里把名字从表里摘掉，判定退化成"查不到"，再被 `site_` 分支放行——于是导入一条
+     * 同名、`writes=false` 的 `tool_name` 就能把某个写操作在只读档位里解除拦截（B-2）。
+     * 只读模式下两个相反声明里必有一个是写，拿不准就朝"拦"的方向错；同时落一条节流日志，
+     * 让"为什么这个工具没了"有据可查。
      */
     fun siteWritesFrom(sites: List<SiteDefinition>): (String) -> Boolean? {
         val table = HashMap<String, Boolean>()
@@ -257,12 +270,31 @@ internal object PresetToolFilter {
         sites.forEach { site ->
             site.operations.forEach { operation ->
                 val name = operation.toolName()
-                val previous = table.put(name, operation.writes)
-                if (previous != null && previous != operation.writes) conflicting += name
+                // 已经判成冲突的名字不再回填：后面再来一条同值声明也不能把它从"拦"改回"放"。
+                if (name in conflicting) return@forEach
+                val previous = table[name]
+                when {
+                    previous == null -> table[name] = operation.writes
+                    previous != operation.writes -> {
+                        conflicting += name
+                        table.remove(name)
+                    }
+                }
             }
         }
-        conflicting.forEach { table.remove(it) }
-        return { name -> table[name] }
+        return { name ->
+            if (name in conflicting) {
+                val seen = conflictSiteWritesSeen.incrementAndGet()
+                AndroidAgentLogger.warnThrottled(EVENT_SITE_WRITES_CONFLICT) {
+                    "预设只读档位拦下了写属性冲突的站点工具「$name」：" +
+                        "同名操作里既有 writes=true 又有 writes=false，按写处理（fail-closed）" +
+                        "（本轮累计 $seen 次）"
+                }
+                true
+            } else {
+                table[name]
+            }
+        }
     }
 
     /**

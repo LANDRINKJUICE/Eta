@@ -294,20 +294,34 @@ class PresetToolFilterTest {
 
     /**
      * 下划线歧义：站点 `a` 的操作 `b_c` 与站点 `a_b` 的操作 `c` 会生成同一个工具名。
-     * 两份声明 `writes` 相反时无法判定是哪一条，按"查不到"处理（放行 + 留痕），
-     * 不能拿其中一条的声明去拦另一条。
+     * 两份声明 `writes` 相反时必须按写处理（fail-closed）——以前这里退化成"查不到"，
+     * 导入一条同名 `writes=false` 的定义就能把写操作在只读档位里解除拦截（B-2）。
      */
     @Test
-    fun siteWritesParserDropsAmbiguousNames() {
+    fun siteWritesParserBlocksAmbiguousNames() {
         val catalog = listOf(
             siteOf("a", operationOf("a", "b_c", writes = true)),
             siteOf("a_b", operationOf("a_b", "c", writes = false)),
         )
-        assertNull(
-            "同一个工具名被两条 writes 相反的声明占用时应退化为查不到",
-            PresetToolFilter.siteWritesFrom(catalog)("site_a_b_c"),
+        val before = PresetToolFilter.conflictingSiteWritesCount()
+        assertTrue(
+            "同一个工具名被两条 writes 相反的声明占用时应按写处理",
+            PresetToolFilter.siteWritesFrom(catalog)("site_a_b_c") == true,
         )
-        // writes 一致时不用退化
+        assertFalse(
+            "写属性冲突的工具在只读档位必须被拦下",
+            PresetToolFilter.allows(
+                "site_a_b_c",
+                PresetToolProfile.READ_ONLY,
+                PresetToolFilter.siteWritesFrom(catalog),
+            ),
+        )
+        assertEquals(
+            "冲突拦下必须留痕（计数）",
+            before + 2,
+            PresetToolFilter.conflictingSiteWritesCount(),
+        )
+        // writes 一致时不用按写处理
         val sameWrites = listOf(
             siteOf("a", operationOf("a", "b_c", writes = true)),
             siteOf("a_b", operationOf("a_b", "c", writes = true)),
@@ -315,6 +329,12 @@ class PresetToolFilterTest {
         assertTrue(
             "writes 一致时不需要退化",
             PresetToolFilter.siteWritesFrom(sameWrites)("site_a_b_c") == true,
+        )
+        // 冲突之后再来一条同值声明也不能把它改回"放"：冲突一旦成立就钉死。
+        val reAdded = catalog + siteOf("a_b", operationOf("a_b", "c", writes = true))
+        assertTrue(
+            "冲突后追加同值声明仍按写处理",
+            PresetToolFilter.siteWritesFrom(reAdded)("site_a_b_c") == true,
         )
     }
 

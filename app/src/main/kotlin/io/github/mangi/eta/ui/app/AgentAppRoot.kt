@@ -624,7 +624,16 @@ fun AgentAppRoot(
                                 modelPickerState = agentState.modelPickerState,
                                 isBranching = agentState.isBranchingCurrentConversation,
                                 conversationKey = agentState.conversationPaneState.selectedConversationId,
-                                presetLabel = presets.labelFor(agentState.conversationPaneState.selectedConversationId),
+                                presetLabel = run {
+                                    // 绑定失效时不能只是让 chip 消失：用户会以为"没用预设"，
+                                    // 而运行时其实带着一份失效的绑定在跑。这里显式说一句。
+                                    val conversation = agentState.conversationPaneState.selectedConversationId
+                                    if (presets.isBindingMissing(conversation)) {
+                                        stringResource(R.string.preset_binding_missing)
+                                    } else {
+                                        presets.labelFor(conversation)
+                                    }
+                                },
                                 topInset = shellPadding.calculateTopPadding(),
                                 onAction = { action ->
                                     when (action) {

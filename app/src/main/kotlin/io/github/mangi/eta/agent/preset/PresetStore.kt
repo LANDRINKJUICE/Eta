@@ -660,6 +660,27 @@ internal object PresetStore {
         readBounded(boostFile(context, id), id, "boost")
 
     /**
+     * 与 [readMain] 同源，但**能区分"文件不存在"和"读失败"**。
+     *
+     * 编辑器必须拿到这个区分：界面上"正文空"意味着"这份预设还没写"，
+     * 用户随手改一个字再保存就会把磁盘上的原内容覆盖成空——一次 IO 抖动变成内容清空，
+     * 而且全程没有任何提示。所以 `null` = 读失败（不要打开编辑器），`""` = 文件确实不存在。
+     */
+    fun readMainOrNull(context: Context, id: String): String? =
+        readBoundedOrNull(textFile(context, id), id, "main")
+
+    fun readBoostOrNull(context: Context, id: String): String? =
+        readBoundedOrNull(boostFile(context, id), id, "boost")
+
+    private fun readBoundedOrNull(file: File, id: String, slot: String): String? {
+        if (!file.isFile) return ""
+        val text = readTextLogged(file, EVENT_TEXT_UNREADABLE, "id=$id slot=$slot") ?: return null
+        if (text.length <= MAX_TEXT_CHARS) return text
+        warnOverLimit(EVENT_TEXT_OVER_LIMIT, "id=$id slot=$slot chars=${text.length} limit=$MAX_TEXT_CHARS")
+        return text.take(MAX_TEXT_CHARS)
+    }
+
+    /**
      * 读正文并卡上限。
      *
      * 超限**必须留痕**：写侧超限是直接拒绝（见 `save`），所以磁盘上超限的文件只可能来自
@@ -787,6 +808,36 @@ internal object PresetStore {
         writeText(frameFile(context, id), frameToJson(frame).toString())
     }
 
+    /** 这份内置被改过没有（`.custom` 标记在不在）；自定义预设没有"出厂内容"，一律 false。 */
+    internal fun isCustomized(context: Context, id: String): Boolean =
+        PresetTexts.isBuiltinId(id) && customFile(context, id).isFile
+
+    /**
+     * "注入了算不算开了"的唯一判据，也是 [PresetResolver] 判 None 的那条闸门。
+     *
+     * 三条同时为空就什么都不发，策略（工具档位、重试、续写）也不能单独生效——
+     * 那是用户看不见的那一半。抽到这里是因为两侧都要用：解析侧据此判 None，
+     * 工具侧据此在 `profile_apply` 上直接拒绝。两处各写一遍迟早分叉，
+     * 而分叉的代价正是"apply 回 ok、实际零注入"。
+     *
+     * 开头声明只在约束层开启时才算数：关掉信封后 `injectedMain` 只发正文，
+     * 只填了开头声明的预设会被判为已启用、实际一个字节都不发。
+     */
+    internal fun hasInjectableContent(
+        main: String,
+        boost: String,
+        policy: PresetPolicy,
+        frame: PresetFrame,
+    ): Boolean = main.isNotBlank() || boost.isNotBlank() || (policy.envelope && frame.opening.isNotBlank())
+
+    internal fun hasInjectableContent(context: Context, id: String): Boolean =
+        hasInjectableContent(
+            main = readMain(context, id),
+            boost = readBoost(context, id),
+            policy = readPolicy(context, id),
+            frame = readFrame(context, id),
+        )
+
     /**
      * 磁盘上的文件是否已经超过 [MAX_TEXT_CHARS]。
      *
@@ -797,6 +848,59 @@ internal object PresetStore {
         if (!file.isFile || file.length() <= MAX_TEXT_CHARS) return false
         val text = readTextLogged(file, EVENT_TEXT_UNREADABLE, "op=oversize_probe") ?: return false
         return text.length > MAX_TEXT_CHARS
+    }
+
+    /**
+     * 这次保存要不要打"已自定义"标记。
+     *
+     * 只有内容**真的与出厂不同**才打。以前任何一次保存都会打，于是"改了个与出厂相同的
+     * 策略字段"和"整段重写正文"在磁盘上是同一个状态，这份预设定格在旧正文上，
+     * 而界面上用的是新名字新副标题——用户以为跟着升级了，实际没有，而且再也不会有。
+     *
+     * 比较口径与 [matchesCurrent] 一致：比的是**落盘后再读回来的形态**，不是调用方递进来的
+     * 原始字符串。强化段"空白"与"文件不存在"在磁盘上是同一件事（写入路径直接删文件），
+     * 五臂全空则是删文件、读回空表；只比原始值会让"编辑框里没动过"被判成"改过了"。
+     *
+     * 出厂资产读不到时返回 true：那时无法证明"这就是原样"，而错标的代价（这份不再跟升级，
+     * 且用户能通过 `profile_restore to=factory` 回来）远小于错不标的代价
+     * （下一次种子升级把用户正文静默冲掉）。这一条必须留痕，否则现象是
+     * "我什么都没改，它却再也不更新了"。
+     *
+     * 反过来，**已有的标记不会因为这次内容变回出厂而自动删掉**：删标记等于改变"以后跟不跟
+     * 升级"，那是 `restoreBuiltin` 的动作，静默做掉会让"我改过的那份"下一次升级时突然被覆盖。
+     */
+    private fun needsCustomMark(
+        context: Context,
+        id: String,
+        main: String,
+        boost: String,
+        policy: PresetPolicy,
+        arms: List<String>,
+        frame: PresetFrame,
+    ): Boolean {
+        if (!PresetTexts.isBuiltinId(id)) return false
+        val seed = builtinSeeds(context).firstOrNull { it.id == id }
+        if (seed == null) {
+            AndroidAgentLogger.warnThrottled("preset_custom_mark_uncomparable") {
+                "Preset custom mark without factory seed: id=$id"
+            }
+            return true
+        }
+        return seed.main != main ||
+            boostAsStored(seed.boost) != boostAsStored(boost) ||
+            seed.policy.normalized() != policy.normalized() ||
+            armsAsStored(seed.arms) != armsAsStored(arms) ||
+            seed.frame != frame
+    }
+
+    /** 强化段的落盘形态：空白等价于"没有这个文件"，`readBoost` 两种都返回空串。 */
+    private fun boostAsStored(boost: String): String = if (boost.isBlank()) "" else boost
+
+    /** 五臂的落盘形态：全空 = 删文件（读回空表），否则按 [ARM_COUNT] 个槽补齐。 */
+    private fun armsAsStored(arms: List<String>): List<String> {
+        val trimmed = arms.take(ARM_COUNT)
+        if (trimmed.all { it.isBlank() }) return emptyList()
+        return (0 until ARM_COUNT).map { trimmed.getOrElse(it) { "" } }
     }
 
     fun save(
@@ -868,10 +972,12 @@ internal object PresetStore {
                 "Preset history record failed during save: id=$id type=${throwable.safeLogType()}"
             }
         }
+        // 内容与出厂一致时**不打**标记：见 [needsCustomMark]。判在这里（写盘之前）而不是
+        // 写完之后回读，是为了保住"标记先落盘"的顺序——中途被杀时宁可留下"标了但其实没改"，
+        // 也不能留下"改了但没标"，后者会在下一次种子升级时被出厂文本静默覆盖。
+        val markCustom = needsCustomMark(context, id, main, boost, policy, arms, frame)
         return runCatching {
-            // 标记先写：中途被杀时宁可留下"标了但其实没改"，也不能留下"改了但没标"——
-            // 后者会在下一次种子升级时被出厂文本静默覆盖，而用户不会想到去回滚。
-            if (PresetTexts.isBuiltinId(id)) writeText(customFile(context, id), "1")
+            if (markCustom) writeText(customFile(context, id), "1")
             writeText(textFile(context, id), main)
             if (boost.isBlank()) {
                 boostFile(context, id).delete()
@@ -1016,6 +1122,20 @@ internal object PresetStore {
             }
         }
         RETIRED_BUILTIN_IDS.forEach { id ->
+            // 用户改过的那份**不销毁**。
+            //
+            // 退役的语义是"出厂不再提供这一份"，不是"把用户写过的东西删掉"。以前这里不看
+            // `.custom`（改过的标记），正文、历史、绑定一起清掉且零回执——一次升级就把用户
+            // 自己写的正文和历史版本静默销毁了，连审计里都没有一条记录。
+            // 判断口径与 dsh-purge 的 `isKeepableUserOverride` 一致：能证明是工具自己写的才删，
+            // 否则当用户资产。所以这里只把索引条目摘掉（上面 ① 已做），文件原样留着，
+            // 历史也留着——它在界面上会以"自定义预设"的身份继续存在，用户自己决定删不删。
+            if (customFile(context, id).isFile) {
+                AndroidAgentLogger.warnThrottled("preset_retire_kept_customized") {
+                    "Preset retired but customized, kept as user asset: id=$id"
+                }
+                return@forEach
+            }
             // ② 正文：删不掉就改名成墓碑。`existingIds` 只认 `.md` 结尾，
             //    `<id>.md.deleted` 天然不在它的反推范围里（与 delete() 同一手法）。
             val text = textFile(context, id)
@@ -1048,6 +1168,15 @@ internal object PresetStore {
             if (defaultPreset(context) == id) setDefaultPreset(context, null)
             // ⑥ 历史快照：留着的话，同名 id 将来被导入成自定义预设时会直接接上旧历史。
             PresetHistory.clear(context, id)
+            // 留一条审计：退役是"升级时静默发生"的事，用户不会主动触发，事后只能靠这条记录
+            // 解释"我那份预设去哪了"。
+            PresetAudit.record(
+                context = context,
+                conversationId = null,
+                presetId = id,
+                event = PresetAudit.EVENT_BUILTIN_RETIRED,
+                reason = "retired_builtin",
+            )
         }
     }
 
@@ -1313,6 +1442,13 @@ internal object PresetStore {
             ?: return !file.isFile
         val array = jsonArrayLogged(raw, EVENT_INDEX_UNREADABLE, "op=rename_builtins") ?: return false
         val byId = builtinSeeds(context).associateBy { it.id }
+        // 资产一份都没读到 / 索引里没有任何一条能对上出厂清单 → 这一步**没做成**，返回 false。
+        //
+        // 返回 true 的后果很严重：`migrateSeed` 把它当"名字同步成功"，于是 `failed` 仍是 0、
+        // 照写 `.seed = SEED_VERSION`；等资产恢复（用户升级 App / 修好文件）之后，
+        // `migrateSeed` 在版本号那一行早退，正文与策略永远停在旧版，
+        // 而界面上显示的是新名字新副标题——"看起来更新了，实际没更新"。
+        if (byId.isEmpty()) return false
         var changed = false
         for (index in 0 until array.length()) {
             val item = array.optJSONObject(index) ?: continue
@@ -1455,10 +1591,28 @@ internal object PresetStore {
             }
         }
 
-    fun setBinding(context: Context, conversationId: String, presetId: String?) {
-        val id = conversationId.takeIf { it.isNotBlank() } ?: return
+    /**
+     * 绑定某个会话到某份预设；`null`/空白表示解绑，[OFF_ID] 表示显式关闭。
+     *
+     * 返回是否真的落盘：界面与大卡显示的是"刚选的那份"，只有写成功才对下一次发消息生效。
+     * 以前是 `Unit`，于是写失败只剩一条节流日志，界面照旧显示新选择（C2）。
+     *
+     * 退役 id 拒绝写入，与 [setDefaultPreset] 同一口径：它们的形状完全合法
+     * （`armor-policy` 就是），只靠 `isValidId` 拦不住。写进去的结果是下一次
+     * `retireBuiltins` 把它清掉，中间这段时间那个会话所有消息都按
+     * `Missing(BINDING)` 解析——工具档位、重试、续写一起关掉，而用户看到的是
+     * "我明明选了预设，怎么什么都没变"。
+     */
+    fun setBinding(context: Context, conversationId: String, presetId: String?): Boolean {
+        val id = conversationId.takeIf { it.isNotBlank() } ?: return false
+        if (presetId != null && presetId in RETIRED_BUILTIN_IDS) {
+            AndroidAgentLogger.warnThrottled("preset_binding_rejected") {
+                "Preset binding rejected: retired id=$presetId"
+            }
+            return false
+        }
         val key = root(context).absolutePath
-        synchronized(lock) {
+        return synchronized(lock) {
             val base = writableBindings(context)
             val next = LinkedHashMap(base.map)
             if (presetId.isNullOrBlank()) next.remove(id) else next[id] = presetId
@@ -1475,6 +1629,7 @@ internal object PresetStore {
                     "Preset binding failed: write rejected"
                 }
             }
+            written
         }
     }
 

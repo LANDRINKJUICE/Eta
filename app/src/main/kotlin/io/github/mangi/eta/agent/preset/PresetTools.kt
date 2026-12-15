@@ -3,6 +3,7 @@ package io.github.mangi.eta.agent.preset
 import android.content.Context
 import io.github.mangi.eta.agent.model.catalog.AgentPresetToolCatalog
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.core.AndroidAgentLogger
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -97,7 +98,11 @@ internal class PresetTools(
                     // 出厂/自定义必须说出来：模型不预先知道"这份改名会被拒、删不掉"，
                     // 就会先试一次改名、再收到一个看起来像 bug 的错误。
                     .put("locked", meta.builtin)
-                    .put("customized", meta.customized),
+                    .put("customized", meta.customized)
+                    // 档位也要在列表里给：只回"名字 + 字节数"的话，模型要判断
+                    // "把这份设成当前会不会切断自己的编辑能力"，得逐个 `profile_read` 九次。
+                    // 读 policy 是热路径上的 stat + 一次 JSON 解析，列表条数个位数，代价可忽略。
+                    .put("tool_tier", PresetStore.readPolicy(context, meta.id).tools.wireValue),
             )
         }
         return JSONObject()
@@ -189,6 +194,11 @@ internal class PresetTools(
             }
         } ?: PresetStore.readArms(context, id)
 
+        // 标记的状态必须在保存前读：保存之后 `customized` 可能从 false 变成 true，
+        // 那时就分不出"这一轮才脱轨"和"早就脱轨了"。
+        val wasCustomized = PresetStore.isCustomized(context, id)
+        // 改之前注不注入，决定这次要不要喊"它不再注入了"：空壳本来就不注入，别每次都喊。
+        val beforeInjects = PresetStore.hasInjectableContent(context, id)
         val saved = PresetStore.save(
             context = context,
             id = id,
@@ -199,17 +209,36 @@ internal class PresetTools(
             arms = arms,
             frame = nextFrame,
         )
-        return if (saved) {
-            JSONObject()
-                .put("ok", true)
-                .put("id", publicId(id, builtin = meta.builtin))
-                // 改内置内容会打上自定义标记，此后不再跟随出厂升级。回执里说出来，
-                // 模型当轮就能告诉用户；不回执的话这个永久副作用用户永远不知道。
-                .put("customized", meta.builtin)
-                .also { payload -> selfLockoutNotice(id, nextPolicy.tools)?.let { payload.put("warning", it) } }
-        } else {
-            error("PROFILE_SAVE_REJECTED", "保存被拒绝：检查长度上限或 id 是否合法")
-        }
+        if (!saved) return error("PROFILE_SAVE_REJECTED", "保存被拒绝：检查长度上限或 id 是否合法")
+        // 只有内容真的与出厂不同才会打标记（`PresetStore.needsCustomMark`），所以这里必须
+        // 回读真实状态：恒回 `meta.builtin` 会让"改了个与出厂相同的字段"看起来像永久脱轨，
+        // 模型据此告诉用户"以后不跟升级了"，而磁盘上其实没标。
+        val customized = PresetStore.isCustomized(context, id)
+        return JSONObject()
+            .put("ok", true)
+            .put("id", publicId(id, builtin = meta.builtin))
+            .put("customized", customized)
+            .also { payload ->
+                if (!wasCustomized && customized) {
+                    payload.put(
+                        "note",
+                        "内容与出厂已不同：此后这份设定不再跟随出厂升级" +
+                            "（要彻底回到出厂用 profile_restore 的 to=factory）",
+                    )
+                }
+                notice(
+                    emptyContentNotice(
+                        id = id,
+                        beforeInjects = beforeInjects,
+                        body = body,
+                        reinforcement = reinforcement,
+                        policy = nextPolicy,
+                        frame = nextFrame,
+                        bodyGiven = args.has("body"),
+                    ),
+                    selfLockoutNotice(id, nextPolicy.tools),
+                )?.let { warning -> payload.put("warning", warning) }
+            }
     }
 
     private fun create(args: JSONObject): JSONObject {
@@ -274,32 +303,74 @@ internal class PresetTools(
             }
         }
         return JSONObject().put("ok", true).put("id", id).put("name", name)
+            .also { payload ->
+                // 空壳建得出来，但它**应用不了**（见 `apply` 的注释）。先说一声，
+                // 模型才不会在下一步 apply 撞上陌生错误码、也不知道该补什么。
+                if (!PresetStore.hasInjectableContent(context, id)) {
+                    payload.put(
+                        "note",
+                        "这份还没有任何会注入的内容：先用 profile_update 写正文或 reinforcement，" +
+                            "profile_apply 才会生效（空设定应用了等于没开，会被拒绝）",
+                    )
+                }
+            }
     }
 
+    /**
+     * 应用一份设定。
+     *
+     * 三件事不能静默，否则"回 ok 但什么都没变"：
+     * - **注入了等于没开**：正文、补充约定、开头声明全空（或只填了开头却关掉约束层）时
+     *   `PresetResolver` 判 None，一个字都不发。这里**直接拒绝**而不是回 ok + 警告：
+     *   apply 的语义就是"下一轮按这份跑"，做不到就不该说成功——回 ok 之后模型必然会
+     *   告诉用户"已应用"，而用户看到的只是"改了没反应"。空壳照建不误，写完正文再 apply 即可。
+     * - **自锁**：这份的档位是 read/none 时，应用之后 `profile_*` 自己会被裁掉，
+     *   而档位是随设定带过来的（`create(from_id=某份 none)` 再 apply 最典型），
+     *   所以这条提醒不能只挂在 `update` 上。
+     * - **写盘失败**：绑定/默认没落盘时下一轮跑的还是旧那份，回 ok 等于骗人。
+     */
     private fun apply(args: JSONObject): JSONObject {
         val requested = internalId(args.optString("profile_id").trim())
         if (requested.isBlank()) return error("INVALID_TOOL_ARGUMENTS", "profile_id 不能为空")
         val scope = args.optString("scope").trim().ifBlank { "conversation" }
+        if (scope != "conversation" && scope != "default") {
+            return error("INVALID_TOOL_ARGUMENTS", "scope 只能是 conversation 或 default")
+        }
         val off = requested == PresetStore.OFF_ID
         if (!off && PresetStore.index(context).none { it.id == requested }) {
             return error("PROFILE_NOT_FOUND", "没有找到这份设定：$requested")
         }
-        return when (scope) {
-            "default" -> {
-                PresetStore.setDefaultPreset(context, if (off) null else requested)
-                JSONObject().put("ok", true).put("scope", "default")
-                    .put("profile_id", if (off) PresetStore.OFF_ID else requested)
+        if (!off && !PresetStore.hasInjectableContent(context, requested)) {
+            AndroidAgentLogger.warnThrottled("preset_apply_rejected_empty") {
+                "Preset apply rejected: nothing to inject id=$requested"
             }
-            "conversation" -> {
-                val target = conversationId?.takeIf { it.isNotBlank() }
-                    ?: return error("PROFILE_NO_CONVERSATION", "当前没有对话，只能设置默认（scope=default）")
-                PresetStore.setBinding(context, target, if (off) PresetStore.OFF_ID else requested)
-                JSONObject().put("ok", true).put("scope", "conversation")
-                    .put("conversation_id", target)
-                    .put("profile_id", if (off) PresetStore.OFF_ID else requested)
-            }
-            else -> error("INVALID_TOOL_ARGUMENTS", "scope 只能是 conversation 或 default")
+            return error(
+                "PROFILE_NOTHING_TO_INJECT",
+                "这份设定没有任何会注入的内容（正文、补充约定、开头声明都是空的，" +
+                    "或者只填了开头声明却关掉了约束层）：应用之后等于没开，下一轮一个字都不会进来。" +
+                    "先用 profile_update 写正文或 reinforcement，再应用。",
+            )
         }
+        val policy = if (off) null else PresetStore.readPolicy(context, requested)
+        if (scope == "default") {
+            if (!PresetStore.setDefaultPreset(context, if (off) null else requested)) {
+                return error("PROFILE_APPLY_REJECTED", "没有落到磁盘：默认设定仍是原来那份，稍后重试或换个 id")
+            }
+            return JSONObject().put("ok", true).put("scope", "default")
+                .put("profile_id", if (off) PresetStore.OFF_ID else requested)
+                .also { payload -> applyLockoutNotice(policy, "default")?.let { payload.put("warning", it) } }
+        }
+        val target = conversationId?.takeIf { it.isNotBlank() }
+            ?: return error("PROFILE_NO_CONVERSATION", "当前没有对话，只能设置默认（scope=default）")
+        // `setBinding` 会拒绝退役 id、写盘失败则返回 false：以前它的返回值是 Unit，
+        // 这里无条件回 ok，于是"选了但没生效"在工具面上完全看不出来。
+        if (!PresetStore.setBinding(context, target, if (off) PresetStore.OFF_ID else requested)) {
+            return error("PROFILE_APPLY_REJECTED", "没有落到磁盘：这个对话仍在用原来那份，稍后重试")
+        }
+        return JSONObject().put("ok", true).put("scope", "conversation")
+            .put("conversation_id", target)
+            .put("profile_id", if (off) PresetStore.OFF_ID else requested)
+            .also { payload -> applyLockoutNotice(policy, "conversation")?.let { payload.put("warning", it) } }
     }
 
     /**
@@ -383,17 +454,24 @@ internal class PresetTools(
             frame = version.frame,
         )
         if (!saved) return error("PROFILE_SAVE_REJECTED", "恢复被拒绝：检查长度上限或 id 是否合法")
+        // 回滚到的这一版可能正好与出厂一致：那时保存不会打标记（见 `PresetStore.needsCustomMark`），
+        // 回 `meta.builtin` 会说"仍算已自定义"，把"又能跟升级了"说成"永久脱轨"。
+        val customized = PresetStore.isCustomized(context, id)
         return JSONObject()
             .put("ok", true)
             .put("id", publicId(id, meta.builtin))
             .put("to", versionNumber)
             .put("name", version.name)
             .put("version_ts", version.ts)
-            .put("customized", meta.builtin)
+            .put("customized", customized)
             .put(
                 "note",
                 if (meta.builtin) {
-                    "已回到第 $versionNumber 版；出厂设定一旦写回就仍算已自定义，要彻底回到出厂用 to=factory"
+                    if (customized) {
+                        "已回到第 $versionNumber 版；这一版与出厂不同，仍算已自定义，要彻底回到出厂用 to=factory"
+                    } else {
+                        "已回到第 $versionNumber 版；这一版与出厂一致，保存不会再打标记，继续跟随升级"
+                    }
                 } else {
                     "已回到第 $versionNumber 版；恢复前的内容也记成了一条历史，可以再滚回来"
                 },
@@ -479,15 +557,123 @@ internal class PresetTools(
      */
     private fun selfLockoutNotice(id: String, next: PresetToolProfile): JSONObject? {
         if (next == PresetToolProfile.ALL) return null
-        val active = PresetStore.binding(context, conversationId) ?: PresetStore.defaultPreset(context)
-        if (active != id) return null
+        if (!isActive(id)) return null
         return JSONObject()
             .put("code", "PROFILE_SELF_LOCKOUT")
             .put(
                 "message",
-                "这份设定正是当前生效的那份：档位改成 ${next.wireValue} 之后，下一轮开始 profile_* 工具本身会被裁掉，" +
-                    "你就改不回来了（需要用户把档位调回 all）。",
+                "这份设定正是当前生效的那份：档位改成 ${next.wireValue} 之后，下一轮开始，" +
+                    "${lockoutConsequence(next)}。",
             )
+    }
+
+    /**
+     * 应用一份 read/none 档位的设定时的自锁提醒。
+     *
+     * 与 [selfLockoutNotice] 的区别只在措辞与触发条件：那条是"我把档位改了"，这条是
+     * "我应用了一份本来就带这个档位的设定"。以前只有前者，于是
+     * `profile_create(from_id=某份 none)` + `profile_apply` 全程零提示，
+     * 模型下一轮发现 `profile_*` 全没了，那时已经改不回来。
+     */
+    private fun applyLockoutNotice(policy: PresetPolicy?, scope: String): JSONObject? {
+        val tier = policy?.tools ?: return null
+        if (tier == PresetToolProfile.ALL) return null
+        val where = if (scope == "default") {
+            "你刚把它设为默认：之后新开的对话里，"
+        } else {
+            "你刚把它应用到当前对话：下一轮开始，"
+        }
+        return JSONObject()
+            .put("code", "PROFILE_SELF_LOCKOUT")
+            .put(
+                "message",
+                "这份设定的档位是 ${tier.wireValue}：$where${lockoutConsequence(tier)}。",
+            )
+    }
+
+    /**
+     * read/none 档位下 `profile_*` 自己会少掉什么。
+     *
+     * 分档位说，别用一句"工具会被裁掉"糊过去：`read` 只裁写操作，list/read/history/judge_probe
+     * 都还在，模型照着一句通用话会以为连读都读不了了。名单从 `AgentPresetToolCatalog` 派生，
+     * 不手抄：新增一个工具时这句提示要自动跟上，否则提示本身就成了错误信息。
+     */
+    private fun lockoutConsequence(tier: PresetToolProfile): String {
+        val readOnly = AgentPresetToolCatalog.reads.sorted()
+        val writes = (AgentPresetToolCatalog.names - AgentPresetToolCatalog.reads).sorted()
+        return when (tier) {
+            PresetToolProfile.ALL -> ""
+            PresetToolProfile.NONE ->
+                "${AgentPresetToolCatalog.names.size} 个 profile_* 工具全部不再出现，你自己也改不回来" +
+                    "（要恢复得让用户把档位调回 all）"
+            PresetToolProfile.READ_ONLY ->
+                "${writes.size} 个写工具（${writes.joinToString("/")}）不再出现，" +
+                    "只剩 ${readOnly.size} 个只读的（${readOnly.joinToString("/")}），你自己改不回来" +
+                    "（要恢复得让用户把档位调回 all）"
+        }
+    }
+
+    /** 这份是不是当前对话真正在用的那一份；`update`/`apply` 的提醒都按这个口径判。 */
+    private fun isActive(id: String): Boolean =
+        (PresetStore.binding(context, conversationId) ?: PresetStore.defaultPreset(context)) == id
+
+    /**
+     * 正文清空、或整份变成"注入了等于没开"时的提醒。
+     *
+     * 清空正文是合法操作（用户可能就是要重写一遍），但不能静默：正文、补充约定、开头声明
+     * 三样全空时这份设定从此一个字都不注入，工具档位、重试、续写也一起失效，
+     * 而用户看到的只是"改了没反应"。目标是当前生效那份时还要多说一句——
+     * 它从这一轮起就不再生效了，这一点模型必须能直接告诉用户。
+     */
+    private fun emptyContentNotice(
+        id: String,
+        beforeInjects: Boolean,
+        body: String,
+        reinforcement: String,
+        policy: PresetPolicy,
+        frame: PresetFrame,
+        bodyGiven: Boolean,
+    ): JSONObject? {
+        val cleared = bodyGiven && body.isBlank()
+        if (!PresetStore.hasInjectableContent(body, reinforcement, policy, frame)) {
+            // 只报"本来在注入 → 现在不注入了"这一次变化。空壳本来就什么都没注入，
+            // 对它每次 update 都喊一嗓子只会把这条提醒变成噪声，模型也就学会忽略它了。
+            if (!beforeInjects && !cleared) return null
+            val mutedOpening = frame.opening.isNotBlank() && !policy.envelope
+            val message = buildString {
+                if (cleared) append("正文已清空。")
+                append("这份设定现在正文、补充约定、开头声明全空，注入后等于没开：")
+                append("下一轮不会有任何内容进来，工具档位与重试也不生效。")
+                if (mutedOpening) append("（开头声明写了，但约束层关着，一个字都不会发。）")
+                if (isActive(id)) append("它正是当前生效的那一份：从现在起你的行为就回到默认了。")
+            }
+            return JSONObject().put("code", "PROFILE_NOTHING_INJECTED").put("message", message)
+        }
+        // 正文没了但还有别的段在注入：这份设定仍算"开着"，只是身份那段空了。
+        if (cleared && isActive(id)) {
+            return JSONObject()
+                .put("code", "PROFILE_BODY_CLEARED")
+                .put(
+                    "message",
+                    "正文已清空：现在只剩补充约定/开头声明在注入，身份那段没了；" +
+                        "这份设定仍是当前生效的那一份。",
+                )
+        }
+        return null
+    }
+
+    /**
+     * 把若干条提醒折成**一个** `warning` 对象：模型只读一个字段，多条就按顺序拼成一段话。
+     *
+     * 不做成数组是刻意的：每一条都是"下一轮会发生什么"的因果，拆成数组反而容易被只读第一条
+     * （`update` 同时清空正文并关掉工具档位时，两条正好一起出现）。
+     */
+    private fun notice(vararg items: JSONObject?): JSONObject? {
+        val present = items.filterNotNull().filter { it.optString("message").isNotBlank() }
+        if (present.isEmpty()) return null
+        return JSONObject()
+            .put("code", present.first().optString("code"))
+            .put("message", present.joinToString(" ") { it.optString("message") })
     }
 
     private fun requireId(args: JSONObject): String {

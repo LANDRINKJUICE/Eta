@@ -369,6 +369,8 @@ internal object PresetTemplateBuilder {
 
     private fun readPreset(assets: PresetAssetSource, id: String): GeneratedPreset {
         val root = "$ASSET_ROOT/$id"
+        // meta.json 是"这份预设存在"的锚点：没有它就没有名称、域、工具档位与重试策略，
+        // 降级成空值等于凭空造出一份"名字是 id、档位是全部工具"的假出厂预设。
         val meta = JSONObject(readAsset(assets, "$root/$META_FILE"))
         val spec = TemplateSpec(
             family = enumOr(meta.optString("family"), TemplateFamily.IDENTITY, id, "family") { raw ->
@@ -382,7 +384,11 @@ internal object PresetTemplateBuilder {
             continueOnTruncation = meta.optBoolean("continueOnTruncation", false),
             maxAttempts = meta.optInt("maxAttempts", PresetPolicy.DEFAULT.maxAttempts),
         )
-        val body = SECTION_FILES.map { file -> readAsset(assets, "$root/$file").trim() }
+        // 六段正文里缺哪一段就只少那一段（并留痕），不再整份丢掉。
+        // 以前 `readAsset` 一抛就把整份算"读不到"，于是"少一个 scope.md"在界面上表现为
+        // "破甲变成了一份我自己写的普通预设"——图标、副标题、`.custom` 保护、出厂身份
+        // 一起消失，用户根本看不出只是少了一个文件。
+        val body = SECTION_FILES.map { file -> readSection(assets, "$root/$file", id, file) }
         body.forEachIndexed { index, section ->
             if (section.isEmpty()) {
                 AndroidAgentLogger.warnThrottled("preset_asset_missing") {
@@ -390,20 +396,35 @@ internal object PresetTemplateBuilder {
                 }
             }
         }
-        val arms = splitArms(readAsset(assets, "$root/$ARMS_FILE"))
+        // 六段全空才算"这份预设没有正文"：那时整份没有可注入的东西，按读坏处理
+        // （`readAll` 会丢掉它并留一条带 id 的痕迹）。
+        require(body.any { it.isNotEmpty() }) { "$root: all body sections blank" }
+        val arms = splitArms(readSection(assets, "$root/$ARMS_FILE", id, ARMS_FILE))
         if (arms.size != PresetStore.ARM_COUNT) {
             // 不改写内容，只报数：条数不对时"第 N 臂"的语义就漂了，必须能在日志里看到。
             AndroidAgentLogger.warnThrottled("preset_asset_arms") {
                 "Preset arms count: id=$id count=${arms.size} expected=${PresetStore.ARM_COUNT}"
             }
         }
-        val frameJson = JSONObject(readAsset(assets, "$root/$FRAME_FILE"))
+        // 机制文本读坏/缺失时回落出厂默认（四段全空 = `PresetFrame.DEFAULT`），
+        // 而不是把正文一起丢掉：少了这几句不影响这份正文能不能用。
+        val frameRaw = readSection(assets, "$root/$FRAME_FILE", id, FRAME_FILE)
+        val frameJson = if (frameRaw.isBlank()) {
+            JSONObject()
+        } else {
+            runCatching { JSONObject(frameRaw) }.getOrElse { throwable ->
+                AndroidAgentLogger.warnThrottled("preset_asset_frame_unreadable") {
+                    "Preset frame unreadable: id=$id type=${throwable.safeLogType()}"
+                }
+                JSONObject()
+            }
+        }
         return GeneratedPreset(
             id = id,
             name = meta.optString("name").trim().ifBlank { id },
             spec = spec,
             main = body.filter { it.isNotEmpty() }.joinToString("\n\n"),
-            boost = readAsset(assets, "$root/$BOOST_FILE").trim(),
+            boost = readSection(assets, "$root/$BOOST_FILE", id, BOOST_FILE),
             arms = arms,
             frame = PresetFrame(
                 opening = frameJson.optString("opening").trim(),
@@ -418,13 +439,30 @@ internal object PresetTemplateBuilder {
     }
 
     /**
-     * 读一个资产文件；读不到直接抛。
+     * 读一个**缺了就不能降级**的资产文件（manifest / meta）：读不到直接抛。
      *
      * 抛是有意的：调用方（[readAll] / [readPreset]）用 `runCatching` 把"这一份读坏"隔离成
-     * "只丢这一份"，这里静默返回空串反而会把"文件没了"伪装成"这一节是空的"。
+     * "只丢这一份"。可缺省的段走 [readSection]——那里必须返回空串而不是抛，
+     * 否则"少一段"会升级成"整份出厂预设消失"。
      */
     private fun readAsset(assets: PresetAssetSource, path: String): String =
         assets.read(path) ?: throw java.io.FileNotFoundException(path)
+
+    /**
+     * 读一个可缺省的段（六段正文之一 / boost / arms / frame）。
+     *
+     * 文件不在是**可降级的**：返回空串继续，但要留痕。留痕是这条降级唯一可见的线索——
+     * 段缺了之后这份预设仍被认作出厂预设，界面上一切正常，只有日志知道内容少了一块。
+     *
+     * 返回值统一 trim：调用方拿到的就是"这段的正文"，与改造前逐字一致。
+     */
+    private fun readSection(assets: PresetAssetSource, path: String, id: String, slot: String): String =
+        assets.read(path)?.trim() ?: run {
+            AndroidAgentLogger.warnThrottled("preset_asset_missing") {
+                "Preset asset section missing: id=$id file=$slot"
+            }
+            ""
+        }
 
     /** `---` 独占一行即分隔；两侧空行去掉，臂正文内部的空行保留（续写骨架就靠它）。 */
     private fun splitArms(text: String): List<String> =

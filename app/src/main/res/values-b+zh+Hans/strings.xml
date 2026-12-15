@@ -1814,7 +1814,7 @@
     <string name="tool_preset_read">读取预设</string>
     <string name="tool_preset_read_desc">读取一份预设的完整内容：正文、强化段、策略、四条重试臂与机制文本覆盖。</string>
     <string name="tool_preset_update">修改预设</string>
-    <string name="tool_preset_update_desc">只改传入的字段；修改内置预设会标记为已自定义，此后不再跟随出厂升级。</string>
+    <string name="tool_preset_update_desc">只改传入的字段；内置预设改得与出厂不同时会标记为已自定义，此后不再跟随出厂升级；清空正文会让这份预设不再注入。</string>
     <string name="tool_preset_create">新建预设</string>
     <string name="tool_preset_create_desc">从零、从内置模板，或复制现有预设来创建。</string>
     <string name="tool_preset_bind">绑定预设</string>

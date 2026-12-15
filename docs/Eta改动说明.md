@@ -1906,7 +1906,10 @@ Linux 工具环境页可安装、停止、卸载。不集成 provider、不做�
 - 工具页的"会话预设"分组**跟着开关出现**（`buildToolsState` 里条件拼接，
   `AgentAppRoot` 用 `presets.state.allowModelEdit` 作为 `remember` key，否则切完开关不刷新）。
 - 写入全部走 `PresetStore.save`，与界面同一套校验；错误码：
-  `PROFILE_NOT_FOUND / PROFILE_TOO_LARGE / PROFILE_BUILTIN_RENAME_REJECTED / PROFILE_NO_CONVERSATION / PROFILE_SAVE_REJECTED`。
+  `PROFILE_NOT_FOUND / PROFILE_TOO_LARGE / PROFILE_BUILTIN_RENAME_REJECTED / PROFILE_NO_CONVERSATION / PROFILE_SAVE_REJECTED /
+  PROFILE_NOTHING_TO_INJECT（apply 一份注入了等于没开的空壳）/ PROFILE_APPLY_REJECTED（绑定或默认没落盘）`；
+  非错误但会挡路的两种返回：`warning.code = PROFILE_SELF_LOCKOUT`（档位 read/none 会把 `profile_*` 自己裁掉）
+  与 `PROFILE_NOTHING_INJECTED / PROFILE_BODY_CLEARED`（清空正文之后这份不再注入/只剩强化段在注入）。
 - 受控开关：`preset_*` 在 `AgentToolRequirements` 里登记为无需 Root；`PresetToolFilter.READ_ONLY`
   保留读工具（只读预设里模型改不了自己）。
 

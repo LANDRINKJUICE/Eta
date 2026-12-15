@@ -98,7 +98,7 @@ internal class PresetUiStore(
     }
 
     fun openEditor(presetId: String) {
-        state = state.copy(isLoadingDetail = true, detailLoadAttempted = false)
+        state = state.copy(isLoadingDetail = true, detailLoadAttempted = false, detailLoadFailed = false)
         scope.launch(Dispatchers.IO) {
             val meta = runCatching { PresetStore.index(appContext).firstOrNull { it.id == presetId } }.getOrNull()
             if (meta == null) {
@@ -108,8 +108,22 @@ internal class PresetUiStore(
                 }
                 return@launch
             }
-            val main = runCatching { PresetStore.readMain(appContext, presetId) }.getOrDefault("")
-            val boost = runCatching { PresetStore.readBoost(appContext, presetId) }.getOrDefault("")
+            // 正文/强化段必须区分"文件不存在"和"读失败"：
+            // 读失败时按空正文打开编辑器，用户随手改一个字保存就把磁盘上的原内容覆盖成空，
+            // 全程没有任何提示。所以这里用 `readXOrNull`，null 就直接给"读失败"状态、不打开编辑器。
+            val main = PresetStore.readMainOrNull(appContext, presetId)
+            val boost = PresetStore.readBoostOrNull(appContext, presetId)
+            if (main == null || boost == null) {
+                withContext(Dispatchers.Main) {
+                    state = state.copy(
+                        editor = null,
+                        isLoadingDetail = false,
+                        detailLoadAttempted = true,
+                        detailLoadFailed = true,
+                    )
+                }
+                return@launch
+            }
             val policy = runCatching { PresetStore.readPolicy(appContext, presetId) }
                 .getOrDefault(PresetStore.policyFallback())
             val arms = runCatching { PresetStore.readArms(appContext, presetId) }.getOrDefault(emptyList())
@@ -137,13 +151,19 @@ internal class PresetUiStore(
                     ),
                     isLoadingDetail = false,
                     detailLoadAttempted = true,
+                    detailLoadFailed = false,
                 )
             }
         }
     }
 
     fun closeEditor() {
-        state = state.copy(editor = null, isLoadingDetail = false, detailLoadAttempted = false)
+        state = state.copy(
+            editor = null,
+            isLoadingDetail = false,
+            detailLoadAttempted = false,
+            detailLoadFailed = false,
+        )
     }
 
     fun updateName(value: String) = updateEditor { it.copy(name = value.take(PresetStore.MAX_NAME_CHARS)) }
@@ -509,6 +529,20 @@ internal class PresetUiStore(
     /** 输入框 Chip 用：当前会话绑定的预设名；没绑定返回 null。 */
     fun labelFor(conversationId: String?): String? =
         state.nameOf(state.effectiveId(conversationId))
+
+    /**
+     * 绑定指向的那份预设已经不存在（被删 / 改名 / 跨进程写坏）。
+     *
+     * 必须能让输入框看见：`labelFor` 在找不到名字时返回 null，chip 会整块消失，
+     * 用户看到的只是"没有预设"，而运行时其实带着一份失效的绑定在跑
+     * （`PresetResolver` 给的是 `Missing`，不是"没开"）。这两件事在用户侧完全不同：
+     * 前者要他去重选，后者什么都不用做。
+     */
+    fun isBindingMissing(conversationId: String?): Boolean {
+        val id = state.effectiveId(conversationId) ?: return false
+        if (state.isOff(conversationId)) return false
+        return state.nameOf(id) == null
+    }
 
     private companion object {
         /** 单份导入上限：正文本身有 40k 字符上限，1 MiB 足够。 */

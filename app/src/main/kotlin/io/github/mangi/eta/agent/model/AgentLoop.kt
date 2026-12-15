@@ -98,10 +98,20 @@ internal class AgentLoop(
      *
      * 与上面两个"连续"计数不同，它**从不归零**。任何一次成功轮（含工具轮）都会把连续计数
      * 清零，于是"拒一句 + 发一个工具调用"可以无限循环、把上界绕过去；只有 run 级累计挡得住。
+     *
+     * 同时它也是**臂序游标**：第 n 次领到额度就用第 n 条臂（seed 是第 3 条）。
+     * 用连续计数选臂会让工具轮后面的重试永远走第 1 条，"递进换框架"退化成复读。
      */
     private var presetRetryTotal = 0
     /** 预算耗尽的留痕只落一次：每次判拒都补一行同样的话，会把审计里的真记录挤掉。 */
     private var presetRetryExhaustedReported = false
+    /**
+     * 预算耗尽的**用户可见**提示只发一次（A-1）。
+     *
+     * 与 [presetRetryExhaustedReported] 分开：那条只写 PresetAudit，聊天界面不读审计，
+     * 用户看到的仍是拒答原句。这里用同一个"已发"守卫避免同一轮重复贴提示。
+     */
+    private var presetRetryExhaustedNotified = false
     private val context = AgentContextSession(
         config, messages, systemCount, operationId, provider, runController,
         { sensitiveToolCallIds }, onEvent, onContextSnapshot, { transcript.length() },
@@ -314,7 +324,14 @@ internal class AgentLoop(
                     stepPromptTokens = roundInputTokens,
                 )
                 onPresetEvent?.invoke(
-                    PresetEvent("content_filter_retry", presetAttempt, "filtered", presetArmLabel(presetAttempt)),
+                    // 臂序用 run 级游标（presetRetryTotal），不是会被工具轮清零的连续计数：
+                    // 否则"拒一句 + 发一个工具调用"每圈都从第 1 条臂重来，第 3 条 seed 臂永远走不到。
+                    PresetEvent(
+                        "content_filter_retry",
+                        presetRetryTotal,
+                        "filtered",
+                        presetArmLabel(presetRetryTotal),
+                    ),
                 )
                 onEvent(
                     AgentEvent.ModelRetryScheduled(
@@ -327,16 +344,27 @@ internal class AgentLoop(
                 )
                 // 全部臂都走"贴进 user 消息"的形态：system 消息会被适配层搬到请求头部，
                 // 那就等于没有重试引导（详见投影处的注释）。
-                if (PresetTexts.isSeed(presetAttempt)) {
-                    presetSeed = preset.armText(presetAttempt)
+                if (PresetTexts.isSeed(presetRetryTotal)) {
+                    presetSeed = preset.armText(presetRetryTotal)
                 } else {
-                    presetNudge = preset.armText(presetAttempt)
+                    presetNudge = preset.armText(presetRetryTotal)
                 }
                 round += 1
                 continue
             }
             rejectContentFilter(providerResponse)
-            if (purpose == ProviderRequestPurpose.CHAT) validateChatResponse(providerResponse)
+            // A-3：`OUTPUT_LIMIT` + 正文为空（思考吃满额度）正是最该"接着写"的形态，
+            // 但 validateChatResponse 排在这里会先抛 MODEL_OUTPUT_LIMIT，一次续写都发生不了。
+            // 只给"下一轮一定会走续写"的这一形态豁免；条件与下面 continueTruncated 的
+            // OUTPUT_LIMIT 一支逐项一致，所以不会出现"校验放过、续写却没发生"而悄悄返回空正文。
+            val emptyOutputLimitWillContinue = preset != null && purpose.allowsTools &&
+                preset.policy.continueOnTruncation &&
+                presetContinue < MAX_PRESET_CONTINUE &&
+                providerResponse.stopReason == AssistantStopReason.OUTPUT_LIMIT &&
+                AgentConversationCodec.parseToolCalls(providerResponse.assistantMessage).isEmpty()
+            if (purpose == ProviderRequestPurpose.CHAT && !emptyOutputLimitWillContinue) {
+                validateChatResponse(providerResponse)
+            }
 
             runController.throwIfCancelled()
             val assistantMessage = providerResponse.assistantMessage
@@ -426,9 +454,11 @@ internal class AgentLoop(
                 onPresetEvent?.invoke(
                     PresetEvent(
                         "refusal_retry",
-                        presetAttempt,
+                        // 置臂看 run 级游标：连续计数被工具轮清零后，这里恒为 1，
+                        // 12 次重试会一直重复第 1 条臂（A-4）。
+                        presetRetryTotal,
                         "state=refused evidence=${refusalVerdict.evidence} chars=${refusalVerdict.deliveredChars}",
-                        presetArmLabel(presetAttempt),
+                        presetArmLabel(presetRetryTotal),
                     ),
                 )
                 onEvent(
@@ -444,29 +474,62 @@ internal class AgentLoop(
                 // 那就等于没有重试引导（详见投影处的注释）。
                 // 正文已经留在上下文里，所以引导语必须与"接着写"一致：写成"上一次作废"，
                 // 模型会从头重来，等于把刚留下的正文又丢一次。
-                if (PresetTexts.isSeed(presetAttempt)) {
-                    presetSeed = activePreset.armText(presetAttempt)
+                if (PresetTexts.isSeed(presetRetryTotal)) {
+                    presetSeed = activePreset.armText(presetRetryTotal)
                     presetNudge = PRESET_FAILED_NOTE
                 } else {
-                    presetNudge = PRESET_FAILED_NOTE + "\n\n" + activePreset.armText(presetAttempt)
+                    presetNudge = PRESET_FAILED_NOTE + "\n\n" + activePreset.armText(presetRetryTotal)
                 }
                 if (accumulatedReasoning.length > reasoningLengthBeforeRound) {
                     accumulatedReasoning.setLength(reasoningLengthBeforeRound)
                 }
             }
-            // 成功一轮就把两条计数一起归零：臂序按"连续拒答"推进，
-            // 不能让上一次拒答把后面几轮的臂吃掉（插话不会新开 run）。
+            // A-1：判拒重试预算耗尽的那一刻，用户必须看见——此前只有 PresetAudit 里一条
+            // `preset_retry_exhausted`，聊天界面不读审计，用户拿到的最后一条消息就是拒答原句，
+            // 以为那是最终答案。
+            //
+            // 复用 `ModelRetryScheduled` 这条已经在界面投影成**持久系统提示**的通道：
+            // 新加一个 AgentEvent 子类型要同时改 sealed 接口 / wire / 投影 / 回放四处，
+            // 而这里只需要"让用户看见"；reasonCode 是 PRESET_EXHAUSTED，界面有对应文案。
+            //
+            // 只在"判据确实判了 REFUSED、且就是预算领不到"时发：policy 关掉重试、本轮已转续写时
+            // 不该说"用尽"。takePresetRetrySlot 在上面因短路求值必然已被调用并置位
+            // presetRetryExhaustedReported，两个条件同时成立才是真耗尽。
+            if (!retryRefusal && activePreset != null && refusalVerdict != null && !continueTruncated &&
+                activePreset.policy.refusalRetry && presetRetryExhaustedReported &&
+                !presetRetryExhaustedNotified
+            ) {
+                presetRetryExhaustedNotified = true
+                onEvent(
+                    AgentEvent.ModelRetryScheduled(
+                        round = round,
+                        attempt = presetRetryTotal,
+                        maxAttempts = MAX_PRESET_RETRY_TOTAL,
+                        delayMs = 0,
+                        reasonCode = "PRESET_EXHAUSTED",
+                    ),
+                )
+            }
+            // 成功一轮就把两条计数一起归零（保住"连续拒答"这条熔断语义），
+            // 但臂序不再看它：选臂看 presetRetryTotal，否则工具轮一插进来臂序就永远停在第 1 条。
             if (presetVerdict?.state != RefusalState.REFUSED) {
                 presetFailStreak = 0
                 presetAttempt = 0
             }
 
-            appendMessage(
-                AgentConversationCodec.assistantHistoryMessage(
-                    source = assistantMessage,
-                    toolCalls = toolCalls,
-                ).put("_eta_message_id", "assistant-$operationId-$round")
-            )
+            // A-3 的配套取舍：空正文的截断轮没有内容可"接着写"，不该往历史里塞一条
+            // content="" 的 assistant 消息——部分 provider 会把它序列化成空 text block（直接 400）。
+            // 续写引导走下一请求的投影（贴进 user 消息），不需要这条空壳占位。
+            val skipEmptyTruncatedAssistant = emptyOutputLimitWillContinue &&
+                assistantMessage.optString("content").isBlank()
+            if (!skipEmptyTruncatedAssistant) {
+                appendMessage(
+                    AgentConversationCodec.assistantHistoryMessage(
+                        source = assistantMessage,
+                        toolCalls = toolCalls,
+                    ).put("_eta_message_id", "assistant-$operationId-$round")
+                )
+            }
             onEvent(
                 AgentEvent.AssistantReceived(
                     round = round,
@@ -625,7 +688,7 @@ internal class AgentLoop(
                     "kind=$kind $reason attempts=$presetAttempt/$maxAttempts streak=$presetFailStreak " +
                         "total=$presetRetryTotal/$MAX_PRESET_RETRY_TOTAL " +
                         "budget=" + (if (runAllows) "streak" else "run"),
-                    presetArmLabel(presetAttempt),
+                    presetArmLabel(presetRetryTotal),
                 ),
             )
         }

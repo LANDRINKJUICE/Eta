@@ -30,6 +30,14 @@ internal object PresetAudit {
     const val EVENT_POLICY_UNREADABLE = "preset_policy_unreadable"
 
     /**
+     * 一份出厂预设被下线时清理了它的磁盘内容。
+     *
+     * 退役发生在升级路径上，用户不会主动触发；没有这条记录，"我那份预设去哪了"在事后
+     * 只能靠猜。改过的那份不清理也不记这条（它被当作自定义资产留着）。
+     */
+    const val EVENT_BUILTIN_RETIRED = "preset_builtin_retired"
+
+    /**
      * 读取最近若干条审计，最新的排在最前（页面从上往下就是时间倒序）。
      *
      * 当前文件与轮转后的上一份一起读。坏行只跳过那一行，不整份放弃。

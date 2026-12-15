@@ -57,13 +57,14 @@ internal object AgentPresetToolCatalog {
             "name=名称；body=主要行为约定（第一人称身份与做事方式）；" +
             "reinforcement=补充约定，权重高于正文；" +
             "opening_note=正文之前的一句声明；declaration=正文之后的一句声明；" +
-            "tail_note=最后一段收尾说明；" +
+            "tail_note=最后一段收尾说明（opening_note / declaration / tail_note 这三段只在 envelope 打开时注入）；" +
             "per_turn_note=每轮输入末尾的重申文本，**要 turn_assertion 打开才会注入，默认关**；" +
-            "envelope=是否发约束层（开头/收尾声明与尾部回执）；turn_assertion=是否每轮追加重申；" +
+            "envelope=是否发约束层（开头/收尾声明与尾部回执）；**关掉它时 opening_note / declaration / " +
+            "tail_note 写进去也不注入，一个字节都不会发**；turn_assertion=是否每轮追加重申；" +
             "retry_on_decline=被拒绝时是否自动重来；max_attempts=重来次数上限；" +
             "continue_on_truncation=输出被截断时是否续写；" +
             "retry_notes=重来时逐级加强的引导；tool_tier=可用工具档位（all/read/none）。" +
-            "locked=true 表示出厂设定：名称固定、删不掉，内容仍可改，但改过之后不再跟随出厂升级" +
+            "locked=true 表示出厂设定：名称固定、删不掉，内容仍可改，但改得与出厂不同之后不再跟随出厂升级" +
             "（想彻底回到出厂用 profile_restore 的 to=factory）。" +
             "**要增强某一份时，优先往 reinforcement 追加一句新约束，不要整段重写 body**——" +
             "body 是尽量保持原样的身份陈述，整段重写常常会把已有的约束弄丢。" +
@@ -142,7 +143,10 @@ internal object AgentPresetToolCatalog {
         name = UPDATE,
         description = "修改你自己的一份设定：只传需要改的字段，未传的保持不变。" +
             "要增强时往 reinforcement 追加新约束，不要整段重写 body。" +
-            "**编辑出厂设定（locked=true）的内容会把它标记为已自定义，此后不再跟随出厂升级**；" +
+            "**编辑出厂设定（locked=true）的内容、且改得与出厂不同时，才会标记为已自定义，此后不再跟随出厂升级**" +
+            "（改回去与出厂一致不会打标记；返回值的 customized 是这件事的真实状态）；" +
+            "**body 传空串＝清空（合法操作）**：清空后若补充约定与开头声明也空，这份设定就不再注入任何内容，" +
+            "返回值会带 warning 说明（当前生效的那份还会额外提示行为回到默认）；" +
             "出厂设定的名称固定，需要新名字先 profile_create 复制一份。" +
             "段顺序、段首句、引导条数、判据规则不在可改范围内。" +
             "字段含义见 profile_list 返回的 about。只有用户明确要求时才调用，不要自行调整自己的设定。",
@@ -181,8 +185,11 @@ internal object AgentPresetToolCatalog {
                         "打开前先确认用户确实要这层，它会往用户自己的话后面贴一段他没写过的话。",
                 ),
             )
-            .put("opening_note", text("正文之前的一句话；留空则不追加。"))
-            .put("declaration", text("正文之后追加的那句话（文本）。留空回落到内置措辞。"))
+            .put("opening_note", text("正文之前的一句话；留空则不追加。**约束层（envelope）关掉时不注入**。"))
+            .put(
+                "declaration",
+                text("正文之后追加的那句话（文本）。留空回落到内置措辞。**约束层（envelope）关掉时不注入**。"),
+            )
             .put(
                 "per_turn_note",
                 text(
@@ -190,7 +197,10 @@ internal object AgentPresetToolCatalog {
                         "该开关默认关；关着时写进去也是 ok，但一个字都不会出现。留空回落到内置重申句。",
                 ),
             )
-            .put("tail_note", text("最后一段收尾说明（文本）。留空回落到内置措辞。"))
+            .put(
+                "tail_note",
+                text("最后一段收尾说明（文本）。留空回落到内置措辞。**约束层（envelope）关掉时不注入**。"),
+            )
             .put(
                 "retry_notes",
                 JSONObject().put("type", "array")
@@ -211,6 +221,8 @@ internal object AgentPresetToolCatalog {
         description = "新建一份你自己的设定：从空开始、按内置模板（template_id），或复制现有的一份（from_id）。" +
             "template_id 与 from_id **互斥**，同时给出会直接报错而不是二选一。" +
             "按模板只带来正文与补充约定，机制文本与引导沿用默认；复制（from_id）是整份克隆。" +
+            "**建出来的如果还没有任何会注入的内容（只给了 name、而且没有 from_id/template_id），" +
+            "它现在应用不了（profile_apply 会拒绝）：先 profile_update 写正文或 reinforcement**。" +
             "字段含义见 profile_list 返回的 about。只有用户明确要求时才调用。",
         properties = JSONObject()
             .put("name", name("名称。超过 ${PresetStore.MAX_NAME_CHARS} 字会被拒绝，不会悄悄截断。"))
@@ -235,7 +247,13 @@ internal object AgentPresetToolCatalog {
     private fun applyTool(): JSONObject = tool(
         name = APPLY,
         description = "把某份设定应用到当前对话（scope=conversation），或设为默认（scope=default）。" +
-            "id 传 off 表示关闭。只有用户明确要求时才调用。",
+            "id 传 off 表示关闭。" +
+            "**这份没有任何会注入的内容时会被拒绝（PROFILE_NOTHING_TO_INJECT）**——空设定应用了也等于没开，" +
+            "先用 profile_update 写正文。" +
+            "**目标档位是 read/none 时返回 warning（PROFILE_SELF_LOCKOUT）**：应用之后 profile_* 里的写操作" +
+            "（none 档则是全部）会被裁掉，下一轮你就改不回来了，warning 里写了具体少了哪几个。" +
+            "写盘失败会返回 PROFILE_APPLY_REJECTED，而不是回 ok 让你去告诉用户「已应用」。" +
+            "只有用户明确要求时才调用。",
         properties = JSONObject()
             .put("profile_id", id("设定 id，或 off。"))
             .put(

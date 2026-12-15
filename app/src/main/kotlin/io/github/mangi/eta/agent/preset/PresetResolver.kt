@@ -248,14 +248,9 @@ internal object PresetResolver {
         val boost = PresetStore.readBoost(context, id)
         val frame = PresetStore.readFrame(context, id)
         val policy = PresetStore.readPolicy(context, id)
-        // 闸门必须与"实际会注入什么"同口径，否则会出现"已启用但一个字节都没发"：
-        // - 开头声明也是用户写下的字，只填它也算开了；
-        // - 但**只在信封开启时才真的发得出去**（`injectedMain` 在 envelope=false 时只发正文）。
-        //   旧闸门不看信封开关，于是"只填开头 + 关掉信封"的预设会被判为已启用，
-        //   实际只把策略（工具档位等）偷偷生效，用户完全看不出为什么行为变了。
-        val openingActive = policy.envelope && frame.opening.isNotBlank()
-        // 一个字都不发时按"没开"处理：策略也不能单独生效，那是用户看不见的那一半。
-        if (main.isBlank() && boost.isBlank() && !openingActive) return PresetResolution.None
+        // 闸门只有一处：`PresetStore.hasInjectableContent`。工具侧（`profile_apply`）判的是
+        // 同一条——两处各写一遍时，`apply` 会回 ok 而这里判 None，模型和用户都拿不到提示。
+        if (!PresetStore.hasInjectableContent(main, boost, policy, frame)) return PresetResolution.None
         return PresetResolution.Active(
             PresetRun(
                 id = id,

@@ -1833,7 +1833,7 @@
     <string name="tool_preset_read">Read preset</string>
     <string name="tool_preset_read_desc">Read one preset in full: body, reinforcement, policy, retry arms, and mechanism overrides.</string>
     <string name="tool_preset_update">Edit preset</string>
-    <string name="tool_preset_update_desc">Change only the fields you pass; editing a built-in preset marks it as customized, so it stops following factory updates.</string>
+    <string name="tool_preset_update_desc">Change only the fields you pass; a built-in preset is marked customized only when its content differs from the factory text, and stops following factory updates after that; clearing the body stops the preset from injecting anything.</string>
     <string name="tool_preset_create">Create preset</string>
     <string name="tool_preset_create_desc">Create a preset from scratch, from a built-in template, or by copying an existing one.</string>
     <string name="tool_preset_bind">Bind preset</string>

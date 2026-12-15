@@ -91,6 +91,14 @@ internal data class PresetUiState(
      * 三态必须是"没试过 / 正在试 / 试过但没有"。
      */
     val detailLoadAttempted: Boolean = false,
+    /**
+     * 详情读盘**失败**（不是"不存在"）。
+     *
+     * 与 [detailLoadAttempted] 分开是因为处置完全不同：不存在要给"新建"的出路，
+     * 读失败要让人再试一次。更要紧的是——[PresetStore.readMainOrNull] 返回 null 时
+     * 绝不能把编辑器当成"空正文"打开：用户随手改一个字保存，磁盘上的原内容就被覆盖成空了。
+     */
+    val detailLoadFailed: Boolean = false,
     val notice: PresetNotice? = null,
 ) {
     fun bindingOf(conversationId: String?): String? =

@@ -14,17 +14,44 @@ import java.io.File
  */
 internal object PresetTestAssets {
 
-    /** 相对 `app/`（Gradle 单测的 cwd 就是模块目录）。 */
-    private const val ROOT = "src/main/assets/presets"
+    /** 资产目录相对模块根的位置。 */
+    private const val MODULE_RELATIVE = "src/main/assets/presets"
+
+    /** 模块相对仓库根的位置：测试的 cwd 可能是 `app/`，也可能是仓库根。 */
+    private const val REPO_RELATIVE = "app/$MODULE_RELATIVE"
+
+    /**
+     * 资产目录。
+     *
+     * 不写死一个相对路径：Gradle 单测的 cwd 在 AGP 版本之间变过（`app/` 与仓库根都有可能），
+     * 写死会让整类用例在换 AGP 后集体报"资产不存在"。这里两个候选各试一次，
+     * 再兜一层"从 cwd 往上找三层"——覆盖从 IDE、命令行、CI 三种启动方式。
+     */
+    private val root: File by lazy {
+        val candidates = buildList {
+            add(File(MODULE_RELATIVE))
+            add(File(REPO_RELATIVE))
+            var cursor: File? = File("").absoluteFile
+            repeat(3) {
+                val dir = cursor ?: return@repeat
+                add(File(dir, MODULE_RELATIVE))
+                add(File(dir, REPO_RELATIVE))
+                cursor = dir.parentFile
+            }
+        }
+        candidates.firstOrNull { File(it, "manifest.json").isFile }
+            ?: error(
+                "preset assets not found; tried:\n" + candidates.joinToString("\n") { it.absolutePath } +
+                    "\ncwd=" + File("").absolutePath,
+            )
+    }
 
     /** 真实资产读成源；`useCache = false` 保证每次都读盘，测试之间不互相污染。 */
     fun source(): PresetAssetSource {
-        val dir = File(ROOT)
-        check(dir.isDirectory) { "preset assets not found: ${dir.absolutePath} (cwd=${File(".").absolutePath})" }
-        val files = dir.walkTopDown()
+        val files = root.walkTopDown()
             .filter { it.isFile }
-            .associate { it.relativeTo(dir).invariantSeparatorsPath to it.readText() }
-        check(files.isNotEmpty()) { "preset assets empty: ${dir.absolutePath}" }
+            .associate { it.relativeTo(root).invariantSeparatorsPath to it.readText() }
+        check(files.isNotEmpty()) { "preset assets empty: ${root.absolutePath}" }
         return PresetAssetSource { path -> files[path] }
     }
 
