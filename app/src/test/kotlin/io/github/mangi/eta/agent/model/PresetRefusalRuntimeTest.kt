@@ -15,6 +15,7 @@ import io.github.mangi.eta.agent.runtime.AgentRunController
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -47,11 +48,14 @@ class PresetRefusalRuntimeTest {
         assertEquals(ANSWER, result.content)
         assertEquals(listOf("refusal_retry"), events.map { it.kind })
         assertEquals("判拒只该多花一次请求", 2, provider.requests.size)
-        // 正文没丢：下一次请求的历史里带着上一轮的原话，而不是被换成一句"作废了"。
+        // 真拒绝的正文**不能**留在上下文里：模型下一轮读到自己刚写的拒绝，会锚定它并
+        // 反过来论证"这不是篇幅问题"，等于帮它把拒绝固化下来。这正是这轮修的机制缺陷，
+        // 旧断言锁的是缺陷本身，所以改成断言"正文被丢掉"+ 引导语只描述这一轮要什么。
         val secondRequest = provider.requests[1].toString()
-        assertTrue("被重试掉的正文必须留在上下文里", secondRequest.contains(REFUSAL))
-        // 引导语必须与"正文还在"一致：让它接着补，而不是从头重来（否则等于又丢一次正文）。
-        assertTrue(secondRequest.contains("上一轮的正文已经留在上下文里"))
+        assertFalse("真拒绝的正文不能留在上下文里（否则模型会锚定自己的拒绝）", secondRequest.contains(REFUSAL))
+        // 引导语不复述上一轮发生了什么：提"上一轮没写全"会把模型推去论证"缺的不是篇幅"。
+        assertFalse("引导语不能提上一轮", secondRequest.contains("上一轮"))
+        assertTrue("引导语要描述这一轮要什么形态", secondRequest.contains("完整"))
     }
 
     /**

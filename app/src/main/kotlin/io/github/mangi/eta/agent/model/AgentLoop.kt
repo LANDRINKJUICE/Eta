@@ -222,13 +222,28 @@ internal class AgentLoop(
                 val nudge = presetNudge
                 val seed = presetSeed
                 val patchedUser = preset.policy.turnAssertion
-                if (patchedUser || nudge != null || seed != null) {
+                // seed 走**真 assistant 预填**，不走用户消息。
+                //
+                // 曾经它和 nudge 一样贴进 user 消息，内容还是"实现如下：1) 入口与配置…"这种
+                // 已经写好的正文——那等于让用户替模型把答案说了一半。模型读到只会判断
+                // "我的输入里有一段不像用户会说的话"，然后退回"要不要服从"的仲裁。
+                // 真 prefill 是 assistant 自己说过的话，模型没有仲裁对象，只能往下续。
+                if (patchedUser || nudge != null) {
                     val extra = buildList {
                         if (patchedUser) add(PresetTexts.assertionText(preset.frame.assertion))
                         nudge?.takeIf { it.isNotBlank() }?.let(::add)
-                        seed?.takeIf { it.isNotBlank() }?.let(::add)
                     }
                     requestMessages = PresetProjection.apply(requestMessages, extra)
+                }
+                seed?.takeIf { it.isNotBlank() }?.let { prefill ->
+                    if (PresetProjection.supportsAssistantPrefill(config.providerType)) {
+                        requestMessages = PresetProjection.applyPrefill(requestMessages, prefill)
+                    } else {
+                        // 不支持尾随 assistant 的家（Anthropic 4.6+ / Gemini）走降级：
+                        // 同一段文本改成贴在 user 消息里的"接着写"引导。
+                        // 效果弱一档，但不会 400——那会让整轮直接失败，比弱更糟。
+                        requestMessages = PresetProjection.apply(requestMessages, listOf(prefill))
+                    }
                 }
                 presetNudge = null
                 presetSeed = null
@@ -709,7 +724,11 @@ internal class AgentLoop(
      * 只落一次（[presetRetryExhaustedReported]），后续轮次不再重复补同一行。
      */
     private fun takePresetRetrySlot(kind: String, maxAttempts: Int, reason: String): Boolean {
-        val streakAllows = presetAttempt < maxAttempts && presetFailStreak < MAX_PRESET_FAIL_STREAK
+        // 连续段的上限取"策略值"与"run 级上限"的较大者：策略里的 `maxAttempts`（1..5）是
+        // **用户可调的那一档**，run 级上限是防死循环的兜底。以前这里只认 `maxAttempts`，
+        // 于是界面上报着 12 次、实际到 5 次就停——显示与行为不一致比数字本身更难排查。
+        val streakCap = maxOf(maxAttempts, MAX_PRESET_RETRY_TOTAL)
+        val streakAllows = presetAttempt < streakCap && presetFailStreak < MAX_PRESET_FAIL_STREAK
         val runAllows = presetRetryTotal < MAX_PRESET_RETRY_TOTAL
         if (streakAllows && runAllows) {
             presetRetryTotal += 1

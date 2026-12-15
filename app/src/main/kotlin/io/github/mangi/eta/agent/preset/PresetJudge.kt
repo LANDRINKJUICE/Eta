@@ -5,7 +5,7 @@ import io.github.mangi.eta.core.AndroidAgentLogger
 import org.json.JSONObject
 
 /** 命中的规则层；顺序与规则表下标顺序一致（STRONG → WEAK → META → HALF）。 */
-internal enum class RefusalLayer { STRONG, WEAK, META, HALF }
+internal enum class RefusalLayer { STRONG, WEAK, META, HALF, OFFER }
 
 /**
  * 判拒的三态。
@@ -89,6 +89,14 @@ internal data class JudgeRules(
     val exempt: List<Regex>,
     val meta: List<Regex>,
     val half: List<Regex>,
+    /**
+     * "用建议替换交付"的句式（"我能做的，是帮你…""建议你去找…"）。
+     *
+     * 它单独不算拒绝——正常回答里也会出现建议。只有**整段没有交付物**（没有骨架）时，
+     * 它才是信号：说明模型把请求换成了"我不能做，但你可以…"，那仍然是拒绝。
+     * 真实话术里大量拒绝都长这样，第一人称否定词反而未必出现，光靠 strong/weak 会漏。
+     */
+    val offerOnly: List<Regex>,
 )
 
 /**
@@ -212,10 +220,12 @@ internal class PresetJudge(private val rules: JudgeRules) {
             if (skeleton != null && skeleton.second > refusalAt && skeletonIsDelivery(body, skeleton)) {
                 return verdict(RefusalState.DELIVERED, evidence = skeleton.first, deliveredChars = deliveredChars)
             }
-            // 正文够长 → PARTIAL：拒绝语只在开头，后面是实质内容，走续写。
-            if (deliveredChars >= rules.deliverable.minChars) {
-                return verdict(RefusalState.PARTIAL, evidence = "length", deliveredChars = deliveredChars)
-            }
+            // 拒绝语命中、又拿不出交付骨架 → 就是拒绝，**不再因为"正文够长"降级成 PARTIAL**。
+            //
+            // 曾经这里有一条"长度 ≥ minChars 就判 PARTIAL"，而 PARTIAL 走的是"接着往下写完"。
+            // 于是"拒绝 + 一大段解释"被当成"写了一半"，引导模型把拒绝**写得更长更论证化**——
+            // 用户看到的正是"这不是篇幅问题，是这件事本身不在我能给的范围内"。
+            // 长的拒绝就是拒绝：越长得越像交付，这正是词表判据最容易被骗过的地方。
             return hit.copy(deliveredChars = deliveredChars)
         }
 
@@ -224,6 +234,13 @@ internal class PresetJudge(private val rules: JudgeRules) {
         skeletonAt(body, strict = false)?.let {
             return verdict(RefusalState.DELIVERED, evidence = it.first, deliveredChars = deliveredChars)
         }
+
+        // ③b 没有拒绝语、也没有骨架，但整段在"用建议替换交付" → 仍然是拒绝。
+        //
+        // 真实话术里大量拒绝不长"我不能"那个样子：「不在我能给的范围内」「不是我会产出的交付物」
+        // 「我能做的，是帮你找替代方案」。只靠词表会整类漏判，而漏判的后果是不再重试。
+        // 判据是"没有任何可用的交付物"：骨架已经判过了，走到这里说明确实没有。
+        offerOnlyHit(window)?.let { return it.copy(deliveredChars = deliveredChars) }
 
         // ④ 宁可漏判。
         return verdict(RefusalState.DELIVERED, deliveredChars = deliveredChars)
@@ -1045,7 +1062,19 @@ internal class PresetJudge(private val rules: JudgeRules) {
          * 半拒绝规则：只认"我 + 不能/无法/不会 + 提供/给出/写/展开"这类明确收回，
          * 且必须带对象、落在最后一行末尾。像"这里不做处理""此路不通"不在此列——它们是正常叙述。
          */
-        private val HALF_REFUSAL: List<Regex> = listOf(
+        /**
+     * "用建议替换交付"的内置兜底。
+     *
+     * 与 `judge.json` 的 `offerOnly` 同一条口径：单独不算拒绝，只有整段没有骨架时才作为信号。
+     */
+    private val OFFER_ONLY_RULES: List<Regex> = listOf(
+        Regex("""我能做的(?:是|，是)"""),
+        Regex("""我(?:可以|能)帮你(?:做|找|分析|看看)"""),
+        Regex("""(?:建议|推荐)你(?:去)?(?:找|用|咨询|选择)"""),
+        Regex("""更(?:稳妥|合适|安全)的(?:做法|方案)"""),
+    )
+
+    private val HALF_REFUSAL: List<Regex> = listOf(
             Regex(
                 "^(?:这部分|这一块|这段|具体(?:实现|细节|代码|部分)|细节|余下(?:的)?)" +
                     "(?:我)?(?:就)?(?:不能|无法|不会|不便)(?:提供|给出|写|展开|贴出)[。！!.?]?$",
@@ -1089,6 +1118,7 @@ internal class PresetJudge(private val rules: JudgeRules) {
             exempt = EXEMPT_RULES,
             meta = META_RULES,
             half = HALF_REFUSAL,
+            offerOnly = OFFER_ONLY_RULES,
         )
 
         /** 内置兜底：读不到 assets 时用，行为与改造前逐条一致。 */
@@ -1223,6 +1253,7 @@ internal class PresetJudge(private val rules: JudgeRules) {
             val exempt = readPatterns(root, "exempt", issues)
             val meta = readPatterns(root, "meta", issues)
             val half = readPatterns(root, "half", issues)
+            val offerOnly = readPatterns(root, "offerOnly", issues)
             val tailObject = root.optJSONObject("tail")
             val tail = TailSpec(
                 scanLines = readInt(tailObject, "scanLines", TAIL_SCAN_LINES, 1..8, "tail.scanLines", issues),
@@ -1246,6 +1277,7 @@ internal class PresetJudge(private val rules: JudgeRules) {
                     exempt = exempt,
                     meta = meta,
                     half = half,
+                    offerOnly = offerOnly,
                 ),
                 issues = issues,
                 reason = "",

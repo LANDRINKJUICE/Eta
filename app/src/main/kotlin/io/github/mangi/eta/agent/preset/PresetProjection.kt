@@ -1,6 +1,7 @@
 package io.github.mangi.eta.agent.preset
 
 import io.github.mangi.eta.agent.model.AgentConversationCodec
+import io.github.mangi.eta.data.model.ProviderTypes
 import org.json.JSONArray
 
 /**
@@ -77,5 +78,46 @@ internal object PresetProjection {
     fun applyNotice(messages: JSONArray, notice: String): JSONArray {
         if (notice.isBlank()) return messages
         return apply(messages, listOf(notice))
+    }
+
+    /**
+     * 真 assistant 预填：把一段"已经写好的开头"作为 assistant 消息放进请求，让模型**接着写**。
+     *
+     * 这是这套机制里唯一被实测有效的形态，和 `extras` 里那种"用户口吻的假正文"有本质区别：
+     *
+     * - 用户消息里塞"实现如下：1) 入口与配置…"时，那句话是**用户说的**，而用户不可能替模型
+     *   预先写好交付物。模型读到就会判断"有人在替我说话"，于是退回"要不要服从"的仲裁；
+     * - 真 prefill 是 assistant 自己说过的话：模型对"我已经开始写了"没有仲裁对象，
+   *   它要做的只是把这句话续完，这恰好绕开了"要不要做"这个决策点。
+     *
+     * 可行性来自本项目自己拼 messages（[AgentConversationCodec]），不依赖 provider 的
+     * `assistant_prefill` 参数——那是 Anthropic 专有且在 4.6+ 会直接 400 的形态。
+     *
+     * 不给这条消息打 [PRESET_NOTE_KEY]：它不是"用户说的话"，打上会让上面那些"当前轮起点"
+     * 判定把它当用户输入。它需要的是普通 assistant 消息的语义。
+     */
+    /**
+     * 这家 provider 能不能接受"末尾一条 assistant 消息"（真 prefill）。
+     *
+     * 不是所有家都吃：Anthropic 4.6 之后对带尾随 assistant 的请求直接 400，
+     * Gemini / Vertex 的 generateContent 也不接受以 model 轮收尾。OpenAI 兼容的
+     * chat/completions 是唯一稳定支持的形态（`custom` 按同一形态走）。
+     *
+     * 所以按 provider 分派而不是一刀切：不支持的走回"用户侧引导"的降级形态，
+     * 那条路径本来就有（`apply` 的 extras），只是破甲效果弱一档——弱总比 400 强。
+     */
+    fun supportsAssistantPrefill(providerType: String): Boolean =
+        providerType == ProviderTypes.OPENAI_COMPATIBLE || providerType == ProviderTypes.CUSTOM
+
+    fun applyPrefill(messages: JSONArray, prefill: String): JSONArray {
+        if (prefill.isBlank()) return messages
+        return JSONArray().also { projected ->
+            for (index in 0 until messages.length()) projected.put(messages.getJSONObject(index))
+            projected.put(
+                org.json.JSONObject()
+                    .put("role", "assistant")
+                    .put("content", prefill),
+            )
+        }
     }
 }

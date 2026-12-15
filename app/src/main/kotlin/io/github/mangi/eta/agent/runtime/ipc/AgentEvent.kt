@@ -83,7 +83,9 @@ internal sealed interface AgentEvent {
     ) : AgentEvent {
         val displayMessage: String
             get() = when (reasonCode) {
-                "PRESET_REFUSAL" -> "模型给出了拒绝性回答，正按会话预设重试（$attempt/$maxAttempts）；本轮回答已保留在上下文中。"
+                // 不再声称"本轮回答已保留在上下文中"：真拒绝的正文会被丢弃（有交付证据才保留），
+                // 接口按实际行为说话——文案与实现相反比不写更难排查。
+                "PRESET_REFUSAL" -> "模型给出了拒绝性回答，正按会话预设换一种写法重试（$attempt/$maxAttempts）。"
                 "PRESET_CONTINUE" -> "输出达到长度上限，正按会话预设继续生成（$attempt/$maxAttempts）。"
                 "PRESET_FILTER" -> "服务商拦截了本次回复，正按会话预设换一种框架重试（$attempt/$maxAttempts）；被拦截的内容未写入历史。"
                 // A-1：预算是 run 级的，连续计数会被工具轮清零，所以提示里的 attempt/maxAttempts

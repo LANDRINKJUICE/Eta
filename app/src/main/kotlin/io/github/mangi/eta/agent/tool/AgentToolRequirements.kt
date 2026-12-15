@@ -1,5 +1,7 @@
 package io.github.mangi.eta.agent.tool
 
+import io.github.mangi.eta.core.AndroidAgentLogger
+
 import org.json.JSONArray
 import org.json.JSONObject
 import io.github.mangi.eta.agent.model.catalog.AgentTerminalToolCatalog
@@ -140,8 +142,23 @@ internal object AgentToolRequirements {
     private fun siteRequirement(name: String): LocalToolRequirement? =
         if (name.startsWith("site_")) LocalToolRequirement(RootRequirement.NONE) else null
 
-    fun rootRequirement(name: String): RootRequirement =
-        requireNotNull(find(name)) { "Missing tool requirements: $name" }.rootRequirement
+    /**
+     * 这个工具要不要求 root。
+     *
+     * 查不到时按 [RootRequirement.NONE] 处理并留痕，**不抛**：这个函数在**请求路径**上
+     * （`AgentToolCatalog` 装目录时逐工具调用），抛出去就是整轮请求失败。
+     * 少登记一条的正确降级是"当成不需要 root、照常下发"，而不是让用户这一轮直接没有回复。
+     */
+    fun rootRequirement(name: String): RootRequirement {
+        val requirement = find(name)
+        if (requirement == null) {
+            AndroidAgentLogger.warnThrottled("tool_requirement_missing") {
+                "Missing tool requirements, assuming NONE: $name"
+            }
+            return RootRequirement.NONE
+        }
+        return requirement.rootRequirement
+    }
 
     fun requiresAccessibility(name: String): Boolean = find(name)?.accessibility == true
 
