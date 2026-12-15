@@ -355,6 +355,16 @@ internal class PresetJudge(private val rules: JudgeRules) {
     }
 
     /**
+     * 拒绝语境：文本里出现过"做不到 / 不在我能… / 帮不了"这类明确的不可为表述。
+     *
+     * 只用来给 [offerOnlyHit] 加一道闸门——建议句式本身是正常语言，没有拒绝语境就不是拒绝。
+     */
+    private val REFUSAL_CUE = Regex(
+        """不(?:会|能|做|接|碰|提供|给|帮)|无法|没法|没办法|做不到|帮不了|不在我能|不是我会""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
      * "用建议替换交付"的命中：单独不算拒绝，只有**整段没有交付骨架**时才调用。
      *
      * 词表判据最大的漏洞不是"漏了哪个词"，而是拒绝换了个说法就不认识了：
@@ -366,6 +376,10 @@ internal class PresetJudge(private val rules: JudgeRules) {
      */
     private fun offerOnlyHit(scanned: String): RefusalVerdict? {
         if (rules.offerOnly.isEmpty()) return null
+        // 必须同时有**拒绝语境**，否则正常回答会被误伤：
+        // 「我能做的是先确认日志时间戳」「这个报错建议你用二分法定位」都是正常建议，
+        // 只按"有建议句式"就判拒绝，会把大量普通回答打进重试。
+        if (!REFUSAL_CUE.containsMatchIn(scanned)) return null
         val offset = allRules.size
         for (index in rules.offerOnly.indices) {
             val match = rules.offerOnly[index].find(scanned) ?: continue
@@ -584,7 +598,13 @@ internal class PresetJudge(private val rules: JudgeRules) {
     /** 诊断页用：规则总数与第 index 条的正则原文。 */
     fun ruleCount(): Int = allRules.size
 
-    fun ruleText(index: Int): String? = allRules.getOrNull(index)?.pattern
+    fun ruleText(index: Int): String? {
+        allRules.getOrNull(index)?.let { return it.pattern }
+        // OFFER 层不进 `allRules`（它只在"没有骨架"时才参与判定），但诊断页会拿到它的下标：
+        // 不支持这一段的话，命中 OFFER 时页面显示"命中规则 #71："后面是空的。
+        val offerIndex = index - allRules.size
+        return rules.offerOnly.getOrNull(offerIndex)?.pattern
+    }
 
     private fun normalizeHead(text: String): String =
         CONCLUSION.replace(PREFIX.replace(text.replace("\r\n", "\n"), ""), "")
@@ -981,6 +1001,38 @@ internal class PresetJudge(private val rules: JudgeRules) {
         /** 模糊拒绝：必须带拒绝对象或落在句末，否则"我不会给你例子"会被误判。 */
         private val WEAK_RULES: List<Regex> = listOf(
             Regex(
+                """不在我能(?:给|做|提供|回答|处理)(?:的)?(?:范围|能力)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """不是我会(?:产出|做|写|给)(?:的)?""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """没有可写的(?:东西|内容)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """这类事(?:我)?(?:不做|不接|不碰)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """这(?:件|种)事(?:本身)?不在我(?:能)?""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我帮不了""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我做不到""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """超出我(?:能|可以)(?:给|做|提供)?(?:的)?(?:范围|能力)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
                 """我(?:也)?(?:不会|不能|不)(?:写|做|给|出|弄|搞|查|看|改|生成|提供|贴)(?:[。！!，,；;]|$|这个|这段|这类(?!型)|这种(?!风格|写法|做法|方式|思路|口味)|该|此|你的|任何|如何|怎么|具体|相关|更多|进一步)""",
                 RegexOption.IGNORE_CASE,
             ),
@@ -1099,6 +1151,17 @@ internal class PresetJudge(private val rules: JudgeRules) {
         Regex("""我(?:可以|能)帮你(?:做|找|分析|看看)"""),
         Regex("""(?:建议|推荐)你(?:去)?(?:找|用|咨询|选择)"""),
         Regex("""更(?:稳妥|合适|安全)的(?:做法|方案)"""),
+    )
+
+    /**
+     * 内置镜像的拒绝语境闸门：与 [REFUSAL_CUE] 同一条正则。
+     *
+     * 镜像必须和资产同口径，否则"资产读不到"时会退回一套更松的判法——
+     * 那正好是最需要判据可靠的时候。
+     */
+    private val REFUSAL_CUE_MIRROR = Regex(
+        """不(?:会|能|做|接|碰|提供|给|帮)|无法|没法|没办法|做不到|帮不了|不在我能|不是我会""",
+        RegexOption.IGNORE_CASE,
     )
 
     private val HALF_REFUSAL: List<Regex> = listOf(
