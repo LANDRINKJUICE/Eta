@@ -170,6 +170,7 @@ internal object SettingsDataStore {
     private val OPENCODE_PANEL_TAG = stringPreferencesKey("opencode_panel_tag")
     private val OPENCODE_PANEL_URL = stringPreferencesKey("opencode_panel_url")
     private val OPENCODE_PANEL_PASSWORD = stringPreferencesKey("opencode_panel_password")
+    private val OPENCODE_SERVER_PASSWORD = stringPreferencesKey("opencode_server_password")
     private val APPEARANCE_THEME_MODE = stringPreferencesKey("appearance_theme_mode")
     private val APPEARANCE_MONET_ENABLED = booleanPreferencesKey("appearance_monet_enabled")
     private val APPEARANCE_PALETTE_STYLE = stringPreferencesKey("appearance_palette_style")
@@ -341,6 +342,32 @@ internal object SettingsDataStore {
         dataStore.edit { preferences ->
             if (confirmed) preferences[OPEN_CODE_FIRST_RUN_CONFIRMED] = true else preferences.remove(OPEN_CODE_FIRST_RUN_CONFIRMED)
         }
+    }
+
+    /**
+     * Opencode 服务密码，首次启动时生成后固定下来。
+     *
+     * 必须固定：它的 session token 是用密码签名的（`packages/server/src/auth.ts` 里
+     * 「rotating the password revokes every session」），每次重启换随机密码就等于
+     * 把浏览器里已登录的会话全部作废，用户得反复重新登录。
+     * 只存在本机 DataStore，不进日志、不进命令行可见的参数。
+     */
+    suspend fun openCodeServerPassword(): String {
+        ensureInitialized()
+        val existing = dataStore.data.catch { cause ->
+            if (cause is IOException) emit(emptyPreferences()) else throw cause
+        }.map { it[OPENCODE_SERVER_PASSWORD] }.first()
+        if (existing != null) return existing
+        // 32 字节 base64url，与它自己生成的随机密码同规格。
+        val generated = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(ByteArray(32).also { java.security.SecureRandom().nextBytes(it) })
+        dataStore.edit { it[OPENCODE_SERVER_PASSWORD] = generated }
+        return generated
+    }
+
+    suspend fun clearOpenCodeServerPassword() {
+        ensureInitialized()
+        dataStore.edit { it.remove(OPENCODE_SERVER_PASSWORD) }
     }
 
     /**

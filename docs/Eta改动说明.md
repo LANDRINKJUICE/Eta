@@ -512,10 +512,16 @@ glibc 版 131,421,417 字节 / sha256 `c9d41425…207b14`，musl 版 130,342,251
 （包里另有 60 MB 的 sourcemap，不解），落到 `/opt/eta/opencode/<version>/opencode`，
 再写一个两行的 `/usr/local/bin/opencode` 包装脚本。全程不装 Node、不写系统包。
 
-**免输密码直达**：只用它自己的公开接口——启动后从日志读 `server listening on …` 与
-`server password …`，App 侧 `POST /api/pair`（Basic 认证）拿一个 5 分钟、单次的 code，
-浏览器打开 `/auth/connect/<code>`，网页自己换 session token。没有插件、没有改 dsh 那种跨站栅栏。
-换不到 code 时退回裸地址，交给用户手动输密码，不猜。
+**免输密码直达**：只用它自己的公开接口——`POST /api/pair`（Basic 认证）拿一个 5 分钟、
+单次的 code，浏览器打开 `/auth/connect/<code>`，网页自己换 session token。
+没有插件、没有改 dsh 那种跨站栅栏。换不到 code 时退回裸地址。
+
+**端口与密码都必须固定**（否则每次点开都要重新登录一遍）：
+- session token 由密码签名（`packages/server/src/auth.ts`：「rotating the password revokes
+  every session」），每次重启换随机密码就等于作废浏览器里所有登录态；
+- Web UI 把登录态存在 localStorage，按 origin 分区，端口一变就是另一个站点。
+所以启动固定 `--port 4096` 并注入 `OPENCODE_SERVER_PASSWORD`（32 字节 base64url，
+首次生成后存 DataStore，只在本机、不进日志）。固定端口被占用时退回随机端口重试一次并留日志。
 
 **停止/卸载是真停真卸**：停止遍历全部守护记录 → 按 `ETA_OPENCODE_INSTANCE` 扫 `/proc` →
 再按命令行第一个参数（`/usr/local/bin/opencode` 或程序根下的可执行）扫一遍，

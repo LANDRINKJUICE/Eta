@@ -24,7 +24,13 @@ internal object OpenCodeProtocol {
     fun panelUrl(log: String): String? =
         WEB_URL.findAll(log).lastOrNull()?.groupValues?.get(1)
 
-    /** 取日志里最后一处面板密码；用户自己固定了密码时日志里没有这一行。 */
+    /**
+     * 取日志里最后一处面板密码。
+     *
+     * Eta 正常路径不用它——密码由 Eta 注入 `OPENCODE_SERVER_PASSWORD`，注入后不会再打印。
+     * 保留是因为它是公开日志格式的一部分：用户在终端里自己起 `opencode serve` 时，
+     * 密码确实只出现在日志里。
+     */
     fun panelPassword(log: String): String? =
         PASSWORD.findAll(log).lastOrNull()?.groupValues?.get(1)
 

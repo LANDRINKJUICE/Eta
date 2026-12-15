@@ -30,9 +30,13 @@ import okhttp3.RequestBody.Companion.toRequestBody
  * 程序由 [LinuxPackageProfiles.OPENCODE] 装进容器，本类只负责启停、面板入口与卸载；
  * 不集成它的 provider、不改它的行为，Opencode 完全作为外部程序在容器里运行。
  *
- * 启动命令只用它自己的默认行为：`opencode serve --hostname 127.0.0.1 --port 0`。
- * 它把地址和一次性面板密码打到自己的日志里（`server listening on ...` 与
- * `server password ...`），面板入口从日志读；密码不落 DataStore，进程换了密码就跟着换。
+ * 启动命令：`opencode serve --hostname 127.0.0.1 --port 4096`，只额外注入两样东西——
+ * `OPENCODE_SERVER_PASSWORD`（固定密码）与实例标记。行为本身仍是它自己的默认行为。
+ *
+ * 为什么端口和密码都要固定：它的 session token 由密码签名，密码一换所有会话作废；
+ * Web UI 又把登录态存在浏览器 localStorage 里、按 origin 分区，端口一变就是另一个站点。
+ * 两者任一变动，用户每次点开面板都得重新登录一遍。
+ * 面板地址从它自己的日志读（`server listening on ...`），固定端口被占用时退回随机端口。
  *
  * 免输密码直达用它的官方 pairing 通道：`POST /api/pair` 换一个 5 分钟、单次的 code，
  * 浏览器打开 `/auth/connect/<code>` 后由网页自己换 session token，用户不用手输密码。
@@ -170,12 +174,28 @@ internal class OpenCodeRuntimeManager(
         pairingEntry(panel)
     }
 
-    /** 拉起一次 Opencode 并等它把地址与面板密码打到日志里；拿不到地址就回收进程并返回 null。 */
+    /**
+     * 拉起一次 Opencode 并等它把面板地址打到日志里；拿不到地址就回收进程并返回 null。
+     *
+     * 端口固定是常态；只有固定端口被占用时才退回随机端口重试一次——
+     * 代价是 origin 变了、浏览器里的登录态要重来，所以这一步要留日志。
+     */
     private suspend fun launchOnce(): Panel? {
+        launchWith(PANEL_PORT)?.let { return it }
+        AndroidAgentLogger.warn("OpenCode action=start outcome=port-busy port=$PANEL_PORT retry=random")
+        return launchWith(0)
+    }
+
+    /** 用指定端口拉起一次；`port=0` 表示让内核分配随机端口。 */
+    private suspend fun launchWith(port: Int): Panel? {
         val environment = environment()
         val identity = TerminalRuntime.defaultIdentity(environment, rootfsPath())
         val tag = UUID.randomUUID().toString()
         instanceTag = tag
+        // 密码固定：它的 session token 由密码签名，密码一换，浏览器里所有登录态作废。
+        // 端口固定：Web UI 把登录态存在 localStorage 并按 origin 分区，
+        // 端口一变就是另一个站点，等于每次点开都要重新登录一遍。
+        val password = SettingsDataStore.openCodeServerPassword()
         // supervisor.start 内部用 ProcessBuilder + waitFor，最长阻塞 10 秒，必须离开主线程。
         val started = withContext(Dispatchers.IO) {
             supervisor.start(
@@ -183,7 +203,8 @@ internal class OpenCodeRuntimeManager(
                 // rootfs 身份标记：停止时据此把记录与进程限定在本发行版。
                 command = "HOME=/root ETA_OPENCODE_INSTANCE=$tag " +
                     "ETA_OPENCODE_ROOTFS=${shellQuote(rootfsPath())} " +
-                    "exec /usr/local/bin/opencode serve --hostname $HOST --port 0",
+                    "OPENCODE_SERVER_PASSWORD=$password " +
+                    "exec /usr/local/bin/opencode serve --hostname $HOST --port $port",
                 cwd = "/root",
                 identity = identity,
                 environment = environment,
@@ -192,31 +213,21 @@ internal class OpenCodeRuntimeManager(
             ) as? DaemonStartResult.Started
         }
         AndroidAgentLogger.info(
-            "OpenCode action=start outcome=${if (started != null) "submitted" else "failed"} identity=$identity",
+            "OpenCode action=start outcome=${if (started != null) "submitted" else "failed"} " +
+                "identity=$identity port=$port",
         )
         val task = started?.task ?: return null
         val deadline = System.currentTimeMillis() + START_TIMEOUT_MS
-        var passwordDeadline = 0L
         while (System.currentTimeMillis() < deadline) {
             if (stopRequested) {
                 AndroidAgentLogger.info("OpenCode action=start outcome=cancelled id=${task.id}")
                 stopLocked()
                 return null
             }
-            val panel = readPanel(task)
-            if (panel != null) {
-                if (panel.password != null) return panel
-                // 密码行紧跟在地址行后面打印；给它一点宽限再退回裸地址，
-                // 省掉一次「面板要手动输密码」。
-                if (passwordDeadline == 0L) {
-                    passwordDeadline = System.currentTimeMillis() + PASSWORD_GRACE_MS
-                }
-                if (System.currentTimeMillis() > passwordDeadline) return panel
-            }
+            readPanel(task)?.let { return it }
             delay(POLL_INTERVAL_MS)
         }
-        // 拿不到地址说明这次启动废了，回收掉刚拉起的进程，别留一个看不见的实例在后台。
-        AndroidAgentLogger.info("OpenCode action=start outcome=timeout id=${task.id}")
+        AndroidAgentLogger.warn("OpenCode action=start outcome=timeout id=${task.id} port=$port")
         stopLocked()
         return null
     }
@@ -228,8 +239,8 @@ internal class OpenCodeRuntimeManager(
      * Opencode 跑久了会把 `server listening on …` 挤出窗口，于是每次点开都被误判成
      * 「实例坏了」而重启，把用户正在用的会话掐断。缓存按实例标记归属，标记对不上才回日志。
      *
-     * `server password` 只在未注入 `OPENCODE_SERVER_PASSWORD` 的前台模式打印，
-     * 正好对应我们的启动方式。
+     * 密码不从这里取：它是我们自己注入的 `OPENCODE_SERVER_PASSWORD`，
+     * 注入后 Opencode 不会再把它打印到日志里。
      */
     private suspend fun readPanel(task: DetachedTask): Panel? = withContext(Dispatchers.IO) {
         val tag = taskTag(task)
@@ -240,7 +251,8 @@ internal class OpenCodeRuntimeManager(
         val logs = supervisor.readLogs(task.id)
         if (!logs.ok) return@withContext null
         val url = OpenCodeProtocol.panelUrl(logs.text) ?: return@withContext null
-        val password = OpenCodeProtocol.panelPassword(logs.text)
+        // 密码是我们自己注入的，不再从日志里捞：注入后它本来也不会打印。
+        val password = SettingsDataStore.openCodeServerPassword()
         if (tag != null) SettingsDataStore.setOpenCodePanel(tag, url, password)
         Panel(url = url, password = password)
     }
@@ -492,6 +504,7 @@ internal class OpenCodeRuntimeManager(
         if (removed) {
             instanceTag = null
             SettingsDataStore.clearOpenCodePanel()
+            SettingsDataStore.clearOpenCodeServerPassword()
         }
         removed
     }
@@ -502,6 +515,14 @@ internal class OpenCodeRuntimeManager(
     companion object {
         private const val TASK_DESCRIPTION = "opencode-runtime"
         private const val HOST = "127.0.0.1"
+
+        /**
+         * 面板端口固定：Web UI 的登录态存在浏览器 localStorage，按 origin 分区，
+         * 端口一变就成了另一个站点，用户每次点开都要重新登录。
+         * 取 4096（opencode 自己的默认是 0xc0de=49374，这里避开常见服务端口段）。
+         * 被占用时 [launchOnce] 会退回到随机端口，此时登录态会重来一次。
+         */
+        private const val PANEL_PORT = 4096
         private const val PROGRAM_ROOT = "/opt/eta/opencode"
         private const val AUTH_USER = "opencode"
         /** 启动命令里的 rootfs 身份标记名；停止时据此区分两个发行版。 */
@@ -516,8 +537,6 @@ internal class OpenCodeRuntimeManager(
          */
         private const val START_TIMEOUT_MS = 120_000L
         private const val POLL_INTERVAL_MS = 500L
-        /** 等面板密码行的宽限：它紧跟在地址行后面打印。 */
-        private const val PASSWORD_GRACE_MS = 5_000L
         /** 收到 SIGTERM 后有序退出的宽限，留余量给进程组回收。 */
         private const val STOP_GRACE_MS = 10_000L
         private const val SWEEP_TIMEOUT_SECONDS = 15L

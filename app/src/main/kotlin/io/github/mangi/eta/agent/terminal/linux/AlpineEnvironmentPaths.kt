@@ -27,7 +27,8 @@ internal object AlpineEnvironmentPaths {
     // 已就绪环境需要重走安装才会换到新版本；升级不会冲掉 /root/.dsh 里的面板插件。
     const val DSH_TOOLS_REVISION = 3
     // revision 2：预发布快照换成稳定版 2.5.1（两个 libc 都有平台包），已装用户重走安装。
-    const val OPENCODE_TOOLS_REVISION = 2
+    // revision 3：启动改为固定端口 + 固定密码（登录态不再每次丢），重装一次以写入新密码。
+    const val OPENCODE_TOOLS_REVISION = 3
 
     fun environmentDir(context: Context): File =
         LinuxEnvironmentPaths.environmentDir(context, LinuxDistribution.ALPINE)
