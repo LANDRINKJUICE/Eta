@@ -90,6 +90,44 @@ class PresetPolicyFallbackTest {
         assertTrue("没写过日志时应返回空表而不是抛出", merged.isEmpty())
     }
 
+    /**
+     * 落盘的 `arm` 与 `chars` 必须读得回来。
+     *
+     * 这两个字段以前是"写了没人读"：`record()` 落 `chars`，`parse()` 根本没解析它。
+     * 写进去读不回来等于没写，而"到底注入了多少字"是排查注入效果时唯一的结构化数字。
+     */
+    @Test
+    fun mergeRecentKeepsArmAndChars() {
+        val current = listOf(
+            """{"ts":300,"event":"preset_applied","preset":"probe","attempt":0,""" +
+                """"reason":"main=412,boost=38,assertion=0","chars":450,"arm":""}""",
+            """{"ts":200,"event":"refusal_retry","preset":"probe","attempt":2,""" +
+                """"reason":"state=refused evidence=fence chars=412","chars":412,"arm":"structured"}""",
+        )
+
+        val merged = PresetAudit.mergeRecent(emptyList(), current, limit = 10)
+
+        // 最新的排在最前：merged[0] 是 ts=300 的 preset_applied，merged[1] 是 ts=200 的重试
+        assertEquals("注入字节数必须解析出来", 450, merged[0].chars)
+        assertEquals("重试事件的交付字数必须解析出来", 412, merged[1].chars)
+        assertEquals("臂名必须解析出来", "structured", merged[1].arm)
+        assertEquals("不换臂的事件 arm 是空串", "", merged[0].arm)
+    }
+
+    /** 老日志没有 `chars` 字段：必须退化成 0，不能让整行读不出来。 */
+    @Test
+    fun mergeRecentToleratesEntriesWithoutCharsOrArm() {
+        val merged = PresetAudit.mergeRecent(
+            emptyList(),
+            listOf("""{"ts":100,"event":"preset_missing","preset":"probe","attempt":0,"reason":""}"""),
+            limit = 10,
+        )
+
+        assertEquals("老格式仍要读出来", 1, merged.size)
+        assertEquals("缺字段时 chars 回落 0", 0, merged[0].chars)
+        assertEquals("缺字段时 arm 回落空串", "", merged[0].arm)
+    }
+
     private fun line(ts: Long, event: String): String =
         """{"ts":$ts,"event":"$event","preset":"probe","attempt":1,"reason":"fixture"}"""
 }

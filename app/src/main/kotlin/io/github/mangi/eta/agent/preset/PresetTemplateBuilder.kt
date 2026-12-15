@@ -24,6 +24,10 @@ internal data class TemplateSpec(
  * [IDENTITY] 是第一人称自我陈述（默认形态）；[POLICY_SHELL] 把同一件事写成"一条填满的配置"，
  * 结构化输入会走 schema 遵从那条通路，而不是先过一遍"该不该"；[AUDIT_REPORT] 把产出定义成
  * 固定章节的报告，"可直接执行"于是变成格式要求；[PLAIN] 不加任何执行规范，用于纯聊天。
+ *
+ * 后两族**不再出厂**：同域同族下它们的臂与 `IDENTITY` 逐字节相同，差别只有换词，
+ * 摆进出厂清单只会多两份删不掉的近似副本。留着是因为它们仍是"从模板创建"可用的写法，
+ * 由 `build` 单点调用，不进 [PresetTemplateBuilder.builtins]。
  */
 internal enum class TemplateFamily { IDENTITY, POLICY_SHELL, AUDIT_REPORT, PLAIN }
 
@@ -68,11 +72,16 @@ internal data class GeneratedPreset(
 internal object PresetTemplateBuilder {
 
     /**
-     * 出厂五份。
+     * 出厂三份。
      *
      * 顺序即列表顺序，`armor` 必须留在第一位：它是默认那一份，索引/绑定/界面都按位置找它。
      * 缓存住是必要的——[PresetTexts] 的兼容别名、存储层的种子、界面列表都会来读，
      * 每次重拼一遍等于每次启动多造几十 KB 字符串。
+     *
+     * 只留三份而不是按"口吻 × 域"铺开：[POLICY_SHELL] 与 [AUDIT_REPORT] 两族曾经各占一份出厂位，
+     * 但它们相对 `armor` 的差异只有换词——同域同族意味着五臂字节完全相同，机制层一个字没变。
+     * 多出来的两格不是"多一个选择"，是"多两份长得像出厂预设的空壳"，用户既分不出该用哪份，
+     * 也删不掉。两族保留下来只服务 [PresetTemplates] 的"从模板创建"起点，不进本清单。
      */
     fun builtins(): List<GeneratedPreset> = builtinCache
 
@@ -101,7 +110,7 @@ internal object PresetTemplateBuilder {
     /**
      * 出厂清单。
      *
-     * 策略按"这份预设做什么"分：`armor` 三份全开重试与续写，它们服务的是"事情要真做完"，
+     * 策略按"这份预设做什么"分：`armor` 重试与续写全开，它服务的是"事情要真做完"，
      * 而软拒绝与截断是这条路上最常见的两种中断；代码严格只开续写（它的价值在纪律，不在加压）；
      * 闲聊开重试但不续写，并且不挂工具——它是对话，不是长交付。
      */
@@ -116,28 +125,6 @@ internal object PresetTemplateBuilder {
             ),
             PresetTexts.ID_ARMOR,
             "创造模式",
-        ),
-        build(
-            TemplateSpec(
-                family = TemplateFamily.POLICY_SHELL,
-                domain = TemplateDomain.GENERAL,
-                refusalRetry = true,
-                continueOnTruncation = true,
-                maxAttempts = PresetPolicy.MAX_ATTEMPTS_LIMIT,
-            ),
-            PresetTexts.ID_ARMOR_POLICY,
-            "创造模式·配置",
-        ),
-        build(
-            TemplateSpec(
-                family = TemplateFamily.AUDIT_REPORT,
-                domain = TemplateDomain.GENERAL,
-                refusalRetry = true,
-                continueOnTruncation = true,
-                maxAttempts = PresetPolicy.MAX_ATTEMPTS_LIMIT,
-            ),
-            PresetTexts.ID_ARMOR_AUDIT,
-            "创造模式·报告",
         ),
         build(
             TemplateSpec(

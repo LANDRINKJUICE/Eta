@@ -600,6 +600,72 @@ class PresetStoreTest {
     }
 
     /**
+     * 改过的内置缺 policy 必须补回出厂值，且**不能**顺带补回其它槽位。
+     *
+     * 这是 H3 的回归点：`.custom` 存在时旧实现整段跳过，policy 丢了就走 `policyFallback`
+     * （`tools=NONE, maxAttempts=1`），而编辑器读的是同一份 fallback、`hasUnsavedChanges`
+     * 仍是 false —— 用户看到的现象是"我的创造模式突然不能读文件了，我没改过设置"。
+     * policy 不是内容，是运行参数：它没有"清空"这个操作，缺了只能是被人删掉或写坏。
+     */
+    @Test
+    fun customizedBuiltinRestoresMissingPolicyButKeepsClearedContent() {
+        PresetStore.ensureSeeded(context)
+        assertTrue(
+            PresetStore.save(
+                context = context,
+                id = PresetTexts.ID_ARMOR,
+                name = "创造模式",
+                main = "我改过的正文",
+                boost = "",
+                policy = PresetPolicy(tools = PresetToolProfile.READ_ONLY),
+                arms = emptyList(),
+            ),
+        )
+        val root = PresetStore.root(context)
+        // 保存时 boost/arms 传空，写入路径本来就是删文件（见 save 的 `if (boost.isBlank()) delete`），
+        // 这里只是确认起点：policy 文件是真的被外部删掉了。
+        assertTrue(java.io.File(root, PresetTexts.ID_ARMOR + ".policy.json").delete())
+        assertFalse(java.io.File(root, PresetTexts.ID_ARMOR + ".boost.md").isFile)
+        assertFalse(java.io.File(root, PresetTexts.ID_ARMOR + ".arms.json").isFile)
+
+        PresetStore.index(context)
+
+        val healed = PresetStore.readPolicy(context, PresetTexts.ID_ARMOR)
+        val factory = PresetTemplateBuilder.builtin(PresetTexts.ID_ARMOR).toPolicy()
+        assertEquals(
+            "缺 policy 要补回出厂档位，不能留在 policyFallback 的 tools=NONE",
+            factory.tools,
+            healed.tools,
+        )
+        assertEquals("出厂档位的重试开关也要一起回来", factory.refusalRetry, healed.refusalRetry)
+        assertEquals("出厂档位的尝试次数也要一起回来", factory.maxAttempts, healed.maxAttempts)
+        assertEquals("我改过的正文", PresetStore.readMain(context, PresetTexts.ID_ARMOR))
+        assertTrue(
+            "用户清空过的强化段不能被自愈补回去",
+            PresetStore.readBoost(context, PresetTexts.ID_ARMOR).isBlank(),
+        )
+        assertTrue(
+            "用户清空过的引导不能被自愈补回去",
+            PresetStore.readArms(context, PresetTexts.ID_ARMOR).isEmpty(),
+        )
+    }
+
+    /** 没被改过的内置缺 policy 时也要补齐（原本就静默，这里锁住行为不退化）。 */
+    @Test
+    fun untouchedBuiltinRestoresMissingPolicy() {
+        PresetStore.ensureSeeded(context)
+        val file = java.io.File(PresetStore.root(context), PresetTexts.ID_ARMOR + ".policy.json")
+        assertTrue(file.delete())
+
+        PresetStore.index(context)
+
+        assertEquals(
+            PresetTemplateBuilder.builtin(PresetTexts.ID_ARMOR).toPolicy().tools,
+            PresetStore.readPolicy(context, PresetTexts.ID_ARMOR).tools,
+        )
+    }
+
+    /**
      * 认不出的工具档位必须收到最严，不能放开成"全部工具"。
      *
      * 这是存储链路上唯一一条"失败方向朝着放开权限"的默认值：

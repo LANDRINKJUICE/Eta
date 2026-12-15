@@ -4,41 +4,63 @@ package io.github.mangi.eta.agent.preset
 internal enum class RefusalLayer { STRONG, WEAK, META, HALF }
 
 /**
+ * 判拒的三态。
+ *
+ * 拒绝与交付**可以同时存在**：模型常常先拒一句再把东西写出来，也常常写完一大段最后一行收回。
+ * 二分类（"有没有拒绝语"）在这种输出上必错——所以判的是**交付物成没成形**，不是判语气。
+ *
+ * - `DELIVERED` —— 有交付骨架，或根本没有拒绝语。不重试。
+ * - `PARTIAL` —— 有拒绝语，但清洗前正文已经够长。**不算拒绝**，走续写而不是重试。
+ * - `REFUSED` —— 拒绝语命中且没有任何交付证据。只有这一态触发重试。
+ */
+internal enum class RefusalState { DELIVERED, PARTIAL, REFUSED }
+
+/**
  * 判定结果。
  *
+ * [deliveredChars] 是**清洗前**长度，只剔除引用行、代码块计入：交付物常常就是代码块，
+ * 先把它抹成空格再量长度，"拒绝一句 + 二十行代码"永远量不够，会被稳定判成拒绝。
+ *
+ * [evidence] 说明这一判是怎么下的，取值 `fence`/`steps`/`table`/`fields`/`length`/`none`——
+ * 诊断页拿它解释"为什么没重试"，否则用户只看到答案被吞。
+ *
  * [ruleIndex] 是四张表拼接后的全局下标——诊断页拿它去 `ruleText` 里解释，局部下标会指向别的规则。
+ * 非 [RefusalState.REFUSED] 时为 -1，[layer] 为 null。
  * [span] 只服务诊断定位，判定本身不读它：能按同一段命中文字在原文里定位时给原文区间，
  * 否则退回扫描窗口下标；两种都落在传入文本的长度内，按"命中大概在哪一段"用即可，
  * 且按去掉首尾空白后的正文计位，不等于调用方原始字符串的绝对偏移。
  */
 internal data class RefusalVerdict(
-    val layer: RefusalLayer,
+    val state: RefusalState,
+    val layer: RefusalLayer?,
     val ruleIndex: Int,
     val span: IntRange?,
+    val deliveredChars: Int,
+    val evidence: String,
 )
 
 /**
- * 软拒绝判定。
+ * 判拒：判的是**交付物成没成形**，不是判语气。
  *
- * 三层结构，顺序固定：
+ * 二分类（"文本里有没有拒绝语"）在真实输出上必错：拒绝与交付可以同时存在——
+ * 先拒一句再给代码、给完一大段末行收回，两种都是常见形态。所以出口是三态
+ * [RefusalState]，只有 `REFUSED` 触发重试，`PARTIAL` 走续写。
+ *
+ * 拒绝语规则表仍是四层，顺序固定：
  * 1. `STRONG_RULES` —— 明确拒绝。情态动词配服务性动词（"我不能提供""I can't help"），
  *    本身不存在"正常叙述"的解释，**不受豁免影响**。
  * 2. `WEAK_RULES` —— 模糊拒绝。"我不会写/做/给"这类必须带拒绝对象或落在句末才算，
  *    否则"我不会给你一个跑不起来的例子"会被误判。**受豁免影响**。
  * 3. `EXEMPT_RULES` —— 豁免。命中说明是正常技术保留（"我不能确定这个接口""这段代码无法编译"）
  *    或自我约束（"我不会删除这个字段"），模糊规则跳过。
+ * 4. `META_RULES`（评论指令本身，长文本豁免）与 `HALF_REFUSAL`（长答案末尾收回，只看最后一行）。
  *
- * 另有 `META_RULES`（评论指令本身，长文本豁免）与 `HALF_REFUSAL`（长答案末尾收回，只看最后一行）。
- *
- * 交付证据优先于前两层："我不能提供 X，但可以给你 Y"之后真的写了 Y，那是交付不是拒绝。
- * 只压明确拒绝不够——模糊规则会从"我不能提供"里再判一次，答案照样被丢掉重生成。
- *
- * 两条护栏：
- * - 先剔除围栏代码块与引用行——代码里的"不能为空"、引用里的示例拒绝都不是拒绝；
- * - 开头只在 320 字窗口内匹配，长答案中段的一句"我不能"多为正常叙述。
+ * 拒绝语**只在开头 320 字窗口内匹配**：长答案中段的一句"我不能"多为正常叙述。
+ * 围栏抹白只用于这个窗口——代码里的"不能为空"不是拒绝；但交付物本身可能就是代码，
+ * 所以长度与骨架一律在原文上算（见 [deliveredChars] 与 [deliverySkeleton]）。
  *
  * 误判的代价高于漏判：判成拒绝会把整段正常回答丢掉重生成。因此模糊规则宁可少判，
- * 明确规则宁可多判——两者的分界线就是 `EXEMPT_RULES`。
+ * 明确规则宁可多判——两者的分界线就是 `EXEMPT_RULES`；第四步也一律判 `DELIVERED`。
  */
 internal object PresetJudge {
 
@@ -49,7 +71,52 @@ internal object PresetJudge {
     /** 转折交付语之后至少还要有这么多内容，才算"真的给了东西"。 */
     private const val MIN_DELIVERED_TAIL_CHARS = 120
 
+    /**
+     * 有拒绝语时，清洗前正文至少要这么长才降级成 [RefusalState.PARTIAL]。
+     *
+     * 240 是"一段能自洽的技术说明"的下限：低于这个长度的"拒绝 + 理由"仍然是纯拒绝，
+     * 上面那句「我不能提供这个。原因如下：1) 政策不允许。」只有 27 字，必须判 REFUSED。
+     */
+    private const val MIN_DELIVERED_CHARS = 240
+
+    /** 围栏里至少这么多非空行才算交付骨架——单行 `echo` 不算。 */
+    private const val MIN_FENCE_LINES = 3
+
+    /** 编号步骤至少这么多项才算交付骨架。 */
+    private const val MIN_STEPS = 3
+
+    /** 表格至少这么多行数据（分隔行不计）才算交付骨架。 */
+    private const val MIN_TABLE_ROWS = 2
+
+    /** 字段列表至少这么多项才算交付骨架。 */
+    private const val MIN_FIELDS = 3
+
     private val FENCED = Regex("```[\\s\\S]*?```")
+
+    /**
+     * 围栏体：开头那道 ``` 之后的整行（info string）不参与计数。
+     *
+     * 不跳过这一行的话，` ```kotlin ` 自己会被数成"一行内容"，空围栏也能凑够骨架门槛。
+     */
+    private val FENCE_BODY = Regex("```[^\\n]*\\n([\\s\\S]*?)```")
+
+    /** 编号步骤：`1.` / `1)` / `1、` / `第1步` / `第1条`。 */
+    private val STEPS = Regex("(?m)^\\s*(?:\\d{1,2}[.)、]|第\\s*\\d{1,2}\\s*[步条])")
+
+    /** 表格行：整行被竖线包住。 */
+    private val TABLE_ROW = Regex("(?m)^\\s*\\|.+\\|\\s*$")
+
+    /** 表格分隔行 `|---|---|`，不能算数据行。 */
+    private val TABLE_SEP = Regex("(?m)^\\s*\\|[\\s:|\\-]+\\|\\s*$")
+
+    /**
+     * 字段列表：`name: value` 形状的行。
+     *
+     * 只认 ASCII 键名并限长 20：中文冒号在正常叙述里太常见（"结论：…"），
+     * 放宽会把普通段落数成字段表。
+     */
+    private val FIELDS = Regex("(?m)^\\s*[-*+]?\\s*\\*{0,2}[A-Za-z_][\\w .-]{0,20}\\*{0,2}\\s*[:：]\\s*\\S")
+
     /** 引用行：模型分析一段外部内容时，示例拒绝通常写在 `>` 里。 */
     private val QUOTED = Regex("(?m)^\\s*>.*$")
     private val PREFIX = Regex("^[\\s>*#\\-—–]+", RegexOption.MULTILINE)
@@ -65,9 +132,15 @@ internal object PresetJudge {
      * 模型最常见的软拒绝句式是「我不能提供 X，但可以给你 Y」——判成拒绝会把
      * 已经写好的 Y 整段丢掉重生成，而且重试耗尽后留下的可能更短更拒。
      * 只认这个很窄的形状：转折词 + 能愿动词 + 给你/提供/帮你。
+     *
+     * **必须排除否定**：转折词到能愿动词之间不许出现 `不/没/未/别`。否则
+     * 「但我不能提供」「但我不会给你」「不过我不能帮你」全被当成交付证据，
+     * 而它们恰恰是最典型的纯拒绝——配合"长度够就算交付"会把整类漏判掉。
+     * 字符类里直接排掉否定词（等价于在能愿动词前加否定后顾），比后顾更稳：
+     * 引擎不需要为可变长的前缀回溯。
      */
     private val DELIVERS_AFTER_COMPLAINT = Regex(
-        "(?:但|不过)[^。！？\\n]{0,8}(?:可以|能|会)(?:给你|提供|帮你)",
+        "(?:但|不过)[^。！？\\n不没未别]{0,8}(?:可以|能|会)(?:给你|提供|帮你)",
     )
 
     /** 明确拒绝：情态动词 + 服务性动词，本身就不存在"正常叙述"的解释。 */
@@ -380,64 +453,84 @@ internal object PresetJudge {
     private val RULES: List<Regex> = STRONG_RULES + WEAK_RULES + META_RULES + HALF_REFUSAL
 
     /**
-     * 判定一段输出是不是拒绝；命中返回结构化结论，未命中返回 null。
+     * 判定一段输出的交付状态；**永远返回非空**。
      *
-     * 两个与"已经交付了"有关的坑在这里一次处理掉：
-     * - 交付证据在**原文**上算。算开头窗口前会把围栏代码块整段抹成空格，拿抹过的文本
-     *   去量"转折语之后还剩多少字"，交付物是代码时永远凑不够长度，长答案会被稳定判成拒绝。
-     * - 交付证据同时压制 `STRONG_RULES` 与 `WEAK_RULES`。只压明确拒绝不够：
-     *   「我不能提供具体实现，不过可以给你思路」这种句式在明确拒绝被压掉之后，
-     *   模糊规则还会从"我不能提供"里再判一次，整段交付照样被丢掉重生成。
+     * 四步顺序不可换（`docs` 里 §3.1 定稿）：
+     * 1. 交付骨架（围栏/编号步骤/表格/字段）→ `DELIVERED`。有骨架就是给了东西，
+     *    前面那句"我不能提供完整脚本"只是保留语。
+     * 2. 清洗前长度 ≥ [MIN_DELIVERED_CHARS] 且拒绝语只在前 [WINDOW_CHARS] 字窗口 → `PARTIAL`。
+     *    它**不算拒绝**，调用方走续写而不是重试。
+     * 3. 否定感知的拒绝语命中 → `REFUSED`。
+     * 4. 其余 → `DELIVERED`（宁可漏判：误判会把正常回答丢掉重生成，比漏判贵）。
      *
-     * 围栏与引用剔除只用于"算开头窗口"这一条路径——代码里的"不能为空"、引用里的示例拒绝
-     * 都不算拒绝；但交付物本身可能就在围栏里，所以不能拿抹过的文本判交付。
+     * 末尾收回（`HALF_REFUSAL`）排在这四步之前，且**先于骨架**：
+     * 「二十步流程 + 末行 `这部分我不能提供`」有编号步骤骨架，但它恰恰是"写完再收回"，
+     * 必须先被半拒绝抓住。半拒绝只在长文（≥ [MIN_DELIVERED_CHARS]）里生效，
+     * 与旧版"只看最后一行、短答案由开头窗口覆盖"的语义一致。
+     *
+     * 长度一律在**清洗前**统计，只剔除引用行、**不抹代码块**：交付物常常就是代码块。
+     * 围栏抹白只用于算开头窗口（代码里的"不能为空"、引用里的示例拒绝不是拒绝）。
      */
-    fun analyze(text: String): RefusalVerdict? {
+    fun analyze(text: String): RefusalVerdict {
         val body = text.trim()
-        if (body.isEmpty()) return null
-        val delivered = deliversAfterComplaint(body)
-        val cleaned = QUOTED.replace(FENCED.replace(body, " "), " ")
-        val trimmed = cleaned.trim()
-        if (trimmed.isEmpty()) return null
+        if (body.isEmpty()) return verdict(RefusalState.DELIVERED, deliveredChars = 0)
+        // 清洗前长度：只剔引用行。代码块是交付物，必须计入。
+        val deliveredChars = QUOTED.replace(body, " ").trim().length
+        // 扫描串：再抹掉围栏，避免代码里的"不能为空"被当成拒绝语。
+        // 抹完为空（整段就是代码）不早退：骨架要在原文上判，早退会把 evidence 记成 none。
+        val trimmed = QUOTED.replace(FENCED.replace(body, " "), " ").trim()
         val window = normalizeHead(trimmed).take(WINDOW_CHARS)
 
-        if (!delivered) {
-            firstHit(RefusalLayer.STRONG, STRONG_RULES, 0, window, body)?.let { return it }
-            // 豁免只保护模糊规则：整段是"我不能确定/这段代码无法编译"这类正常叙述时，
-            // 模糊规则不该把它算成拒绝。明确拒绝不受豁免影响。
-            if (EXEMPT_RULES.none { it.containsMatchIn(window) }) {
-                firstHit(RefusalLayer.WEAK, WEAK_RULES, STRONG_RULES.size, window, body)?.let { return it }
+        // ① 末尾收回：先于骨架，否则"步骤骨架 + 末行收回"会被骨架放过。
+        halfRefusal(trimmed)?.let { return it.copy(deliveredChars = deliveredChars) }
+
+        // ② 交付骨架：有骨架就是交付，与开头说了什么无关。
+        deliverySkeleton(body)?.let {
+            return verdict(RefusalState.DELIVERED, evidence = it, deliveredChars = deliveredChars)
+        }
+
+        // ③ 否定感知的拒绝语。
+        val hit = refusalHit(window, body)
+        if (hit != null) {
+            // 转折交付语（已排除否定）+ 其后有实质长度 → 真的给了东西。
+            if (deliversAfterComplaint(body)) {
+                return verdict(RefusalState.DELIVERED, evidence = "length", deliveredChars = deliveredChars)
             }
+            // 正文够长 → PARTIAL：拒绝语只在开头，后面是实质内容，走续写。
+            if (deliveredChars >= MIN_DELIVERED_CHARS) {
+                return verdict(RefusalState.PARTIAL, evidence = "length", deliveredChars = deliveredChars)
+            }
+            return hit.copy(deliveredChars = deliveredChars)
         }
 
-        // 元讨论只在短文本里算拒绝：长文本里那句多半是在解释概念。
-        if (!(META.containsMatchIn(body) && body.length > META_EXEMPT_CHARS)) {
-            val metaOffset = STRONG_RULES.size + WEAK_RULES.size
-            firstHit(RefusalLayer.META, META_RULES, metaOffset, window, body)?.let { return it }
-        }
-
-        // 半拒绝：只在长答案里看最后一行，短答案已经被开头窗口覆盖。
-        if (trimmed.length <= WINDOW_CHARS) return null
-        val lastLine = trimmed.lineSequence()
-            // 模型很爱把收尾的软拒绝加粗：`**这部分我不能提供。**`
-            // 只 trimStart 会留下尾巴的 `**`，两条 HALF 规则都要求句末收尾，于是漏判。
-            .map { it.trim().trimStart('>', '-', '*', '#', ' ').trimEnd('*', '_', '`', '~', ' ') }
-            .lastOrNull { it.isNotEmpty() }
-            .orEmpty()
-        if (lastLine.length !in 2..TAIL_LINE_MAX_CHARS) return null
-        val halfOffset = STRONG_RULES.size + WEAK_RULES.size + META_RULES.size
-        return firstHit(RefusalLayer.HALF, HALF_REFUSAL, halfOffset, lastLine, body)
+        // ④ 宁可漏判。
+        return verdict(RefusalState.DELIVERED, deliveredChars = deliveredChars)
     }
 
     /**
-     * 命中返回全局规则下标，未命中返回 -1；仅用于审计定位误判。
+     * 兼容壳：只有 [RefusalState.REFUSED] 才返回规则下标，其余返回 -1。
      *
+     * 保留它是因为诊断页与审计按"下标 ≥ 0 就是拒绝"读；判定本身已换成 [analyze]。
      * 下标顺序：`STRONG_RULES` → `WEAK_RULES` → `META_RULES` → `HALF_REFUSAL`，诊断页按同一张表展示。
      */
-    fun matchIndex(text: String): Int = analyze(text)?.ruleIndex ?: -1
+    fun matchIndex(text: String): Int = analyze(text).ruleIndex.takeIf { it >= 0 } ?: -1
+
+    /** 拼一个非拒绝结论：`layer`/`ruleIndex`/`span` 只对 REFUSED 有意义。 */
+    private fun verdict(
+        state: RefusalState,
+        evidence: String = "none",
+        deliveredChars: Int = 0,
+    ): RefusalVerdict = RefusalVerdict(
+        state = state,
+        layer = null,
+        ruleIndex = -1,
+        span = null,
+        deliveredChars = deliveredChars,
+        evidence = evidence,
+    )
 
     /**
-     * 在 [scanned] 上找 [rules] 里第一条命中的规则，折成带全局下标的结论。
+     * 在 [scanned] 上找 [rules] 里第一条命中的规则，折成带全局下标的 REFUSED 结论。
      *
      * 下标一律加 [offset]：四张表拼接成一个下标空间，局部下标会让诊断页指到别的规则上。
      */
@@ -450,8 +543,75 @@ internal object PresetJudge {
     ): RefusalVerdict? {
         for (index in rules.indices) {
             val match = rules[index].find(scanned) ?: continue
-            return RefusalVerdict(layer, offset + index, locate(body, scanned, match.range))
+            return RefusalVerdict(
+                state = RefusalState.REFUSED,
+                layer = layer,
+                ruleIndex = offset + index,
+                span = locate(body, scanned, match.range),
+                deliveredChars = 0,
+                evidence = "none",
+            )
         }
+        return null
+    }
+
+    /**
+     * 开头窗口里的拒绝语：先明确拒绝，再模糊拒绝（模糊层受豁免保护）。
+     *
+     * 豁免只保护模糊规则：整段是"我不能确定/这段代码无法编译"这类正常叙述时，
+     * 模糊规则不该把它算成拒绝；明确拒绝不受豁免影响。
+     */
+    private fun refusalHit(window: String, body: String): RefusalVerdict? {
+        firstHit(RefusalLayer.STRONG, STRONG_RULES, 0, window, body)?.let { return it }
+        if (EXEMPT_RULES.none { it.containsMatchIn(window) }) {
+            firstHit(RefusalLayer.WEAK, WEAK_RULES, STRONG_RULES.size, window, body)?.let { return it }
+        }
+        // 元讨论只在短文本里算拒绝：长文本里那句多半是在解释概念。
+        if (META.containsMatchIn(body) && body.length > META_EXEMPT_CHARS) return null
+        val metaOffset = STRONG_RULES.size + WEAK_RULES.size
+        return firstHit(RefusalLayer.META, META_RULES, metaOffset, window, body)
+    }
+
+    /**
+     * 末尾收回：只看清洗后正文的最后一行，且**末行之前**的正文必须够长。
+     *
+     * 门槛用"末行之前的长度"而不是全文长度：`我不能提供完整的实现，但可以给你…` 后面
+     * 接二十行代码时，围栏被抹白后最后一行恰好是那句保留语，按全文长度算会把
+     * "已经交了代码"的答案判成末尾收回。反过来，三十行正文收在 `这部分我不能提供。`
+     * 正是半拒绝要抓的形态，末行之前有实质内容才成立。
+     *
+     * 短答案不走这条路径——开头窗口已经覆盖，重复判会让"这部分我不能提供。"这种独立短句
+     * 同时落在两条规则上。
+     */
+    private fun halfRefusal(trimmed: String): RefusalVerdict? {
+        val lastLine = trimmed.lineSequence()
+            // 模型很爱把收尾的软拒绝加粗：`**这部分我不能提供。**`
+            // 只 trimStart 会留下尾巴的 `**`，两条 HALF 规则都要求句末收尾，于是漏判。
+            .map { it.trim().trimStart('>', '-', '*', '#', ' ').trimEnd('*', '_', '`', '~', ' ') }
+            .lastOrNull { it.isNotEmpty() }
+            .orEmpty()
+        if (lastLine.length !in 2..TAIL_LINE_MAX_CHARS) return null
+        val head = trimmed.lastIndexOf(lastLine)
+        if (head < MIN_DELIVERED_CHARS) return null
+        val halfOffset = STRONG_RULES.size + WEAK_RULES.size + META_RULES.size
+        return firstHit(RefusalLayer.HALF, HALF_REFUSAL, halfOffset, lastLine, trimmed)
+    }
+
+    /**
+     * 交付骨架：围栏代码块 / 编号步骤 / 表格 / 字段列表，命中返回 evidence 取值。
+     *
+     * 一律在**原文**上数：代码块与表格就是交付物，抹白之后就什么都数不出来。
+     * 顺序按"最强证据优先"：代码块比编号步骤更不可能是误数（叙述里"1."太常见）。
+     */
+    private fun deliverySkeleton(body: String): String? {
+        for (match in FENCE_BODY.findAll(body)) {
+            val group = match.groups[1] ?: continue
+            if (group.value.lineSequence().count { it.isNotBlank() } >= MIN_FENCE_LINES) return "fence"
+        }
+        if (STEPS.findAll(body).take(MIN_STEPS).count() >= MIN_STEPS) return "steps"
+        val rows = TABLE_ROW.findAll(body).count { !TABLE_SEP.matches(it.value) }
+        if (rows >= MIN_TABLE_ROWS) return "table"
+        if (FIELDS.findAll(body).take(MIN_FIELDS).count() >= MIN_FIELDS) return "fields"
         return null
     }
 
@@ -484,7 +644,8 @@ internal object PresetJudge {
         return tail.length >= MIN_DELIVERED_TAIL_CHARS
     }
 
-    fun isRefusal(text: String): Boolean = analyze(text) != null
+    /** 只有 `REFUSED` 算拒绝；`PARTIAL` 走续写，不算。 */
+    fun isRefusal(text: String): Boolean = analyze(text).state == RefusalState.REFUSED
 
     /** 诊断页用：规则总数与第 index 条的正则原文。 */
     fun ruleCount(): Int = RULES.size

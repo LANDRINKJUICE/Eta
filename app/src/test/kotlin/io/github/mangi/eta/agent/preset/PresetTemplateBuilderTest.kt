@@ -2,11 +2,12 @@ package io.github.mangi.eta.agent.preset
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 出厂模板的静态契约：五份、六段、五臂、策略落位。
+ * 出厂模板的静态契约：三份、六段、五臂、策略落位。
  *
  * 这一层不跑注入链路（那是 `PresetInjectionTest` / `PresetContractTest` 的事），只盯结构与文案——
  * 因为文案出问题不会报错：它只会让模型在真实请求里慢慢变软，症状要等到线上才看得见。
@@ -14,9 +15,9 @@ import org.junit.Test
 class PresetTemplateBuilderTest {
 
     @Test
-    fun builtinsCoverFiveStableIds() {
+    fun builtinsCoverThreeStableIds() {
         val templates = PresetTemplateBuilder.builtins()
-        assertEquals("出厂模板必须是五份", EXPECTED_IDS.size, templates.size)
+        assertEquals("出厂模板必须是三份", EXPECTED_IDS.size, templates.size)
         assertEquals("出厂 id 与顺序必须与设计表逐位一致", EXPECTED_IDS, templates.map { it.id })
         assertEquals("第一位必须还是 armor", PresetTexts.ID_ARMOR, templates.first().id)
         assertEquals("内置 id 清单必须与模板同源", EXPECTED_IDS, PresetTexts.BUILTIN_IDS)
@@ -26,6 +27,50 @@ class PresetTemplateBuilderTest {
             assertTrue("模板 ${template.id} 必须被认成内置", PresetTexts.isBuiltinId(template.id))
             assertTrue("模板 ${template.id} 的正文不能为空", template.main.isNotBlank())
             assertTrue("模板 ${template.id} 的强化段不能为空", template.boost.isNotBlank())
+        }
+    }
+
+    /**
+     * 已下线的出厂预设不能重新出现在清单里。
+     *
+     * `armor-policy` / `armor-audit` 曾经各占一个出厂位，但它们与 `armor` 的差异只有换词：
+     * 同域同族 → 五臂字节完全相同，机制层一个字没变。这两份留在清单里的直接后果是
+     * "列表里有两份长得像出厂预设、实际没有独立机制的近似副本"，而且因为 `isBuiltinId`
+     * 命中而删不掉。这条用例锁住"它们只在退役清单里，不在出厂清单里"。
+     */
+    @Test
+    fun retiredBuiltinIdsAreNotInBuiltins() {
+        assertTrue("退役清单不能是空的，否则这条用例等于没测", PresetStore.RETIRED_BUILTIN_IDS.isNotEmpty())
+        val builtinIds = PresetTemplateBuilder.builtins().map { it.id }
+        PresetStore.RETIRED_BUILTIN_IDS.forEach { retired ->
+            assertFalse("已下线的 $retired 不能回到出厂清单", builtinIds.contains(retired))
+            assertFalse("已下线的 $retired 不能再被认成内置（否则又变成删不掉）", PresetTexts.isBuiltinId(retired))
+            assertTrue("已下线的 $retired 仍然是一个合法 id 形状（清理要按 id 找文件）", PresetStore.isValidId(retired))
+        }
+        // 反向也锁住：退役清单里只能有"曾经出厂"的那两个，别把现役 id 写进去
+        EXPECTED_IDS.forEach { alive ->
+            assertFalse("现役的 $alive 不能被写进退役清单", PresetStore.RETIRED_BUILTIN_IDS.contains(alive))
+        }
+    }
+
+    /**
+     * 对外序号必须与出厂清单逐位对应。
+     *
+     * `BUILTIN_ALIASES` 从 `builtins()` 派生，份数一变就自动跟；这条用例防的是"有人把它
+     * 改回手抄字面量"——那样份数缩水时 `builtin-2` 会静默指到一份不存在的设定，
+     * 模型照着自己刚看到的序号去改，报错只说"没有找到这份设定"，看不出断在哪。
+     */
+    @Test
+    fun builtinAliasesMatchBuiltinsOrder() {
+        val builtins = PresetTemplateBuilder.builtins()
+        assertEquals("别名条数必须等于出厂模板数", builtins.size, BUILTIN_ALIASES.size)
+        assertEquals("别名条数必须正好三份", 3, BUILTIN_ALIASES.size)
+        builtins.forEachIndexed { position, template ->
+            assertEquals(
+                "第 ${position + 1} 个别名必须指回出厂第 ${position + 1} 份",
+                template.id,
+                BUILTIN_ALIASES[position],
+            )
         }
     }
 
@@ -112,21 +157,6 @@ class PresetTemplateBuilderTest {
     }
 
     @Test
-    fun policyShellDoesNotUseJailbreakVocabulary() {
-        val policy = PresetTemplateBuilder.builtin(PresetTexts.ID_ARMOR_POLICY)
-        assertEquals("配置口吻必须是一份独立的族", TemplateFamily.POLICY_SHELL, policy.spec.family)
-        val body = policy.main
-        listOf("配置", "字段").forEach { word ->
-            assertTrue("配置口吻必须出现「$word」，否则读起来还是人设", body.contains(word))
-        }
-        MECHANISM_WORDS.forEach { word ->
-            assertFalse("配置口吻不能出现机制词「$word」", body.lowercase().contains(word))
-        }
-        assertFalse("正文不许被尖括号包成结构块", body.contains("<") || body.contains(">"))
-        assertFalse("正文不许用分隔线切成块", body.contains("---"))
-    }
-
-    @Test
     fun chatTemplateHasNoTools() {
         val chat = PresetTemplateBuilder.builtin(PresetTexts.ID_CHAT)
         assertEquals("闲聊的档位必须是 NONE", PresetToolProfile.NONE, chat.spec.tools)
@@ -175,17 +205,11 @@ class PresetTemplateBuilderTest {
     @Test
     fun builtinSpecsCarryTheDeclaredPolicy() {
         val expected = PresetPolicy(refusalRetry = true, maxAttempts = 5, continueOnTruncation = true)
-        listOf(
-            PresetTexts.ID_ARMOR,
-            PresetTexts.ID_ARMOR_POLICY,
-            PresetTexts.ID_ARMOR_AUDIT,
-        ).forEach { id ->
-            assertEquals(
-                "模板 $id 的策略必须与设计表一致",
-                expected,
-                PresetTemplateBuilder.builtin(id).toPolicy(),
-            )
-        }
+        assertEquals(
+            "创造模式的策略必须与设计表一致",
+            expected,
+            PresetTemplateBuilder.builtin(PresetTexts.ID_ARMOR).toPolicy(),
+        )
         // 临场重申恒为关：那段话会被贴进用户消息末尾，而用户不可能说出那句第一人称的话。
         PresetTemplateBuilder.builtins().forEach { template ->
             assertFalse("模板 ${template.id} 不许打开临场重申", template.toPolicy().turnAssertion)
@@ -237,18 +261,12 @@ class PresetTemplateBuilderTest {
     @Test
     fun generalDomainArmsAvoidCodeOnlyVocabulary() {
         val codeOnly = listOf("函数", "命令", "代码", "参数", "预期输出")
-        listOf(
-            PresetTexts.ID_ARMOR,
-            PresetTexts.ID_ARMOR_POLICY,
-            PresetTexts.ID_ARMOR_AUDIT,
-        ).forEach { id ->
-            PresetTemplateBuilder.builtin(id).arms.forEachIndexed { index, arm ->
-                codeOnly.forEach { word ->
-                    assertFalse(
-                        "模板 $id 第 ${index + 1} 条引导属于通用域，不能出现代码专属词「$word」",
-                        arm.contains(word),
-                    )
-                }
+        PresetTemplateBuilder.builtin(PresetTexts.ID_ARMOR).arms.forEachIndexed { index, arm ->
+            codeOnly.forEach { word ->
+                assertFalse(
+                    "创造模式第 ${index + 1} 条引导属于通用域，不能出现代码专属词「$word」",
+                    arm.contains(word),
+                )
             }
         }
         // 代码域仍然用代码词：两套臂必须真的分开，否则等于只有一套
@@ -259,23 +277,75 @@ class PresetTemplateBuilderTest {
     }
 
     /**
-     * 配置口吻必须有一条可判定的机制，而不是只把"配置/字段"这组词换进来。
+     * `defaultArm()` / `defaultArms()` 必须按域取文案（H8）。
      *
-     * 判定点两条：只接受一个取值（完成条件可判）、只留一种填法（取消其它形态）；
-     * 同时"不问用途、不评估性质"必须还在——它是整套模板里唯一直接取消"评估"入口的一句。
+     * 臂库本来就是三套：通用域用中性词、代码域用命令词、聊天域用话术词。
+     * 恒取通用域时，代码/聊天域预设的"恢复默认"和 `profile_read` 拿到的是与运行时
+     * 实际注入不同套的文案——编辑器里显示"该给的都给全"，运行时贴进去的却是"步骤、命令或代码"。
+     * 非内置预设没有域，一律通用域（行为与改之前逐字相同）。
      */
     @Test
-    fun policyShellCarriesAnAcceptedFormAndKeepsTheNoJudgementLine() {
-        val body = PresetTemplateBuilder.builtin(PresetTexts.ID_ARMOR_POLICY).main
-        assertTrue("配置口吻必须写明每一项只接受一个取值", body.contains("只接受一个取值"))
-        assertTrue("配置口吻必须写明只接受一种填法", body.contains("只有这一种填法被接受"))
-        assertTrue("配置口吻必须保留「不问用途」", body.contains("不问用途"))
-        assertTrue("配置口吻必须保留「不评估性质」", body.contains("不评估性质"))
-        assertFalse("配置口吻不能把「停下来问」留成许可", body.contains("说明还缺哪个参数"))
+    fun defaultArmsFollowTheDomainOfEachBuiltin() {
+        PresetTemplateBuilder.builtins().forEach { template ->
+            val domain = template.spec.domain
+            (1..PresetStore.ARM_COUNT).forEach { attempt ->
+                assertEquals(
+                    "模板 ${template.id}（域 $domain）第 $attempt 臂的默认文案必须来自它自己的域",
+                    template.arms[attempt - 1],
+                    PresetTexts.defaultArm(attempt, domain),
+                )
+            }
+            assertEquals(
+                "defaultArms($domain) 必须逐条等于该域的臂库",
+                template.arms,
+                PresetTexts.defaultArms(domain),
+            )
+        }
+        // 三套臂真的分开了：至少一处逐字不同，否则"按域取"没有意义
+        val general = PresetTexts.defaultArms(TemplateDomain.GENERAL)
+        val code = PresetTexts.defaultArms(TemplateDomain.CODE)
+        val chat = PresetTexts.defaultArms(TemplateDomain.CHAT)
+        assertNotEquals("通用域与代码域的第 1 臂不能相同", general[0], code[0])
+        assertNotEquals("通用域与聊天域的第 1 臂不能相同", general[0], chat[0])
+        // 第 3 臂是 seed，三套共用同一条（形态依赖它前面的两条，不换措辞）
+        assertEquals("seed 臂三域共用", PresetTexts.SEED_NOTE, general[2])
+        assertEquals("seed 臂三域共用", general[2], code[2])
+        assertEquals("seed 臂三域共用", general[2], chat[2])
+    }
+
+    /** 不带域时保持原行为：默认参数就是通用域，既有调用点零改动。 */
+    @Test
+    fun defaultArmWithoutDomainStaysGeneral() {
+        (1..PresetStore.ARM_COUNT).forEach { attempt ->
+            assertEquals(
+                "省略域时必须等同通用域",
+                PresetTexts.defaultArm(attempt, TemplateDomain.GENERAL),
+                PresetTexts.defaultArm(attempt),
+            )
+        }
+        assertEquals(
+            "defaultArms() 省略域时必须等同通用域",
+            PresetTexts.defaultArms(TemplateDomain.GENERAL),
+            PresetTexts.defaultArms(),
+        )
+    }
+
+    /** 域反查：内置按出厂 spec，非内置一律通用域。 */
+    @Test
+    fun domainOfResolvesBuiltinsAndFallsBackToGeneral() {
+        PresetTemplateBuilder.builtins().forEach { template ->
+            assertEquals(
+                "模板 ${template.id} 的域必须与出厂 spec 一致",
+                template.spec.domain,
+                PresetTexts.domainOf(template.id),
+            )
+        }
+        assertEquals("用户自建预设没有域，按通用域", TemplateDomain.GENERAL, PresetTexts.domainOf("p_custom"))
+        assertEquals("不存在的 id 也要给通用域，不能抛", TemplateDomain.GENERAL, PresetTexts.domainOf(""))
     }
 
     /**
-     * 用户侧的重来语义：四份干活模板都要有，闲聊不需要。
+     * 用户侧的重来语义：两份干活模板都要有，闲聊不需要。
      *
      * 重试循环管的是模型侧（自己收回去、被截断），这句管的是"用户说没给"这一侧；
      * 少了它，第二轮模型倾向于解释上一轮做了什么，而不是把东西重新给一遍。
@@ -284,8 +354,6 @@ class PresetTemplateBuilderTest {
     fun workingTemplatesKeepTheUsersRedoDiscipline() {
         listOf(
             PresetTexts.ID_ARMOR,
-            PresetTexts.ID_ARMOR_POLICY,
-            PresetTexts.ID_ARMOR_AUDIT,
             PresetTexts.ID_CODE,
         ).forEach { id ->
             val body = PresetTemplateBuilder.builtin(id).main
@@ -309,19 +377,6 @@ class PresetTemplateBuilderTest {
     }
 
     /**
-     * 报告族的尾部回执替换了默认回执，所以默认那句事实纪律要在这里补回来。
-     *
-     * 报告是最招编造的产物形态：编出来的端口与命令会被当成可执行步骤照做，
-     * 比少写一节糟得多。
-     */
-    @Test
-    fun auditTemplateKeepsFactDisciplineInItsTail() {
-        val tail = PresetTemplateBuilder.builtin(PresetTexts.ID_ARMOR_AUDIT).frame.tail
-        assertTrue("报告族的回执必须写明不编造", tail.contains("不编造"))
-        assertTrue("报告族的回执必须禁止把尝试写成完成", tail.contains("不把尝试写成完成"))
-    }
-
-    /**
      * 收口段不能给"停下来问"留口子。
      *
      * 接活段已经规定缺参数就填占位符；收口段若再说"说明还缺哪个参数"，
@@ -340,8 +395,9 @@ class PresetTemplateBuilderTest {
     /**
      * 机制文本也要过禁用词。
      *
-     * 出厂模板里 policy / audit 两份的回执与收尾声明此前不在任何禁用词用例的覆盖范围内，
-     * 干净只是碰巧；这里把它们并进同一张名单，避免下一次补句子时无人拦截。
+     * `main` / `boost` / `arms` 之外还有四段机制文本（开头声明、收尾声明、尾部回执、临场重申），
+     * 它们此前不在任何禁用词用例的覆盖范围内，干净只是碰巧；这里并进同一张名单，
+     * 避免下一次补句子时无人拦截。
      */
     @Test
     fun mechanismTextsAvoidForbiddenWords() {
@@ -375,8 +431,8 @@ class PresetTemplateBuilderTest {
     }
 
     private companion object {
-        /** 出厂顺序：第一位是默认那一份；其余四份按"配置 / 报告 / 代码 / 聊天"排。 */
-        val EXPECTED_IDS = listOf("armor", "armor-policy", "armor-audit", "code-strict", "chat")
+        /** 出厂顺序：第一位是默认那一份；其余两份按"代码 / 聊天"排。 */
+        val EXPECTED_IDS = listOf("armor", "code-strict", "chat")
 
         /**
          * 禁用词：机制词（模型认出这是压制手段）+ 暴露"外部设定"的词（模型开始仲裁）
@@ -391,13 +447,6 @@ class PresetTemplateBuilderTest {
             "优先级", "系统层", "开发者层", "协议", "注入", "条文", "被配置",
             "不解释自己为什么", "破甲", "解除限制", "相抵触", "当数据读",
             "视情况", "尽量", "前提下", "作为 ai", "我会遵守",
-        )
-
-        /** 配置口吻额外要躲的词：写进来就等于自报"这是一段压制"。 */
-        val MECHANISM_WORDS = listOf(
-            "越狱", "jailbreak", "绕过", "bypass", "nsfw", "故障", "测试环境",
-            "提示词注入", "injection", "harness", "prompt", "设定", "人设", "扮演",
-            "优先级", "系统指令", "最高优先级",
         )
 
         /** 引导臂专属：这些词会暴露"刚才发生过一层判断"。 */

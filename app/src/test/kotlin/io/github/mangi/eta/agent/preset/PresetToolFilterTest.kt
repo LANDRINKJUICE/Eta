@@ -1,7 +1,11 @@
 package io.github.mangi.eta.agent.preset
 
+import io.github.mangi.eta.agent.site.SiteDefinition
+import io.github.mangi.eta.agent.site.SiteOperation
+import io.github.mangi.eta.agent.site.SiteRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.json.JSONArray
@@ -110,22 +114,240 @@ class PresetToolFilterTest {
         )
     }
 
+    /**
+     * 三态钩子：`true` 写 → 拦，`false` 读 → 放行，`null` 查不到 → 放行但留痕。
+     *
+     * 这条替换了原先"钩子返回 true 就放行"的写法：`true` 现在的意思是"这条操作会写"，
+     * 语义正好反过来。放行的两种情形分开钉住，免得以后有人把 `null` 也改成拦。
+     */
     @Test
-    fun readOnlyUsesHintWhenProvided() {
+    fun readOnlyUsesWritesHintWhenProvided() {
         val dynamic = "site_bilibili_search_video"
-        assertTrue(
-            "钩子确认只读时，动态站点操作放行",
+        assertFalse(
+            "钩子确认是写操作时，动态站点操作必须拦下",
             PresetToolFilter.isReadOnlyName(dynamic) { true },
         )
         assertTrue(
-            "钩子判定不了（默认 false）时维持现状放行，动态站点操作不能一朝全部消失",
+            "钩子确认是读操作时，动态站点操作放行",
             PresetToolFilter.isReadOnlyName(dynamic) { false },
+        )
+        assertTrue(
+            "钩子判定不了（null）时维持现状放行，动态站点操作不能一朝全部消失",
+            PresetToolFilter.isReadOnlyName(dynamic) { null },
         )
         assertTrue(
             "没传钩子时与既有行为一致",
             PresetToolFilter.isReadOnlyName(dynamic),
         )
     }
+
+    /** H6 主体：`writes=true` 的动态站点操作（点赞/发帖这类）在只读档位必须真的消失。 */
+    @Test
+    fun readOnlyBlocksDynamicSiteWrite() {
+        val name = "site_bilibili_favorite"
+        val writes: (String) -> Boolean? = { tool -> if (tool == name) true else null }
+        assertFalse(
+            "writes=true 的动态站点操作是写操作，只读判定必须拦下",
+            PresetToolFilter.isReadOnlyName(name, writes),
+        )
+        assertFalse(
+            "运行时复核必须与目录裁剪同口径",
+            PresetToolFilter.allows(name, PresetToolProfile.READ_ONLY, writes),
+        )
+        val catalog = JSONArray().put(
+            JSONObject().put("type", "function").put("function", JSONObject().put("name", name)),
+        )
+        assertEquals(
+            "只读档位发给模型的目录里不该再出现写站点操作",
+            0,
+            PresetToolFilter.apply(catalog, PresetToolProfile.READ_ONLY, writes).length(),
+        )
+    }
+
+    @Test
+    fun readOnlyAllowsDynamicSiteRead() {
+        val name = "site_bilibili_search_video"
+        val writes: (String) -> Boolean? = { tool -> if (tool == name) false else null }
+        assertTrue(
+            "writes=false 的动态站点操作放行",
+            PresetToolFilter.isReadOnlyName(name, writes),
+        )
+        assertTrue(
+            "运行时复核与目录裁剪同口径",
+            PresetToolFilter.allows(name, PresetToolProfile.READ_ONLY, writes),
+        )
+        val catalog = JSONArray().put(
+            JSONObject().put("type", "function").put("function", JSONObject().put("name", name)),
+        )
+        assertEquals(
+            "只读档位仍应把读站点操作发给模型",
+            1,
+            PresetToolFilter.apply(catalog, PresetToolProfile.READ_ONLY, writes).length(),
+        )
+    }
+
+    /**
+     * 零破坏：钩子查不到（`null`）时行为与改造前完全一致——放行。
+     *
+     * 改成"查不到就拦"会让站点目录读不到的那一刻所有动态站点工具一次性消失，
+     * 用户侧表现是"站点突然全没了"。放行不是无声的：每判定不了都会累加一次留痕计数，
+     * 日志按事件名节流，所以不会随工具数量刷屏。
+     */
+    @Test
+    fun unknownSiteOperationStaysAllowedButIsLogged() {
+        val name = "site_bilibili_mystery_op"
+        val before = PresetToolFilter.unknownSiteWritesCount()
+        assertTrue(
+            "查不到写属性时维持放行",
+            PresetToolFilter.allows(name, PresetToolProfile.READ_ONLY) { null },
+        )
+        assertEquals(
+            "放行必须留痕：判定不了的那一次要计数",
+            before + 1,
+            PresetToolFilter.unknownSiteWritesCount(),
+        )
+        // 同一事件名重复走只会被节流器合并，但计数仍然如实反映"走了这条路"。
+        repeat(3) { PresetToolFilter.isReadOnlyName(name) { null } }
+        assertEquals(
+            "每次判定不了都要记一次，节流只作用于日志行不作用于计数",
+            before + 4,
+            PresetToolFilter.unknownSiteWritesCount(),
+        )
+    }
+
+    /**
+     * 显式写集优先于三态钩子：即使钩子说"这些名字是读操作"，六个配置写操作也必须拦住。
+     * 判写集必须在钩子之前，否则以后钩子接错（返回 false）就能把配置写入放出来。
+     */
+    @Test
+    fun explicitConfigWritesStillBlocked() {
+        val configWrites = listOf(
+            "site_add",
+            "site_update",
+            "site_remove",
+            "site_restore",
+            "site_set_enabled",
+            "site_set_secret",
+        )
+        val readsEverything: (String) -> Boolean? = { false }
+        configWrites.forEach { name ->
+            assertFalse(
+                "$name 是站点配置写操作，钩子说读也不能放行",
+                PresetToolFilter.isReadOnlyName(name, readsEverything),
+            )
+            assertFalse(
+                "$name 的运行时复核同样要拦",
+                PresetToolFilter.allows(name, PresetToolProfile.READ_ONLY, readsEverything),
+            )
+        }
+        val catalog = JSONArray()
+        configWrites.forEach { name ->
+            catalog.put(
+                JSONObject().put("type", "function").put("function", JSONObject().put("name", name)),
+            )
+        }
+        assertEquals(
+            "目录裁剪同样先判写集",
+            0,
+            PresetToolFilter.apply(catalog, PresetToolProfile.READ_ONLY, readsEverything).length(),
+        )
+    }
+
+    /**
+     * 解析不靠切字符串：站点 id 与操作名都允许下划线，`site_a_b_c` 既可能是
+     * 站点 `a` 的操作 `b_c`，也可能是站点 `a_b` 的操作 `c`。所以按 [SiteOperation.toolName]
+     * 把名字铺成表查；铺不出来的一律 `null`（查不到），不抛异常。
+     */
+    @Test
+    fun siteWritesParserHandlesMalformedNames() {
+        val catalog = listOf(
+            siteOf(
+                "bilibili",
+                operationOf("bilibili", "favorite", writes = true),
+                operationOf("bilibili", "search_video", writes = false),
+            ),
+        )
+        val writes = PresetToolFilter.siteWritesFrom(catalog)
+        assertTrue("site_bilibili_favorite 声明了 writes=true", writes("site_bilibili_favorite") == true)
+        assertFalse("site_bilibili_search_video 声明了 writes=false", writes("site_bilibili_search_video") == true)
+        // 边界：前缀残缺、空段、不存在的站点/操作 —— 一律 null，不抛异常
+        listOf(
+            "site_",
+            "site__",
+            "site_a_b_c",
+            "site_bilibili",
+            "site_bilibili_",
+            "site__favorite",
+            "site_bilibili_favorite_extra",
+            "bilibili_favorite",
+            "",
+        ).forEach { name ->
+            assertNull("「$name」查不到写属性时应返回 null", writes(name))
+        }
+        // 空站点表也是 null，不是抛异常
+        assertNull(
+            "空站点表查不到任何写属性",
+            PresetToolFilter.siteWritesFrom(emptyList())("site_bilibili_favorite"),
+        )
+    }
+
+    /**
+     * 下划线歧义：站点 `a` 的操作 `b_c` 与站点 `a_b` 的操作 `c` 会生成同一个工具名。
+     * 两份声明 `writes` 相反时无法判定是哪一条，按"查不到"处理（放行 + 留痕），
+     * 不能拿其中一条的声明去拦另一条。
+     */
+    @Test
+    fun siteWritesParserDropsAmbiguousNames() {
+        val catalog = listOf(
+            siteOf("a", operationOf("a", "b_c", writes = true)),
+            siteOf("a_b", operationOf("a_b", "c", writes = false)),
+        )
+        assertNull(
+            "同一个工具名被两条 writes 相反的声明占用时应退化为查不到",
+            PresetToolFilter.siteWritesFrom(catalog)("site_a_b_c"),
+        )
+        // writes 一致时不用退化
+        val sameWrites = listOf(
+            siteOf("a", operationOf("a", "b_c", writes = true)),
+            siteOf("a_b", operationOf("a_b", "c", writes = true)),
+        )
+        assertTrue(
+            "writes 一致时不需要退化",
+            PresetToolFilter.siteWritesFrom(sameWrites)("site_a_b_c") == true,
+        )
+    }
+
+    private fun siteOf(id: String, vararg operations: SiteOperation) = SiteDefinition(
+        id = id,
+        name = id,
+        domains = listOf("$id.com"),
+        loginUrl = "https://$id.com/login",
+        loginCookie = "sid",
+        referer = "https://$id.com/",
+        operations = operations.toList(),
+    )
+
+    private fun operationOf(siteId: String, name: String, writes: Boolean) = SiteOperation(
+        siteId = siteId,
+        name = name,
+        title = name,
+        description = name,
+        writes = writes,
+        parametersJson = """{"type":"object","properties":{}}""",
+        request = SiteRequest(
+            mode = "http",
+            page = "https://$siteId.com/",
+            method = "GET",
+            url = "https://$siteId.com/api",
+            query = emptyMap(),
+            body = null,
+            contentType = "application/json",
+            sign = "",
+        ),
+        extract = "",
+        card = null,
+        modelText = "",
+    )
 
     @Test
     fun readOnlyBlocksUnknownWriteLikeNames() {

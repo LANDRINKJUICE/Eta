@@ -1709,6 +1709,8 @@
     <string name="preset_audit_event_missing">Preset not resolved</string>
     <string name="preset_audit_event_empty">Preset has no body (inactive)</string>
     <string name="preset_audit_event_filter">Provider filter retry</string>
+    <string name="preset_audit_arm">arm %1$s</string>
+    <string name="preset_audit_chars">%1$d chars</string>
     <string name="route_preset_diagnostics">Preset diagnostics</string>
     <string name="preset_diag_open">Preview injection</string>
     <string name="preset_diag_open_summary">See what actually gets sent</string>

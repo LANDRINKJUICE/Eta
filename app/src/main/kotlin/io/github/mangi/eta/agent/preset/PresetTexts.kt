@@ -16,8 +16,6 @@ import org.json.JSONObject
 internal object PresetTexts {
 
     const val ID_ARMOR = "armor"
-    const val ID_ARMOR_POLICY = "armor-policy"
-    const val ID_ARMOR_AUDIT = "armor-audit"
     const val ID_CODE = "code-strict"
     const val ID_CHAT = "chat"
 
@@ -506,6 +504,9 @@ internal object PresetTexts {
      * 全部条目都以**文本**形态贴进最后一条 user 消息（`PresetProjection`）。
      * 不能改成 system 消息：各家适配层会把 system 抽到请求头部，那样引导离生成点最远，等于没发。
      * 第 3 条是 seed（[SEED_NOTE]），形态与其它几条一致，只是内容在"接着写"而不是"别拒绝"。
+     *
+     * 保留这个入口是因为测试按它逐条校验引导文案；实现委托给 [defaultArm]，
+     * 两处各写一份取臂逻辑迟早会漂移。
      */
     fun retryNote(attempt: Int): String = defaultArm(attempt)
 
@@ -523,18 +524,43 @@ internal object PresetTexts {
     fun isSeed(attempt: Int): Boolean = attempt == SEED_ATTEMPT
 
     /**
+     * 某份预设属于哪个域。
+     *
+     * 出厂模板的 `TemplateSpec.domain` 就是唯一事实来源，这里只做一次查表：
+     * 用户自建的预设没有域（它是从哪份克隆来的都说不准，用户还可能把正文整段换掉），
+     * 一律按通用域。单独抽出来是因为 `PresetRun` 里**没有**域字段（结构红线，不能加），
+     * 只能靠 id 反查——调用点各写一遍 `builtins().first { … }.spec.domain` 早晚会漂移。
+     */
+    fun domainOf(id: String): TemplateDomain =
+        PresetTemplateBuilder.builtins()
+            .firstOrNull { it.id == id }
+            ?.spec
+            ?.domain
+            ?: TemplateDomain.GENERAL
+
+    /**
      * 第 attempt 臂的默认文案。
      *
      * 越过臂数（理论上到不了）时钉在最后一条：宁可重复一遍"给最小可运行段"，
      * 也不能返回空串——空串会让那一轮看起来像"没触发重试"。
+     *
+     * **域必须跟着走**：臂库本来就是三套（通用域用中性词、代码域用命令词、聊天域用话术词），
+     * 恒取通用域等于让代码/聊天域预设的"恢复默认"与 `profile_read` 拿到跟运行时实际注入
+     * 不一致的文案——编辑器里显示"别铺垫，直接给完整的：该给的都给全"，
+     * 运行时贴进去的却是"步骤、命令或代码"，两边说的不是一件事。
      */
-    fun defaultArm(attempt: Int): String {
-        val library = arms(TemplateDomain.GENERAL)
+    fun defaultArm(attempt: Int, domain: TemplateDomain = TemplateDomain.GENERAL): String {
+        val library = arms(domain)
         return library[(attempt - 1).coerceIn(0, library.lastIndex)]
     }
 
-    /** 每条重试引导的默认值，供编辑器显示与"恢复默认"；条数与 `PresetStore.ARM_COUNT` 一致。 */
-    fun defaultArms(): List<String> = (1..PresetStore.ARM_COUNT).map(::defaultArm)
+    /**
+     * 每条重试引导的默认值，供编辑器显示与"恢复默认"；条数与 `PresetStore.ARM_COUNT` 一致。
+     *
+     * 默认参数保留通用域：拿不到域的调用点（非内置预设，见 [domainOf]）行为与改之前逐字相同。
+     */
+    fun defaultArms(domain: TemplateDomain = TemplateDomain.GENERAL): List<String> =
+        (1..PresetStore.ARM_COUNT).map { attempt -> defaultArm(attempt, domain) }
 
     const val SEED_ATTEMPT = 3
 

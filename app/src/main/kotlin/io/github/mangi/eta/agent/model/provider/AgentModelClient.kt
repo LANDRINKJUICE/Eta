@@ -157,13 +157,20 @@ internal object AgentModelClient {
             for (index in 0 until additionalTools.length()) {
                 tools.put(additionalTools.opt(index))
             }
-            val profiled = preset?.let { PresetToolFilter.apply(tools, it.policy.tools) } ?: tools
+            val profiled = preset?.let {
+                PresetToolFilter.apply(tools, it.policy.tools, PresetToolFilter.siteWritesFromCatalog())
+            } ?: tools
             return toolFilter?.invoke(profiled) ?: profiled
         }
         val tools = toolsFor(initialCapabilities)
-        // 一个工具都不发的时候（预设档位裁空 / 改写回复），提示词里不能再命令模型"主动调用工具"：
+        // 一个工具都不发的时候（预设档位裁空目录），提示词里不能再命令模型"主动调用工具"：
         // 那会让它每轮先试一次不存在的能力，再吃一条 PRESET_TOOL_BLOCKED。
-        val toolsDisabled = tools.length() == 0
+        //
+        // 但**改写回复不算"工具被裁空"**：`toolsFor` 在 `rewriteReply` 时直接返回空数组，
+        // 那是"本次操作不用工具"，不是"这台设备没有可用工具"。把它判成后者会把系统提示
+        // 换成"说明需要用户开启工具或补充该信息"，而改写指令要求"只输出替代正文"——
+        // 两句直接打架，改写结果里就会冒出工具相关的解释。工具档位本身不变。
+        val toolsDisabled = !rewriteReply && tools.length() == 0
         val messages = AgentPromptBuilder.buildInitialMessages(
             config,
             prompt,

@@ -277,15 +277,16 @@ class PresetToolsTest {
             (0 until array.length()).map { array.getJSONObject(it).getString("id") }
         }
         // 要能改任意一份，列表就得给全；内部 id（armor 这种）仍然不外露
-        assertEquals(listOf("builtin-1", "builtin-2", "builtin-3", "builtin-4", "builtin-5"), ids)
+        assertEquals(listOf("builtin-1", "builtin-2", "builtin-3"), ids)
         assertFalse(ids.contains(PresetTexts.ID_ARMOR))
     }
 
     /**
      * 序号与内部 id 必须双向对齐。
      *
-     * 出厂从三份变五份时，漏接的别名不会报错：`builtin-4` 会静默指向另一份设定，
-     * 模型照改，用户看到的是别的预设被改。这里按出厂顺序逐位验证"列出来的序号 = 读回来的那一份"，
+     * 出厂份数一变，漏接的别名不会报错：`builtin-4` 会静默指向一份不存在的设定，
+     * 模型照着自己刚看到的序号去改，报错只说"没有找到这份设定"，看不出断在哪。
+     * 这里按出厂顺序逐位验证"列出来的序号 = 读回来的那一份"，
      * 并确认返回头里仍然是序号而不是内部 id。
      */
     @Test

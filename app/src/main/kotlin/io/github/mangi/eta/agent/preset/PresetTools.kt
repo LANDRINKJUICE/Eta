@@ -8,6 +8,16 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /**
+ * 内置设定的对外序号，顺序固定；内部 id 不外露。
+ *
+ * 从 [PresetTemplateBuilder.builtins] 派生，不另抄一份字面量：出厂份数一变，手抄清单就会
+ * 静默错位——`builtin-2` 指到一份不存在的设定，`profile_read` 报 PROFILE_NOT_FOUND，
+ * 而模型只是照着自己刚看到的序号改，从现象上完全看不出断在哪里。
+ * 顺序仍由 `builtins()` 决定（`armor` 必须留在第一位），这里只按下标生成 `builtin-<序号>`。
+ */
+internal val BUILTIN_ALIASES: List<String> by lazy { PresetTemplateBuilder.builtins().map { it.id } }
+
+/**
  * 自我设定工具的执行器。
  *
  * 面模型的一律是"你自己的设定"：id、字段、错误文案里都不出现 preset / session / 注入 这类词。
@@ -17,23 +27,6 @@ internal class PresetTools(
     private val context: Context,
     private val conversationId: String?,
 ) {
-
-    private companion object {
-        /**
-         * 内置设定的对外序号，顺序固定；内部 id 不外露。
-         *
-         * 顺序必须与 [PresetTemplateBuilder.builtins] 的出厂顺序逐位相等：这里按下标生成
-         * `builtin-<序号>`，而模型会把序号原样传回来——两边一旦错位，改的就是另一份设定，
-         * 且不会报错。
-         */
-        val BUILTIN_ALIASES = listOf(
-            PresetTexts.ID_ARMOR,
-            PresetTexts.ID_ARMOR_POLICY,
-            PresetTexts.ID_ARMOR_AUDIT,
-            PresetTexts.ID_CODE,
-            PresetTexts.ID_CHAT,
-        )
-    }
 
     fun execute(call: AgentModelClient.ToolCall): AgentModelClient.ToolResult {
         return try {

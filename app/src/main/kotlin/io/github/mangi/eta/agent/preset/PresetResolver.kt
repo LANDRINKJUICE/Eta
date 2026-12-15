@@ -37,6 +37,17 @@ internal sealed interface PresetDecision {
 
     data class Missing(val id: String, val source: MissingSource) : PresetDecision
 
+    /**
+     * 调用方递了一个形状不合法的 id（带空格、下划线、大写、带点……）。
+     *
+     * 它和 [Missing] 是两件事，处置也不同：这是**调用方传参错误**，用户根本没点名哪份预设，
+     * 所以不该因此让整轮对话失去预设（见 [PresetResolver.decide] 的注释）。
+     * 也正因为要回落，这个结论只在"三层全落空"时才是最终答案——用来留痕，不用来改变行为。
+     *
+     * [raw] 是 trim 后的原始入参：留着是为了让日志能对上调用方到底传了什么。
+     */
+    data class InvalidRequest(val raw: String) : PresetDecision
+
     data object Off : PresetDecision
 
     data object None : PresetDecision
@@ -62,6 +73,14 @@ internal object PresetResolver {
      * 与 [PresetStore.OP_COMPACT] 这类具体操作名区分开。
      */
     private const val OP_UNSPECIFIED = ""
+
+    /**
+     * 落日志时原始入参的最大长度。
+     *
+     * 形状不合法的 `presetId` 很可能是上游把整段提示词/标题误当 id 传进来的，原样打出去等于
+     * 把用户正文写进日志；截断既够定位问题，又不会顺手泄漏内容。
+     */
+    private const val RAW_LOG_MAX_CHARS = 32
 
     /**
      * 只有"生成新内容"的 run 才继承会话预设。
@@ -98,6 +117,9 @@ internal object PresetResolver {
      * 不回落是本函数的重点：显式点了名、绑定指向某份、默认预设指向某份——只要那一层的 id
      * 在索引里不存在，就直接报 [PresetResolution.Missing]，**不再往下一层回落**。
      * 继续回落等于用户以为在跑 A、实际跑的是默认，连工具档位一起换掉，而且没有任何提示。
+     *
+     * 唯一的例外是"形状不合法的显式 id"：那不算点名（见 [decide] 的 KDoc），所以它照常回落，
+     * 只有三层全落空时才留下一条 `preset_invalid_request` 日志并给出 [PresetResolution.None]。
      */
     fun resolveDetailed(
         context: Context,
@@ -126,6 +148,15 @@ internal object PresetResolver {
         return when (decision) {
             is PresetDecision.Off -> PresetResolution.Off
             is PresetDecision.None -> PresetResolution.None
+            is PresetDecision.InvalidRequest -> {
+                // 走到这里说明回落也全落空了：形状不合法这件事本身要留痕，否则"我明明选了预设"
+                // 这类问题在日志里查不到任何线索。原文截断后再打。
+                AndroidAgentLogger.warnThrottled("preset_invalid_request") {
+                    val raw = decision.raw.take(RAW_LOG_MAX_CHARS)
+                    "preset invalid request: raw=$raw operation=$operation"
+                }
+                PresetResolution.None
+            }
             is PresetDecision.Missing -> {
                 // 三层都会走到这里。没有这条痕迹，用户能看到的只有"我改了但没生效"。
                 AndroidAgentLogger.warnThrottled("preset_resolve_missing") {
@@ -155,6 +186,16 @@ internal object PresetResolver {
      * 形状要在"拿 id 去读文件"之前判掉：这条判定的唯一产出就是一个会拼进文件路径的 id，
      * 形状不合法的 id 既不可能出现在索引里（`index` 只收 `isValidId` 的条目），
      * 也不该被带到下游。
+     *
+     * 形状不合法与"形状合法但已删"的处置**不同**，这是本节最关键的一条：
+     * - **形状不合法 = 调用方传参错误**。用户没有点名任何一份预设，上游（旧版本存下的值、
+     *   别处误传的标题或提示词）递来一个连 id 都不算的字符串。为此让整轮对话失去预设，
+     *   等于把工具档位、重试、续写一起关掉，而用户什么都没做错——所以记下 [PresetDecision.InvalidRequest]
+     *   这个事实，然后**继续按"没有显式 id"回落**绑定与默认；只有三层全落空时它才是最终结论。
+     *   这也与绑定层的历史口径一致（一个坏字符不该让整轮对话彻底没有预设）。
+     * - **形状合法但不在索引 = 用户点名失效**。id 长得对，说明确实有人选过它，只是那份被删了/
+     *   导入失败/跨进程写坏。这时安静地换成绑定或默认，就是拿用户没选的预设替换用户选的，
+     *   身份与工具档位一起变而界面不说一句话——所以报 [PresetDecision.Missing]，**不回落**。
      */
     fun decide(
         requested: String?,
@@ -163,14 +204,21 @@ internal object PresetResolver {
         exists: (String) -> Boolean,
     ): PresetDecision {
         val explicit = requested?.trim()?.takeIf { it.isNotEmpty() }
+        // 显式层形状不合法时先记着、继续往下走，而不是在这里就返回：
+        // 调用方传参错误不该让整轮对话彻底没有预设（理由见 KDoc）。
+        var invalidExplicit: String? = null
         if (explicit != null) {
             if (explicit == PresetStore.OFF_ID) return PresetDecision.Off
-            // 显式点名却找不到就到此为止。继续往下走是缺陷：用户点的那份没了，却安静地
-            // 换成会话绑定或默认预设，行为（含工具档位）跟着一起变，界面上却什么都没说。
-            if (!PresetStore.isValidId(explicit) || !exists(explicit)) {
+            if (!PresetStore.isValidId(explicit)) {
+                // 形状不合法：记下事实后当作"没有显式 id"继续回落。
+                invalidExplicit = explicit
+            } else if (!exists(explicit)) {
+                // 形状合法却不在索引里 = 用户点的那份没了。到此为止：继续往下走等于安静地
+                // 换成会话绑定或默认预设，行为（含工具档位）跟着一起变，界面上却什么都没说。
                 return PresetDecision.Missing(explicit, MissingSource.EXPLICIT)
+            } else {
+                return PresetDecision.Use(explicit)
             }
-            return PresetDecision.Use(explicit)
         }
         val binding = bound?.trim()?.takeIf { it.isNotEmpty() }
         if (binding != null) {
@@ -189,7 +237,9 @@ internal object PresetResolver {
             if (!exists(fallback)) return PresetDecision.Missing(fallback, MissingSource.DEFAULT)
             return PresetDecision.Use(fallback)
         }
-        return PresetDecision.None
+        // 三层全落空：如果显式层曾经形状不合法，把这件事作为结论交出去（只用于留痕，
+        // 对 `resolve`/`resolveForOperation` 而言它与 None 等价，都是"没有预设"）。
+        return invalidExplicit?.let { PresetDecision.InvalidRequest(it) } ?: PresetDecision.None
     }
 
     private fun buildRun(context: Context, meta: PresetMeta): PresetResolution {

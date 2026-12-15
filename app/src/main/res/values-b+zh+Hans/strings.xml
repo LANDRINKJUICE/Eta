@@ -1690,6 +1690,8 @@
     <string name="preset_audit_event_missing">预设未解析</string>
     <string name="preset_audit_event_empty">预设没有正文（未生效）</string>
     <string name="preset_audit_event_filter">服务商拦截重试</string>
+    <string name="preset_audit_arm">臂 %1$s</string>
+    <string name="preset_audit_chars">%1$d 字</string>
     <string name="route_preset_diagnostics">预设诊断</string>
     <string name="preset_diag_open">预览实际注入</string>
     <string name="preset_diag_open_summary">看看真正发出去的提示词长什么样</string>

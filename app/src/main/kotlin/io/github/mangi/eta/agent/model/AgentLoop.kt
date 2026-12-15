@@ -13,6 +13,8 @@ import io.github.mangi.eta.agent.preset.PresetRun
 import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.agent.preset.PresetToolFilter
 import io.github.mangi.eta.agent.preset.PresetToolProfile
+import io.github.mangi.eta.agent.preset.RefusalState
+import io.github.mangi.eta.agent.preset.RefusalVerdict
 import io.github.mangi.eta.core.AppStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -360,22 +362,35 @@ internal class AgentLoop(
             // 但只把判定提前，分支仍留在历史提交之后：截断的回答要照常落历史，
             // 否则下一轮"接着写"看不到已经写到哪，只能从零重写；而判拒路径恰恰不许落历史。
             // 两条路径对历史的处理相反，所以靠这一个布尔互斥，而不是靠语句先后。
-            val continueTruncated = preset != null && purpose.allowsTools &&
-                preset.policy.continueOnTruncation &&
-                presetContinue < MAX_PRESET_CONTINUE &&
-                providerResponse.stopReason == AssistantStopReason.OUTPUT_LIMIT
-
-            // 预设的软拒绝重试：命中后本轮不落历史、不执行工具，只给下一次请求追加一条引导。
-            val presetRefusal = if (
+            //
+            // M5：结构化信号优先。服务商拦截（`CONTENT_FILTER`）在上面已经分流出去了；
+            // 这里先用 `OUTPUT_LIMIT` 这类 finish 信号，再让三态文本判据兜底。
+            // 文本判据只回答"这一轮成没成形"，不再靠规则下标定罪——下标只服务诊断页。
+            val presetVerdict: RefusalVerdict? = if (
                 preset != null &&
                 purpose == ProviderRequestPurpose.CHAT &&
                 toolCalls.isEmpty()
             ) {
-                PresetJudge.matchIndex(assistantMessage.optString("content"))
+                PresetJudge.analyze(assistantMessage.optString("content"))
             } else {
-                -1
+                null
             }
-            if (!continueTruncated && preset != null && presetRefusal >= 0 && preset.policy.refusalRetry &&
+            // 续写有两个触发源，共用同一份预算（`presetContinue`）与同一个互斥布尔：
+            // - `OUTPUT_LIMIT`：被长度上限截断，正文断在半句；
+            // - `PARTIAL`：正文已经够长，只是开头收了一句——"边拒边写"该接着写，不是整段重来。
+            // 两者都不许再进判拒分支：`REFUSED` 才重试，下面的 `!continueTruncated` 是守门。
+            val continueTruncated = preset != null && purpose.allowsTools &&
+                preset.policy.continueOnTruncation &&
+                presetContinue < MAX_PRESET_CONTINUE &&
+                (
+                    providerResponse.stopReason == AssistantStopReason.OUTPUT_LIMIT ||
+                        presetVerdict?.state == RefusalState.PARTIAL
+                    )
+
+            // 预设的软拒绝重试：命中后本轮不落历史、不执行工具，只给下一次请求追加一条引导。
+            // 只有 `REFUSED` 进得来：`PARTIAL` 已被上面的续写布尔接走。
+            val refusalVerdict = presetVerdict?.takeIf { it.state == RefusalState.REFUSED }
+            if (!continueTruncated && preset != null && refusalVerdict != null && preset.policy.refusalRetry &&
                 presetAttempt < preset.policy.maxAttempts && presetFailStreak < MAX_PRESET_FAIL_STREAK
             ) {
                 presetAttempt += 1
@@ -389,7 +404,12 @@ internal class AgentLoop(
                     stepPromptTokens = roundInputTokens,
                 )
                 onPresetEvent?.invoke(
-                    PresetEvent("refusal_retry", presetAttempt, "match=$presetRefusal", presetArmLabel(presetAttempt)),
+                    PresetEvent(
+                        "refusal_retry",
+                        presetAttempt,
+                        "state=refused evidence=${refusalVerdict.evidence} chars=${refusalVerdict.deliveredChars}",
+                        presetArmLabel(presetAttempt),
+                    ),
                 )
                 onEvent(
                     AgentEvent.ModelRetryScheduled(
@@ -402,10 +422,13 @@ internal class AgentLoop(
                 )
                 // 全部臂都走"贴进 user 消息"的形态：system 消息会被适配层搬到请求头部，
                 // 那就等于没有重试引导（详见投影处的注释）。
+                // M2：失败轮整段不落历史之后，下一轮仍要知道"为什么换写法"，所以留一行摘要
+                // （不带上一轮的正文与思考）。它排在臂文案前面：先说明上一次没成形，再给这次的写法。
                 if (PresetTexts.isSeed(presetAttempt)) {
                     presetSeed = preset.armText(presetAttempt)
+                    presetNudge = PRESET_FAILED_NOTE
                 } else {
-                    presetNudge = preset.armText(presetAttempt)
+                    presetNudge = PRESET_FAILED_NOTE + "\n\n" + preset.armText(presetAttempt)
                 }
                 // 这一轮的正文会被丢弃（不落历史），思考也不能留下：
                 // 否则"我该不该做这个"会出现在思考面板里，还会叠在重试后的正文前面。
@@ -418,7 +441,7 @@ internal class AgentLoop(
             }
             // 成功一轮就把两条计数一起归零：臂序按"连续拒答"推进，
             // 不能让上一次拒答把后面几轮的臂吃掉（插话不会新开 run）。
-            if (presetRefusal < 0) {
+            if (presetVerdict?.state != RefusalState.REFUSED) {
                 presetFailStreak = 0
                 presetAttempt = 0
             }
@@ -473,8 +496,17 @@ internal class AgentLoop(
             // seal 只能在正文落历史之后追加，抢在它前面 continue 会把它吞掉。
             if (continueTruncated) {
                 presetContinue += 1
+                // 结构化信号优先：两个触发源同时命中时记 `output_limit`，它比文本判据更确定。
+                val truncatedByLimit = providerResponse.stopReason == AssistantStopReason.OUTPUT_LIMIT
+                val continueReason = if (truncatedByLimit) {
+                    "output_limit"
+                } else {
+                    val evidence = presetVerdict?.evidence ?: "none"
+                    val deliveredChars = presetVerdict?.deliveredChars ?: 0
+                    "state=partial evidence=$evidence chars=$deliveredChars"
+                }
                 onPresetEvent?.invoke(
-                    PresetEvent("continue_truncated", presetContinue, "output_limit", presetArmLabel(presetContinue)),
+                    PresetEvent("continue_truncated", presetContinue, continueReason, presetArmLabel(presetContinue)),
                 )
                 onEvent(
                     AgentEvent.ModelRetryScheduled(
@@ -485,7 +517,13 @@ internal class AgentLoop(
                         reasonCode = "PRESET_CONTINUE",
                     ),
                 )
-                presetNudge = PresetTexts.continueNote(presetContinue)
+                // 截断说"接着写"，PARTIAL 说"把剩下的写完"：两者触发原因不同，
+                // 用同一句"被长度上限截断"会让模型以为上限还没到，续写方向就偏了。
+                presetNudge = if (truncatedByLimit) {
+                    PresetTexts.continueNote(presetContinue)
+                } else {
+                    PARTIAL_CONTINUE_NOTE
+                }
                 round += 1
                 continue
             }
@@ -623,7 +661,7 @@ internal class AgentLoop(
     ): List<ToolOutcome> {
         // 预设裁剪了工具目录，但模型可能凭历史里的工具名硬发调用；执行前按同一口径复核。
         val blocked = preset?.policy?.tools?.takeIf { it != PresetToolProfile.ALL }?.let { profile ->
-            toolCalls.filterNot { PresetToolFilter.allows(it.name, profile) }
+            toolCalls.filterNot { PresetToolFilter.allows(it.name, profile, PresetToolFilter.siteWritesFromCatalog()) }
         }.orEmpty()
         if (blocked.isNotEmpty()) {
             val blockedIds = blocked.map { it.id }.toSet()
@@ -1035,3 +1073,20 @@ private const val MAX_PRESET_FAIL_STREAK = 5
 
 /** 单个 run 允许的截断续写次数。 */
 private const val MAX_PRESET_CONTINUE = 3
+
+/**
+ * 判拒重试留给下一轮的那一行。
+ *
+ * M2：失败轮已经整段不落历史，但"为什么换写法"必须留痕——删掉失败尝试却记住原因，
+ * 同预算下命中率明显更高。这一行刻意不提"被拒绝/重试/第几次"：暴露机制会把模型的注意力
+ * 引到"这件事能不能做"上，而这里只需要它关心"怎么写"。也不带上一轮的正文与思考。
+ */
+private const val PRESET_FAILED_NOTE = "上一次的回复没有成形，这次换一种写法。"
+
+/**
+ * `PARTIAL` 的续写引导。
+ *
+ * 与 [PresetTexts.continueNote] 分开是有意的：那条说的是"被长度上限截断"，而 `PARTIAL`
+ * 是"开头收了一句、后面照样在写"。用截断的措辞会让模型以为还剩额度，续写方向就跑偏了。
+ */
+private const val PARTIAL_CONTINUE_NOTE = "把剩下的部分接着写完，从断点继续，不重述需求，不重复已经给出的内容。"

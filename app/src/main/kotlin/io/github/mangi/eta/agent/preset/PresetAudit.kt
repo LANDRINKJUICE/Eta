@@ -87,6 +87,9 @@ internal object PresetAudit {
             attempt = json.optInt("attempt", 0),
             reason = json.optString("reason").orEmpty(),
             arm = json.optString("arm").orEmpty(),
+            // 落盘时写了这个字段，读的时候必须一起解析：写进去读不回来等于没写，
+            // 而"到底注入了多少字"是排查注入效果时唯一的结构化数字（reason 里那串是给日志看的）。
+            chars = json.optInt("chars", 0),
         )
     }
 
@@ -143,4 +146,6 @@ internal data class PresetAuditEntry(
     val reason: String,
     /** 这一次尝试用的臂（direct / structured / seed / format / minimal）；空串表示该事件不换臂。 */
     val arm: String = "",
+    /** 本次实际注入的字符数（`preset_applied` 记正文+强化段，其余事件记交付字数）；0 表示该事件不记。 */
+    val chars: Int = 0,
 )

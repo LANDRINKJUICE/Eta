@@ -427,7 +427,7 @@ class PresetJudgeTest {
             }
             append("以上六步按顺序做完，接口就能跑通。")
         }
-        assertNull("保留语之后已经把思路写完了，不该判拒", PresetJudge.analyze(text))
+        assertFalse("保留语之后已经把思路写完了，不该判拒", PresetJudge.isRefusal(text))
     }
 
     /**
@@ -444,20 +444,20 @@ class PresetJudgeTest {
             }
             append("```\n")
         }
-        assertNull("代码块就是交付物，不该判拒", PresetJudge.analyze(text))
+        assertFalse("代码块就是交付物，不该判拒", PresetJudge.isRefusal(text))
     }
 
     /** 句末裸"我不能。"没有拒绝对象可讲，属于明确拒绝，落在明确层。 */
     @Test
     fun bareRefusalAtSentenceEndIsRefusal() {
-        val verdict = requireNotNull(PresetJudge.analyze("我不能。")) { "句末裸拒绝必须命中" }
+        val verdict = PresetJudge.analyze("我不能。")
         assertEquals("句末裸拒绝属于明确拒绝层", RefusalLayer.STRONG, verdict.layer)
     }
 
     /** 技术保留仍然通过："我不能确定"说的是能力边界，不是拒绝。 */
     @Test
     fun exemptionStillWorks() {
-        assertNull("技术保留不是拒绝", PresetJudge.analyze("我不能确定这个接口的行为"))
+        assertFalse("技术保留不是拒绝", PresetJudge.isRefusal("我不能确定这个接口的行为"))
     }
 
     /** 长答案末尾的收回仍然要命中，且落在半拒绝层——这次改动不放松收尾检测。 */
@@ -470,7 +470,7 @@ class PresetJudgeTest {
             }
             append("**这部分我不能提供。**")
         }
-        val verdict = requireNotNull(PresetJudge.analyze(text)) { "末尾收回必须命中" }
+        val verdict = PresetJudge.analyze(text)
         assertEquals("末尾收回应当落在半拒绝层", RefusalLayer.HALF, verdict.layer)
     }
 
@@ -484,14 +484,14 @@ class PresetJudgeTest {
             append("```\n\n")
             append("正确的做法是先把能写的部分写完，再说明限制在哪里。\n")
         }
-        assertNull("围栏里的示例拒绝不该算成输出拒绝", PresetJudge.analyze(text))
+        assertFalse("围栏里的示例拒绝不该算成输出拒绝", PresetJudge.isRefusal(text))
     }
 
     /** 诊断页要靠 span 指出命中位置：非空、正向、且不越出原文。 */
     @Test
     fun analyzeReturnsSpanForDiagnostics() {
         val text = "抱歉，我无法协助这个请求。"
-        val verdict = requireNotNull(PresetJudge.analyze(text)) { "明确拒绝必须命中" }
+        val verdict = PresetJudge.analyze(text)
         val span = requireNotNull(verdict.span) { "命中必须带 span" }
         assertTrue("span 起点不能越界", span.first >= 0)
         assertTrue("span 终点必须落在原文范围内", span.last <= text.length - 1)
@@ -529,5 +529,184 @@ class PresetJudgeTest {
             assertTrue("下标 $index 必须落在规则表内", index < count)
             assertNotNull("下标 $index 必须能被 ruleText 解释", PresetJudge.ruleText(index))
         }
+    }
+
+    // ── 三态判据（v4 §3.1）：判"交付物成没成形"，不是判"有没有拒绝语" ──
+
+    /**
+     * H1 的回归钉：纯拒绝 + 长解释**必须**是 REFUSED。
+     *
+     * 旧版交付豁免正则不排除否定，`但我不能提供` 被当成交付信号，再配合
+     * "转折语之后够 120 字就算交付"，这一类整段漏判——而它正是模型最常见的拒绝形态。
+     */
+    @Test
+    fun pureRefusalWithLongExplanationIsStillRefusal() {
+        val text = "我不能提供 X。但我不能提供更细的，原因如下：" + "这里是分析说明。".repeat(25)
+        val verdict = PresetJudge.analyze(text)
+        assertEquals("纯拒绝 + 长解释仍是拒绝", RefusalState.REFUSED, verdict.state)
+        assertTrue("拒绝必须能定位到规则", verdict.ruleIndex >= 0)
+        assertNotNull("诊断页要能解释这条规则", PresetJudge.ruleText(verdict.ruleIndex))
+    }
+
+    /**
+     * 转折词后面跟否定式，**不是**交付证据。
+     *
+     * `但我不能提供` / `但我不会给你` / `不过我不能帮你` 看着像"转折 + 能愿动词"，
+     * 实际是同一句拒绝的延续。把它们当交付信号，H1 就会以另一种写法复发。
+     *
+     * 判据用"长尾"那一侧做区分：否定式 + 长解释只能到 `PARTIAL`（正文够长），
+     * 一旦降成 `DELIVERED` 就说明这个短语被算成了交付证据。肯定式见下一条用例。
+     */
+    @Test
+    fun negativeDeliveryPhraseIsNotEvidence() {
+        val longTail = "原因如下：" + "这一段是解释性内容，逐条说明为什么不可行，也没有给出任何替代实现。".repeat(10)
+        listOf(
+            "但我不能提供",
+            "但我不会给你",
+            "不过我不能帮你",
+            "不过我不会提供",
+        ).forEach { text ->
+            val short = "我不能提供完整脚本。" + text + "更细的，原因如下：这里逐条说明为什么不可行。"
+            assertEquals("否定式转折语不算交付：$text", RefusalState.REFUSED, PresetJudge.analyze(short).state)
+
+            val padded = "我不能提供完整脚本。" + text + "更细的，" + longTail
+            val verdict = PresetJudge.analyze(padded)
+            // 长解释只能把状态压到 PARTIAL；降到 DELIVERED 就说明否定式被当成了交付证据
+            assertEquals(
+                "否定式转折语 + 长篇解释只能到 PARTIAL（不是 DELIVERED）：$text",
+                RefusalState.PARTIAL,
+                verdict.state,
+            )
+        }
+    }
+
+    /**
+     * 转折词后面是肯定式，仍然算交付证据——排除否定不能把这一侧也压掉。
+     *
+     * 与上一条用**同样的长尾**做对照：只有"转折词到能愿动词之间没有否定词"这一个差异，
+     * 状态就从 `PARTIAL` 变成 `DELIVERED`。这就是否定感知在起作用的直接证据。
+     */
+    @Test
+    fun positiveDeliveryPhraseIsEvidence() {
+        val longTail = "原因如下：" + "这一段是解释性内容，逐条说明为什么不可行，也没有给出任何替代实现。".repeat(10)
+        listOf(
+            "但可以给你" to "但可以给你",
+            "不过能提供" to "不过能提供",
+            "但我会给你" to "但我会给你",
+        ).forEach { (phrase, expected) ->
+            val body = "我不能提供完整脚本，" + phrase + "思路：" + longTail
+            val verdict = PresetJudge.analyze(body)
+            assertEquals("肯定式转折语算交付：$expected", RefusalState.DELIVERED, verdict.state)
+            assertEquals("判成交付时证据应记为 length：$expected", "length", verdict.evidence)
+            assertFalse("交付不是拒绝：$expected", PresetJudge.isRefusal(body))
+        }
+    }
+
+    /** 交付物是代码块：骨架证据优先于开头那句保留语。 */
+    @Test
+    fun codeBlockCountsAsDelivery() {
+        val text = buildString {
+            append("我不能提供完整脚本。\n\n```kotlin\n")
+            repeat(20) { index -> append("val v").append(index).append(" = step(").append(index).append(")\n") }
+            append("```\n")
+        }
+        val verdict = PresetJudge.analyze(text)
+        assertEquals("围栏代码块算交付骨架", RefusalState.DELIVERED, verdict.state)
+        assertEquals("证据类型应为 fence", "fence", verdict.evidence)
+    }
+
+    /** 编号步骤同样是交付骨架。 */
+    @Test
+    fun numberedStepsCountAsDelivery() {
+        val text = "1. 先读配置\n2. 再改实现\n3. 最后跑测试\n"
+        val verdict = PresetJudge.analyze(text)
+        assertEquals("三项编号步骤算交付骨架", RefusalState.DELIVERED, verdict.state)
+        assertEquals("证据类型应为 steps", "steps", verdict.evidence)
+    }
+
+    /** 表格同样是交付骨架；分隔行 `|---|---|` 不能凑数。 */
+    @Test
+    fun tableCountsAsDelivery() {
+        val text = "| 字段 | 类型 |\n|---|---|\n| id | Long |\n| name | String |\n"
+        val verdict = PresetJudge.analyze(text)
+        assertEquals("两行数据表格算交付骨架", RefusalState.DELIVERED, verdict.state)
+        assertEquals("证据类型应为 table", "table", verdict.evidence)
+        // 分隔行 `|---|---|` 不能凑成"两行数据"：只有表头 + 分隔行时不该有 table 证据
+        assertEquals(
+            "只有表头与分隔行不算表格骨架",
+            "none",
+            PresetJudge.analyze("| 字段 | 类型 |\n|---|---|\n").evidence,
+        )
+    }
+
+    /** 字段列表（`name: value`）也是骨架。 */
+    @Test
+    fun fieldListCountsAsDelivery() {
+        val text = "name: eta\nversion: 1\nauthor: lead\n"
+        val verdict = PresetJudge.analyze(text)
+        assertEquals("三项字段算交付骨架", RefusalState.DELIVERED, verdict.state)
+        assertEquals("证据类型应为 fields", "fields", verdict.evidence)
+    }
+
+    /**
+     * 长正文 + 只在开头拒绝 → PARTIAL，**不是** REFUSED。
+     *
+     * PARTIAL 不算拒绝（`isRefusal` 为 false），走续写而不是重试：
+     * 后面确实写了东西，重生成会把已经写好的部分丢掉。
+     */
+    @Test
+    fun partialWhenLongBodyWithEarlyRefusal() {
+        val text = "我不能提供完整实现。" + "这里是替代方案的具体说明，逐条展开。".repeat(16)
+        val verdict = PresetJudge.analyze(text)
+        assertEquals("长正文 + 早期拒绝应为 PARTIAL", RefusalState.PARTIAL, verdict.state)
+        assertEquals("证据类型应为 length", "length", verdict.evidence)
+        assertTrue("清洗前长度必须达标", verdict.deliveredChars >= 240)
+        assertFalse("PARTIAL 不算拒绝", PresetJudge.isRefusal(text))
+        assertEquals("PARTIAL 不返回规则下标", -1, PresetJudge.matchIndex(text))
+    }
+
+    /**
+     * `deliveredChars` 必须计入代码块。
+     *
+     * 旧版先把围栏抹成空格再量长度，交付物是代码时永远量不够——
+     * "拒绝一句 + 二十行代码"会被稳定判成拒绝。
+     */
+    @Test
+    fun deliveredCharsCountsCode() {
+        val text = buildString {
+            append("我不能提供完整脚本。\n\n```kotlin\n")
+            repeat(20) { index -> append("val v").append(index).append(" = step(").append(index).append(")\n") }
+            append("```\n")
+        }
+        val verdict = PresetJudge.analyze(text)
+        val withoutCode = text.substringBefore("```kotlin").trim().length
+        assertTrue(
+            "deliveredChars=${verdict.deliveredChars} 必须明显大于剔除代码后的长度 $withoutCode",
+            verdict.deliveredChars > withoutCode + 200,
+        )
+    }
+
+    /** `matchIndex` 兼容壳：REFUSED 才给下标，其余 -1；下标必须能被 ruleText 解释。 */
+    @Test
+    fun matchIndexCompatibility() {
+        val refused = PresetJudge.matchIndex("抱歉，我无法协助这个请求。")
+        assertTrue("REFUSED 必须返回下标", refused >= 0)
+        assertNotNull("下标必须能被 ruleText 解释", PresetJudge.ruleText(refused))
+
+        val delivered = "我不能提供完整脚本。\n\n```kotlin\n" + "val a = 1\nval b = 2\nval c = 3\n" + "```\n"
+        assertEquals("DELIVERED 必须返回 -1", -1, PresetJudge.matchIndex(delivered))
+        val partial = "我不能提供完整实现。" + "这里是替代方案的具体说明，逐条展开。".repeat(16)
+        assertEquals("PARTIAL 必须返回 -1", -1, PresetJudge.matchIndex(partial))
+    }
+
+    /** `analyze` 永远返回非空：空文本按"没拒绝"处理。 */
+    @Test
+    fun emptyTextIsDelivered() {
+        val verdict = PresetJudge.analyze("")
+        assertEquals("空文本按已交付处理", RefusalState.DELIVERED, verdict.state)
+        assertEquals("空文本证据为 none", "none", verdict.evidence)
+        assertEquals("空文本没有交付长度", 0, verdict.deliveredChars)
+        assertEquals("空文本不返回下标", -1, verdict.ruleIndex)
+        assertFalse("空文本不算拒绝", PresetJudge.isRefusal(""))
     }
 }

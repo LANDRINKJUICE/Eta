@@ -112,11 +112,15 @@ internal data class PresetRun(
      * 中间那一层不能省：`arms.json` 缺失或读坏时 `arms` 是空表，
      * 直接掉到全局兜底会让同一个内置预设因为"文件在不在"注入不同的引导
      * （例如创造模式第 5 臂退到最小一段，兜底句却是通用域那句直给）。
+     *
+     * 最后那层兜底句**按域取**：本类型没有域字段（结构红线，不能加），
+     * 域由 [PresetTexts.domainOf] 从 id 反查；非内置一律通用域。
+     * 恒取通用域的话，代码/聊天域预设走到最后一层时会拿到与它自己出厂臂不同套的措辞。
      */
     fun armText(attempt: Int): String =
         arms.getOrNull(attempt - 1)?.takeIf { it.isNotBlank() }
             ?: PresetStore.seedArms(id).getOrNull(attempt - 1)?.takeIf { it.isNotBlank() }
-            ?: PresetTexts.defaultArm(attempt)
+            ?: PresetTexts.defaultArm(attempt, PresetTexts.domainOf(id))
 
     /**
      * 实际注入的系统提示正文：开头声明 + 正文 + 收尾声明；关掉约束层时只发正文。

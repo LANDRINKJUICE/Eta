@@ -93,6 +93,34 @@ class AgentRoleplayRuntimeTest {
         assertEquals(0, snapshots)
     }
 
+    /**
+     * 改写回复时系统提示不能被换成"本轮没有可用的设备工具"。
+     *
+     * `toolsFor` 在 `rewriteReply` 时直接返回空数组，那是"本次操作不用工具"，
+     * 不是"这台设备没有可用工具"。旧实现只看 `tools.length() == 0`，于是系统提示里多出
+     * 一句"说明需要用户开启工具或补充该信息"，与改写指令"只输出替代正文"直接冲突——
+     * 模型可能把工具相关的解释写进改写结果。
+     */
+    @Test
+    fun rewriteKeepsTheToolParagraphInsteadOfClaimingToolsAreUnavailable() {
+        val provider = provider { request ->
+            val system = (0 until request.messages.length())
+                .map { request.messages.getJSONObject(it) }
+                .filter { it.optString("role") == "system" }
+                .joinToString("\n") { it.optString("content") }
+            assertFalse(
+                "改写不是'工具被裁空'，不许换段",
+                system.contains("本轮没有可用的设备工具"),
+            )
+            assertTrue("正常那段'主动调用工具'应保持原文", system.contains("主动调用当前已公开的只读工具获取证据"))
+            reply("改写后的结果")
+        }
+        AgentModelClient.complete(
+            config = config(), prompt = "原来的实际结果", rewriteReply = true,
+            provider = provider, toolExecutor = { error("改写不能执行任何工具") },
+        )
+    }
+
     @Test
     fun unexpectedToolCallDuringRewriteFailsBeforeExecutionOrTranscriptCommit() {
         var executions = 0

@@ -57,6 +57,20 @@ internal object PresetStore {
 
     /** 绑定里的"显式关闭"哨兵：有默认预设时，用它给单个会话关掉。 */
     const val OFF_ID = "off"
+
+    /**
+     * 曾经出厂、现已下线的预设 id；只用于清理与过滤，不参与任何 seed。
+     *
+     * 它们描述的是**磁盘上可能存在的旧状态**，不是出厂清单——所以放在存储层，不放
+     * `PresetTexts`（那份清单从 `builtins()` 派生，删掉的 id 本来就不该再出现在那里）。
+     *
+     * 出厂清单从五份缩到三份之后，`isBuiltinId` 对这两个 id 立刻变成 false。那一刻起它们
+     * 在索引里就是普通条目、在磁盘上是孤儿文件、在绑定表里是指向不存在预设的悬空指针——
+     * 而索引重建分支会拿磁盘上的 `<id>.md` 把它们反推回列表。所以这里的清理与
+     * `existingIds` / `index()` 两处过滤是配套的：只删清单不清理，老装机会长出两份幽灵。
+     */
+    internal val RETIRED_BUILTIN_IDS: List<String> = listOf("armor-policy", "armor-audit")
+
     /**
      * 内置种子版本。
      *
@@ -71,8 +85,12 @@ internal object PresetStore {
      * 于是转头去判断"要不要服从这段注入"，表现就是反复纠结、时拒时不拒。
      * 这一条只改 policy，不动正文，所以**连 `.custom` 的内置也要改**：
      * 它是机制缺陷，不是用户写的文字。
+     *
+     * 18 → 19：出厂清单缩回三份（见 [RETIRED_BUILTIN_IDS]）。这一版**只做退役**，
+     * 不重写任何正文——退役段挂在版本号检查之后，若停在 18，老装机永远不会执行清理，
+     * 那两份会以 `builtin=false` 的普通条目继续留在列表里。
      */
-    private const val SEED_VERSION = 18
+    private const val SEED_VERSION = 19
 
     /** 系统内部操作名；与 AgentRuntimeWire.OP_COMPACT 保持一致，避免预设包反向依赖 runtime。 */
     const val OP_COMPACT = "compact"
@@ -219,6 +237,11 @@ internal object PresetStore {
             }
             runCatching {
                 if (!dir.isDirectory) dir.mkdirs()
+                // 重建分支不走 migrateSeed（那条路要求索引可用），所以退役清理要在这里再来一次：
+                // 否则"索引被删掉 + 绑定指向退役 id"这种组合，会让那个会话在这条路径上
+                // 白等一个调用周期才拿回默认预设（decide 会先报 Missing(BINDING)）。
+                // 清理本身只读索引文件与绑定表、不调 index()，不会形成递归。
+                runCatching { retireBuiltins(context) }
                 // 列目录失败就整个中止：宁可这次不重建，也不能把索引写成"只有三条内置"。
                 val alive = existingIds(context) ?: return@runCatching
                 val index = JSONArray()
@@ -273,6 +296,12 @@ internal object PresetStore {
      *
      * 只看主正文文件（`<id>.md`）：它是"这条预设存在"的唯一锚点，
      * `.boost.md` 与 `.policy.json` 都可能是残留。
+     *
+     * 已下线的出厂 id 在这里就被挡掉（防复活闸门 A）：本函数唯一的读者是 `ensureSeeded`
+     * 的重建分支，它拿这张表反推索引——退役的 `<id>.md` 若漏进来，会变成一条
+     * `builtin=false`、名字退化成 id 的自定义条目，正好是"删掉了又回来"的那种幽灵。
+     * 挡在源头比挡在重建分支里更稳：重建分支之外还有一层 `filterNot { isBuiltinId(it) }`，
+     * 但退役 id 的 `isBuiltinId` 已经是 false，那一层对它们完全无效。
      */
     private fun existingIds(context: Context): List<String>? {
         val dir = root(context)
@@ -287,6 +316,7 @@ internal object PresetStore {
             .filterNot { it.endsWith(BOOST_SUFFIX) }
             .mapNotNull { name -> name.takeIf { it.endsWith(TEXT_SUFFIX) }?.removeSuffix(TEXT_SUFFIX) }
             .filter { isValidId(it) }
+            .filterNot { it in RETIRED_BUILTIN_IDS }
             .distinct()
             .sorted()
             .toList()
@@ -339,6 +369,18 @@ internal object PresetStore {
             val item = array.optJSONObject(index) ?: continue
             val id = item.optString("id").trim()
             if (!isValidId(id)) continue
+            // 防复活闸门 B：退役 id 一律不进列表，并留痕。
+            // 闸门 A 挡的是"重建分支从磁盘反推"，这里挡的是"index.json 被旧备份/外部工具写回"——
+            // 只靠 A 的话，恢复一份老备份就能让它们重新出现在列表里。
+            // 只靠 B 也不够：那样 existingIds 仍会把退役正文当自定义喂给重建分支，
+            // 每轮重建都写一条随即被这里跳过的脏记录，日志会被自己的噪音刷满。
+            if (id in RETIRED_BUILTIN_IDS) {
+                AndroidAgentLogger.warnThrottled("preset_retired_skipped") {
+                    "Preset retired id still present on disk: id=$id" +
+                        " text=${textFile(context, id).isFile}"
+                }
+                continue
+            }
             metas.add(
                 PresetMeta(
                     id = id,
@@ -582,12 +624,88 @@ internal object PresetStore {
     }
 
     /**
+     * 把已下线的出厂预设从这台机器上清干净。
+     *
+     * 出厂清单缩水在当前代码里不是"少写两个 build"就完事的动作：那两份的正文、策略、臂、
+     * 机制文本、索引条目、会话绑定、默认指针、历史快照全都还在磁盘上，而 `isBuiltinId` 一
+     * 变 false，它们就从"删不掉的内置"翻转成"删得掉的普通条目"——现象是列表里多出两个
+     * 名字退化成 id 的幽灵，指向它们的会话静默失去预设。
+     *
+     * 六件事一件都不能少，顺序也有理由：
+     * ① 先摘索引条目：条目在列表里就可见、可选中、可编辑，后面几步都还没生效时它是脏的；
+     * ② 再动正文，且删不掉要留墓碑：索引重建靠磁盘上的 `<id>.md` 反推（`ensureSeeded`），
+     *    留着正文等于让这条"已下线"的预设在下一次重建时复活，名字还退化成 id；
+     * ③ 其余槽位直接删：它们的缺失本来就是正常状态（`healMissingBuiltinContent` 的注释）；
+     * ④⑤⑥ 绑定、默认指针、历史是"指向它的外部引用"，不清就等于留了三条悬空指针。
+     *
+     * 审计 jsonl 不动：它是 append-only 的事实记录，改它等于篡改历史。
+     */
+    private fun retireBuiltins(context: Context) {
+        if (RETIRED_BUILTIN_IDS.isEmpty()) return
+        // 本函数每次 index() 都会跑到（退役不能被版本号挡住），所以每一步都要在"没活"时便宜：
+        // 删不存在的文件是一次 syscall，索引只在真的摘掉条目时才写盘，
+        // dropBindings 自己会在没有命中条目时早退（它先看 stale.isEmpty() 再决定写不写）。
+        // ① 索引条目：只摘退役 id，其余脏条目原样带回。
+        // 不能拿 index() 的结果整体重写——那会顺手删掉"id 读不出来"的脏记录，
+        // 而它们的 .md 还留在磁盘上，等于制造新的孤儿（writeIndex 的注释是同一个理由）。
+        runCatching {
+            val raw = rawIndexEntries(context)
+            // opt 而不是 optString：`"id": null` 时 optString 会返回字符串 "null"，
+            // 那是合法 id，反而不该被当成退役条目摘掉（与 writeIndex 同一口径）。
+            val kept = raw.filterNot { entry ->
+                val rawId = (entry.opt("id") as? String)?.trim().orEmpty()
+                rawId in RETIRED_BUILTIN_IDS
+            }
+            if (kept.size != raw.size) {
+                val array = JSONArray()
+                kept.forEach(array::put)
+                writeText(File(root(context), INDEX_FILE), array.toString())
+            }
+        }.onFailure { throwable ->
+            AndroidAgentLogger.warnThrottled("preset_retire_index_failed") {
+                "Preset retire index rewrite failed: type=${throwable.safeLogType()}"
+            }
+        }
+        RETIRED_BUILTIN_IDS.forEach { id ->
+            // ② 正文：删不掉就改名成墓碑。`existingIds` 只认 `.md` 结尾，
+            //    `<id>.md.deleted` 天然不在它的反推范围里（与 delete() 同一手法）。
+            val text = textFile(context, id)
+            if (!text.delete() && text.isFile) {
+                text.renameTo(File(root(context), id + TEXT_SUFFIX + DELETED_SUFFIX))
+                AndroidAgentLogger.warnThrottled("preset_retire_tombstone") {
+                    "Preset content delete failed; tombstoned: id=$id"
+                }
+            }
+            // ③ 其余槽位：直接删。
+            boostFile(context, id).delete()
+            policyFile(context, id).delete()
+            armsFile(context, id).delete()
+            frameFile(context, id).delete()
+            customFile(context, id).delete()
+            // ④ 绑定表：不清的话那些会话会走 Missing(BINDING) 而彻底没有预设。
+            dropBindings(context, id)
+            // ⑤ 默认预设指针：不清的话所有没单独绑定的会话会一起失去预设，这是最疼的一条。
+            if (defaultPreset(context) == id) setDefaultPreset(context, null)
+            // ⑥ 历史快照：留着的话，同名 id 将来被导入成自定义预设时会直接接上旧历史。
+            PresetHistory.clear(context, id)
+        }
+    }
+
+    /**
      * 内置预设升级：把所有没被用户改过的内置预设重写到当前版本。
      *
      * 只升级"用户没动过"的那几份：有 `.custom` 标记就跳过，避免把自定义正文冲掉。
      * 版本号落盘，避免每次启动都覆盖。
      */
     private fun migrateSeed(context: Context) {
+        // 退役必须排在最前，且**不受版本号约束**：它清的是磁盘状态，不是"这一版的内置长什么样"。
+        // 挂在版本早退之后的话，`.seed` 已经是当前版本的老装机永远不会执行清理；
+        // 排在 heal / ensureIndex 之后的话，它们会先看到一份"非内置但内容齐全"的孤儿。
+        runCatching { retireBuiltins(context) }.onFailure { throwable ->
+            AndroidAgentLogger.warnThrottled("preset_retire_failed") {
+                "Preset retire failed: type=${throwable.safeLogType()}"
+            }
+        }
         // 自愈不受版本号约束，每次 index() 都跑一遍（几次 stat，可忽略）：
         // 内置正文被删、索引条目丢失都不该等到下次升级才修——
         // 正文没了会表现为"还没有内容"，而绑定它的会话直接静默失去预设。
@@ -670,6 +788,16 @@ internal object PresetStore {
      * 只补缺的那一份：用户改过的内置可能只丢了正文文件，强化段、策略、四臂、机制文本
      * 都还是他自己的版本；整体重写会把它们一起冲回出厂值，而 `.custom` 标记还在、
      * 界面还显示"已自定义"，用户完全不会察觉自己的东西被换掉了。
+     *
+     * **策略是唯一例外**：它不是"内容"，是"运行参数"。用户清空强化段/引导/机制文本时，
+     * 写入路径本来就是删文件，那是一个用户做过的选择，补回去等于覆盖它；
+     * 而策略没有"清空"这个操作——文件缺失或读不出来只可能是被外部删掉、写坏，
+     * 或者落盘中途被杀。这一槽位丢了，[readPolicy] 会走 [policyFallback]
+     * （`tools=NONE, maxAttempts=1`），表现为"我的预设突然不能读文件了，而我没改过设置"，
+     * 且编辑器读的是同一份 fallback、`hasUnsavedChanges` 仍是 false —— 界面上一点痕迹都没有。
+     * 因此**改过的内置也要补策略**，并留一条 `preset_policy_healed` 日志。
+     * 同一个理由在 `disableTurnAssertion`（种子 18 的迁移）里已经用过一次：
+     * 机制字段的缺陷不该被"用户改过正文"挡住。
      */
     private fun healMissingBuiltinContent(context: Context) {
         builtinSeeds().forEach { item ->
@@ -677,15 +805,28 @@ internal object PresetStore {
             runCatching {
                 // 正文是"这条预设还在"的锚点：它没了，整条就是坏的，补回出厂正文。
                 if (!textFile(context, item.id).isFile) writeText(textFile(context, item.id), item.main)
+                // 策略先于 `.custom` 早退处理：它是运行参数，缺了就等于用户没做过的行为变化。
+                if (!policyFileUsable(policyFile(context, item.id))) {
+                    // 文件在但读不出来时先挪成 `.bad` 再写：与绑定表坏掉时的处置一致。
+                    // 直接覆盖等于把"它原来长什么样"抹掉，而这份内容正是判断
+                    // "是被外部删了还是被写坏了"的唯一线索。
+                    val broken = policyFile(context, item.id)
+                    if (broken.isFile) {
+                        broken.renameTo(File(root(context), item.id + POLICY_SUFFIX + BAD_SUFFIX))
+                    }
+                    writeText(policyFile(context, item.id), policyToJson(item.policy).toString())
+                    // 没改过的内置原本就是静默补齐（下次 `migrateSeed` 也会写），
+                    // 但"文件被人动过"这件事本身值得一行日志，否则排查时只能靠猜。
+                    AndroidAgentLogger.warnThrottled("preset_policy_healed") {
+                        "id=${item.id} customized=$customized"
+                    }
+                }
                 // 但其它槽位"文件不存在"是**正常状态**：用户清空强化段、清空重试引导时，
                 // 写入路径本来就是删文件。只有没被改过的内置才允许补出厂值，
                 // 否则等于把用户主动清空的选择覆盖回去。
                 if (customized) return@runCatching
                 if (!boostFile(context, item.id).isFile && item.boost.isNotBlank()) {
                     writeText(boostFile(context, item.id), item.boost)
-                }
-                if (!policyFile(context, item.id).isFile) {
-                    writeText(policyFile(context, item.id), policyToJson(item.policy).toString())
                 }
                 if (!armsFile(context, item.id).isFile && item.arms.any { it.isNotBlank() }) {
                     writeArms(context, item.id, item.arms)
@@ -695,6 +836,23 @@ internal object PresetStore {
                 }
             }
         }
+    }
+
+    /**
+     * 策略文件是否还能读出策略。
+     *
+     * 与 [readPolicy] 的三条失败路径（缺失 / 空白 / 坏 JSON）**逐条同口径**，但**不落日志**：
+     * 这里只是自愈前的探测，留痕由补齐动作自己写（`preset_policy_healed`），
+     * 否则同一次修复会打两条日志，其中一条还挂着"读不出来"的名字，读起来像两件事。
+     *
+     * 口径必须跟读取侧一致：两边一旦分叉，就会出现"探测说能用、读的时候却回落最严档位"
+     * 这种自愈永远不触发的僵局，而现象跟没修一模一样。
+     */
+    private fun policyFileUsable(file: File): Boolean {
+        if (!file.isFile) return false
+        val raw = runCatching { file.readText() }.getOrNull() ?: return false
+        if (raw.isBlank()) return false
+        return runCatching { JSONObject(raw) }.isSuccess
     }
 
     /**
