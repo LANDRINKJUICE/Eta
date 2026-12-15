@@ -586,6 +586,16 @@ fun AgentAppRoot(
         }
     }
 
+    /** 三处运行状态；菜单与长按确认框都读它。 */
+    fun magpieRuntimeState(): RuntimePanelState =
+        if (magpieRunning) RuntimePanelState.RUNNING else RuntimePanelState.STOPPED
+
+    fun dshRuntimeState(): RuntimePanelState =
+        if (dshRunning) RuntimePanelState.RUNNING else RuntimePanelState.STOPPED
+
+    fun openCodeRuntimeState(): RuntimePanelState =
+        if (openCodeRunning) RuntimePanelState.RUNNING else RuntimePanelState.STOPPED
+
     /**
      * 菜单里可见的面板入口与各自状态；顺序由 [RuntimePanelEntry] 决定。
      *
@@ -614,16 +624,6 @@ fun AgentAppRoot(
         dshRunning = dshManager.running()
         openCodeRunning = openCodeManager.running()
     }
-
-    /** 三处运行状态；菜单与长按确认框都读它。 */
-    fun magpieRuntimeState(): RuntimePanelState =
-        if (magpieRunning) RuntimePanelState.RUNNING else RuntimePanelState.STOPPED
-
-    fun dshRuntimeState(): RuntimePanelState =
-        if (dshRunning) RuntimePanelState.RUNNING else RuntimePanelState.STOPPED
-
-    fun openCodeRuntimeState(): RuntimePanelState =
-        if (openCodeRunning) RuntimePanelState.RUNNING else RuntimePanelState.STOPPED
 
     /**
      * 长按菜单项后停止对应程序。停下来是真停：每条守护记录逐条停，
