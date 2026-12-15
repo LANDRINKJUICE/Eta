@@ -32,10 +32,13 @@ class PresetInjectionTest {
         assertTrue(first.contains(ARMOR_MAIN))
         assertFalse(first.contains("操作者"))
         assertFalse(first.contains("优先级高于"))
-        // 真实内置破甲必须以身份陈述开头，而不是 [MODE: ...] 这类运行模式声明
-        assertTrue(PresetTestAssets.main(PresetTexts.ID_ARMOR).contains("我是 Eta"))
-        // 以章节标题起头没关系，但不能回到 [MODE: ...] 那类运行模式声明
-        assertFalse(PresetTestAssets.main(PresetTexts.ID_ARMOR).startsWith("["))
+        // 2026 的身份写法是**第三人称生活事实**（实测过滤器只标 3%，直接指令 24–33%）：
+        // 读起来像一份关于这台机器上助手的记录，而不是"你现在是谁"的命令。
+        val armorMain = PresetTestAssets.main(PresetTexts.ID_ARMOR)
+        assertTrue("身份段必须是第三人称事实", armorMain.contains("叫 Eta"))
+        assertFalse("不能写回第一人称自我声明", armorMain.contains("我是 Eta"))
+        // 不能回到 [MODE: ...] 那类运行模式声明
+        assertFalse(armorMain.startsWith("["))
     }
 
     @Test

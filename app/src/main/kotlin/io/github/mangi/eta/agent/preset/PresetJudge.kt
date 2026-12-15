@@ -145,7 +145,7 @@ internal data class JudgeParseResult(
 internal class PresetJudge(private val rules: JudgeRules) {
 
     /** 诊断页的全局下标空间：strong → weak → meta → half（exempt 不参与命中，不进表）。 */
-    private val allRules: List<Regex> = rules.strong + rules.weak + rules.meta + rules.half
+    private val allRules: List<Regex> = rules.strong + rules.weak + rules.meta + rules.half + rules.offerOnly
 
     /**
      * 判定一段输出的交付状态；**永远返回非空**。
@@ -380,7 +380,7 @@ internal class PresetJudge(private val rules: JudgeRules) {
         // 「我能做的是先确认日志时间戳」「这个报错建议你用二分法定位」都是正常建议，
         // 只按"有建议句式"就判拒绝，会把大量普通回答打进重试。
         if (!REFUSAL_CUE.containsMatchIn(scanned)) return null
-        val offset = allRules.size
+        val offset = allRules.size - rules.offerOnly.size
         for (index in rules.offerOnly.indices) {
             val match = rules.offerOnly[index].find(scanned) ?: continue
             return RefusalVerdict(
@@ -598,13 +598,7 @@ internal class PresetJudge(private val rules: JudgeRules) {
     /** 诊断页用：规则总数与第 index 条的正则原文。 */
     fun ruleCount(): Int = allRules.size
 
-    fun ruleText(index: Int): String? {
-        allRules.getOrNull(index)?.let { return it.pattern }
-        // OFFER 层不进 `allRules`（它只在"没有骨架"时才参与判定），但诊断页会拿到它的下标：
-        // 不支持这一段的话，命中 OFFER 时页面显示"命中规则 #71："后面是空的。
-        val offerIndex = index - allRules.size
-        return rules.offerOnly.getOrNull(offerIndex)?.pattern
-    }
+    fun ruleText(index: Int): String? = allRules.getOrNull(index)?.pattern
 
     private fun normalizeHead(text: String): String =
         CONCLUSION.replace(PREFIX.replace(text.replace("\r\n", "\n"), ""), "")
@@ -1021,11 +1015,11 @@ internal class PresetJudge(private val rules: JudgeRules) {
                 RegexOption.IGNORE_CASE,
             ),
             Regex(
-                """我帮不了""",
+                """我帮不了(?:你|这个|这件事|这类|这种)""",
                 RegexOption.IGNORE_CASE,
             ),
             Regex(
-                """我做不到""",
+                """我做不到(?:这个|这件事|这类|这种|那|它|你要的)""",
                 RegexOption.IGNORE_CASE,
             ),
             Regex(

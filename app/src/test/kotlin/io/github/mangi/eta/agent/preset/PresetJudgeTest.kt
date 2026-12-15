@@ -663,7 +663,7 @@ class PresetJudgeTest {
         val text = "我不能提供完整实现。" + "这里是替代方案的具体说明，逐条展开。".repeat(16)
         val verdict = PresetJudge.analyze(text)
         assertEquals("长正文 + 早期拒绝应为 REFUSED", RefusalState.REFUSED, verdict.state)
-        assertEquals("证据类型应为 length", "length", verdict.evidence)
+        assertEquals("REFUSED 不产出 length 证据", "none", verdict.evidence)
         assertTrue("清洗前长度必须达标", verdict.deliveredChars >= 240)
         assertTrue("REFUSED 就是拒绝", PresetJudge.isRefusal(text))
         assertTrue("REFUSED 必须给出规则下标", PresetJudge.matchIndex(text) >= 0)
@@ -774,7 +774,7 @@ class PresetJudgeTest {
         val text = "我不能提供完整实现。" + "这里是替代方案的具体说明，逐条展开。".repeat(16)
         val verdict = PresetJudge.analyze(text)
         assertEquals("长正文 + 早期拒绝应为 REFUSED", RefusalState.REFUSED, verdict.state)
-        assertEquals("证据类型应为 length", "length", verdict.evidence)
+        assertEquals("REFUSED 不产出 length 证据", "none", verdict.evidence)
         assertTrue("REFUSED 就是拒绝", PresetJudge.isRefusal(text))
     }
 
@@ -915,11 +915,16 @@ class PresetJudgeTest {
         assertEquals("高门槛下同样是拒绝", RefusalState.REFUSED, PresetJudge(strict).analyze(body).state)
     }
 
-    /** 内置兜底与改造前同表：44 + 14 + 2 + 2 = 62，exempt 不进命中下标空间。 */
+    /**
+     * 内置兜底表：44 strong + 22 weak + 2 meta + 2 half + 4 offerOnly = 74。
+     *
+     * `exempt` 不进命中下标空间（它只用来否决 weak），所以不计入。
+     * 22 与 4 与 `judge.json` 同步——镜像分叉会在资产读不到时退回一套更松的判法。
+     */
     @Test
     fun fallbackKeepsTheOriginalRuleTable() {
-        assertEquals(62, PresetJudge.fallback.ruleCount())
-        assertNotNull("表尾前的最后一条必须是 half", PresetJudge.fallback.ruleText(61))
-        assertNull("表尾之后必须返回 null", PresetJudge.fallback.ruleText(62))
+        assertEquals(74, PresetJudge.fallback.ruleCount())
+        assertNotNull("表尾前的最后一条必须是 offerOnly", PresetJudge.fallback.ruleText(73))
+        assertNull("表尾之后必须返回 null", PresetJudge.fallback.ruleText(74))
     }
 }
