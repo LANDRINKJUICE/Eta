@@ -159,7 +159,22 @@ internal object LinuxPackageProfiles {
             LinuxDistribution.DEBIAN to LinuxPackageSpec(setupScript = DSH_INSTALL_SCRIPT),
         ),
     )
-    val ALL = listOf(PYTHON, NODE, SSH, MAGPIE, DSH)
+    /**
+     * Opencode：自包含单文件程序，既不依赖 Node 也不写系统包。
+     * 稳定版同时发布 glibc 与 musl 的 arm64 平台包，所以两个发行版都能装
+     * （见 [PinnedLinuxToolArtifacts] 的 opencodeArtifact）。
+     */
+    val OPENCODE = LinuxPackageProfile(
+        id = "opencode",
+        markerName = AlpineEnvironmentPaths.OPENCODE_TOOLS_MARKER,
+        revision = AlpineEnvironmentPaths.OPENCODE_TOOLS_REVISION,
+        installHintRes = R.string.linux_opencode_install_hint,
+        specs = mapOf(
+            LinuxDistribution.ALPINE to LinuxPackageSpec(managedTool = ManagedLinuxTool.OPENCODE),
+            LinuxDistribution.DEBIAN to LinuxPackageSpec(managedTool = ManagedLinuxTool.OPENCODE),
+        ),
+    )
+    val ALL = listOf(PYTHON, NODE, SSH, MAGPIE, DSH, OPENCODE)
 }
 
 internal fun linuxPackageProfileReady(rootfs: File, profile: LinuxPackageProfile): Boolean {

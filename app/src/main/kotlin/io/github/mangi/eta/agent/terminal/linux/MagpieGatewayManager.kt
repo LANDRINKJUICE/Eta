@@ -17,12 +17,15 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
  * 管理 Linux 环境内的 Magpie 网关进程。
  *
  * 二进制由 [PinnedLinuxToolInstaller] 安装，本类只负责启停、就绪探测与面板入口；
+ * 停止由会话页菜单项的长按触发，最终会把标记命中的进程与按可执行位置命中的进程都收掉；
  * Magpie 自身的模型服务商配置仍走它自己的 CLI 与配置文件，这里不做代理。
  *
  * `serve --web` 以同一进程提供两件事：网关 API 在 3425（供内置 Provider 使用），
@@ -48,6 +51,13 @@ internal class MagpieGatewayManager(
         linuxSharedMountsProvider = { SharedFolderMounts.current() },
     )
 
+    /** 启动、停止、卸载互斥；UI 里有两份实例，串行化后才不会一边删一边起。 */
+    private val mutex = Mutex()
+
+    /** 停止请求标记：就绪等待见到它就提前收工，别让停止排队等满启动超时。 */
+    @Volatile
+    private var stopRequested = false
+
     private fun environment(): TerminalEnvironment = when (distribution) {
         LinuxDistribution.ALPINE -> TerminalEnvironment.ALPINE
         LinuxDistribution.DEBIAN -> TerminalEnvironment.DEBIAN
@@ -69,9 +79,42 @@ internal class MagpieGatewayManager(
     /** 网关是否已安装。 */
     suspend fun installed(): Boolean = withContext(Dispatchers.IO) { magpiePath() != null }
 
+    /**
+     * 磁盘上是否留有 magpie 的任何痕迹；安装失败留下的 `.installing` 也算，
+     * 否则那条残留既卸不掉、界面上也看不到。
+     */
+    suspend fun present(): Boolean = withContext(Dispatchers.IO) {
+        val rootfs = File(rootfsPath())
+        if (!LinuxEnvironmentPaths.rootfsReady(rootfs.absolutePath)) return@withContext false
+        listOf(
+            "usr/local/bin/magpie",
+            "opt/eta/magpie",
+            "opt/eta/magpie.installing",
+            LinuxPackageProfiles.MAGPIE.markerName,
+        ).any { relative ->
+            val file = File(rootfs, relative)
+            // 断链也算残留：程序目录被删后，bin 下的软链还在。
+            file.exists() || file.isDirectory ||
+                runCatching { java.nio.file.Files.isSymbolicLink(file.toPath()) }.getOrDefault(false)
+        }
+    }
+
     /** 全部 magpie 守护任务记录（带存活状态）；停止时要逐条收，不能只取一条。 */
     private fun gatewayTasks(): List<DetachedTaskStatus> =
-        supervisor.list().filter { it.task.description == TASK_DESCRIPTION }
+        supervisor.list().filter {
+            it.task.description == TASK_DESCRIPTION && belongsToThisRootfs(it.task.command)
+        }
+
+    /**
+     * 记录是否属于当前 rootfs。
+     *
+     * Alpine 与 Debian 是两个 rootfs，容器内路径完全一样；不区分的话，在 B 里长按停止
+     * 会把 A 里正在跑的实例一起收掉。升级前写下的旧记录没有这个标记，按原样放行。
+     */
+    private fun belongsToThisRootfs(command: String): Boolean {
+        if (!command.contains(ROOTFS_ENV)) return true
+        return command.contains(rootfsPath())
+    }
 
     /** 从任务命令行里取回启动时注入的面板密钥；旧记录缺这个标记时为 null。 */
     private fun taskKey(task: DetachedTask): String? =
@@ -79,7 +122,9 @@ internal class MagpieGatewayManager(
 
     /** supervisor 记录里仍有存活的 magpie 任务。 */
     suspend fun running(): Boolean = withContext(Dispatchers.IO) {
-        supervisor.list().any { it.running && it.task.description == TASK_DESCRIPTION }
+        supervisor.list().any {
+            it.running && it.task.description == TASK_DESCRIPTION && belongsToThisRootfs(it.task.command)
+        }
     }
 
     /** 面板端口是否已能建立连接。 */
@@ -93,6 +138,7 @@ internal class MagpieGatewayManager(
     private suspend fun awaitReady(timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
+            if (stopRequested) return false
             if (reachable()) return true
             delay(500)
         }
@@ -113,18 +159,23 @@ internal class MagpieGatewayManager(
     suspend fun panelUrl(): String = "$PANEL_URL/?k=${panelKey()}"
 
     /** 启动网关；已可用时直接返回 true。就绪等待失败会回收残留任务。 */
-    suspend fun start(): Boolean {
+    suspend fun start(): Boolean = mutex.withLock { startLocked() }
+
+    private suspend fun startLocked(): Boolean {
         // supervisor.start 内部用 ProcessBuilder + waitFor，最长阻塞 10 秒，必须离开主线程。
         val executable = withContext(Dispatchers.IO) { magpiePath() } ?: return false
         if (reachable()) return true
-        if (running()) stop()
+        if (running()) stopLocked()
         val environment = environment()
         val identity = TerminalRuntime.defaultIdentity(environment, rootfsPath())
         val webKey = panelKey()
         // chroot 与 PRoot 都以 HOME=/root 进入 rootfs（见 ProotCommandBuilder 的 env 前缀）。
         val started = withContext(Dispatchers.IO) {
             supervisor.start(
+                // 面板密钥是全局唯一值，两个发行版会撞同一个 key；再注入一个 rootfs 标记，
+                // 停止时要求两个条件同时成立，避免误杀另一个发行版的网关。
                 command = "HOME=/root XDG_CONFIG_HOME=/root/.config MAGPIE_WEB_KEY=$webKey " +
+                    "ETA_MAGPIE_ROOTFS=${shellQuote(rootfsPath())} " +
                     "exec $executable serve --web=$PANEL_ADDR",
                 cwd = "/root",
                 identity = identity,
@@ -138,7 +189,7 @@ internal class MagpieGatewayManager(
         )
         if (!started) return false
         val ready = awaitReady(START_TIMEOUT_MS)
-        if (!ready) stop()
+        if (!ready) stopLocked()
         return ready
     }
 
@@ -153,8 +204,22 @@ internal class MagpieGatewayManager(
      *
      * 补收用启动时注入的 `MAGPIE_WEB_KEY` 作标记：它写进每个子进程的环境变量，
      * 且持久化在 DataStore，App 重启后仍能取回，所以不依赖内存状态。
+     *
+     * 标记只覆盖「Eta 拉起过」的进程；用户自己在终端里起的 `magpie` 没有标记，
+     * 所以再按可执行位置补收一遍（`/usr/local/bin/magpie` 或 PRoot 下的 `/opt/eta/magpie`），
+     * 两遍都扫完再回读确认。
      */
-    suspend fun stop(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun stop(): Boolean {
+        stopRequested = true
+        return try {
+            mutex.withLock { stopLocked() }
+        } finally {
+            stopRequested = false
+        }
+    }
+
+    /** [stop] 的实际实现；调用方必须已持有 [mutex]。 */
+    private suspend fun stopLocked(): Boolean = withContext(Dispatchers.IO) {
         // 先取记录再停：supervisor.stop 成功后会删掉记录，之后就拿不到它的命令行。
         val tasks = gatewayTasks()
         var allStopped = true
@@ -172,83 +237,149 @@ internal class MagpieGatewayManager(
             SettingsDataStore.magpiePanelKey()?.let { add(it) }
             for (status in tasks) taskKey(status.task)?.let { add(it) }
         }.filter { it.isNotBlank() }.distinct()
-        // 没有密钥说明从未启动过，也就没有需要补收的进程。
-        if (keys.isEmpty()) return@withContext allStopped
         val keyList = keys.joinToString(" ") { shellQuote(it) }
-        val sweep = """
+        val keySweep = if (keys.isEmpty()) {
+            ""
+        } else {
+            """
+            rootfs_path=${shellQuote(rootfsPath())}
             for key in $keyList; do
               for p in /proc/[0-9]*; do
                 [ -r "${'$'}p/environ" ] || continue
-                if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "MAGPIE_WEB_KEY=${'$'}key"; then
-                  pid=${'$'}{p#/proc/}
-                  kill -9 "${'$'}pid" 2>/dev/null
-                fi
+                env=${'$'}(tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null)
+                printf '%s\n' "${'$'}env" | grep -qx "MAGPIE_WEB_KEY=${'$'}key" || continue
+                printf '%s\n' "${'$'}env" | grep -qx "ETA_MAGPIE_ROOTFS=${'$'}rootfs_path" || continue
+                pid=${'$'}{p#/proc/}
+                [ "${'$'}pid" = "${'$'}${'$'}" ] || kill -9 "${'$'}pid" 2>/dev/null
               done
             done
+            """.trimIndent()
+        }
+        // 只认命令行第一个参数：包装脚本被 exec 后 argv[0] 就是这两个位置之一，
+        // 而扫尾脚本自己的 argv[0] 是 /bin/sh，不会被误杀。
+        val pathSweep = """
+            self_root=${'$'}(stat -L -c '%d:%i' / 2>/dev/null || true)
+            for p in /proc/[0-9]*; do
+              [ -n "${'$'}self_root" ] || break
+              [ -r "${'$'}p/cmdline" ] || continue
+              first=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 1p)
+              case "${'$'}first" in
+                /usr/local/bin/magpie|/opt/eta/magpie|magpie)
+                  pid=${'$'}{p#/proc/}
+                  [ "${'$'}pid" = "${'$'}${'$'}" ] && continue
+                  [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
+                  kill -9 "${'$'}pid" 2>/dev/null
+                  ;;
+              esac
+            done
         """.trimIndent()
-        InstallerShellRunner.run(
-            command = sweep,
+        val sweepResult = InstallerShellRunner.run(
+            command = keySweep + "\n" + pathSweep,
             timeoutSeconds = STOP_SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
         // 同样条件再跑一遍，只打印剩余 pid；输出为空才算停干净。
-        val check = """
+        val keyCheck = if (keys.isEmpty()) {
+            ""
+        } else {
+            """
+            rootfs_path=${shellQuote(rootfsPath())}
             for key in $keyList; do
               for p in /proc/[0-9]*; do
                 [ -r "${'$'}p/environ" ] || continue
-                if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "MAGPIE_WEB_KEY=${'$'}key"; then
-                  echo "${'$'}{p#/proc/}"
-                fi
+                env=${'$'}(tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null)
+                printf '%s\n' "${'$'}env" | grep -qx "MAGPIE_WEB_KEY=${'$'}key" || continue
+                printf '%s\n' "${'$'}env" | grep -qx "ETA_MAGPIE_ROOTFS=${'$'}rootfs_path" || continue
+                echo "ETA_MAGPIE_LEFT:${'$'}{p#/proc/}"
               done
+            done
+            """.trimIndent()
+        }
+        val pathCheck = """
+            self_root=${'$'}(stat -L -c '%d:%i' / 2>/dev/null || true)
+            for p in /proc/[0-9]*; do
+              [ -n "${'$'}self_root" ] || break
+              [ -r "${'$'}p/cmdline" ] || continue
+              first=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 1p)
+              case "${'$'}first" in
+                /usr/local/bin/magpie|/opt/eta/magpie|magpie)
+                  [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
+                  echo "ETA_MAGPIE_LEFT:${'$'}{p#/proc/}"
+                  ;;
+              esac
             done
         """.trimIndent()
         val verify = InstallerShellRunner.run(
-            command = check,
+            command = keyCheck + "\n" + pathCheck,
             timeoutSeconds = STOP_SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
-        // 输出里可能混入 shell 提示或警告，只认纯数字行，避免把已停干净误判成有残留。
-        val leftover = verify.output.lineSequence().any { it.trim().toIntOrNull() != null }
-        val clean = allStopped && verify.exitCode == 0 && !leftover
-        // 只记数量，不把密钥写进日志。
+        // 只认带前缀的行：登录 shell 的 /etc/profile 可能往 stdout 打裸数字。
+        val leftoverPids = verify.output.lineSequence()
+            .map { it.trim() }
+            .filter { it.startsWith(LEFT_PREFIX) }
+            .map { it.removePrefix(LEFT_PREFIX) }
+            .toList()
+        val clean = allStopped && verify.exitCode == 0 && leftoverPids.isEmpty()
+        // 只记数量，不把密钥写进日志；扫尾/回读的退出码要留下，否则分不清「没起来」和「有残留」。
         AndroidAgentLogger.info(
             "Magpie action=stop-sweep outcome=${if (clean) "succeeded" else "failed"} " +
-                "keys=${keys.size} leftover=$leftover",
+                "keys=${keys.size} sweepExit=${sweepResult.exitCode} verifyExit=${verify.exitCode} " +
+                "leftover=${leftoverPids.size}",
         )
         clean
     }
 
     /**
-     * 卸载网关：先停进程，再删二进制与完成标记，最后清掉首次运行授权。
-     * 配置目录保留，重装后 provider 设置不用重配。
+     * 卸载网关：先停进程，再删二进制、安装暂存目录与完成标记，删完回读确认，
+     * 最后清掉首次运行授权。**配置目录 `/root/.config/magpie` 保留**——
+     * 内置 Provider 读的就是它，删了重装还要用户重配一遍。
      */
-    suspend fun uninstall(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun uninstall(): Boolean = mutex.withLock {
+        uninstallLocked()
+    }
+
+    private suspend fun uninstallLocked(): Boolean = withContext(Dispatchers.IO) {
         // 还有存活进程时不删二进制，否则会留下一个「程序没了但进程还在跑」的僵尸。
         // 扫尾校验本身失败（rootfs 异常等）不算残留，只有确实还有任务存活才阻断，
         // 避免环境异常时卡在既卸不掉又装不了的状态。
-        if (!stop() && running()) return@withContext false
+        if (!stopLocked() && running()) return@withContext false
         // 二进制与 marker 都在 rootfs 内、属主是 root，App 进程的 File.delete() 删不动。
-        // 与安装时写 marker 同一套路径：在 Linux 环境内以默认身份执行，rm -f 对不存在的文件也返回成功。
+        // 与安装时写 marker 同一套路径；用 -r 兜住安装失败留下的 .installing 暂存目录。
         val paths = listOf(
             "/usr/local/bin/magpie",
             "/opt/eta/magpie",
+            "/opt/eta/magpie.installing",
             "/${LinuxPackageProfiles.MAGPIE.markerName}",
         )
-        val command = "rm -f " + paths.joinToString(" ") { shellQuote(it) }
+        val command = "rm -rf " + paths.joinToString(" ") { shellQuote(it) }
         val result = InstallerShellRunner.run(
             command = command,
             timeoutSeconds = UNINSTALL_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
-        SettingsDataStore.setMagpieFirstRunConfirmed(false)
+        // rm -rf 对不存在的路径也返回 0，删完要逐条回读，回读为空才算真卸掉。
+        val leftovers = if (result.exitCode != 0) {
+            emptyList()
+        } else {
+            InstallerShellRunner.run(
+                command = "for f in " + paths.joinToString(" ") { shellQuote(it) } +
+                    "; do { [ -e \"${'$'}f\" ] || [ -L \"${'$'}f\" ]; } && echo \"${'$'}f\"; done; exit 0",
+                timeoutSeconds = STOP_SWEEP_TIMEOUT_SECONDS,
+                environment = environment(),
+                linuxRootfsPath = rootfsPath(),
+            ).output.lineSequence().map { it.trim() }.filter { it.startsWith("/") }.toList()
+        }
+        val removed = result.exitCode == 0 && leftovers.isEmpty()
+        if (removed) SettingsDataStore.setMagpieFirstRunConfirmed(false)
         AndroidAgentLogger.info(
-            "Magpie action=uninstall outcome=${if (result.exitCode == 0) "succeeded" else "failed"} " +
-                "exitCode=${result.exitCode} outputChars=${result.output.length}",
+            "Magpie action=uninstall outcome=${if (removed) "succeeded" else "failed"} " +
+                "exitCode=${result.exitCode} remaining=${leftovers.size} outputChars=${result.output.length}",
         )
-        result.exitCode == 0
+        removed
     }
 
     companion object {
@@ -258,6 +389,12 @@ internal class MagpieGatewayManager(
         private const val PANEL_PORT = 3430
         private const val PANEL_ADDR = "$GATEWAY_HOST:$PANEL_PORT"
         private const val TASK_DESCRIPTION = "magpie-gateway"
+
+        /** 启动命令里的 rootfs 身份标记名；密钥是全局唯一值，靠它区分两个发行版。 */
+        private const val ROOTFS_ENV = "ETA_MAGPIE_ROOTFS="
+
+        /** 回读时打印的行前缀；只认它，避免把登录 shell 的裸数字当成残留 pid。 */
+        private const val LEFT_PREFIX = "ETA_MAGPIE_LEFT:"
         private const val PROBE_TIMEOUT_MS = 800
         private const val START_TIMEOUT_MS = 20_000L
         /**

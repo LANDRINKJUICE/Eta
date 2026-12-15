@@ -14,6 +14,8 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -54,6 +56,32 @@ internal class DshRuntimeManager(
     private var instanceTag: String? = null
 
     /**
+     * 启动、停止、卸载互斥。
+     *
+     * UI 里有两份 manager 实例（会话页与工具页各一份），同一时刻可能一边在开面板、
+     * 一边在卸载；不串行化会出现「文件删了、进程又起来了」。Mutex 不可重入，
+     * 所以内部一律调 `stopLocked()`。
+     */
+    private val mutex = Mutex()
+
+    /**
+     * 最近一次启动失败的错误码（`DaemonStartResult.Failed.code`），成功后清空。
+     * UI 拿它把原因说出来；只写日志的话用户永远只看到「未能启动」。
+     */
+    @Volatile
+    var startFailure: String? = null
+        private set
+
+    /**
+     * 停止请求标记。
+     *
+     * `start()` 会持锁等面板地址（最长两分钟）；停止若只是排队等锁，用户按下去两分钟没反应。
+     * 所以停止先置标记再抢锁，启动的轮询见到标记就提前收工。
+     */
+    @Volatile
+    private var stopRequested = false
+
+    /**
      * 程序是否已安装。
      *
      * 不能检查 `/usr/local/bin/dsh` 这个软链：Android 的 SELinux 不允许 untrusted_app
@@ -69,13 +97,49 @@ internal class DshRuntimeManager(
         marked && File(rootfs, "usr/local/lib/node_modules/@deepseek-ai/dsh").isDirectory
     }
 
+    /**
+     * 磁盘上是否留有 dsh 的任何痕迹（程序目录、软链、标记）。
+     *
+     * [installed] 要求「标记 + 程序目录」同时成立；安装到一半失败时标记没写，
+     * 面板入口与工具页的「卸载」都不出现，残留就再也点不掉了。这里只回答「有没有东西要删」。
+     */
+    suspend fun present(): Boolean = withContext(Dispatchers.IO) {
+        val rootfs = File(rootfsPath())
+        if (!LinuxEnvironmentPaths.rootfsReady(rootfs.absolutePath)) return@withContext false
+        listOf(
+            "usr/local/lib/node_modules/@deepseek-ai/dsh",
+            "usr/local/bin/dsh",
+            LinuxPackageProfiles.DSH.markerName,
+        ).any { relative ->
+            val file = File(rootfs, relative)
+            // 断链也算残留：程序目录被删后，bin 下的软链还在。
+            file.exists() || file.isDirectory ||
+                runCatching { java.nio.file.Files.isSymbolicLink(file.toPath()) }.getOrDefault(false)
+        }
+    }
+
     /** 全部 dsh 守护任务记录（带存活状态）；停止时要逐条收，不能只取一条。 */
     private fun dshTasks(): List<DetachedTaskStatus> =
-        supervisor.list().filter { it.task.description == TASK_DESCRIPTION }
+        supervisor.list().filter {
+            it.task.description == TASK_DESCRIPTION && belongsToThisRootfs(it.task.command)
+        }
+
+    /**
+     * 记录是否属于当前 rootfs。
+     *
+     * Alpine 与 Debian 是两个 rootfs，容器内路径完全一样；不区分的话，在 B 里长按停止
+     * 会把 A 里正在跑的实例一起收掉。升级前写下的旧记录没有这个标记，按原样放行。
+     */
+    private fun belongsToThisRootfs(command: String): Boolean {
+        if (!command.contains(ROOTFS_ENV)) return true
+        return command.contains(rootfsPath())
+    }
 
     /** 仅取仍在运行的那条；已完成的历史记录不参与“是否在跑”的判断。 */
     private fun runningTask(): DetachedTask? =
-        supervisor.list().firstOrNull { it.running && it.task.description == TASK_DESCRIPTION }?.task
+        supervisor.list().firstOrNull {
+            it.running && it.task.description == TASK_DESCRIPTION && belongsToThisRootfs(it.task.command)
+        }?.task
 
     /** 从守护任务的启动命令里取回实例标记；App 重启后仍能据此扫尾。 */
     private fun taskTag(task: DetachedTask): String? =
@@ -90,7 +154,9 @@ internal class DshRuntimeManager(
 
     /** supervisor 记录里仍有存活的 dsh 任务。 */
     suspend fun running(): Boolean = withContext(Dispatchers.IO) {
-        supervisor.list().any { it.running && it.task.description == TASK_DESCRIPTION }
+        supervisor.list().any {
+            it.running && it.task.description == TASK_DESCRIPTION && belongsToThisRootfs(it.task.command)
+        }
     }
 
     /**
@@ -99,21 +165,23 @@ internal class DshRuntimeManager(
      * 已在运行时直接复用当前日志里的地址，不重启进程——重启会掐断用户正在用的会话。
      * 只有确实没在跑（或日志里拿不到地址）才重新拉起；端口随机，地址只能从日志里取。
      */
-    suspend fun start(): String? {
+    suspend fun start(): String? = mutex.withLock { startLocked() }
+
+    private suspend fun startLocked(): String? {
         // supervisor.list() 要读记录文件，不能在主线程上做。
         val active = withContext(Dispatchers.IO) { runningTask() }
         active?.let { task ->
             withContext(Dispatchers.IO) { readUrl(task.id) }?.let { return it }
             // 日志里拿不到地址，说明这条实例已经不可用；先停再重拉。
             // 同样区分"还有进程"和"扫尾校验本身失败"：环境异常不该挡住重新启动。
-            if (!stop() && running()) return null
+            if (!stopLocked() && running()) return null
         }
         // profile 已存在就先补齐面板插件；不存在说明 dsh 还没首启过，交给下面补装。
         ensurePanelPlugin()
         var url = launchOnce()
         // 首启会生成 profile，插件只能在那之后装；而插件要重启一次才会被 dsh 加载。
         if (url != null && ensurePanelPlugin()) {
-            if (stop()) url = launchOnce() ?: url
+            if (stopLocked()) url = launchOnce() ?: url
         }
         return url
     }
@@ -125,23 +193,40 @@ internal class DshRuntimeManager(
         val tag = UUID.randomUUID().toString()
         instanceTag = tag
         // supervisor.start 内部用 ProcessBuilder + waitFor，最长阻塞 10 秒，必须离开主线程。
-        val started = withContext(Dispatchers.IO) {
+        val startResult = withContext(Dispatchers.IO) {
             supervisor.start(
+                // 两个发行版的容器内路径完全相同，多注入一个 rootfs 标记，
+                // 停止时据此把记录与进程限定在本发行版。
                 command = "HOME=/root DSH_HOME=/root/.dsh ETA_DSH_INSTANCE=$tag " +
+                    "ETA_DSH_ROOTFS=${shellQuote(rootfsPath())} " +
                     "exec /usr/local/bin/dsh web --no-open --port 0",
                 cwd = "/root",
                 identity = identity,
                 environment = environment,
                 commandTask = false,
                 description = TASK_DESCRIPTION,
-            ) as? DaemonStartResult.Started
+            )
         }
-        AndroidAgentLogger.info(
-            "Dsh action=start outcome=${if (started != null) "submitted" else "failed"} identity=$identity",
-        )
+        val started = startResult as? DaemonStartResult.Started
+        val failure = startResult as? DaemonStartResult.Failed
+        // 失败码要留下：`as? Started` 会把 MAX_TASKS_REACHED / ROOT_REQUIRED 这类
+        // 可解释的失败一律变成 null，界面上只剩「没起来」。
+        startFailure = failure?.code
+        if (failure != null) {
+            AndroidAgentLogger.warn(
+                "Dsh action=start outcome=failed code=${failure.code} message=${failure.message}",
+            )
+        } else {
+            AndroidAgentLogger.info("Dsh action=start outcome=submitted identity=$identity")
+        }
         val task = started?.task ?: return null
         val deadline = System.currentTimeMillis() + START_TIMEOUT_MS
         while (System.currentTimeMillis() < deadline) {
+            if (stopRequested) {
+                AndroidAgentLogger.info("Dsh action=start outcome=cancelled id=${task.id}")
+                stopLocked()
+                return null
+            }
             val logs = withContext(Dispatchers.IO) { supervisor.readLogs(task.id) }
             if (logs.ok) {
                 val url = WEB_URL_REGEX.findAll(logs.text).lastOrNull()?.groupValues?.get(1)
@@ -151,18 +236,31 @@ internal class DshRuntimeManager(
         }
         // 拿不到地址说明这次启动废了，回收掉刚拉起的进程，别留一个看不见的实例在后台。
         AndroidAgentLogger.info("Dsh action=start outcome=timeout id=${task.id}")
-        stop()
+        stopLocked()
         return null
     }
 
     /**
-     * 停止面板：先按 supervisor 记录有序停止，再按实例标记扫掉漏网进程。
+     * 停止面板：先按 supervisor 记录有序停止，再按实例标记与启动路径扫掉漏网进程。
      *
-     * **要处理全部 dsh 记录，不能只取一条。** 每次 `start()` 都会生成一条新记录和一个新
+     * **要处理全部 dsh 记录，不能只取一条。** 每次 `start()` 都会生成一条新记录和一个
      * `ETA_DSH_INSTANCE`：重复点开、插件自行重启 dsh、App 重启后残留，都会让场上同时存在
      * 多个实例。只按最新那条停，其余会留成孤儿进程（实测：两个实例只停掉一个）。
+     *
+     * 标记只覆盖「Eta 拉起过」的进程；用户自己在终端里起的 `dsh web` 没有标记，
+     * 所以再加一遍按启动路径的补收，两遍都扫完再回读确认。
      */
-    suspend fun stop(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun stop(): Boolean {
+        stopRequested = true
+        return try {
+            mutex.withLock { stopLocked() }
+        } finally {
+            stopRequested = false
+        }
+    }
+
+    /** [stop] 的实际实现；调用方必须已持有 [mutex]。 */
+    private suspend fun stopLocked(): Boolean = withContext(Dispatchers.IO) {
         // 先取记录再停：supervisor.stop 成功后会删掉记录，之后就拿不到它的 tag 了。
         val tasks = dshTasks()
         var allStopped = true
@@ -179,47 +277,100 @@ internal class DshRuntimeManager(
             instanceTag?.let { add(it) }
             for (status in tasks) taskTag(status.task)?.let { add(it) }
         }.distinct()
-        if (tags.isEmpty()) return@withContext allStopped
         val tagList = tags.joinToString(" ") { shellQuote(it) }
-        // supervisor 按进程组回收；再按标记扫一遍 /proc，补掉脱离组漏网的进程。
-        val sweep = """
+        // supervisor 按进程组回收；再按标记与启动路径扫一遍 /proc，补掉脱离组的进程。
+        //
+        // 路径那一段要避开扫尾脚本自己：本脚本的命令行里就写着 /usr/local/bin/dsh，
+        // 所以脚本正文里带一个 ETA_DSH_SWEEP 记号，扫到带这个记号的行就跳过。
+        val tagSweep = if (tags.isEmpty()) {
+            ""
+        } else {
+            """
             for tag in $tagList; do
               for p in /proc/[0-9]*; do
                 [ -r "${'$'}p/environ" ] || continue
                 if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "ETA_DSH_INSTANCE=${'$'}tag"; then
                   pid=${'$'}{p#/proc/}
-                  kill -9 "${'$'}pid" 2>/dev/null
+                  [ "${'$'}pid" = "${'$'}${'$'}" ] || kill -9 "${'$'}pid" 2>/dev/null
                 fi
               done
             done
+            """.trimIndent()
+        }
+        val pathSweep = """
+            self_root=${'$'}(stat -L -c '%d:%i' / 2>/dev/null || true)
+            for p in /proc/[0-9]*; do
+              [ -n "${'$'}self_root" ] || break
+              [ -r "${'$'}p/cmdline" ] || continue
+              cmd=${'$'}(tr '\0' ' ' < "${'$'}p/cmdline" 2>/dev/null)
+              case "${'$'}cmd" in *ETA_DSH_SWEEP*) continue ;; esac
+              second=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 2p)
+              case "${'$'}second" in
+                /usr/local/bin/dsh|*/@deepseek-ai/dsh/bin/*)
+                  pid=${'$'}{p#/proc/}
+                  [ "${'$'}pid" = "${'$'}${'$'}" ] && continue
+                  [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
+                  kill -9 "${'$'}pid" 2>/dev/null
+                  ;;
+              esac
+            done
         """.trimIndent()
-        InstallerShellRunner.run(
-            command = sweep,
+        val sweepResult = InstallerShellRunner.run(
+            command = tagSweep + "\n" + pathSweep,
             timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
         // 同样条件再跑一遍，只打印剩余 pid；输出为空才算停干净。
-        val check = """
+        val tagCheck = if (tags.isEmpty()) {
+            ""
+        } else {
+            """
             for tag in $tagList; do
               for p in /proc/[0-9]*; do
                 [ -r "${'$'}p/environ" ] || continue
                 if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "ETA_DSH_INSTANCE=${'$'}tag"; then
-                  echo "${'$'}{p#/proc/}"
+                  echo "ETA_DSH_LEFT:${'$'}{p#/proc/}"
                 fi
               done
             done
+            """.trimIndent()
+        }
+        val pathCheck = """
+            self_root=${'$'}(stat -L -c '%d:%i' / 2>/dev/null || true)
+            for p in /proc/[0-9]*; do
+              [ -n "${'$'}self_root" ] || break
+              [ -r "${'$'}p/cmdline" ] || continue
+              cmd=${'$'}(tr '\0' ' ' < "${'$'}p/cmdline" 2>/dev/null)
+              case "${'$'}cmd" in *ETA_DSH_SWEEP*) continue ;; esac
+              second=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 2p)
+              case "${'$'}second" in
+                /usr/local/bin/dsh|*/@deepseek-ai/dsh/bin/*)
+                  [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
+                  echo "ETA_DSH_LEFT:${'$'}{p#/proc/}"
+                  ;;
+              esac
+            done
         """.trimIndent()
         val verify = InstallerShellRunner.run(
-            command = check,
+            command = tagCheck + "\n" + pathCheck,
             timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
-        // 输出里可能混入 shell 提示或警告，只认纯数字行，避免把已停干净误判成有残留。
-        val leftover = verify.output.lineSequence().any { it.trim().toIntOrNull() != null }
-        val clean = allStopped && verify.exitCode == 0 && !leftover
+        // 只认带前缀的行：登录 shell 的 /etc/profile 可能往 stdout 打裸数字。
+        val leftoverPids = verify.output.lineSequence()
+            .map { it.trim() }
+            .filter { it.startsWith(LEFT_PREFIX) }
+            .map { it.removePrefix(LEFT_PREFIX) }
+            .toList()
+        val clean = allStopped && verify.exitCode == 0 && leftoverPids.isEmpty()
         if (clean) instanceTag = null
+        AndroidAgentLogger.info(
+            "Dsh action=stop-sweep outcome=${if (clean) "succeeded" else "failed"} " +
+                "tags=${tags.size} sweepExit=${sweepResult.exitCode} verifyExit=${verify.exitCode} " +
+                "leftover=${leftoverPids.size}",
+        )
         clean
     }
 
@@ -256,11 +407,15 @@ internal class DshRuntimeManager(
      *    就建了 `~/.cache/dsh-free-search`），路径枚举不完。所以在删 `.dsh` 之前先从
      *    profile 读出装过哪些插件，删完再按短名扫 XDG 目录。**用户以后装什么插件都不用改代码。**
      */
-    suspend fun uninstall(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun uninstall(): Boolean = mutex.withLock {
+        uninstallLocked()
+    }
+
+    private suspend fun uninstallLocked(): Boolean = withContext(Dispatchers.IO) {
         // 停不干净就不动文件，但要把"还有进程在跑"和"扫尾校验本身失败"区分开：
         // 后者（比如 rootfs 异常、chroot 起不来）并不代表有进程残留，若一律拒绝，
         // 用户会卡在既卸不掉又装不了的状态。只有确实还有存活任务时才阻断。
-        if (!stop() && running()) return@withContext false
+        if (!stopLocked() && running()) return@withContext false
         // 这些路径都在 rootfs 内、属主是 root，App 进程的 File.delete() 删不动，
         // 与安装时写 marker 一样在 Linux 环境内以默认身份执行；逐个写全，不用通配符。
         // 只删 dsh 自己的包目录，不删 @deepseek-ai 这个 scope 目录——它下面可能有别的包。
@@ -268,6 +423,9 @@ internal class DshRuntimeManager(
         // 漏掉哪个，卸载后都会留下一条指向已删目录的断链。
         val paths = listOf(
             "/usr/local/lib/node_modules/@deepseek-ai/dsh",
+            // 早前版本把面板入口插件写进过安装目录（见 DshPanelPlugin 里的清理），
+            // 装上过旧版的机器会留一份，卸载清单里必须带上。
+            "/usr/local/lib/node_modules/dsh-eta-panel",
             "/usr/local/lib/node_modules/pnpm",
             "/usr/local/bin/dsh",
             "/usr/local/bin/pnpm",
@@ -280,10 +438,13 @@ internal class DshRuntimeManager(
             "/root/.local/share/pnpm",
             "/root/.local/state/pnpm",
             "/root/.cache/pnpm",
-            // npm 装 dsh 时写下的包缓存与日志，占安装体积的大头；删掉后 npm 会自行重建。
+            // npm 装 dsh 时写下的包缓存、npx 缓存与日志，占安装体积的大头；删掉后 npm 会自行重建。
             "/root/.npm/_cacache",
             "/root/.npm/_logs",
+            "/root/.npm/_npx",
             "/root/.npm/_update-notifier-last-checked",
+            // npm 给全局目录写的锁文件；包都删了还留着它，外部工具会以为全局安装树完整。
+            "/usr/local/lib/node_modules/.package-lock.json",
             "/${LinuxPackageProfiles.DSH.markerName}",
         )
         // 读插件名要在删 .dsh 之前：删完就没人知道装过什么了。
@@ -294,17 +455,25 @@ internal class DshRuntimeManager(
             // 注意：$(...) 不能整体加单引号，否则就成了字面量、根本不执行。
             append("  plugins=${'$'}(node -e ")
                 .append(shellQuote(PLUGIN_NAMES_SCRIPT))
-                .append(" 2>/dev/null || true)\n")
+                .append(" 2>/dev/null) || { plugins=''; echo ETA_DSH_PLUGIN_READ_FAIL; }\n")
             append("fi\n")
             append("rm -rf ").append(paths.joinToString(" ") { shellQuote(it) }).append('\n')
             // 插件自建的缓存/配置：按短名扫四个 XDG 目录，命中就删。
             // 跳过几个通用名，避免插件恰好与无关工具同名时误删。
             append("for p in ${'$'}plugins; do\n")
-            append("  case \"${'$'}p\" in ''|magpie|pip|uv|jadx|node|npm|pnpm|dsh) continue;; esac\n")
+            // 跳过通用名：插件恰好与这些目录同名时，删掉的是别的程序的数据。
+            // opencode 尤其要挡——它的四类 XDG 目录就在同一层。
+            append(
+                "  case \"${'$'}p\" in ''|magpie|pip|uv|jadx|node|npm|pnpm|dsh|opencode|python|git|gh|claude) " +
+                    "continue;; esac\n",
+            )
             append("  for base in /root/.cache /root/.config /root/.local/share /root/.local/state; do\n")
             append("    rm -rf \"${'$'}base/${'$'}p\"\n")
             append("  done\n")
             append("done\n")
+            // dsh 退出时不清理自己建的 dsh-spill-* 空目录（本文 0.5 记过这条残留），
+            // 名字随机、清单写不死，按前缀兜底删。
+            append("rm -rf /tmp/dsh-spill-*\n")
         }
         val result = InstallerShellRunner.run(
             command = command,
@@ -319,7 +488,8 @@ internal class DshRuntimeManager(
         } else {
             InstallerShellRunner.run(
                 command = "for f in " + paths.joinToString(" ") { shellQuote(it) } +
-                    "; do { [ -e \"${'$'}f\" ] || [ -L \"${'$'}f\" ]; } && echo \"${'$'}f\"; done; exit 0",
+                    "; do { [ -e \"${'$'}f\" ] || [ -L \"${'$'}f\" ]; } && echo \"${'$'}f\"; done; " +
+                    "for d in /tmp/dsh-spill-*; do [ -e \"${'$'}d\" ] && echo \"${'$'}d\"; done; exit 0",
                 timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
                 environment = environment(),
                 linuxRootfsPath = rootfsPath(),
@@ -330,12 +500,22 @@ internal class DshRuntimeManager(
             "Dsh action=uninstall outcome=${if (removed) "succeeded" else "failed"} " +
                 "exitCode=${result.exitCode} remaining=${leftovers.size} outputChars=${result.output.length}",
         )
+        if (result.output.contains("ETA_DSH_PLUGIN_READ_FAIL")) {
+            // 插件缓存是尽力清理；读不到清单说明这一步没做，必须留痕，不然只看到「卸载成功」。
+            AndroidAgentLogger.warn("Dsh action=uninstall-plugins outcome=failed reason=manifest-unreadable")
+        }
         if (removed) instanceTag = null
         removed
     }
 
     companion object {
         private const val TASK_DESCRIPTION = "dsh-runtime"
+
+        /** 启动命令里的 rootfs 身份标记名；停止时据此区分两个发行版。 */
+        private const val ROOTFS_ENV = "ETA_DSH_ROOTFS="
+
+        /** 回读时打印的行前缀；只认它，避免把登录 shell 的裸数字当成残留 pid。 */
+        private const val LEFT_PREFIX = "ETA_DSH_LEFT:"
         /**
          * 等面板地址的上限。首次启动要在容器里初始化 profile（复制模板、解析插件树），
          * 低端机上比之后每次启动慢得多，给足两分钟，避免把"慢"误判成"起不来"。

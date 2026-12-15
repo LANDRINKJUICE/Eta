@@ -15,6 +15,7 @@ internal enum class ManagedLinuxTool {
     UV,
     NODE,
     MAGPIE,
+    OPENCODE,
 }
 
 internal class PinnedLinuxToolInstaller(
@@ -61,6 +62,7 @@ internal class PinnedLinuxToolInstaller(
             ManagedLinuxTool.UV -> uvActivationCommand(artifact, archive, rootfs)
             ManagedLinuxTool.NODE -> nodeActivationCommand(artifact, archive, rootfs)
             ManagedLinuxTool.MAGPIE -> magpieActivationCommand(archive, rootfs)
+            ManagedLinuxTool.OPENCODE -> opencodeActivationCommand(artifact, archive, rootfs)
         }
         val result = InstallerShellRunner.run(
             command = command,
@@ -79,6 +81,9 @@ internal class PinnedLinuxToolInstaller(
         val name = tool.name.lowercase()
         if (tool == ManagedLinuxTool.MAGPIE) {
             return activateRootlessMagpie(archive, rootfs)
+        }
+        if (tool == ManagedLinuxTool.OPENCODE) {
+            return activateRootlessOpenCode(artifact, archive, rootfs)
         }
         val versions = File(rootfs, "opt/eta/$name")
         val target = File(versions, artifact.version)
@@ -100,6 +105,8 @@ internal class PinnedLinuxToolInstaller(
                     java.nio.file.Files.createSymbolicLink(link, java.nio.file.Paths.get("../../../opt/eta/node/${artifact.version}/bin/$command"))
                 }
                 ManagedLinuxTool.MAGPIE -> Unit
+                // 走 activateRootlessOpenCode 的分支，不会落到这里。
+                ManagedLinuxTool.OPENCODE -> Unit
             }
             return true
         } finally {
@@ -152,6 +159,74 @@ internal class PinnedLinuxToolInstaller(
             "${'$'}eta_busybox" chmod 0755 "${'$'}eta_target" || exit 70
         """.trimIndent()
     }
+
+    /**
+     * Opencode 的平台包是 npm tarball，真身只有 `package/bin/opencode` 一个文件
+     * （其余是 sourcemap）。按成员解包，既不落地 60 MB 的无用 map，也不用先解整包再挑。
+     */
+    private fun opencodeActivationCommand(
+        artifact: VerifiedArtifact,
+        archive: File,
+        rootfs: File,
+    ): String {
+        val versionsRoot = File(rootfs, "opt/eta/opencode")
+        val target = File(versionsRoot, artifact.version)
+        val staging = File(rootfs, "opt/eta/opencode.installing")
+        val localBin = File(rootfs, "usr/local/bin")
+        val entry = File(localBin, "opencode")
+        return """
+            ${AndroidBusyBox.discoveryScript()}
+            [ -n "${'$'}eta_busybox" ] || exit 127
+            eta_archive=${shellQuote(archive.absolutePath)}
+            eta_staging=${shellQuote(staging.absolutePath)}
+            eta_target=${shellQuote(target.absolutePath)}
+            "${'$'}eta_busybox" rm -rf "${'$'}eta_staging"
+            "${'$'}eta_busybox" mkdir -p "${'$'}eta_staging" || exit 66
+            "${'$'}eta_busybox" tar -xzf "${'$'}eta_archive" -C "${'$'}eta_staging" package/bin/opencode || exit 67
+            "${'$'}eta_busybox" mkdir -p ${shellQuote(versionsRoot.absolutePath)} ${shellQuote(localBin.absolutePath)} || exit 66
+            "${'$'}eta_busybox" rm -rf "${'$'}eta_target"
+            "${'$'}eta_busybox" mkdir -p "${'$'}eta_target" || exit 66
+            "${'$'}eta_busybox" mv "${'$'}eta_staging/package/bin/opencode" "${'$'}eta_target/opencode" || exit 69
+            "${'$'}eta_busybox" rm -rf "${'$'}eta_staging"
+            "${'$'}eta_busybox" chmod 0755 "${'$'}eta_target/opencode" || exit 70
+            printf %s ${shellQuote(opencodeWrapper(artifact.version))} > ${shellQuote(entry.absolutePath)} || exit 71
+            "${'$'}eta_busybox" chmod 0755 ${shellQuote(entry.absolutePath)} || exit 71
+        """.trimIndent()
+    }
+
+    /** 免 Root 路径与 UV 同形：版本目录落在 opt/eta 下，usr/local/bin 放一个纯文本包装脚本。 */
+    private suspend fun activateRootlessOpenCode(
+        artifact: VerifiedArtifact,
+        archive: File,
+        rootfs: File,
+    ): Boolean {
+        val versions = File(rootfs, "opt/eta/opencode")
+        val target = File(versions, artifact.version)
+        val staging = File(rootfs, "opt/eta/opencode.installing")
+        try {
+            if (staging.exists() && !staging.deleteRecursively()) return false
+            RootlessLinuxInstaller.extract(archive, staging, xz = false)
+            require(versions.mkdirs() || versions.isDirectory)
+            if (target.exists() && !target.deleteRecursively()) return false
+            require(target.mkdirs() || target.isDirectory)
+            val binary = File(staging, "package/bin/opencode")
+            require(binary.isFile)
+            require(binary.copyTo(File(target, "opencode"), overwrite = true).setExecutable(true, false))
+            val localBin = File(rootfs, "usr/local/bin").apply { mkdirs() }
+            val entry = File(localBin, "opencode")
+            entry.delete()
+            entry.writeText(opencodeWrapper(artifact.version))
+            require(entry.setExecutable(true, false))
+            return true
+        } finally {
+            if (staging.exists()) staging.deleteRecursively()
+        }
+    }
+
+    private fun opencodeWrapper(version: String): String = """
+        #!/bin/sh
+        exec /opt/eta/opencode/$version/opencode "${'$'}@"
+    """.trimIndent() + "\n"
 
     private fun uvActivationCommand(
         artifact: VerifiedArtifact,
@@ -230,6 +305,17 @@ internal object PinnedLinuxToolArtifacts {
     private const val MAGPIE_VERSION = "v0.1.4834"
     private const val MAGPIE_RELEASE_BASE_URL = "https://github.com/yetone/magpie-releases/releases/download"
     private const val GITHUB_PROXY_PREFIX = "https://gh-proxy.com/"
+    /**
+     * Opencode 稳定版钉死在这里；Debian 取 glibc 平台包，Alpine 取 musl 平台包。
+     * 换版本时同步改这两个 sha256 与字节数，再 bump `OPENCODE_TOOLS_REVISION`。
+     */
+    private const val OPENCODE_VERSION = "2.5.1"
+    private const val OPENCODE_GLIBC_SHA256 =
+        "c9d41425539eb25d55270ef97ab8ea24275f533d34d2eb08ce7101fb41207b14"
+    private const val OPENCODE_GLIBC_BYTES = 131_421_417L
+    private const val OPENCODE_MUSL_SHA256 =
+        "9e2e606b4a78e98643cc51b160b5d7e78ca656275e8e067b7a37597bd6c8831c"
+    private const val OPENCODE_MUSL_BYTES = 130_342_251L
 
     fun artifactFor(
         tool: ManagedLinuxTool,
@@ -239,6 +325,39 @@ internal object PinnedLinuxToolArtifacts {
         ManagedLinuxTool.UV -> uvArtifact(distribution, abis)
         ManagedLinuxTool.NODE -> nodeArtifact(distribution, abis)
         ManagedLinuxTool.MAGPIE -> magpieArtifact(abis)
+        ManagedLinuxTool.OPENCODE -> opencodeArtifact(distribution, abis)
+    }
+
+    /**
+     * Opencode 的 arm64 平台包分 glibc 与 musl 两种，按发行版挑：
+     * Debian 用 glibc 包，Alpine 用 musl 包。两条都钉了 sha256 与字节数。
+     */
+    private fun opencodeArtifact(
+        distribution: LinuxDistribution,
+        abis: List<String>,
+    ): VerifiedArtifact? = abis.firstNotNullOfOrNull { abi ->
+        when (abi) {
+            "arm64-v8a" -> {
+                val musl = distribution == LinuxDistribution.ALPINE
+                val packageName = if (musl) "@opencode/cli-linux-arm64-musl" else "@opencode/cli-linux-arm64"
+                val fileName = if (musl) {
+                    "cli-linux-arm64-musl-$OPENCODE_VERSION.tgz"
+                } else {
+                    "cli-linux-arm64-$OPENCODE_VERSION.tgz"
+                }
+                val officialUrl = "https://registry.npmjs.org/$packageName/-/$fileName"
+                VerifiedArtifact(
+                    id = if (musl) "opencode-arm64-musl" else "opencode-arm64",
+                    version = OPENCODE_VERSION,
+                    fileName = fileName,
+                    url = officialUrl,
+                    sha256 = if (musl) OPENCODE_MUSL_SHA256 else OPENCODE_GLIBC_SHA256,
+                    sizeBytes = if (musl) OPENCODE_MUSL_BYTES else OPENCODE_GLIBC_BYTES,
+                    preferredUrls = listOf("https://registry.npmmirror.com/$packageName/-/$fileName"),
+                )
+            }
+            else -> null
+        }
     }
 
     private fun uvArtifact(

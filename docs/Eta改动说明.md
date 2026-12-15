@@ -28,7 +28,8 @@
 3. 首次点击弹出运行确认；确认后不再询问
 4. 点击打开：启动 `dsh web --no-open --port 0`，用**系统默认浏览器**打开面板。
    **装完自带面板入口插件，点开免 token 直接进**，不需要手动粘贴地址
-5. 运行中时，Linux 工具页那一行出现「停止」；已安装时出现「卸载」，两者都要二次确认
+5. 已安装时，Linux 工具页那一行出现「卸载」（二次确认）；**停止不在那一页**，
+   改为在会话页菜单项上长按（触觉反馈 → 确认框 → Toast「已停止」），三个面板统一（见 0.8.5）
 
 明确不做：不改 dsh 源码、不在 APK 内打包 dsh、不做 WebView 面板、
 不集成 dsh 的模型 provider、不做开机自启。
@@ -153,6 +154,10 @@ App 重启也能取回）：
 3. **再扫一遍回读确认**，输出为空才算停干净。
 
 没有配置任何标记时（从未启动过）直接返回，不做无意义的全表扫描。
+
+> 2026-12-16 起：扫尾不再只看标记，还会按启动路径补收用户手动起的实例；
+> 并按 rootfs 身份（`ETA_*_ROOTFS` + `/proc/<pid>/root` 的 dev:inode）限定归属，
+> 避免 Alpine 与 Debian 两个 rootfs 之间互相误杀。见变更记录（十七）。
 
 **卸载**：停止不干净直接拒绝动文件。删除下列路径，逐个绝对路径、不用通配符，
 删完回读确认无残留：
@@ -492,6 +497,79 @@ res/values*/strings.xml                         +14×3   三语文案
 ---
 
 ## 11. 变更记录
+
+### 2026-12-16（十七）：Opencode 托管接入 + 停止改为长按
+
+**接入方式**：与 dsh 同构——Opencode 作为纯容器托管的外部程序，Eta 只负责装、停、卸与一个菜单入口，
+不改它一行源码、不集成它的 provider、不替它管凭据。
+
+**版本**：稳定版 `2.5.1`（GitHub `v2.5.1`，2026-12-09）。两个 arm64 平台包都钉了摘要：
+glibc 版 131,421,417 字节 / sha256 `c9d41425…207b14`，musl 版 130,342,251 字节 / sha256 `9e2e606b…6c8831c`，
+所以 Debian 与 Alpine 两个发行版都能装。
+中途试过 npm `dev` 预发布快照（`0.0.0-dev-1461`，只有 glibc 包、无 changelog），已按稳定优先换回。
+
+**装法**：`PinnedLinuxToolInstaller` 直接取 npm 平台包，按成员解出 `package/bin/opencode`
+（包里另有 60 MB 的 sourcemap，不解），落到 `/opt/eta/opencode/<version>/opencode`，
+再写一个两行的 `/usr/local/bin/opencode` 包装脚本。全程不装 Node、不写系统包。
+
+**免输密码直达**：只用它自己的公开接口——启动后从日志读 `server listening on …` 与
+`server password …`，App 侧 `POST /api/pair`（Basic 认证）拿一个 5 分钟、单次的 code，
+浏览器打开 `/auth/connect/<code>`，网页自己换 session token。没有插件、没有改 dsh 那种跨站栅栏。
+换不到 code 时退回裸地址，交给用户手动输密码，不猜。
+
+**停止/卸载是真停真卸**：停止遍历全部守护记录 → 按 `ETA_OPENCODE_INSTANCE` 扫 `/proc` →
+再按命令行第一个参数（`/usr/local/bin/opencode` 或程序根下的可执行）扫一遍，
+用户自己在终端里起的实例也会被停掉；卸载先停干净再删程序根、包装脚本、
+`/root/.opencode` 与四类 XDG 目录，删完逐条回读。
+
+**停止与卸载的加固（同批）**：
+- 三个停止都从「只认实例标记」扩成两段扫：标记（`ETA_DSH_INSTANCE` / `MAGPIE_WEB_KEY` /
+  `ETA_OPENCODE_INSTANCE`）之外，再按启动路径补收用户自己在终端里起的实例；
+  扫尾脚本用 `ETA_DSH_SWEEP` 记号把自己排除，两个 manager 都加了 `$$` 自保护。
+- Magpie 卸载改成 `rm -rf` + 删 `/opt/eta/magpie.installing` + **逐条回读**（原来只看退出码）；
+  dsh 卸载补 `.package-lock.json`、`_npx` 与 dsh 自己不清的 `/tmp/dsh-spill-*`；
+  Opencode 卸载补安装暂存目录与 `/tmp/opencode`。
+- 三个停止都加了 rootfs 归属判定：启动注入 `ETA_*_ROOTFS`，记录按它过滤；
+  按路径补收的进程还要求 `/proc/<pid>/root` 的 dev:inode 与本 rootfs 一致
+  （`stat` 取不到就跳过，宁可不杀也不误杀）。
+- 回读改为只认带前缀的 `ETA_*_LEFT:<pid>`，登录 shell 打出的裸数字不再被当成残留。
+- Opencode 的地址与密码按实例标记缓存进 DataStore：任务日志只留尾部 64 KB，
+  横幅被挤出窗口时不再误判成「实例坏了」而重启。
+- 三个工具都加了 `present()`：半装（安装失败、marker 未写）时界面仍给出「卸载」。
+- 三个 manager 各加一把 `Mutex`：启动 / 停止 / 卸载串行，卸载内部调不锁的 `stopLocked()`；
+  停止先置 `stopRequested` 再抢锁，启动的轮询见到就提前收工，不必等满两分钟。
+- dsh 启动失败的错误码（`MAX_TASKS_REACHED`、`ROOT_REQUIRED` 等）不再被 `as? Started` 吞掉：
+  日志记 `code/message`，Toast 显示「未能启动（CODE）」。
+- 长按停止时若本来没在跑，提示「未在运行」而不是「已停止」。
+
+**交互改动（三个面板统一）**：会话页溢出菜单里 Magpie / Dsh / Opencode 三项
+**点按 = 启动并打开面板，长按 = 停止**：先给一次触觉反馈，弹确认框，停完 Toast「已停止 X」。
+Linux 工具环境页随之去掉三个「停止」按钮，只保留「卸载」。
+Miuix 的 `GlassPopupItem` 内部用 `selectable` 抢手势，外层长按收不到事件，
+所以新增 `EtaPopupItem`：布局与尺寸常量全部取自 `GlassPopupDefaults`，手势换成 `combinedClickable`。
+
+**文件清单**：
+
+```
+新增  agent/terminal/linux/OpenCodeRuntimeManager.kt   启停、面板地址、pairing、扫尾、卸载
+新增  ui/components/EtaPopupItem.kt                    支持长按的菜单项
+新增  ui/app/RuntimePanelEntry.kt                      三个面板入口的枚举（文案 + 图标）
+新增  res/drawable/ic_opencode.xml                     Opencode 单色剪影（圆角方块 + 两根竖条，evenOdd 挖空）
+改动  agent/terminal/linux/PinnedLinuxToolInstaller.kt ManagedLinuxTool.OPENCODE、制品表、两种后端的落盘
+改动  agent/terminal/linux/LinuxPackageProfiles.kt     OPENCODE profile（Alpine 取不到 musl 制品）
+改动  agent/terminal/linux/AlpineEnvironmentPaths.kt   OPENCODE_TOOLS_MARKER / REVISION=1
+改动  data/datastore/SettingsDataStore.kt              opencodeFirstRunConfirmed
+改动  ui/app/AgentAppShell.kt                          菜单参数收敛成 runtimeEntries + 三个回调，接 EtaPopupItem
+改动  ui/app/AgentAppRoot.kt                           Opencode 状态与打开、长按停止、两个确认框、Toast
+改动  ui/screens/terminal/LinuxEnvironmentScreen.kt    Opencode 安装行与卸载；三个「停止」按钮与确认框移除
+改动  res/values*/strings.xml                          18 条 × 3 语；删掉 6 条停止文案
+```
+
+**真机验证项**：装完 Debian + chroot 下 `opencode --version` 为 `2.5.1`；
+点菜单项浏览器直接进面板且不弹密码；长按同项 → 触觉反馈 → 确认 → Toast「已停止」且 `/proc` 无残留；
+卸载后 9 条路径零残留。
+
+---
 
 ### 2026-12-15（十六）：会话预设 v6 —— 2026 破甲骨架、判据去词表化、数据自愈
 
@@ -2135,3 +2213,58 @@ Node 26.13.1 已满足其 `engines`（`^24.22.3 || >=26.13.1`），不需要再�
 
 **真机验证项**：升级后第一次打开面板应仍免 token 进入（插件幂等补齐）；
 终端、子进程能力正常（原生模块）；插件列表里 `dsh-eta-panel` 仍在。
+
+
+---
+
+## 0.8 Opencode 托管接入（`feat/opencode-runtime`）
+
+与 0.1–0.7 的 dsh 同构：外部程序、容器托管、只做装停卸与一个入口。
+
+### 0.8.1 版本与制品
+
+- 版本：稳定版 `2.5.1`，npm 平台包按发行版挑：Debian 用 `@opencode/cli-linux-arm64`（glibc），
+  Alpine 用 `@opencode/cli-linux-arm64-musl`（musl）。
+- 制品：glibc `cli-linux-arm64-2.5.1.tgz` 131,421,417 字节 /
+  sha256 `c9d41425539eb25d55270ef97ab8ea24275f533d34d2eb08ce7101fb41207b14`；
+  musl `cli-linux-arm64-musl-2.5.1.tgz` 130,342,251 字节 /
+  sha256 `9e2e606b4a78e98643cc51b160b5d7e78ca656275e8e067b7a37597bd6c8831c`。
+- 包内真身只有 `package/bin/opencode`（约 285 MB，Bun 编译），其余是 sourcemap；解包时按成员取，别整包解。
+- `dev` 预发布快照只有 glibc 包、没有 changelog，试过之后按稳定优先换回。
+
+### 0.8.2 落盘
+
+```
+/opt/eta/opencode/<version>/opencode     真身（两种后端同一个位置）
+/usr/local/bin/opencode                  两行包装脚本（真文件，不是软链）
+/.eta-opencode-tools-ready               完成标记：profile=2 / version=<ver>
+```
+
+标记只认普通文件，`installed()` 不去 `exists()` 包装脚本——SELinux 下 app 解不开 app_data_file 软链。
+
+### 0.8.3 启动与面板
+
+```
+HOME=/root ETA_OPENCODE_INSTANCE=<uuid> exec /usr/local/bin/opencode serve --hostname 127.0.0.1 --port 0
+```
+
+- 行为保持上游默认：不注入 `OPENCODE_SERVER_PASSWORD`，它自己打随机密码，Eta 从日志读。
+- 地址与密码都从**本次任务的日志**里取，App 重启后仍能复用同一实例，不重启正在用的面板。
+- 免登录：`POST /api/pair`（Basic `opencode:<密码>`）→ code → 浏览器开
+  `/auth/connect/<code>` → 302 到 `/#pair=<code>` → 网页换 token。code 单次、5 分钟，
+  所以每次点开都现换，不复用旧 URL。
+- 显式传 `--hostname 127.0.0.1`：用户配置里若写了 `0.0.0.0` 会被配置覆盖，等于暴露到局域网。
+
+### 0.8.4 停止与卸载
+
+停止三步，缺一不可：遍历全部记录逐条停（宽限 10s）→ 按 `ETA_OPENCODE_INSTANCE` 扫 `/proc` →
+按命令行第一个参数再扫一遍（覆盖用户自己起的实例）→ 再扫一遍回读，输出为空才算干净。
+扫尾脚本排除自身与 `$$`，只认可执行路径，不按关键字模糊匹配。
+
+卸载：停不干净不动文件；删 9 条绝对路径（程序根、包装脚本、`/root/.opencode`、四类 XDG 目录、标记），
+删完逐条回读。自更新保持上游默认，它可能把程序换到别的版本目录，所以按**整个程序根**删。
+
+### 0.8.5 交互
+
+三个面板（Magpie / Dsh / Opencode）统一：**点按 = 启动并打开，长按 = 停止**。
+长按先触觉反馈，再弹确认，停完 Toast「已停止 X」；Linux 工具页只留卸载。

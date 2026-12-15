@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
+import io.github.mangi.eta.ui.components.EtaPopupItem
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.TtsProvider
 import io.github.mangi.eta.data.repository.SpeechSettingsRepository
@@ -104,12 +105,10 @@ internal fun AgentAppShell(
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
-    magpieInstalled: Boolean,
-    onOpenMagpie: () -> Unit,
-    onRefreshMagpieState: () -> Unit,
-    dshInstalled: Boolean,
-    onOpenDsh: () -> Unit,
-    onRefreshDshState: () -> Unit,
+    runtimeEntries: Set<RuntimePanelEntry>,
+    onOpenRuntime: (RuntimePanelEntry) -> Unit,
+    onStopRuntime: (RuntimePanelEntry) -> Unit,
+    onRefreshRuntimeEntries: () -> Unit,
     onSelectConversation: (String) -> Unit,
     onConversationTogglePin: (ConversationSummaryUi) -> Unit,
     onConversationRename: (ConversationSummaryUi) -> Unit,
@@ -153,12 +152,10 @@ internal fun AgentAppShell(
                         onNewConversation = onNewConversation,
                         onOpenTerminal = onOpenTerminal,
                         onOpenBrowser = onOpenBrowser,
-                        magpieInstalled = magpieInstalled,
-                        onOpenMagpie = onOpenMagpie,
-                        onRefreshMagpieState = onRefreshMagpieState,
-                        dshInstalled = dshInstalled,
-                        onOpenDsh = onOpenDsh,
-                        onRefreshDshState = onRefreshDshState,
+                        runtimeEntries = runtimeEntries,
+                        onOpenRuntime = onOpenRuntime,
+                        onStopRuntime = onStopRuntime,
+                        onRefreshRuntimeEntries = onRefreshRuntimeEntries,
                         homeTitle = homeTitle,
                         homeCharacter = homeCharacter,
                         homeModelPickerState = homeModelPickerState,
@@ -239,12 +236,10 @@ private fun AgentTopBar(
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
-    magpieInstalled: Boolean,
-    onOpenMagpie: () -> Unit,
-    onRefreshMagpieState: () -> Unit,
-    dshInstalled: Boolean,
-    onOpenDsh: () -> Unit,
-    onRefreshDshState: () -> Unit,
+    runtimeEntries: Set<RuntimePanelEntry>,
+    onOpenRuntime: (RuntimePanelEntry) -> Unit,
+    onStopRuntime: (RuntimePanelEntry) -> Unit,
+    onRefreshRuntimeEntries: () -> Unit,
     homeTitle: String?,
     homeCharacter: RoleplayChatUi?,
     homeModelPickerState: AgentModelPickerUiState?,
@@ -261,12 +256,10 @@ private fun AgentTopBar(
             onNewConversation = onNewConversation,
             onOpenTerminal = onOpenTerminal,
             onOpenBrowser = onOpenBrowser,
-            magpieInstalled = magpieInstalled,
-            onOpenMagpie = onOpenMagpie,
-            onRefreshMagpieState = onRefreshMagpieState,
-            dshInstalled = dshInstalled,
-            onOpenDsh = onOpenDsh,
-            onRefreshDshState = onRefreshDshState,
+            runtimeEntries = runtimeEntries,
+            onOpenRuntime = onOpenRuntime,
+            onStopRuntime = onStopRuntime,
+            onRefreshRuntimeEntries = onRefreshRuntimeEntries,
         ) {
             AgentTopBarChatHeader(
                 conversationTitle = homeTitle,
@@ -298,12 +291,10 @@ private fun HomeTopBar(
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
-    magpieInstalled: Boolean,
-    onOpenMagpie: () -> Unit,
-    onRefreshMagpieState: () -> Unit,
-    dshInstalled: Boolean,
-    onOpenDsh: () -> Unit,
-    onRefreshDshState: () -> Unit,
+    runtimeEntries: Set<RuntimePanelEntry>,
+    onOpenRuntime: (RuntimePanelEntry) -> Unit,
+    onStopRuntime: (RuntimePanelEntry) -> Unit,
+    onRefreshRuntimeEntries: () -> Unit,
     centerContent: @Composable () -> Unit,
 ) {
     val surfaceColor = MiuixTheme.colorScheme.surface
@@ -372,12 +363,10 @@ private fun HomeTopBar(
                 onNewConversation = onNewConversation,
                 onOpenTerminal = onOpenTerminal,
                 onOpenBrowser = onOpenBrowser,
-                magpieInstalled = magpieInstalled,
-                onOpenMagpie = onOpenMagpie,
-                onRefreshMagpieState = onRefreshMagpieState,
-                dshInstalled = dshInstalled,
-                onOpenDsh = onOpenDsh,
-                onRefreshDshState = onRefreshDshState,
+                runtimeEntries = runtimeEntries,
+                onOpenRuntime = onOpenRuntime,
+                onStopRuntime = onStopRuntime,
+                onRefreshRuntimeEntries = onRefreshRuntimeEntries,
             )
         }
     }
@@ -390,12 +379,10 @@ private fun TopBarOverflowMenu(
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
-    magpieInstalled: Boolean,
-    onOpenMagpie: () -> Unit,
-    onRefreshMagpieState: () -> Unit,
-    dshInstalled: Boolean,
-    onOpenDsh: () -> Unit,
-    onRefreshDshState: () -> Unit,
+    runtimeEntries: Set<RuntimePanelEntry>,
+    onOpenRuntime: (RuntimePanelEntry) -> Unit,
+    onStopRuntime: (RuntimePanelEntry) -> Unit,
+    onRefreshRuntimeEntries: () -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
     LaunchedEffect(isCurrentRoute) {
@@ -409,8 +396,6 @@ private fun TopBarOverflowMenu(
     val newConversationText = stringResource(R.string.action_new_conversation)
     val openTerminalText = stringResource(R.string.action_open_terminal)
     val openBrowserText = stringResource(R.string.action_open_browser)
-    val openMagpieText = stringResource(R.string.action_open_magpie)
-    val openDshText = stringResource(R.string.action_open_dsh)
     val autoReadText = stringResource(
         if (autoReadEnabled) R.string.speech_disable_auto_read else R.string.speech_enable_auto_read,
     )
@@ -419,8 +404,7 @@ private fun TopBarOverflowMenu(
     GlassIconButton(
         onClick = {
             // 展开前重新探测安装状态：在别处装好或卸载后，菜单项要立刻反映真实情况。
-            onRefreshMagpieState()
-            onRefreshDshState()
+            onRefreshRuntimeEntries()
             showMenu = true
         },
         backdrop = backdrop,
@@ -472,23 +456,19 @@ private fun TopBarOverflowMenu(
                         onOpenTerminal()
                     },
                 )
-                if (magpieInstalled) {
-                    GlassPopupItem(
-                        text = openMagpieText,
-                        icon = ImageVector.vectorResource(R.drawable.ic_magpie),
+                // 三个外部程序面板共用一套交互：点开 = 启动并打开，长按 = 停下来。
+                RuntimePanelEntry.entries.forEach { entry ->
+                    if (entry !in runtimeEntries) return@forEach
+                    EtaPopupItem(
+                        text = stringResource(entry.labelRes),
+                        icon = ImageVector.vectorResource(entry.iconRes),
                         onClick = {
                             showMenu = false
-                            onOpenMagpie()
+                            onOpenRuntime(entry)
                         },
-                    )
-                }
-                if (dshInstalled) {
-                    GlassPopupItem(
-                        text = openDshText,
-                        icon = ImageVector.vectorResource(R.drawable.ic_dsh),
-                        onClick = {
+                        onLongClick = {
                             showMenu = false
-                            onOpenDsh()
+                            onStopRuntime(entry)
                         },
                     )
                 }

@@ -32,6 +32,7 @@ import io.github.mangi.eta.agent.terminal.linux.DebianInstallProgress
 import io.github.mangi.eta.agent.terminal.linux.DebianInstallResult
 import io.github.mangi.eta.agent.terminal.linux.DebianInstallStage
 import io.github.mangi.eta.agent.terminal.linux.DshRuntimeManager
+import io.github.mangi.eta.agent.terminal.linux.OpenCodeRuntimeManager
 import io.github.mangi.eta.agent.terminal.linux.LinuxApkAnalysisInstaller
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.LinuxExecutionBackend
@@ -70,6 +71,7 @@ private enum class InstallTarget {
     SSH,
     MAGPIE,
     DSH,
+    OPENCODE,
 }
 
 private data class PackageProfileUi(
@@ -120,6 +122,13 @@ private val packageProfileUis = listOf(
         summaryRes = R.string.linux_dsh_tools_summary,
         readyRes = R.string.linux_dsh_tools_ready,
     ),
+    PackageProfileUi(
+        target = InstallTarget.OPENCODE,
+        profile = LinuxPackageProfiles.OPENCODE,
+        titleRes = R.string.linux_opencode_tools,
+        summaryRes = R.string.linux_opencode_tools_summary,
+        readyRes = R.string.linux_opencode_tools_ready,
+    ),
 )
 
 @Composable
@@ -159,42 +168,47 @@ internal fun LinuxEnvironmentScreen(
     }
     var status by remember(installer) { mutableStateOf(installer.status()) }
     var debianStatus by remember(debianInstaller) { mutableStateOf(debianInstaller.status()) }
-    // Magpie 的启停与卸载只在本页操作，状态在这里单独跟踪。
+    // 三个外部程序面板的**卸载**在本页操作；停止统一挪到会话页菜单项的长按上。
     // backend 变化由 manager 内部的 rootfs provider 动态处理，不必重建实例。
     val magpieManager = remember(appContext, selectedDistribution) {
         MagpieGatewayManager(appContext, selectedDistribution)
     }
-    // 切换发行版或 backend 都会换 rootfs，运行状态需要按新环境重新判断。
-    var magpieRunning by remember(selectedDistribution, backend) { mutableStateOf(false) }
     var magpieBusy by remember { mutableStateOf(false) }
-    var magpieStopConfirm by remember { mutableStateOf(false) }
     var magpieUninstallConfirm by remember { mutableStateOf(false) }
 
-    /** 探测网关是否在跑。首次进入、安装完成、启停与卸载后都走这里。 */
-    suspend fun refreshMagpieRunning() {
-        magpieRunning = magpieManager.running() || magpieManager.reachable()
-    }
-
-    LaunchedEffect(magpieManager, backend) {
-        refreshMagpieRunning()
-    }
-
-    // dsh 与 Magpie 一样只在本页启停与卸载，状态单独跟踪。
+    // dsh 与 Magpie 一样只在本页卸载；停止不在这里，交给会话页菜单项的长按。
     val dshManager = remember(appContext, selectedDistribution) {
         DshRuntimeManager(appContext, selectedDistribution)
     }
-    var dshRunning by remember(selectedDistribution, backend) { mutableStateOf(false) }
     var dshBusy by remember { mutableStateOf(false) }
-    var dshStopConfirm by remember { mutableStateOf(false) }
     var dshUninstallConfirm by remember { mutableStateOf(false) }
 
-    /** 探测 dsh 面板是否在跑；它没有固定端口，以守护任务是否存活为准。 */
-    suspend fun refreshDshRunning() {
-        dshRunning = dshManager.running()
+    val openCodeManager = remember(appContext, selectedDistribution) {
+        OpenCodeRuntimeManager(appContext, selectedDistribution)
+    }
+    var openCodeBusy by remember { mutableStateOf(false) }
+    var openCodeUninstallConfirm by remember { mutableStateOf(false) }
+
+    /**
+     * 磁盘上还留着东西的程序（含安装失败留下的半装状态）。
+     *
+     * 只按 marker 判断「已安装」会让半装的残留既没有入口、也没有卸载按钮；
+     * 这里按管理器实查的磁盘痕迹决定是否给出「卸载」。
+     */
+    var runtimeRemovable by remember(selectedDistribution, backend) {
+        mutableStateOf(emptySet<InstallTarget>())
     }
 
-    LaunchedEffect(dshManager, backend) {
-        refreshDshRunning()
+    suspend fun refreshRuntimeRemovable() {
+        runtimeRemovable = buildSet {
+            if (magpieManager.present()) add(InstallTarget.MAGPIE)
+            if (dshManager.present()) add(InstallTarget.DSH)
+            if (openCodeManager.present()) add(InstallTarget.OPENCODE)
+        }
+    }
+
+    LaunchedEffect(magpieManager, dshManager, openCodeManager, backend) {
+        refreshRuntimeRemovable()
     }
     var busyTarget by remember { mutableStateOf<InstallTarget?>(null) }
     var progress by remember { mutableStateOf<AlpineInstallProgress?>(null) }
@@ -452,18 +466,23 @@ internal fun LinuxEnvironmentScreen(
                                     ) {
                                         // 重新安装后需要再做一次运行授权。
                                         SettingsDataStore.setMagpieFirstRunConfirmed(false)
-                                        refreshMagpieRunning()
                                     }
                                     if (profileUi.target == InstallTarget.DSH &&
                                         profileReady[InstallTarget.DSH] == true
                                     ) {
                                         // 重新安装后需要再做一次运行授权。
                                         SettingsDataStore.setDshFirstRunConfirmed(false)
-                                        refreshDshRunning()
+                                    }
+                                    if (profileUi.target == InstallTarget.OPENCODE &&
+                                        profileReady[InstallTarget.OPENCODE] == true
+                                    ) {
+                                        // 重新安装后需要再做一次运行授权。
+                                        SettingsDataStore.setOpenCodeFirstRunConfirmed(false)
                                     }
                                     profileProgressSummary = null
                                     busyTarget = null
                                     resultMessage = result.toMessage(context, profileTitle)
+                                    refreshRuntimeRemovable()
                                 }
                             }
                         }
@@ -471,18 +490,10 @@ internal fun LinuxEnvironmentScreen(
                             title = rowTitle,
                             summary = rowSummary,
                             endActions = {
-                                // Magpie 已安装时额外提供停止与卸载；其余工具保持原样。
-                                if (profileUi.target == InstallTarget.MAGPIE && ready) {
-                                    if (magpieRunning) {
-                                        TextButton(
-                                            text = stringResource(R.string.magpie_stop),
-                                            enabled = !magpieBusy,
-                                            minWidth = 0.dp,
-                                            minHeight = 32.dp,
-                                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            onClick = { if (!magpieBusy) magpieStopConfirm = true },
-                                        )
-                                    }
+                                // 已安装的面板程序只在这里保留「卸载」；停止改成长按会话页菜单项。
+                                if (profileUi.target == InstallTarget.MAGPIE &&
+                                    (ready || InstallTarget.MAGPIE in runtimeRemovable)
+                                ) {
                                     TextButton(
                                         text = stringResource(R.string.magpie_uninstall),
                                         enabled = !magpieBusy,
@@ -492,18 +503,9 @@ internal fun LinuxEnvironmentScreen(
                                         onClick = { if (!magpieBusy) magpieUninstallConfirm = true },
                                     )
                                 }
-                                // dsh 已安装时同样提供停止与卸载，走各自的二次确认。
-                                if (profileUi.target == InstallTarget.DSH && ready) {
-                                    if (dshRunning) {
-                                        TextButton(
-                                            text = stringResource(R.string.dsh_stop),
-                                            enabled = !dshBusy,
-                                            minWidth = 0.dp,
-                                            minHeight = 32.dp,
-                                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            onClick = { if (!dshBusy) dshStopConfirm = true },
-                                        )
-                                    }
+                                if (profileUi.target == InstallTarget.DSH &&
+                                    (ready || InstallTarget.DSH in runtimeRemovable)
+                                ) {
                                     TextButton(
                                         text = stringResource(R.string.dsh_uninstall),
                                         enabled = !dshBusy,
@@ -511,6 +513,18 @@ internal fun LinuxEnvironmentScreen(
                                         minHeight = 32.dp,
                                         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                         onClick = { if (!dshBusy) dshUninstallConfirm = true },
+                                    )
+                                }
+                                if (profileUi.target == InstallTarget.OPENCODE &&
+                                    (ready || InstallTarget.OPENCODE in runtimeRemovable)
+                                ) {
+                                    TextButton(
+                                        text = stringResource(R.string.open_code_uninstall),
+                                        enabled = !openCodeBusy,
+                                        minWidth = 0.dp,
+                                        minHeight = 32.dp,
+                                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        onClick = { if (!openCodeBusy) openCodeUninstallConfirm = true },
                                     )
                                 }
                                 TextButton(
@@ -590,69 +604,15 @@ internal fun LinuxEnvironmentScreen(
                 coroutineScope.launch {
                     try {
                         val removed = magpieManager.uninstall()
-                        refreshMagpieRunning()
                         profileReady = profileReady +
                             (InstallTarget.MAGPIE to profileInstallers.getValue(InstallTarget.MAGPIE).isReady())
+                        refreshRuntimeRemovable()
                         resultMessage = context.getString(
                             if (removed) R.string.magpie_uninstalled else R.string.magpie_uninstall_failed,
                         )
                     } finally {
                         // 异常也要解锁，否则按钮会一直灰着。
                         magpieBusy = false
-                    }
-                }
-            },
-        )
-    }
-
-    // 停止网关会中断正在使用的面板，先让用户确认。
-    GlassDialog(
-        show = magpieStopConfirm,
-        backdrop = currentGlassOverlayBackdrop(),
-        title = stringResource(R.string.magpie_stop_confirm_title),
-        summary = stringResource(R.string.magpie_stop_confirm_message),
-        onDismissRequest = { magpieStopConfirm = false },
-    ) {
-        DialogActions(
-            confirmText = stringResource(R.string.magpie_stop),
-            onCancel = { magpieStopConfirm = false },
-            onConfirm = {
-                magpieStopConfirm = false
-                magpieBusy = true
-                coroutineScope.launch {
-                    try {
-                        magpieManager.stop()
-                        refreshMagpieRunning()
-                    } finally {
-                        // 异常也要解锁，否则按钮会一直灰着。
-                        magpieBusy = false
-                    }
-                }
-            },
-        )
-    }
-
-    // 停止 dsh 会关掉正在使用的网页面板，先让用户确认。
-    GlassDialog(
-        show = dshStopConfirm,
-        backdrop = currentGlassOverlayBackdrop(),
-        title = stringResource(R.string.dsh_stop_confirm_title),
-        summary = stringResource(R.string.dsh_stop_confirm_message),
-        onDismissRequest = { dshStopConfirm = false },
-    ) {
-        DialogActions(
-            confirmText = stringResource(R.string.dsh_stop),
-            onCancel = { dshStopConfirm = false },
-            onConfirm = {
-                dshStopConfirm = false
-                dshBusy = true
-                coroutineScope.launch {
-                    try {
-                        dshManager.stop()
-                        refreshDshRunning()
-                    } finally {
-                        // 异常也要解锁，否则按钮会一直灰着。
-                        dshBusy = false
                     }
                 }
             },
@@ -678,9 +638,9 @@ internal fun LinuxEnvironmentScreen(
                     try {
                         val removed = dshManager.uninstall()
                         if (removed) SettingsDataStore.setDshFirstRunConfirmed(false)
-                        refreshDshRunning()
                         profileReady = profileReady +
                             (InstallTarget.DSH to profileInstallers.getValue(InstallTarget.DSH).isReady())
+                        refreshRuntimeRemovable()
                         Toast.makeText(
                             context,
                             if (removed) {
@@ -696,6 +656,49 @@ internal fun LinuxEnvironmentScreen(
                     } finally {
                         // 异常也要解锁，否则按钮会一直灰着。
                         dshBusy = false
+                    }
+                }
+            },
+        )
+    }
+
+    // 卸载 Opencode 会删掉程序与会话数据，属于不可撤销操作，先让用户确认。
+    GlassDialog(
+        show = openCodeUninstallConfirm,
+        backdrop = currentGlassOverlayBackdrop(),
+        title = stringResource(R.string.open_code_uninstall_confirm_title),
+        summary = stringResource(R.string.open_code_uninstall_confirm_message),
+        onDismissRequest = { openCodeUninstallConfirm = false },
+    ) {
+        DialogActions(
+            confirmText = stringResource(R.string.open_code_uninstall),
+            destructive = true,
+            onCancel = { openCodeUninstallConfirm = false },
+            onConfirm = {
+                openCodeUninstallConfirm = false
+                openCodeBusy = true
+                coroutineScope.launch {
+                    try {
+                        val removed = openCodeManager.uninstall()
+                        if (removed) SettingsDataStore.setOpenCodeFirstRunConfirmed(false)
+                        profileReady = profileReady +
+                            (InstallTarget.OPENCODE to profileInstallers.getValue(InstallTarget.OPENCODE).isReady())
+                        refreshRuntimeRemovable()
+                        Toast.makeText(
+                            context,
+                            if (removed) {
+                                context.getString(R.string.action_done)
+                            } else {
+                                context.getString(
+                                    R.string.linux_profile_stage_failed,
+                                    context.getString(R.string.linux_opencode_tools),
+                                )
+                            },
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } finally {
+                        // 异常也要解锁，否则按钮会一直灰着。
+                        openCodeBusy = false
                     }
                 }
             },

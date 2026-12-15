@@ -62,7 +62,6 @@
   <string name="magpie_run_confirm_title">Run the Magpie gateway?</string>
   <string name="magpie_run_confirm_message">Magpie will run in the background inside Linux on 127.0.0.1:3425, and stays running until you close it.</string>
   <string name="magpie_run">Run</string>
-  <string name="magpie_stop">Stop</string>
   <string name="magpie_not_running">Magpie did not start. Check the Linux environment and try again.</string>
   <string name="magpie_uninstall">Uninstall</string>
   <string name="magpie_uninstalled">Magpie uninstalled</string>
@@ -74,10 +73,7 @@
   <string name="linux_dsh_tools">DeepSeek Harness</string>
   <string name="linux_dsh_tools_summary">Install DeepSeek Harness (dsh) into the Linux environment together with pnpm; open its web panel from the chat menu</string>
   <string name="linux_dsh_tools_ready">DeepSeek Harness is installed; open its web panel from the chat menu</string>
-  <string name="dsh_stop">Stop</string>
   <string name="dsh_uninstall">Uninstall</string>
-  <string name="dsh_stop_confirm_title">Stop DeepSeek Harness?</string>
-  <string name="dsh_stop_confirm_message">The running dsh web panel will be stopped. You can start it again from the chat menu.</string>
   <string name="dsh_uninstall_confirm_title">Uninstall DeepSeek Harness?</string>
   <string name="dsh_uninstall_confirm_message">The dsh process will be stopped and its program, data and pnpm will be deleted. This cannot be undone.</string>
   <string name="dsh_run_confirm_title">Open DeepSeek Harness?</string>
@@ -85,8 +81,26 @@
   <string name="dsh_run">Open</string>
   <string name="dsh_not_running">DeepSeek Harness did not start. Check the Linux environment and try again.</string>
   <string name="dsh_not_installed">DeepSeek Harness is not installed. Install it from Linux tools first.</string>
-  <string name="magpie_stop_confirm_title">Stop the Magpie gateway?</string>
-  <string name="magpie_stop_confirm_message">The running Magpie gateway will be stopped. You can start it again from the chat menu.</string>
+  <string name="action_open_opencode">Open Opencode</string>
+  <string name="linux_opencode_tools">Opencode</string>
+  <string name="linux_opencode_tools_summary">Install Opencode into the Linux environment (about 300 MB); open its web panel from the chat menu</string>
+  <string name="linux_opencode_tools_ready">Opencode is installed; open its web panel from the chat menu</string>
+  <string name="linux_opencode_install_hint">Installing Opencode. The first install downloads about 130 MB and may take a few minutes; do not leave this page.</string>
+  <string name="open_code_run_confirm_title">Open Opencode?</string>
+  <string name="open_code_run_confirm_message">Opencode will start its web panel inside Linux and open it in your browser.</string>
+  <string name="open_code_run">Open</string>
+  <string name="open_code_not_running">Opencode did not start. Check the Linux environment and try again.</string>
+  <string name="open_code_not_installed">Opencode is not installed. Install it from Linux tools first.</string>
+  <string name="open_code_uninstall">Uninstall</string>
+  <string name="open_code_uninstall_confirm_title">Uninstall Opencode?</string>
+  <string name="open_code_uninstall_confirm_message">The Opencode process will be stopped and its program, sessions and configuration will be deleted. This cannot be undone.</string>
+  <string name="runtime_stop_confirm_title">Stop %1$s?</string>
+  <string name="runtime_stop_confirm_message">%1$s will be stopped and its web panel will close. You can open it again from this menu.</string>
+  <string name="runtime_stop_confirm_action">Stop</string>
+  <string name="dsh_not_running_reason">DeepSeek Harness failed to start (%1$s). Check the Linux environment and try again.</string>
+  <string name="runtime_not_running">%1$s is not running</string>
+  <string name="runtime_stopped">Stopped %1$s</string>
+  <string name="runtime_stop_failed">Stopping %1$s failed, try again</string>
   <string name="route_tools">Tools</string>
   <string name="route_skills" translatable="false">Skills</string>
   <string name="route_permissions">Permissions</string>

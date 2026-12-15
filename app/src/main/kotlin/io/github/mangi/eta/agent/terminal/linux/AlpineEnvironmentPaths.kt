@@ -14,6 +14,7 @@ internal object AlpineEnvironmentPaths {
     const val SSH_TOOLS_MARKER = ".eta-ssh-tools-ready"
     const val MAGPIE_GATEWAY_MARKER = ".eta-magpie-gateway-ready"
     const val DSH_TOOLS_MARKER = ".eta-dsh-tools-ready"
+    const val OPENCODE_TOOLS_MARKER = ".eta-opencode-tools-ready"
     const val TOOLSET_REVISION = 1
     const val APK_ANALYSIS_REVISION = 1
     const val PYTHON_TOOLS_REVISION = 1
@@ -25,6 +26,8 @@ internal object AlpineEnvironmentPaths {
     // revision 3：dsh 从 0.2.3-alpha.3 升到 0.3.0-rc.1（Node 26.13.1 仍满足其 engines 要求）。
     // 已就绪环境需要重走安装才会换到新版本；升级不会冲掉 /root/.dsh 里的面板插件。
     const val DSH_TOOLS_REVISION = 3
+    // revision 2：预发布快照换成稳定版 2.5.1（两个 libc 都有平台包），已装用户重走安装。
+    const val OPENCODE_TOOLS_REVISION = 2
 
     fun environmentDir(context: Context): File =
         LinuxEnvironmentPaths.environmentDir(context, LinuxDistribution.ALPINE)

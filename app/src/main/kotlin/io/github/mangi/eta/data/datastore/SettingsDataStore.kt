@@ -166,6 +166,10 @@ internal object SettingsDataStore {
     private val MAGPIE_FIRST_RUN_CONFIRMED = booleanPreferencesKey("magpie_first_run_confirmed")
     private val MAGPIE_PANEL_KEY = stringPreferencesKey("magpie_panel_key")
     private val DSH_FIRST_RUN_CONFIRMED = booleanPreferencesKey("dsh_first_run_confirmed")
+    private val OPEN_CODE_FIRST_RUN_CONFIRMED = booleanPreferencesKey("opencode_first_run_confirmed")
+    private val OPENCODE_PANEL_TAG = stringPreferencesKey("opencode_panel_tag")
+    private val OPENCODE_PANEL_URL = stringPreferencesKey("opencode_panel_url")
+    private val OPENCODE_PANEL_PASSWORD = stringPreferencesKey("opencode_panel_password")
     private val APPEARANCE_THEME_MODE = stringPreferencesKey("appearance_theme_mode")
     private val APPEARANCE_MONET_ENABLED = booleanPreferencesKey("appearance_monet_enabled")
     private val APPEARANCE_PALETTE_STYLE = stringPreferencesKey("appearance_palette_style")
@@ -321,6 +325,60 @@ internal object SettingsDataStore {
         ensureInitialized()
         dataStore.edit { preferences ->
             if (confirmed) preferences[DSH_FIRST_RUN_CONFIRMED] = true else preferences.remove(DSH_FIRST_RUN_CONFIRMED)
+        }
+    }
+
+    /** Opencode 网页面板是否已完成首次运行授权；安装与卸载时都会重置为未确认。 */
+    suspend fun openCodeFirstRunConfirmed(): Boolean {
+        ensureInitialized()
+        return dataStore.data.catch { cause ->
+            if (cause is IOException) emit(emptyPreferences()) else throw cause
+        }.map { it[OPEN_CODE_FIRST_RUN_CONFIRMED] ?: false }.first()
+    }
+
+    suspend fun setOpenCodeFirstRunConfirmed(confirmed: Boolean) {
+        ensureInitialized()
+        dataStore.edit { preferences ->
+            if (confirmed) preferences[OPEN_CODE_FIRST_RUN_CONFIRMED] = true else preferences.remove(OPEN_CODE_FIRST_RUN_CONFIRMED)
+        }
+    }
+
+    /**
+     * 上一次成功启动的 Opencode 面板地址与密码，第一项是启动时注入的实例标记。
+     *
+     * 不能只靠日志：任务日志只留尾部 64 KB，面板横幅跑久了会被挤出窗口，
+     * 每次都读不到就会被误判成「实例坏了」而重启，等于把用户正在用的会话掐掉。
+     * 标记对不上（换了实例）时由调用方回落到日志。密码只存在本机 DataStore，不进日志。
+     */
+    suspend fun openCodePanel(): Triple<String, String, String?>? {
+        ensureInitialized()
+        val preferences = dataStore.data.catch { cause ->
+            if (cause is IOException) emit(emptyPreferences()) else throw cause
+        }.first()
+        val tag = preferences[OPENCODE_PANEL_TAG] ?: return null
+        val url = preferences[OPENCODE_PANEL_URL] ?: return null
+        return Triple(tag, url, preferences[OPENCODE_PANEL_PASSWORD])
+    }
+
+    suspend fun setOpenCodePanel(tag: String, url: String, password: String?) {
+        ensureInitialized()
+        dataStore.edit { preferences ->
+            preferences[OPENCODE_PANEL_TAG] = tag
+            preferences[OPENCODE_PANEL_URL] = url
+            if (password != null) {
+                preferences[OPENCODE_PANEL_PASSWORD] = password
+            } else {
+                preferences.remove(OPENCODE_PANEL_PASSWORD)
+            }
+        }
+    }
+
+    suspend fun clearOpenCodePanel() {
+        ensureInitialized()
+        dataStore.edit { preferences ->
+            preferences.remove(OPENCODE_PANEL_TAG)
+            preferences.remove(OPENCODE_PANEL_URL)
+            preferences.remove(OPENCODE_PANEL_PASSWORD)
         }
     }
 

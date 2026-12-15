@@ -53,6 +53,7 @@ import io.github.mangi.eta.ui.screens.scheduled.ScheduledTaskEditorScreen
 import io.github.mangi.eta.ui.screens.scheduled.ScheduledTasksScreen
 import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.agent.terminal.linux.DshRuntimeManager
+import io.github.mangi.eta.agent.terminal.linux.OpenCodeRuntimeManager
 import io.github.mangi.eta.agent.terminal.linux.MagpieGatewayManager
 import io.github.mangi.eta.data.datastore.SettingsDataStore
 import io.github.mangi.eta.data.repository.LinuxEnvironmentSettingsRepository
@@ -229,6 +230,12 @@ fun AgentAppRoot(
     var dshInstalled by remember { mutableStateOf(false) }
     var dshPendingAction by remember { mutableStateOf<DshPendingAction?>(null) }
     var dshBusy by remember { mutableStateOf(false) }
+    var openCodeInstalled by remember { mutableStateOf(false) }
+    var openCodePendingAction by remember { mutableStateOf<OpenCodePendingAction?>(null) }
+    var openCodeBusy by remember { mutableStateOf(false) }
+    // 长按菜单项要停止的那个程序；确认后才会真的停。
+    var runtimeStopTarget by remember { mutableStateOf<RuntimePanelEntry?>(null) }
+    var runtimeStopping by remember { mutableStateOf(false) }
     val conversationExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/markdown"),
     ) { uri ->
@@ -341,6 +348,41 @@ fun AgentAppRoot(
         }
         dshLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { dshLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Opencode 与 dsh 一样跟随当前 Linux 发行版：程序目录在容器里，切换发行版后要重建。
+    val openCodeAppContext = context.applicationContext
+    val openCodeDistribution by remember(openCodeAppContext) {
+        LinuxEnvironmentSettingsRepository.selectedFlow(openCodeAppContext)
+    }.collectAsStateWithLifecycle(
+        initialValue = LinuxEnvironmentSettingsRepository.current(openCodeAppContext),
+    )
+    val openCodeManager = remember(openCodeAppContext, openCodeDistribution) {
+        OpenCodeRuntimeManager(openCodeAppContext, openCodeDistribution)
+    }
+    // 菜单项以 openCodeInstalled 为准：它由下面的探测填充，未就绪时天然不显示。
+    var openCodeFirstRunConfirmed by remember { mutableStateOf(false) }
+
+    /** 探测安装状态与首次运行授权。首帧、回到前台、切回首页、启动失败时都走这里。 */
+    suspend fun refreshOpenCodeState() {
+        openCodeInstalled = openCodeManager.installed()
+        openCodeFirstRunConfirmed = SettingsDataStore.openCodeFirstRunConfirmed()
+    }
+
+    LaunchedEffect(openCodeManager) {
+        refreshOpenCodeState()
+    }
+
+    // 装完 Opencode 后回到会话页要立刻看到菜单项：随 Activity 回到前台重新探测。
+    val openCodeLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(openCodeLifecycleOwner, openCodeManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                uiScope.launch { refreshOpenCodeState() }
+            }
+        }
+        openCodeLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { openCodeLifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(requestedConversationId) {
@@ -484,12 +526,104 @@ fun AgentAppRoot(
                     } else {
                         // 启动失败：重新确认安装状态，避免菜单停留在过期判断上。
                         refreshDshState()
-                        Toast.makeText(context, R.string.dsh_not_running, Toast.LENGTH_SHORT).show()
+                        // 有错误码就一起显示，否则用户只看到「未能启动」，不知道是少了 root、
+                        // 还是后台任务到上限。
+                        val reason = dshManager.startFailure
+                        val message = if (reason != null) {
+                            context.getString(R.string.dsh_not_running_reason, reason)
+                        } else {
+                            context.getString(R.string.dsh_not_running)
+                        }
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                     }
                 } finally {
                     dshBusy = false
                 }
             }
+        }
+    }
+
+    /**
+     * 启动 Opencode 网页面板并用系统浏览器打开。
+     *
+     * 面板地址由 [OpenCodeRuntimeManager.openPanel] 从它自己的日志里读出来，
+     * 再用它的官方 pairing 通道换成免输密码的一次性入口；换不到就退回裸地址。
+     */
+    val openOpenCode: () -> Unit = {
+        if (!openCodeBusy) {
+            openCodeBusy = true
+            uiScope.launch {
+                try {
+                    val installed = openCodeManager.installed()
+                    openCodeInstalled = installed
+                    if (!installed) {
+                        Toast.makeText(context, R.string.open_code_not_installed, Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    val url = openCodeManager.openPanel()
+                    if (url != null) {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(context, R.string.provider_i18n_no_browser, Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        // 启动失败：重新确认安装状态，避免菜单停留在过期判断上。
+                        refreshOpenCodeState()
+                        Toast.makeText(context, R.string.open_code_not_running, Toast.LENGTH_SHORT).show()
+                    }
+                } finally {
+                    openCodeBusy = false
+                }
+            }
+        }
+    }
+
+    /** 菜单里可见的面板入口；顺序由 [RuntimePanelEntry] 决定，这里只负责过滤。 */
+    val runtimeEntries: Set<RuntimePanelEntry> = buildSet {
+        if (magpieInstalled) add(RuntimePanelEntry.MAGPIE)
+        if (dshInstalled) add(RuntimePanelEntry.DSH)
+        if (openCodeInstalled) add(RuntimePanelEntry.OPENCODE)
+    }
+
+    /** 菜单展开前重新探测三处安装状态：在 Linux 工具页装好或卸载后要立刻反映。 */
+    suspend fun refreshRuntimeEntries() {
+        if (!magpieBusy) refreshMagpieState()
+        if (!dshBusy) refreshDshState()
+        if (!openCodeBusy) refreshOpenCodeState()
+    }
+
+    /**
+     * 长按菜单项后停止对应程序。停下来是真停：每条守护记录逐条停，
+     * 再按实例标记与启动路径扫 /proc 补收，最后回读确认。
+     */
+    fun stopRuntime(entry: RuntimePanelEntry) {
+        if (runtimeStopping) return
+        runtimeStopping = true
+        uiScope.launch {
+            // 先看它本来在不在跑：没在跑时别回「已停止」，那是在骗人。
+            val wasRunning = when (entry) {
+                RuntimePanelEntry.MAGPIE -> magpieManager.running() || magpieManager.reachable()
+                RuntimePanelEntry.DSH -> dshManager.running()
+                RuntimePanelEntry.OPENCODE -> openCodeManager.running()
+            }
+            val stopped = try {
+                when (entry) {
+                    RuntimePanelEntry.MAGPIE -> magpieManager.stop()
+                    RuntimePanelEntry.DSH -> dshManager.stop()
+                    RuntimePanelEntry.OPENCODE -> openCodeManager.stop()
+                }
+            } finally {
+                runtimeStopping = false
+            }
+            val label = context.getString(entry.labelRes)
+            val message = when {
+                !stopped -> R.string.runtime_stop_failed
+                !wasRunning -> R.string.runtime_not_running
+                else -> R.string.runtime_stopped
+            }
+            Toast.makeText(context, context.getString(message, label), Toast.LENGTH_SHORT).show()
+            refreshRuntimeEntries()
         }
     }
 
@@ -516,30 +650,33 @@ fun AgentAppRoot(
             onNewConversation = { createConversation() },
             onOpenTerminal = { pushRoute(AppRoute.Terminal) },
             onOpenBrowser = { openConversationBrowser() },
-            magpieInstalled = magpieInstalled,
-            onOpenMagpie = {
-                if (magpieFirstRunConfirmed) {
-                    openMagpieGateway()
-                } else if (!magpieBusy) {
-                    magpiePendingAction = MagpiePendingAction.ConfirmFirstRun
+            runtimeEntries = runtimeEntries,
+            onOpenRuntime = { entry ->
+                when (entry) {
+                    RuntimePanelEntry.MAGPIE ->
+                        if (magpieFirstRunConfirmed) {
+                            openMagpieGateway()
+                        } else if (!magpieBusy) {
+                            magpiePendingAction = MagpiePendingAction.ConfirmFirstRun
+                        }
+                    RuntimePanelEntry.DSH ->
+                        if (dshFirstRunConfirmed) {
+                            openDsh()
+                        } else if (!dshBusy) {
+                            dshPendingAction = DshPendingAction.ConfirmFirstRun
+                        }
+                    RuntimePanelEntry.OPENCODE ->
+                        if (openCodeFirstRunConfirmed) {
+                            openOpenCode()
+                        } else if (!openCodeBusy) {
+                            openCodePendingAction = OpenCodePendingAction.ConfirmFirstRun
+                        }
                 }
             },
-            onRefreshMagpieState = {
-                if (!magpieBusy) {
-                    uiScope.launch { refreshMagpieState() }
-                }
-            },
-            dshInstalled = dshInstalled,
-            onOpenDsh = {
-                if (dshFirstRunConfirmed) {
-                    openDsh()
-                } else if (!dshBusy) {
-                    dshPendingAction = DshPendingAction.ConfirmFirstRun
-                }
-            },
-            onRefreshDshState = {
-                if (!dshBusy) {
-                    uiScope.launch { refreshDshState() }
+            onStopRuntime = { entry -> runtimeStopTarget = entry },
+            onRefreshRuntimeEntries = {
+                if (!magpieBusy && !dshBusy && !openCodeBusy) {
+                    uiScope.launch { refreshRuntimeEntries() }
                 }
             },
             onSelectConversation = { conversationId -> selectConversation(conversationId) },
@@ -600,10 +737,11 @@ fun AgentAppRoot(
                 if (previewer?.request != null) {
                     previewer.closeImmediately()
                 }
-                // 从 Linux 工具页返回首页时刷新 Magpie 状态：安装或卸载都发生在那一页。
+                // 从 Linux 工具页返回首页时刷新三处面板状态：安装或卸载都发生在那一页。
                 if (route == AppRoute.Home) {
                     refreshMagpieState()
                     refreshDshState()
+                    refreshOpenCodeState()
                 }
             }
         }
@@ -1382,6 +1520,49 @@ fun AgentAppRoot(
                     dshFirstRunConfirmed = true
                 }
                 openDsh()
+           },
+        )
+    }
+
+    val openCodeConfirmFirstRun = openCodePendingAction == OpenCodePendingAction.ConfirmFirstRun
+    GlassDialog(
+        show = openCodeConfirmFirstRun,
+        backdrop = sceneBackdrop,
+        title = stringResource(R.string.open_code_run_confirm_title),
+        summary = stringResource(R.string.open_code_run_confirm_message),
+        onDismissRequest = { openCodePendingAction = null },
+    ) {
+        DialogActions(
+            confirmText = stringResource(R.string.open_code_run),
+            onCancel = { openCodePendingAction = null },
+            onConfirm = {
+                openCodePendingAction = null
+                // 首次放行：记下授权，然后直接启动，不再走状态位触发。
+                uiScope.launch {
+                    SettingsDataStore.setOpenCodeFirstRunConfirmed(true)
+                    openCodeFirstRunConfirmed = true
+                }
+                openOpenCode()
+            },
+        )
+    }
+
+    // 长按菜单项触发的停止确认：确认后才真的停，停完用 Toast 回报结果。
+    val stopTargetLabel = runtimeStopTarget?.let { stringResource(it.labelRes) }.orEmpty()
+    GlassDialog(
+        show = runtimeStopTarget != null,
+        backdrop = sceneBackdrop,
+        title = stringResource(R.string.runtime_stop_confirm_title, stopTargetLabel),
+        summary = stringResource(R.string.runtime_stop_confirm_message, stopTargetLabel),
+        onDismissRequest = { runtimeStopTarget = null },
+    ) {
+        DialogActions(
+            confirmText = stringResource(R.string.runtime_stop_confirm_action),
+            onCancel = { runtimeStopTarget = null },
+            onConfirm = {
+                val target = runtimeStopTarget
+                runtimeStopTarget = null
+                if (target != null) stopRuntime(target)
             },
         )
     }
@@ -1469,6 +1650,11 @@ private enum class MagpiePendingAction {
 
 /** Dsh 首次运行的待确认状态。确认后直接调用 openDsh。 */
 private enum class DshPendingAction {
+    ConfirmFirstRun,
+}
+
+/** Opencode 首次运行的待确认状态。确认后直接调用 openOpenCode。 */
+private enum class OpenCodePendingAction {
     ConfirmFirstRun,
 }
 
