@@ -181,9 +181,42 @@ internal class OpenCodeRuntimeManager(
      * 代价是 origin 变了、浏览器里的登录态要重来，所以这一步要留日志。
      */
     private suspend fun launchOnce(): Panel? {
-        launchWith(PANEL_PORT)?.let { return it }
-        AndroidAgentLogger.warn("OpenCode action=start outcome=port-busy port=$PANEL_PORT retry=random")
-        return launchWith(0)
+        when (panelPortState()) {
+            PortState.Free -> Unit
+            PortState.OccupiedByUs -> {
+                AndroidAgentLogger.info("OpenCode action=start outcome=port-held-by-self port=$PANEL_PORT")
+                stopLocked()
+            }
+            PortState.OccupiedByOther -> {
+                AndroidAgentLogger.warn("OpenCode action=start outcome=port-busy port=$PANEL_PORT retry=random")
+                return launchWith(0)
+            }
+        }
+        return launchWith(PANEL_PORT) ?: run {
+            AndroidAgentLogger.warn("OpenCode action=start outcome=port-failed port=$PANEL_PORT retry=random")
+            launchWith(0)
+        }
+    }
+
+    /** 固定端口当前的占用情况。 */
+    private enum class PortState { Free, OccupiedByUs, OccupiedByOther }
+
+    /**
+     * 探固定端口：连不上按「空闲」；连得上时看守护记录里有没有本发行版实例在跑——
+     * 有就是自己的残留，没有就是别的程序占着。
+     */
+    private suspend fun panelPortState(): PortState = withContext(Dispatchers.IO) {
+        val listening = runCatching {
+            java.net.Socket().use {
+                it.connect(java.net.InetSocketAddress(HOST, PANEL_PORT), PORT_PROBE_TIMEOUT_MS)
+            }
+            true
+        }.getOrDefault(false)
+        when {
+            !listening -> PortState.Free
+            running() -> PortState.OccupiedByUs
+            else -> PortState.OccupiedByOther
+        }
     }
 
     /** 用指定端口拉起一次；`port=0` 表示让内核分配随机端口。 */
@@ -523,6 +556,9 @@ internal class OpenCodeRuntimeManager(
          * 被占用时 [launchOnce] 会退回到随机端口，此时登录态会重来一次。
          */
         private const val PANEL_PORT = 4096
+
+        /** 端口预检的连接超时；本机回环，800ms 足够。 */
+        private const val PORT_PROBE_TIMEOUT_MS = 800
         private const val PROGRAM_ROOT = "/opt/eta/opencode"
         private const val AUTH_USER = "opencode"
         /** 启动命令里的 rootfs 身份标记名；停止时据此区分两个发行版。 */

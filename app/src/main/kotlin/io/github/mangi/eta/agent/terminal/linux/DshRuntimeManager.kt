@@ -24,7 +24,7 @@ import kotlinx.coroutines.withContext
  * 程序与 pnpm 由 [LinuxPackageProfiles.DSH] 安装进容器，本类只负责启停与面板入口；
  * 不集成 provider，也不做能力桥，dsh 完全作为外部程序在容器里运行。
  *
- * `dsh web --no-open --port 0` 把面板地址（含随机端口与 token）打到自己的日志，
+ * `dsh web --no-open --port 4097` 把面板地址（含 token）打到自己的日志，
  * 面板入口从日志里读地址，交给系统浏览器打开。
  */
 internal class DshRuntimeManager(
@@ -186,8 +186,58 @@ internal class DshRuntimeManager(
         return url
     }
 
-    /** 拉起一次 dsh 并等它把面板地址打到日志里；拿不到就回收进程并返回 null。 */
+    /**
+     * 拉起一次 dsh 并等它把面板地址打到日志里；拿不到就回收进程并返回 null。
+     *
+     * 端口固定是常态（壳子/书签要能直接连），只有在固定端口被**别的程序**占住时
+     * 才退回随机端口。被我们自己的残留实例占住时先停掉它，不算冲突。
+     */
     private suspend fun launchOnce(): String? {
+        when (panelPortState()) {
+            PortState.Free -> Unit
+            PortState.OccupiedByUs -> {
+                // 场上还有我们自己的实例（记录已过期/插件自行重启过），先收干净再起。
+                AndroidAgentLogger.info("Dsh action=start outcome=port-held-by-self port=$PANEL_PORT")
+                stopLocked()
+            }
+            PortState.OccupiedByOther -> {
+                // 固定端口被别的程序占着：不抢，退回随机端口，代价是壳子连不上，必须留痕。
+                AndroidAgentLogger.warn("Dsh action=start outcome=port-busy port=$PANEL_PORT retry=random")
+                return launchWith(0)
+            }
+        }
+        return launchWith(PANEL_PORT) ?: run {
+            // 固定端口这次没起来（可能刚被抢占），退回随机端口再试一次。
+            AndroidAgentLogger.warn("Dsh action=start outcome=port-failed port=$PANEL_PORT retry=random")
+            launchWith(0)
+        }
+    }
+
+    /** 固定端口当前的占用情况。 */
+    private enum class PortState { Free, OccupiedByUs, OccupiedByOther }
+
+    /**
+     * 探固定端口。
+     *
+     * 连接失败按「空闲」处理（端口没人监听）；连得上时再看守护记录里有没有本发行版
+     * 的实例在跑——有就是自己的，没有就是别的程序占着。
+     */
+    private suspend fun panelPortState(): PortState = withContext(Dispatchers.IO) {
+        val listening = runCatching {
+            java.net.Socket().use {
+                it.connect(java.net.InetSocketAddress(PANEL_HOST, PANEL_PORT), PORT_PROBE_TIMEOUT_MS)
+            }
+            true
+        }.getOrDefault(false)
+        when {
+            !listening -> PortState.Free
+            running() -> PortState.OccupiedByUs
+            else -> PortState.OccupiedByOther
+        }
+    }
+
+    /** 用指定端口拉起一次；`port=0` 表示让内核分配随机端口。 */
+    private suspend fun launchWith(port: Int): String? {
         val environment = environment()
         val identity = TerminalRuntime.defaultIdentity(environment, rootfsPath())
         val tag = UUID.randomUUID().toString()
@@ -199,7 +249,7 @@ internal class DshRuntimeManager(
                 // 停止时据此把记录与进程限定在本发行版。
                 command = "HOME=/root DSH_HOME=/root/.dsh ETA_DSH_INSTANCE=$tag " +
                     "ETA_DSH_ROOTFS=${shellQuote(rootfsPath())} " +
-                    "exec /usr/local/bin/dsh web --no-open --port 0",
+                    "exec /usr/local/bin/dsh web --no-open --port $port",
                 cwd = "/root",
                 identity = identity,
                 environment = environment,
@@ -511,6 +561,17 @@ internal class DshRuntimeManager(
     companion object {
         private const val TASK_DESCRIPTION = "dsh-runtime"
 
+        private const val PANEL_HOST = "127.0.0.1"
+
+        /**
+         * 面板端口固定：Eta 负责启停，壳子与书签只需要知道一个确定的地址。
+         * 4096 留给 Opencode，dsh 用 4097。被别的程序占用时退回随机端口并留 warn 日志。
+         */
+        private const val PANEL_PORT = 4097
+
+        /** 端口预检的连接超时；本机回环，800ms 足够。 */
+        private const val PORT_PROBE_TIMEOUT_MS = 800
+
         /** 启动命令里的 rootfs 身份标记名；停止时据此区分两个发行版。 */
         private const val ROOTFS_ENV = "ETA_DSH_ROOTFS="
 
@@ -527,7 +588,7 @@ internal class DshRuntimeManager(
         private const val SWEEP_TIMEOUT_SECONDS = 15L
         private const val UNINSTALL_TIMEOUT_SECONDS = 30L
 
-        /** dsh web 把面板地址打到日志，端口由 --port 0 随机分配。 */
+        /** dsh web 把面板地址打到日志；端口固定为 [PANEL_PORT]，占用时退回随机。 */
         private val WEB_URL_REGEX = Regex("""dsh web: (http://127\.0\.0\.1:\d+/\?token=\S+)""")
 
         /** 启动命令里的实例标记，stop 扫尾与 App 重启后的恢复都靠它。 */
