@@ -105,7 +105,7 @@ internal fun AgentAppShell(
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
-    runtimeEntries: Set<RuntimePanelEntry>,
+    runtimeStates: Map<RuntimePanelEntry, RuntimePanelState>,
     onOpenRuntime: (RuntimePanelEntry) -> Unit,
     onStopRuntime: (RuntimePanelEntry) -> Unit,
     onRefreshRuntimeEntries: () -> Unit,
@@ -152,7 +152,7 @@ internal fun AgentAppShell(
                         onNewConversation = onNewConversation,
                         onOpenTerminal = onOpenTerminal,
                         onOpenBrowser = onOpenBrowser,
-                        runtimeEntries = runtimeEntries,
+                        runtimeStates = runtimeStates,
                         onOpenRuntime = onOpenRuntime,
                         onStopRuntime = onStopRuntime,
                         onRefreshRuntimeEntries = onRefreshRuntimeEntries,
@@ -236,7 +236,7 @@ private fun AgentTopBar(
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
-    runtimeEntries: Set<RuntimePanelEntry>,
+    runtimeStates: Map<RuntimePanelEntry, RuntimePanelState>,
     onOpenRuntime: (RuntimePanelEntry) -> Unit,
     onStopRuntime: (RuntimePanelEntry) -> Unit,
     onRefreshRuntimeEntries: () -> Unit,
@@ -256,7 +256,7 @@ private fun AgentTopBar(
             onNewConversation = onNewConversation,
             onOpenTerminal = onOpenTerminal,
             onOpenBrowser = onOpenBrowser,
-            runtimeEntries = runtimeEntries,
+            runtimeStates = runtimeStates,
             onOpenRuntime = onOpenRuntime,
             onStopRuntime = onStopRuntime,
             onRefreshRuntimeEntries = onRefreshRuntimeEntries,
@@ -291,7 +291,7 @@ private fun HomeTopBar(
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
-    runtimeEntries: Set<RuntimePanelEntry>,
+    runtimeStates: Map<RuntimePanelEntry, RuntimePanelState>,
     onOpenRuntime: (RuntimePanelEntry) -> Unit,
     onStopRuntime: (RuntimePanelEntry) -> Unit,
     onRefreshRuntimeEntries: () -> Unit,
@@ -363,7 +363,7 @@ private fun HomeTopBar(
                 onNewConversation = onNewConversation,
                 onOpenTerminal = onOpenTerminal,
                 onOpenBrowser = onOpenBrowser,
-                runtimeEntries = runtimeEntries,
+                runtimeStates = runtimeStates,
                 onOpenRuntime = onOpenRuntime,
                 onStopRuntime = onStopRuntime,
                 onRefreshRuntimeEntries = onRefreshRuntimeEntries,
@@ -379,7 +379,7 @@ private fun TopBarOverflowMenu(
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
-    runtimeEntries: Set<RuntimePanelEntry>,
+    runtimeStates: Map<RuntimePanelEntry, RuntimePanelState>,
     onOpenRuntime: (RuntimePanelEntry) -> Unit,
     onStopRuntime: (RuntimePanelEntry) -> Unit,
     onRefreshRuntimeEntries: () -> Unit,
@@ -403,7 +403,8 @@ private fun TopBarOverflowMenu(
 
     GlassIconButton(
         onClick = {
-            // 展开前重新探测安装状态：在别处装好或卸载后，菜单项要立刻反映真实情况。
+            // 展开前重新探测安装状态与运行状态：在别处装好、卸载或刚停掉，
+            // 菜单项都要立刻反映真实情况，否则状态行显示的是上一轮的旧值。
             onRefreshRuntimeEntries()
             showMenu = true
         },
@@ -457,18 +458,26 @@ private fun TopBarOverflowMenu(
                     },
                 )
                 // 三个外部程序面板共用一套交互：点开 = 启动并打开，长按 = 停下来。
+                // 每项自带状态行，用户不用先长按一次才知道它没在跑。
                 RuntimePanelEntry.entries.forEach { entry ->
-                    if (entry !in runtimeEntries) return@forEach
+                    val state = runtimeStates[entry] ?: return@forEach
                     EtaPopupItem(
                         text = stringResource(entry.labelRes),
+                        summary = stringResource(state.labelRes),
                         icon = ImageVector.vectorResource(entry.iconRes),
                         onClick = {
                             showMenu = false
                             onOpenRuntime(entry)
                         },
-                        onLongClick = {
-                            showMenu = false
-                            onStopRuntime(entry)
+                        // 没在跑时长按没有意义：直接不给长按，避免用户按下去只收到
+                        // 一句「未在运行」。状态行已经写明「未运行 · 点按打开」。
+                        onLongClick = if (state == RuntimePanelState.RUNNING) {
+                            {
+                                showMenu = false
+                                onStopRuntime(entry)
+                            }
+                        } else {
+                            null
                         },
                     )
                 }

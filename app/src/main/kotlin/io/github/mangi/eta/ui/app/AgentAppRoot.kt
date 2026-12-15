@@ -233,6 +233,10 @@ fun AgentAppRoot(
     var openCodeInstalled by remember { mutableStateOf(false) }
     var openCodePendingAction by remember { mutableStateOf<OpenCodePendingAction?>(null) }
     var openCodeBusy by remember { mutableStateOf(false) }
+    // 三个面板的运行状态：菜单项要显示，长按确认框也要用，所以放在这里统一维护。
+    var magpieRunning by remember { mutableStateOf(false) }
+    var dshRunning by remember { mutableStateOf(false) }
+    var openCodeRunning by remember { mutableStateOf(false) }
     // 长按菜单项要停止的那个程序；确认后才会真的停。
     var runtimeStopTarget by remember { mutableStateOf<RuntimePanelEntry?>(null) }
     var runtimeStopping by remember { mutableStateOf(false) }
@@ -481,6 +485,7 @@ fun AgentAppRoot(
                     magpieInstalled = installed
                     if (!installed) return@launch
                     val ready = magpieManager.start()
+                    magpieRunning = ready || magpieManager.running() || magpieManager.reachable()
                     if (ready) {
                         try {
                             context.startActivity(
@@ -517,6 +522,7 @@ fun AgentAppRoot(
                         return@launch
                     }
                     val url = dshManager.start()
+                    dshRunning = url != null || dshManager.running()
                     if (url != null) {
                         try {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -561,6 +567,7 @@ fun AgentAppRoot(
                         return@launch
                     }
                     val url = openCodeManager.openPanel()
+                    openCodeRunning = url != null || openCodeManager.running()
                     if (url != null) {
                         try {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -579,19 +586,44 @@ fun AgentAppRoot(
         }
     }
 
-    /** 菜单里可见的面板入口；顺序由 [RuntimePanelEntry] 决定，这里只负责过滤。 */
-    val runtimeEntries: Set<RuntimePanelEntry> = buildSet {
-        if (magpieInstalled) add(RuntimePanelEntry.MAGPIE)
-        if (dshInstalled) add(RuntimePanelEntry.DSH)
-        if (openCodeInstalled) add(RuntimePanelEntry.OPENCODE)
+    /**
+     * 菜单里可见的面板入口与各自状态；顺序由 [RuntimePanelEntry] 决定。
+     *
+     * 只放「已安装」的项，值是该实例当前在不在跑——菜单项直接把它显示出来，
+     * 用户不必先长按一次才知道按下去会怎样。
+     */
+    val runtimeStates: Map<RuntimePanelEntry, RuntimePanelState> = buildMap {
+        if (magpieInstalled) {
+            put(RuntimePanelEntry.MAGPIE, magpieRuntimeState())
+        }
+        if (dshInstalled) {
+            put(RuntimePanelEntry.DSH, dshRuntimeState())
+        }
+        if (openCodeInstalled) {
+            put(RuntimePanelEntry.OPENCODE, openCodeRuntimeState())
+        }
     }
 
-    /** 菜单展开前重新探测三处安装状态：在 Linux 工具页装好或卸载后要立刻反映。 */
+    /** 探测三处安装状态与运行状态：在 Linux 工具页装好或卸载后要立刻反映。 */
     suspend fun refreshRuntimeEntries() {
         if (!magpieBusy) refreshMagpieState()
         if (!dshBusy) refreshDshState()
         if (!openCodeBusy) refreshOpenCodeState()
+        // 运行状态单独探一次：安装状态没变也要更新「运行中 / 未运行」。
+        magpieRunning = magpieManager.running() || magpieManager.reachable()
+        dshRunning = dshManager.running()
+        openCodeRunning = openCodeManager.running()
     }
+
+    /** 三处运行状态；菜单与长按确认框都读它。 */
+    fun magpieRuntimeState(): RuntimePanelState =
+        if (magpieRunning) RuntimePanelState.RUNNING else RuntimePanelState.STOPPED
+
+    fun dshRuntimeState(): RuntimePanelState =
+        if (dshRunning) RuntimePanelState.RUNNING else RuntimePanelState.STOPPED
+
+    fun openCodeRuntimeState(): RuntimePanelState =
+        if (openCodeRunning) RuntimePanelState.RUNNING else RuntimePanelState.STOPPED
 
     /**
      * 长按菜单项后停止对应程序。停下来是真停：每条守护记录逐条停，
@@ -603,9 +635,9 @@ fun AgentAppRoot(
         uiScope.launch {
             // 先看它本来在不在跑：没在跑时别回「已停止」，那是在骗人。
             val wasRunning = when (entry) {
-                RuntimePanelEntry.MAGPIE -> magpieManager.running() || magpieManager.reachable()
-                RuntimePanelEntry.DSH -> dshManager.running()
-                RuntimePanelEntry.OPENCODE -> openCodeManager.running()
+                RuntimePanelEntry.MAGPIE -> magpieRuntimeState() == RuntimePanelState.RUNNING
+                RuntimePanelEntry.DSH -> dshRuntimeState() == RuntimePanelState.RUNNING
+                RuntimePanelEntry.OPENCODE -> openCodeRuntimeState() == RuntimePanelState.RUNNING
             }
             val stopped = try {
                 when (entry) {
@@ -650,7 +682,7 @@ fun AgentAppRoot(
             onNewConversation = { createConversation() },
             onOpenTerminal = { pushRoute(AppRoute.Terminal) },
             onOpenBrowser = { openConversationBrowser() },
-            runtimeEntries = runtimeEntries,
+            runtimeStates = runtimeStates,
             onOpenRuntime = { entry ->
                 when (entry) {
                     RuntimePanelEntry.MAGPIE ->

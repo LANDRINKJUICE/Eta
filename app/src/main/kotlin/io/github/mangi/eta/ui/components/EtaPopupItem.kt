@@ -35,6 +35,8 @@ import top.yukonga.miuix.kmp.utils.MiuixIndication
  * 所以和其它菜单项排在一起看不出差别。
  *
  * 长按先给一次触觉反馈再回调，让「按住 = 停止」在手指底下就有回应。
+ *
+ * [summary] 用来交代当前状态（运行中 / 未运行）：光靠长按去试，用户不知道按下去会怎样。
  */
 @Composable
 internal fun EtaPopupItem(
@@ -43,8 +45,10 @@ internal fun EtaPopupItem(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    summary: String? = null,
     enabled: Boolean = true,
     contentColor: Color = MiuixTheme.colorScheme.onSurfaceContainer,
+    summaryColor: Color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val haptics = LocalHapticFeedback.current
@@ -100,6 +104,15 @@ internal fun EtaPopupItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (summary != null) {
+                Text(
+                    text = summary,
+                    style = MiuixTheme.textStyles.body2,
+                    color = summaryColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

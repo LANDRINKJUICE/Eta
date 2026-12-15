@@ -1,14 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Opencode 图标：上游应用图标的单色剪影（深色圆角方块 + 两根竖条），
-     竖条用 evenOdd 挖空，菜单里按主题着色时自动露出背景色。
-     画布与 Miuix 内置图标一致（24 视口、28dp），墨迹占 20/24。 -->
+<!-- Opencode 图标：上游 logo 的 O 形标记（外框 + 内部实心方块，即终端窗口的方块光标），
+     单色剪影，菜单与列表按主题着色；墨迹缩到画布 83% 并居中，与 Miuix 内置图标光学尺寸一致。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="28dp"
     android:height="28dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path
-        android:fillColor="#FF000000"
-        android:fillType="evenOdd"
-        android:pathData="M7,2 H17 A5,5 0 0 1 22,7 V17 A5,5 0 0 1 17,22 H7 A5,5 0 0 1 2,17 V7 A5,5 0 0 1 7,2 Z M8.8,7.4 H10.0 A1,1 0 0 1 11.0,8.4 V15.6 A1,1 0 0 1 10.0,16.6 H8.8 A1,1 0 0 1 7.8,15.6 V8.4 A1,1 0 0 1 8.8,7.4 Z M14.0,7.4 H15.2 A1,1 0 0 1 16.2,8.4 V15.6 A1,1 0 0 1 15.2,16.6 H14.0 A1,1 0 0 1 13.0,15.6 V8.4 A1,1 0 0 1 14.0,7.4 Z" />
+    <group
+        android:scaleX="0.66400"
+        android:scaleY="0.66400"
+        android:translateX="4.03200"
+        android:translateY="2.04000">
+        <path
+            android:fillColor="#FF000000"
+            android:fillType="evenOdd"
+            android:pathData="M0,6 H24 V36 H0 Z M6,12 H18 V30 H6 Z" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M6,18 H18 V30 H6 Z" />
+    </group>
 </vector>
