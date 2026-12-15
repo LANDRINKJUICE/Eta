@@ -14,6 +14,9 @@ import java.io.File
  */
 internal object PresetTestAssets {
 
+    /** 构建器里的路径前缀（相对 `assets/`）；与 `PresetTemplateBuilder.ASSET_ROOT` 同值。 */
+    private const val ASSET_ROOT = "presets"
+
     /** 资产目录相对模块根的位置。 */
     private const val MODULE_RELATIVE = "src/main/assets/presets"
 
@@ -46,11 +49,19 @@ internal object PresetTestAssets {
             )
     }
 
-    /** 真实资产读成源；`useCache = false` 保证每次都读盘，测试之间不互相污染。 */
+    /**
+     * 真实资产读成源；`useCache = false` 保证每次都读盘，测试之间不互相污染。
+     *
+     * key 必须带 [ASSET_ROOT] 前缀：构建器里的路径是 `presets/armor/identity.md`（相对 `assets/`），
+     * 而这里遍历的是 `assets/presets/`。少了这一层前缀，`read` 全部返回 null，
+     * 于是每次加载都得到空表——症状是"资产读不到"，但真正的原因是 key 形状不对。
+     */
     fun source(): PresetAssetSource {
         val files = root.walkTopDown()
             .filter { it.isFile }
-            .associate { it.relativeTo(root).invariantSeparatorsPath to it.readText() }
+            .associate { file ->
+                "$ASSET_ROOT/" + file.relativeTo(root).invariantSeparatorsPath to file.readText()
+            }
         check(files.isNotEmpty()) { "preset assets empty: ${root.absolutePath}" }
         return PresetAssetSource { path -> files[path] }
     }
