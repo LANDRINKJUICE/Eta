@@ -148,9 +148,17 @@ class PresetRefusalRuntimeTest {
             .put("type", "function")
             .put("function", JSONObject().put("name", name).put("arguments", arguments))
 
+    /**
+     * 按脚本依次返回响应的假 provider。
+     *
+     * 两种构造形态都要支持：绝大多数用例只是"第 1 次回 A、第 2 次回 B"，
+     * 直接传 `JSONObject` 最省事；需要看请求内容再决定（比如病态循环那条）时传 lambda。
+     * 合成一个重载而不是让调用方到处包 lambda，是为了让用例本身只表达"第几次回什么"。
+     */
     private class ScriptedProvider(
         private val responses: List<(ProviderRequest, AgentRunController) -> JSONObject>,
     ) : AgentProviderClient {
+        constructor(vararg scripted: JSONObject) : this(scripted.map { message -> { _: ProviderRequest, _: AgentRunController -> message } })
         val requests = mutableListOf<JSONArray>()
         private var index = 0
 

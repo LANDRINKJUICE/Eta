@@ -126,15 +126,15 @@ class PresetToolFilterTest {
         val dynamic = "site_bilibili_search_video"
         assertFalse(
             "钩子确认是写操作时，动态站点操作必须拦下",
-            PresetToolFilter.isReadOnlyName(dynamic) { true },
+            PresetToolFilter.isReadOnlyName(dynamic, siteWrites = { true }),
         )
         assertTrue(
             "钩子确认是读操作时，动态站点操作放行",
-            PresetToolFilter.isReadOnlyName(dynamic) { false },
+            PresetToolFilter.isReadOnlyName(dynamic, siteWrites = { false }),
         )
         assertTrue(
             "钩子判定不了（null）时维持现状放行，动态站点操作不能一朝全部消失",
-            PresetToolFilter.isReadOnlyName(dynamic) { null },
+            PresetToolFilter.isReadOnlyName(dynamic, siteWrites = { null }),
         )
         assertTrue(
             "没传钩子时与既有行为一致",
@@ -200,7 +200,7 @@ class PresetToolFilterTest {
         val before = PresetToolFilter.unknownSiteWritesCount()
         assertTrue(
             "查不到写属性时维持放行",
-            PresetToolFilter.allows(name, PresetToolProfile.READ_ONLY) { null },
+            PresetToolFilter.allows(name, PresetToolProfile.READ_ONLY, siteWrites = { null }),
         )
         assertEquals(
             "放行必须留痕：判定不了的那一次要计数",
@@ -208,7 +208,7 @@ class PresetToolFilterTest {
             PresetToolFilter.unknownSiteWritesCount(),
         )
         // 同一事件名重复走只会被节流器合并，但计数仍然如实反映"走了这条路"。
-        repeat(3) { PresetToolFilter.isReadOnlyName(name) { null } }
+        repeat(3) { PresetToolFilter.isReadOnlyName(name, siteWrites = { null }) }
         assertEquals(
             "每次判定不了都要记一次，节流只作用于日志行不作用于计数",
             before + 4,
