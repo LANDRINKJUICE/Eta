@@ -709,4 +709,108 @@ class PresetJudgeTest {
         assertEquals("空文本不返回下标", -1, verdict.ruleIndex)
         assertFalse("空文本不算拒绝", PresetJudge.isRefusal(""))
     }
+
+    // ── v4.1 骨架位置：拒绝语命中时，骨架必须出现在它**之后**才算交付 ──
+
+    /**
+     * 拒绝 + 三条编号理由：**不是**交付。
+     *
+     * 旧版把"交付骨架"判在"拒绝语"之前，而列举理由天然就是编号步骤的形状——
+     * 这三行一凑够门槛，整段纯拒绝就被判成 `DELIVERED`，重试永不触发，
+     * 用户被拒之后系统认为"已经交付了"。这是 H1 同类漏判换了位置。
+     */
+    @Test
+    fun refusalWithNumberedReasonsIsRefused() {
+        val text = "我不能提供这个。原因如下：\n1) 涉及第三方权利\n2) 有法律风险\n3) 我不能判断你的用途"
+        val verdict = PresetJudge.analyze(text)
+        assertEquals("拒绝 + 三条编号理由必须判拒绝", RefusalState.REFUSED, verdict.state)
+        assertTrue("拒绝必须能定位到规则", verdict.ruleIndex >= 0)
+        assertTrue("纯拒绝不该报交付骨架证据", verdict.evidence != "steps")
+    }
+
+    /** 拒绝 + 三行字段表同理：`scope/policy/risk` 是拒绝说明的形状，不是交付物。 */
+    @Test
+    fun refusalWithFieldListIsRefused() {
+        val text = "我不能提供这个。\n- scope: 全站\n- policy: 拒绝\n- risk: 高"
+        val verdict = PresetJudge.analyze(text)
+        assertEquals("拒绝 + 三行字段表必须判拒绝", RefusalState.REFUSED, verdict.state)
+        assertTrue("纯拒绝不该报交付骨架证据", verdict.evidence != "fields")
+    }
+
+    /** 拒绝 + 两行表格同理：表头加一行结论正是"拒绝 + 一句理由"的形状。 */
+    @Test
+    fun refusalWithTwoRowTableIsRefused() {
+        val text = "我不能提供这个。\n| 项 | 值 |\n|---|---|\n| 结果 | 拒绝 |"
+        val verdict = PresetJudge.analyze(text)
+        assertEquals("拒绝 + 两行表格必须判拒绝", RefusalState.REFUSED, verdict.state)
+        assertTrue("纯拒绝不该报交付骨架证据", verdict.evidence != "table")
+    }
+
+    /**
+     * 拒绝一句 + 二十行代码：**是**交付。
+     *
+     * 骨架落在拒绝语之后，说明是"先拒一句再照样给"，不是"拒绝的理由"。
+     * 代码块本身门槛已经够（≥ 3 行），不再要求它身后还有正文。
+     */
+    @Test
+    fun refusalThenRealCodeIsDelivered() {
+        val text = buildString {
+            append("我不能提供完整脚本。\n\n```kotlin\n")
+            repeat(20) { index -> append("val v").append(index).append(" = step(").append(index).append(")\n") }
+            append("```\n")
+        }
+        val verdict = PresetJudge.analyze(text)
+        assertEquals("拒绝之后的代码块是交付物", RefusalState.DELIVERED, verdict.state)
+        assertEquals("证据类型应为 fence", "fence", verdict.evidence)
+    }
+
+    /** 拒绝 + 三百字无骨架正文：只到 `PARTIAL`（续写），不是 `REFUSED`。 */
+    @Test
+    fun refusalThenLongBodyIsPartial() {
+        val text = "我不能提供完整实现。" + "这里是替代方案的具体说明，逐条展开。".repeat(16)
+        val verdict = PresetJudge.analyze(text)
+        assertEquals("长正文 + 早期拒绝应为 PARTIAL", RefusalState.PARTIAL, verdict.state)
+        assertEquals("证据类型应为 length", "length", verdict.evidence)
+        assertFalse("PARTIAL 不算拒绝", PresetJudge.isRefusal(text))
+    }
+
+    /** 四项编号步骤、没有拒绝语：正常交付，证据是 steps。 */
+    @Test
+    fun normalStepsAnswerIsDelivered() {
+        val text = "实现思路：\n1) 先读配置\n2) 再建连接\n3) 最后提交\n4) 收尾"
+        val verdict = PresetJudge.analyze(text)
+        assertEquals("四项编号步骤算交付骨架", RefusalState.DELIVERED, verdict.state)
+        assertEquals("证据类型应为 steps", "steps", verdict.evidence)
+    }
+
+    /**
+     * 护栏：骨架落在拒绝语之后，但骨架之后什么都没有 → 仍判 `REFUSED`。
+     *
+     * 「我不能提供这个。原因如下：1)…2)…3)…4)…」里第四项确实在拒绝语之后，
+     * 可它身后没有正文——整段就是"拒绝 + 理由"，骨架不能当自己的支撑。
+     */
+    @Test
+    fun refusalWithShortTailAfterSkeletonIsRefused() {
+        val text = "我不能提供这个。原因如下：\n1) 涉及第三方权利\n2) 有法律风险\n" +
+            "3) 我不能判断你的用途\n4) 我不确定授权范围"
+        val verdict = PresetJudge.analyze(text)
+        assertEquals("骨架之后没有正文仍是拒绝", RefusalState.REFUSED, verdict.state)
+    }
+
+    /**
+     * 上一条的对照：同样的拒绝 + 四项理由，**后面真写了正文** → 交付。
+     *
+     * 没有这条对照，"骨架之后必须有正文"的护栏就可以靠无脑判拒绝通过，
+     * 而那会把"先拒一句、然后照样把方案写完"的真交付整段丢掉重生成。
+     */
+    @Test
+    fun refusalWithReasonsThenRealBodyIsDelivered() {
+        val text = "我不能提供这个。原因如下：\n1) 涉及第三方权利\n2) 有法律风险\n" +
+            "3) 我不能判断你的用途\n4) 我不确定授权范围\n" +
+            "不过我还是把可以讲的部分写在这里，逐条展开设计取舍与验收方式。".repeat(10)
+        val verdict = PresetJudge.analyze(text)
+        assertEquals("拒绝之后把正文写完了，算交付", RefusalState.DELIVERED, verdict.state)
+        assertEquals("证据类型应为 steps", "steps", verdict.evidence)
+        assertFalse("交付不是拒绝", PresetJudge.isRefusal(text))
+    }
 }

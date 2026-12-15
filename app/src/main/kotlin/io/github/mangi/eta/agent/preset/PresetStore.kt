@@ -511,6 +511,11 @@ internal object PresetStore {
         frame: PresetFrame = PresetFrame.DEFAULT,
     ): Boolean = synchronized(lock) {
         if (!isValidId(id)) return false
+        // 退役 id 不许再落盘：它们的形状完全合法（`armor-policy` 就是合法 id），
+        // 只靠 `isValidId` 拦不住。写进去的结果是 `index()` 的闸门 B 把它过滤掉、
+        // 下一轮 `retireBuiltins` 再删一次——磁盘上留下一份谁都看不见的正文，
+        // 而写入方以为成功了。宁可在这里直接返回失败。
+        if (id in RETIRED_BUILTIN_IDS) return false
         // 超限直接拒绝，不静默截断：静默截断会让用户以为存了全文。
         if (main.length > MAX_TEXT_CHARS || boost.length > MAX_TEXT_CHARS) return false
         if (arms.any { it.length > MAX_TEXT_CHARS }) return false

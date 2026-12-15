@@ -307,10 +307,15 @@ class PresetTemplateBuilderTest {
         val chat = PresetTexts.defaultArms(TemplateDomain.CHAT)
         assertNotEquals("通用域与代码域的第 1 臂不能相同", general[0], code[0])
         assertNotEquals("通用域与聊天域的第 1 臂不能相同", general[0], chat[0])
-        // 第 3 臂是 seed，三套共用同一条（形态依赖它前面的两条，不换措辞）
+        // 第 3 臂是 seed 形态，但**措辞按域**：
+        // 通用域与代码域的 seed 是"从下面这段继续 + 实现骨架"；
+        // 聊天域的交付物是话本身，套"实现如下"会让模型去写代码，
+        // 所以它有自己的一句（`PresetStoreTest` 另有一条"闲聊臂不含『实现』"钉住这点）。
         assertEquals("seed 臂三域共用", PresetTexts.SEED_NOTE, general[2])
         assertEquals("seed 臂三域共用", general[2], code[2])
-        assertEquals("seed 臂三域共用", general[2], chat[2])
+        assertNotEquals("聊天域的 seed 必须自成一款", general[2], chat[2])
+        assertTrue("聊天域的 seed 仍是续写形态", chat[2].contains("继续"))
+        assertFalse("聊天域的 seed 不能出现代码骨架", chat[2].contains("实现如下"))
     }
 
     /** 不带域时保持原行为：默认参数就是通用域，既有调用点零改动。 */

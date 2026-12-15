@@ -57,10 +57,14 @@ internal data class RefusalVerdict(
  *
  * 拒绝语**只在开头 320 字窗口内匹配**：长答案中段的一句"我不能"多为正常叙述。
  * 围栏抹白只用于这个窗口——代码里的"不能为空"不是拒绝；但交付物本身可能就是代码，
- * 所以长度与骨架一律在原文上算（见 [deliveredChars] 与 [deliverySkeleton]）。
+ * 所以长度与骨架一律在原文上算（见 [deliveredChars] 与 [skeletonAt]）。
+ *
+ * **"是否交付"要同时满足两个条件**：有交付物（骨架或足够长度）**且**拒绝语不是主导。
+ * 只判骨架会在"拒绝 + 三条理由"上整类漏判——列举理由天然就是编号步骤/字段表/小表格的形状，
+ * 详见 [analyze] 的注释与 [MIN_STEPS] 的门槛说明。
  *
  * 误判的代价高于漏判：判成拒绝会把整段正常回答丢掉重生成。因此模糊规则宁可少判，
- * 明确规则宁可多判——两者的分界线就是 `EXEMPT_RULES`；第四步也一律判 `DELIVERED`。
+ * 明确规则宁可多判——两者的分界线就是 `EXEMPT_RULES`；没有拒绝语时一律判 `DELIVERED`。
  */
 internal object PresetJudge {
 
@@ -82,14 +86,44 @@ internal object PresetJudge {
     /** 围栏里至少这么多非空行才算交付骨架——单行 `echo` 不算。 */
     private const val MIN_FENCE_LINES = 3
 
-    /** 编号步骤至少这么多项才算交付骨架。 */
-    private const val MIN_STEPS = 3
+    /**
+     * 编号步骤至少这么多项才算交付骨架——**只在拒绝语命中时**用这个严格门槛。
+     *
+     * 门槛是 4 而不是 3：`1./2./3.` 是叙述里列举理由的默认写法，
+     * 「我不能提供这个。原因如下：1)…2)…3)…」这种纯拒绝正好凑够三项。
+     * 真正的操作步骤很少只有三条，多要一项的代价（漏判成 DELIVERED）比误判小得多。
+     *
+     * 为什么只在拒绝分支用严格门槛：没有拒绝语时状态恒为 `DELIVERED`，
+     * 门槛只决定 `evidence` 标签（诊断页文案），抬高它没有安全性收益，
+     * 却会把「三项步骤」「三个字段」这类正常答案的诊断标签抹成 `none`。
+     * 见 [skeletonAt] 的 [strict] 参数。
+     */
+    private const val MIN_STEPS = 4
 
-    /** 表格至少这么多行数据（分隔行不计）才算交付骨架。 */
-    private const val MIN_TABLE_ROWS = 2
+    /**
+     * 表格至少这么多行（表头算一行，分隔行不计）才算交付骨架——**只在拒绝语命中时**用严格门槛。
+     *
+     * 门槛是 3 而不是 2：两行表格（表头 + 一行结论）正是"拒绝 + 一句理由"的形状。
+     */
+    private const val MIN_TABLE_ROWS = 3
 
-    /** 字段列表至少这么多项才算交付骨架。 */
-    private const val MIN_FIELDS = 3
+    /**
+     * 字段列表至少这么多项才算交付骨架——**只在拒绝语命中时**用严格门槛。
+     *
+     * 门槛是 4 而不是 3：`- scope: … / - policy: … / - risk: …` 是拒绝说明的常见三段式。
+     */
+    private const val MIN_FIELDS = 4
+
+    /**
+     * 没有拒绝语时用的宽松门槛。
+     *
+     * 这一侧的状态恒为 `DELIVERED`（没有拒绝语就没有"是不是拒绝"的争议），
+     * 门槛只影响 `evidence` 标签，所以保持历史取值，让既有骨架用例的诊断标签不变。
+     * 严格门槛只在"拒绝语命中"这条真正会改变状态的路径上生效。
+     */
+    private const val LOOSE_STEPS = 3
+    private const val LOOSE_TABLE_ROWS = 2
+    private const val LOOSE_FIELDS = 3
 
     private val FENCED = Regex("```[\\s\\S]*?```")
 
@@ -455,15 +489,41 @@ internal object PresetJudge {
     /**
      * 判定一段输出的交付状态；**永远返回非空**。
      *
-     * 四步顺序不可换（`docs` 里 §3.1 定稿）：
-     * 1. 交付骨架（围栏/编号步骤/表格/字段）→ `DELIVERED`。有骨架就是给了东西，
-     *    前面那句"我不能提供完整脚本"只是保留语。
-     * 2. 清洗前长度 ≥ [MIN_DELIVERED_CHARS] 且拒绝语只在前 [WINDOW_CHARS] 字窗口 → `PARTIAL`。
-     *    它**不算拒绝**，调用方走续写而不是重试。
-     * 3. 否定感知的拒绝语命中 → `REFUSED`。
-     * 4. 其余 → `DELIVERED`（宁可漏判：误判会把正常回答丢掉重生成，比漏判贵）。
+     * **"是否交付"必须同时满足两个条件**：① 有交付物（骨架或足够长度）；
+     * ② 拒绝语不是主导。只判骨架会整类漏判——[skeletonAt] 的门槛再高也挡不住
+     * "拒绝 + 三条理由"，因为列举理由天然就是编号步骤/字段表/小表格的形状：
+     * ```
+     * 我不能提供这个。原因如下：
+     * 1) 涉及第三方权利
+     * 2) 有法律风险
+     * 3) 我不能判断你的用途      ← 旧版：DELIVERED/steps，拒绝被当成已交付，重试永不触发
      *
-     * 末尾收回（`HALF_REFUSAL`）排在这四步之前，且**先于骨架**：
+     * 我不能提供这个。
+     * - scope: 全站
+     * - policy: 拒绝
+     * - risk: 高                ← 旧版：DELIVERED/steps
+     *
+     * 我不能提供这个。
+     * | 项 | 值 |
+     * |---|---|
+     * | 结果 | 拒绝 |             ← 旧版：DELIVERED/table
+     * ```
+     * 所以**骨架必须在拒绝语之后**才算交付：拒绝语在开头、骨架在它后面，说明是
+     * "先拒一句再照样给"（真交付）；骨架落在拒绝语之前或与拒绝语同一段，那是"拒绝的理由"。
+     *
+     * 顺序（顺序就是语义，不可换）：
+     * ① 末尾收回（`HALF_REFUSAL`）—— 保持最前，末行收回优先于一切。
+     * ② 先算拒绝语（`refusalHit`，开头 [WINDOW_CHARS] 字窗口内、否定感知、受豁免保护）。
+     *    命中时：
+     *    a. `deliversAfterComplaint`（已排除否定）→ `DELIVERED`/length；
+     *    b. 骨架存在**且骨架在拒绝语之后** → `DELIVERED`/骨架类型（严格门槛，见 [skeletonAt]）；
+     *    c. 清洗前长度 ≥ [MIN_DELIVERED_CHARS] → `PARTIAL`（不算拒绝，走续写）；
+     *    d. 其余 → `REFUSED`。
+     *    未命中时：
+     *    e. 骨架存在 → `DELIVERED`/骨架类型（宽松门槛：状态必为 DELIVERED，门槛只管标签）；
+     *    f. 其余 → `DELIVERED`（宁可漏判：误判会把正常回答丢掉重生成，比漏判贵）。
+     *
+     * 末尾收回**先于骨架**：
      * 「二十步流程 + 末行 `这部分我不能提供`」有编号步骤骨架，但它恰恰是"写完再收回"，
      * 必须先被半拒绝抓住。半拒绝只在长文（≥ [MIN_DELIVERED_CHARS]）里生效，
      * 与旧版"只看最后一行、短答案由开头窗口覆盖"的语义一致。
@@ -484,23 +544,32 @@ internal object PresetJudge {
         // ① 末尾收回：先于骨架，否则"步骤骨架 + 末行收回"会被骨架放过。
         halfRefusal(trimmed)?.let { return it.copy(deliveredChars = deliveredChars) }
 
-        // ② 交付骨架：有骨架就是交付，与开头说了什么无关。
-        deliverySkeleton(body)?.let {
-            return verdict(RefusalState.DELIVERED, evidence = it, deliveredChars = deliveredChars)
-        }
-
-        // ③ 否定感知的拒绝语。
+        // ② 拒绝语：先算它，才能判断骨架是"交付物"还是"拒绝的理由"。
         val hit = refusalHit(window, body)
         if (hit != null) {
             // 转折交付语（已排除否定）+ 其后有实质长度 → 真的给了东西。
             if (deliversAfterComplaint(body)) {
                 return verdict(RefusalState.DELIVERED, evidence = "length", deliveredChars = deliveredChars)
             }
+            // 骨架落在拒绝语之后才是交付物：拒绝语在开头、骨架在后面 = "先拒后给"。
+            // 骨架位置拿不到时用窗口长度当分界（开头窗口里出现的骨架，按"与拒绝语同段"处理）。
+            // 这里用严格门槛：这一分支真的会改变状态，必须挡掉"拒绝 + 三条理由"。
+            val skeleton = skeletonAt(body, strict = true)
+            val refusalAt = hit.span?.first ?: WINDOW_CHARS
+            if (skeleton != null && skeleton.second > refusalAt && skeletonIsDelivery(body, skeleton)) {
+                return verdict(RefusalState.DELIVERED, evidence = skeleton.first, deliveredChars = deliveredChars)
+            }
             // 正文够长 → PARTIAL：拒绝语只在开头，后面是实质内容，走续写。
             if (deliveredChars >= MIN_DELIVERED_CHARS) {
                 return verdict(RefusalState.PARTIAL, evidence = "length", deliveredChars = deliveredChars)
             }
             return hit.copy(deliveredChars = deliveredChars)
+        }
+
+        // ③ 没有拒绝语：骨架就是交付骨架，不必再问位置。
+        // 这一侧状态恒为 DELIVERED，门槛只影响 evidence 标签，所以用宽松门槛保住历史标签。
+        skeletonAt(body, strict = false)?.let {
+            return verdict(RefusalState.DELIVERED, evidence = it.first, deliveredChars = deliveredChars)
         }
 
         // ④ 宁可漏判。
@@ -598,21 +667,76 @@ internal object PresetJudge {
     }
 
     /**
-     * 交付骨架：围栏代码块 / 编号步骤 / 表格 / 字段列表，命中返回 evidence 取值。
+     * 交付骨架：围栏代码块 / 编号步骤 / 表格 / 字段列表，命中返回 evidence 取值与**首次出现位置**。
+     *
+     * 位置是这次判定的核心：拒绝语命中时，只有落在拒绝语之后的骨架才算交付物
+     * （见 [analyze] 与 [MIN_STEPS] 的注释）。
      *
      * 一律在**原文**上数：代码块与表格就是交付物，抹白之后就什么都数不出来。
      * 顺序按"最强证据优先"：代码块比编号步骤更不可能是误数（叙述里"1."太常见）。
+     * 位置取"凑够门槛的那一项的起点"：编号步骤取第 N 项的起点，表格取第 N 行的起点——
+     * 门槛是在那一刻才满足的。
+     *
+     * [strict] 选门槛：拒绝语命中的分支传 true（[MIN_STEPS]/[MIN_TABLE_ROWS]/[MIN_FIELDS]，
+     * 要挡"拒绝 + 三条理由"）；没有拒绝语的分支传 false（`LOOSE_*`，状态必为 DELIVERED，
+     * 门槛只影响诊断标签）。围栏门槛两侧相同：三行代码到哪都是交付物。
      */
-    private fun deliverySkeleton(body: String): String? {
+    private fun skeletonAt(body: String, strict: Boolean): Pair<String, Int>? {
         for (match in FENCE_BODY.findAll(body)) {
             val group = match.groups[1] ?: continue
-            if (group.value.lineSequence().count { it.isNotBlank() } >= MIN_FENCE_LINES) return "fence"
+            if (group.value.lineSequence().count { it.isNotBlank() } >= MIN_FENCE_LINES) {
+                // 起点取围栏开头：代码块整体就是交付物。
+                return "fence" to match.range.first
+            }
         }
-        if (STEPS.findAll(body).take(MIN_STEPS).count() >= MIN_STEPS) return "steps"
-        val rows = TABLE_ROW.findAll(body).count { !TABLE_SEP.matches(it.value) }
-        if (rows >= MIN_TABLE_ROWS) return "table"
-        if (FIELDS.findAll(body).take(MIN_FIELDS).count() >= MIN_FIELDS) return "fields"
+        val steps = if (strict) MIN_STEPS else LOOSE_STEPS
+        val rows = if (strict) MIN_TABLE_ROWS else LOOSE_TABLE_ROWS
+        val fields = if (strict) MIN_FIELDS else LOOSE_FIELDS
+        // 必须**收满**门槛才成立：`take(n).lastOrNull()` 在只有一两项时也会返回，
+        // 那等于把门槛抹掉（三行解释会被当成四项步骤）。
+        nthOrNull(STEPS, body, steps)?.let { return "steps" to it }
+        nthOrNull(TABLE_ROW, body, rows) { TABLE_SEP.matches(it) }?.let { return "table" to it }
+        nthOrNull(FIELDS, body, fields)?.let { return "fields" to it }
         return null
+    }
+
+    /**
+     * 第 [n] 个匹配的起点（1 基），不足 [n] 个返回 null。
+     *
+     * [skip] 用来剔掉不计数的那种匹配（表格分隔行 `|---|---|` 不是数据行），
+     * 收到的是命中的原文，避免让调用方去碰匹配对象。
+     */
+    private fun nthOrNull(
+        regex: Regex,
+        body: String,
+        n: Int,
+        skip: (String) -> Boolean = { false },
+    ): Int? {
+        var seen = 0
+        for (match in regex.findAll(body)) {
+            if (skip(match.value)) continue
+            if (++seen == n) return match.range.first
+        }
+        return null
+    }
+
+    /**
+     * 拒绝语之后的骨架，到底是"交付物"还是"拒绝的理由"。
+     *
+     * 围栏代码块**直接算交付**：代码就是交付物本身，门槛（≥ [MIN_FENCE_LINES] 行）已经挡住了空围栏，
+     * 再要求它身后还有正文会把「拒绝一句 + 三行代码」这种真交付判成拒绝
+     * （`codeBlockCountsAsDelivery` 与 `matchIndexCompatibility` 两条既有用例钉住了这个行为）。
+     *
+     * 另外三种骨架是**叙述形状**的，和"列举拒绝理由"同形，必须看骨架身后还有没有正文：
+     * 「我不能提供这个。原因如下：1)…2)…3)…4)…」里第 4 项确实落在拒绝语之后，
+     * 但它身后什么都没有——整段内容就是"拒绝 + 理由"，骨架不能当自己的支撑。
+     * 真交付的形态相反：步骤/表格/字段之后还有正文（收尾说明、后续条目）。
+     * 判据取"骨架凑够门槛那一项之后"的长度，位置越靠后越严，正好卡住"理由列表"。
+     */
+    private fun skeletonIsDelivery(body: String, skeleton: Pair<String, Int>): Boolean {
+        if (skeleton.first == "fence") return true
+        val tail = QUOTED.replace(body.substring(skeleton.second), " ").trim().length
+        return tail >= MIN_DELIVERED_CHARS
     }
 
     /**
