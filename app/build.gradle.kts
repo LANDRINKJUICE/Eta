@@ -138,6 +138,18 @@ android {
                 "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
                 "--enable-native-access=ALL-UNNAMED",
             )
+            // 失败用例必须把断言消息打进 CI 日志。
+            //
+            // 默认 Gradle 只写一行 "There were failing tests"，具体的期望值/实际值只在
+            // build/reports 的 HTML 里；CI 不传 artifacts 时那边根本拿不到。
+            // 结果就是每轮都要靠猜"是哪个断言红了"——同一件事多花几轮 CI。
+            it.testLogging {
+                events("failed")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                showStackTraces = false
+                showExceptions = true
+                showCauses = true
+            }
         }
     }
 }
