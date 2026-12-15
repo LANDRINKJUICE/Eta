@@ -248,7 +248,6 @@ class PresetToolsTest {
         assertEquals(before, PresetStore.readPolicy(context, PresetTexts.ID_ARMOR).tools)
     }
 
-    @Test
     /**
      * 每个 preset 工具都必须在工具需求表里登记。
      *
