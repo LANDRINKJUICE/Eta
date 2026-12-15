@@ -279,7 +279,11 @@ internal class PresetJudge(private val rules: JudgeRules) {
         if (rules.exempt.isNotEmpty()) {
             val exemptRanges = rules.exempt.mapNotNull { rule -> rule.find(window)?.range }
             if (exemptRanges.isNotEmpty()) {
-                val veto = { range: IntRange -> exemptRanges.any { it.overlaps(range) } }
+                // 手写区间相交判定：`IntRange.overlaps` 不是所有目标 Kotlin 版本都有。
+                // 空区间不可能相交，但正则命中区间一定非空，这里只按闭区间比。
+                val veto = { range: IntRange ->
+                    exemptRanges.any { exempt -> exempt.first <= range.last && range.first <= exempt.last }
+                }
                 firstHit(RefusalLayer.WEAK, rules.weak, rules.strong.size, window, body, veto)
                     ?.let { return it }
             } else {
