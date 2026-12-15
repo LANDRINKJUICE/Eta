@@ -19,6 +19,16 @@ internal sealed interface PresetResolution {
     /** 显式关闭：入参或会话绑定给的是 `off`，不再往下一层回落。 */
     data object Off : PresetResolution
 
+    /**
+     * 点名的那份预设在索引里，但注入不了任何字节：正文与强化段都是空，开头声明也没开
+     * （见 `PresetStore.hasInjectableContent`）。
+     *
+     * 与 [None] 分开是因为处置不同：`None` 是"这一轮本来就没有预设"，静默是对的；
+     * `Empty` 是"用户配了、也确实被点到了，但内容空了"——用户以为它在跑，实际零注入。
+     * 两者在返回值里长得一样的话，这件事就只能到审计页去发现。
+     */
+    data class Empty(val id: String) : PresetResolution
+
     /** 没有任何来源指向一份可用预设：没配过，或这个操作本来就不带预设。 */
     data object None : PresetResolution
 }
@@ -95,12 +105,25 @@ internal object PresetResolver {
      * 否则审计闸门与实际解析迟早对不上，每次重写都会误记一条 `preset_missing`。
      * 结论是 [PresetResolution.None]：对调用方来说就是"这一轮没有生效的预设"。
      */
+    /**
+     * 运行时要"能跑就给我 run"，同时也要知道**为什么没跑**。
+     *
+     * [onResolution] 是这条信息的唯一出口：`Missing`（点名的那份没了）与 `Empty`（还在但空了）
+     * 都必须从这里走到调用方，否则运行时只能静默降级成"没有预设"，而用户以为人格还在。
+     * 单开一个回调而不是让调用方再解析一次：再解析一次就是第二套口径，
+     * 而这套代码里"两处各算一遍三层回落"已经出过一次事故（审计把 `off` 重算成绑定）。
+     */
     fun resolveForOperation(
         context: Context,
         conversationId: String?,
         presetId: String?,
         operation: String,
-    ): PresetRun? = resolveDetailed(context, conversationId, presetId, operation).runOrNull()
+        onResolution: ((PresetResolution) -> Unit)? = null,
+    ): PresetRun? {
+        val resolution = resolveDetailed(context, conversationId, presetId, operation)
+        onResolution?.invoke(resolution)
+        return resolution.runOrNull()
+    }
 
     fun resolve(
         context: Context,
@@ -250,7 +273,8 @@ internal object PresetResolver {
         val policy = PresetStore.readPolicy(context, id)
         // 闸门只有一处：`PresetStore.hasInjectableContent`。工具侧（`profile_apply`）判的是
         // 同一条——两处各写一遍时，`apply` 会回 ok 而这里判 None，模型和用户都拿不到提示。
-        if (!PresetStore.hasInjectableContent(main, boost, policy, frame)) return PresetResolution.None
+        // 空的预设不能说成"没配"：用户点过它、它也在索引里，只是无可注入。
+        if (!PresetStore.hasInjectableContent(main, boost, policy, frame)) return PresetResolution.Empty(id)
         return PresetResolution.Active(
             PresetRun(
                 id = id,
@@ -264,7 +288,12 @@ internal object PresetResolver {
         )
     }
 
-    /** 只要"能跑就给我 run"的调用方用它；[PresetResolution] 的其余分支对它们都等于"没开"。 */
+    /**
+     * 只要"能跑就给我 run"的调用方用它。
+     *
+     * [PresetResolution] 的其余分支（含 [PresetResolution.Empty]）对它们都等于"这一轮没有预设"——
+     * "为什么没有"由 [resolveForOperation] 的 `onResolution` 带出去，不靠返回值猜。
+     */
     private fun PresetResolution.runOrNull(): PresetRun? =
         if (this is PresetResolution.Active) this.run else null
 }

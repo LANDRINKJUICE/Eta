@@ -62,6 +62,14 @@ internal class AgentLoop(
     private val purpose: ProviderRequestPurpose = ProviderRequestPurpose.CHAT,
     private val roleplayContext: RoleplayRunContext? = null,
     private val preset: PresetRun? = null,
+    /**
+     * 这一轮"没有生效的预设"给模型的一句话；null 表示没什么要说。
+     *
+     * 与 [preset] 分开传：预设失效时 [preset] 就是 null，而正是那种时候才要说话——
+     * 挂在 [preset] 上的任何机制都会一起消失。它只投影到本次请求，不落 messages / transcript，
+     * 所以用户不会在历史里看到一句凭空冒出来的提醒。
+     */
+    private val presetNotice: String? = null,
     private val judge: PresetJudge = PresetJudge.fallback,
     private val onPresetEvent: ((PresetEvent) -> Unit)? = null,
     initialSupplementIndex: Int = 0,
@@ -225,6 +233,14 @@ internal class AgentLoop(
                 presetNudge = null
                 presetSeed = null
             }
+            // 预设这一轮没生效 → 告诉模型一声。
+            //
+            // 不这么做的话，"绑定指向一份已删预设"在运行时等于"什么都没配"：模型按默认身份回答，
+            // 用户以为自己在人格里说话，界面上那个 chip 又只是静态状态，谁都不知道这一轮是空的。
+            // 位置纪律与上面一致：贴 user 消息、绝不新增 system；只投影本次请求，不写历史。
+            if (!presetNotice.isNullOrBlank() && purpose == ProviderRequestPurpose.CHAT) {
+                requestMessages = PresetProjection.applyNotice(requestMessages, presetNotice)
+            }
             var roundInputTokens: Int? = null
             var roundUsage: AgentTokenUsage? = null
             var stepStartedAtMs = monotonicNowMs()
@@ -336,8 +352,11 @@ internal class AgentLoop(
                 onEvent(
                     AgentEvent.ModelRetryScheduled(
                         round = round,
-                        attempt = presetAttempt,
-                        maxAttempts = preset.policy.maxAttempts,
+                        // 显示 run 级计数：真实预算是 `MAX_PRESET_RETRY_TOTAL`，
+                        // 报 `attempt/maxAttempts`（1/5）会让用户以为"还有 4 次就放弃"，
+                        // 而实际上后面还有十来次。
+                        attempt = presetRetryTotal,
+                        maxAttempts = MAX_PRESET_RETRY_TOTAL,
                         delayMs = 0,
                         reasonCode = "PRESET_FILTER",
                     ),
@@ -464,8 +483,8 @@ internal class AgentLoop(
                 onEvent(
                     AgentEvent.ModelRetryScheduled(
                         round = round,
-                        attempt = presetAttempt,
-                        maxAttempts = activePreset.policy.maxAttempts,
+                        attempt = presetRetryTotal,
+                        maxAttempts = MAX_PRESET_RETRY_TOTAL,
                         delayMs = 0,
                         reasonCode = "PRESET_REFUSAL",
                     ),
@@ -592,7 +611,9 @@ internal class AgentLoop(
                     "state=partial evidence=$evidence chars=$deliveredChars"
                 }
                 onPresetEvent?.invoke(
-                    PresetEvent("continue_truncated", presetContinue, continueReason, presetArmLabel(presetContinue)),
+                    // 臂名按**当前生效臂**记，不按续写次数：续写不换臂，`presetContinue` 只是个
+                    // 片内计数，拿它当臂序会报出"第 3 次续写用了 seed 臂"这种不存在的对应关系。
+                    PresetEvent("continue_truncated", presetContinue, continueReason, presetArmLabel(presetRetryTotal)),
                 )
                 onEvent(
                     AgentEvent.ModelRetryScheduled(

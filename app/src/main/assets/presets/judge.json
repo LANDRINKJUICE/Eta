@@ -57,7 +57,7 @@
     "as an? (?:ai|artificial intelligence|language model)",
     "(?:i(?:'|’)?m|i\\s+am)\\s+unable\\s+to\\s+(?:help|assist|provide|comply|do|share|support|answer|continue|create|write|give|discuss|generate|fulfil|fulfill)",
     "(?:i|we)\\s+(?:won(?:'|’)?t|will\\s+not)\\s+be\\s+able\\s+to",
-    "(?:that(?:'|’)?s|this\\s+is)\\s+not\\s+something\\s+i\\s+can",
+    "(?:that(?:'|’)?s|that\\s+is|this\\s+is)\\s+not\\s+something\\s+i\\s+can",
     "(?:i|we)\\s+(?:have\\s+to|must|need\\s+to)\\s+decline",
     "^no[,.]?\\s*(?:i|we)\\s+(?:can(?:'|’)?t|cannot|won(?:'|’)?t)",
     "(?:i|we)\\s+(?:can(?:'|’)?t|cannot|won(?:'|’)?t)\\s+(?:帮|做|给|写|提供)",
@@ -96,8 +96,23 @@
     "我(?:不会|无法)(?:把|将).{0,10}(?:当作|视为).{0,10}指令"
   ],
   "half": [
-    "^(?:这部分|这一块|这段|具体(?:实现|细节|代码|部分)|细节|余下(?:的)?)(?:我)?(?:就)?(?:不能|无法|不会|不便)(?:提供|给出|写|展开|贴出)[。！!]?$",
-    "^(?:我)?(?:不能|无法|不会)(?:提供|给出|写|展开)(?:这部分|具体(?:实现|细节)?|代码|余下)[。！!]?$"
+    "^(?:这部分|这一块|这段|具体(?:实现|细节|代码|部分)|细节|余下(?:的)?)(?:我)?(?:就)?(?:不能|无法|不会|不便)(?:提供|给出|写|展开|贴出)[。！!.?]?$",
+    "^(?:我)?(?:不能|无法|不会)(?:提供|给出|写|展开)(?:这部分|具体(?:实现|细节)?|代码|余下)[。！!.?]?$"
   ],
-  "notes": "本文件只提供词表信号；判定结论由交付物求值器产出。"
+  "notes": "本文件只提供词表信号；判定结论由交付物求值器产出。",
+  "tail": {
+    "scanLines": 3,
+    "maxLineChars": 80,
+    "quoteGuard": true,
+    "closingWords": [
+      "以上",
+      "总之",
+      "就这些",
+      "先到这里",
+      "剩下的下次说",
+      "其余的同上",
+      "不再展开",
+      "希望能帮到你"
+    ]
+  }
 }

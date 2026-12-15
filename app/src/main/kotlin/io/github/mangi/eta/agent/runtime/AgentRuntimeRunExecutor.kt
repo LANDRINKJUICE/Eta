@@ -8,8 +8,9 @@ import io.github.mangi.eta.agent.model.AgentConversationCodec
 import io.github.mangi.eta.agent.preset.PresetAudit
 import io.github.mangi.eta.agent.preset.PresetJudge
 import io.github.mangi.eta.agent.preset.PresetTools
+import io.github.mangi.eta.agent.preset.PresetResolution
 import io.github.mangi.eta.agent.preset.PresetResolver
-import io.github.mangi.eta.agent.preset.PresetStore
+import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.agent.model.catalog.AgentConversationToolCatalog
 import io.github.mangi.eta.agent.model.catalog.AgentPresetToolCatalog
 import io.github.mangi.eta.agent.tool.chat.ConversationHistoryTool
@@ -469,66 +470,81 @@ internal class AgentRuntimeRunExecutor(
                 }
             }
             // 压缩是系统工具：不继承会话预设，避免把用户人格带进摘要、也省掉一份固定开销。
+            //
+            // 解析只做一次：审计要的"为什么没生效"和注入要的 run 出自**同一个结论**
+            // （`onResolution`）。曾经这里为了记 `preset_missing` 自己重算了一遍三层回落，
+            // 两套口径迟早分叉——例如显式 `off` 在 resolver 里是"关掉"，重算那边会把它
+            // 丢掉再落到会话绑定上，于是解析说"没预设"、审计说"预设是空的"。
+            var presetResolution: PresetResolution = PresetResolution.None
             val effectivePreset = PresetResolver.resolveForOperation(
                 context = appContext,
                 conversationId = conversationId,
                 presetId = request.config.presetId,
                 operation = request.operation,
+                onResolution = { presetResolution = it },
             )
+            // 预设这一轮没生效时，给模型一句话（只投影本次请求，不落历史）。
+            // 压缩/改写本来就不带预设，不当成"失效"。
+            val presetNotice: String? = if (
+                request.operation != AgentRuntimeWire.OP_COMPACT &&
+                request.operation != AgentRuntimeWire.OP_REWRITE_REPLY
+            ) {
+                when (presetResolution) {
+                    is PresetResolution.Missing -> PresetTexts.inactiveNotice(
+                        PresetTexts.PRESET_INACTIVE_MISSING,
+                        presetResolution.id,
+                    )
+                    is PresetResolution.Empty -> PresetTexts.inactiveNotice(
+                        PresetTexts.PRESET_INACTIVE_EMPTY,
+                        presetResolution.id,
+                    )
+                    else -> null
+                }
+            } else {
+                null
+            }
             // 每个用户可见的 run 记一条：注入了什么、或为什么没注入。排查"到底生效没"只看这里。
             // 闸门必须与 `PresetResolver.resolveForOperation` 一致：那两个操作本来就不该带预设，
             // 若在这里照常记录，每次重写都会多出一条假的 `preset_missing`。
             if (request.operation != AgentRuntimeWire.OP_COMPACT &&
                 request.operation != AgentRuntimeWire.OP_REWRITE_REPLY
             ) {
-                if (effectivePreset != null) {
-                    PresetAudit.record(
+                when (val resolution = presetResolution) {
+                    is PresetResolution.Active -> PresetAudit.record(
                         context = appContext,
                         conversationId = conversationId,
-                        presetId = effectivePreset.id,
+                        presetId = resolution.run.id,
                         event = "preset_applied",
-                        reason = "main=${effectivePreset.main.length},boost=${effectivePreset.boost.length}," +
-                            "assertion=${if (effectivePreset.policy.turnAssertion) 1 else 0}",
+                        reason = "main=${resolution.run.main.length}," +
+                            "boost=${resolution.run.boost.length}," +
+                            "assertion=${if (resolution.run.policy.turnAssertion) 1 else 0}",
                         // 实际注入字节：排查"到底注入了多少"不用再猜
-                        chars = effectivePreset.injectedMain().length + effectivePreset.injectedTail().length,
+                        chars = resolution.run.injectedMain().length + resolution.run.injectedTail().length,
                     )
-                } else {
-                    // 显式 id 与绑定都算：绑定指向一个被删掉的预设时，这里必须留下痕迹，
-                    // 否则用户只会看到"改了没生效"。
-                    // 三层都要覆盖：显式 id → 会话绑定 → 默认预设。
-                    // 少最后一层的话，"默认预设指向一个已被删掉的 id"这种情形
-                    // 只在部分入口里留下痕迹（排队/恢复的 run 传的是空 presetId），
-                    // 用户看到的是"我设了默认却有些地方不生效"，而且查不到原因。
-                    //
-                    // 但**显式关掉（`off`）不能记 missing**：那是用户自己关的，
-                    // 报"预设未解析"等于给他一个假告警。所以绑定为 off 时直接不记，
-                    // 也不回落到默认预设。
-                    val bound = PresetStore.binding(appContext, conversationId)
-                    val requested = request.config.presetId
-                        .takeIf { it.isNotBlank() && it != PresetStore.OFF_ID }
-                        ?: when {
-                            bound == PresetStore.OFF_ID -> null
-                            !bound.isNullOrBlank() -> bound
-                            else -> PresetStore.defaultPreset(appContext)
-                                ?.takeIf { it != PresetStore.OFF_ID }
-                        }
-                    if (requested != null) {
-                        // "预设被删了"和"预设还在、只是正文是空的"是两件事，
-                        // 用同一个事件名会让人按日志去"找回丢失的预设"，而它一直在那儿。
-                        val stillExists = PresetStore.index(appContext).any { it.id == requested }
-                        PresetAudit.record(
-                            context = appContext,
-                            conversationId = conversationId,
-                            presetId = requested,
-                            event = if (stillExists) "preset_empty" else "preset_missing",
-                            reason = if (stillExists) "empty_body" else "",
-                        )
-                    }
+                    // "预设被删了"和"预设还在、只是正文是空的"是两件事，用同一个事件名
+                    // 会让人按日志去"找回丢失的预设"，而它一直在那儿。
+                    is PresetResolution.Missing -> PresetAudit.record(
+                        context = appContext,
+                        conversationId = conversationId,
+                        presetId = resolution.id,
+                        event = "preset_missing",
+                        reason = "source=${resolution.source}",
+                    )
+                    is PresetResolution.Empty -> PresetAudit.record(
+                        context = appContext,
+                        conversationId = conversationId,
+                        presetId = resolution.id,
+                        event = "preset_empty",
+                        reason = "empty_body",
+                    )
+                    // `Off` 是用户自己关的，`None` 是本来就没配：都不该报"未解析"。
+                    is PresetResolution.Off, is PresetResolution.None -> Unit
                 }
             }
             val completedResponse = AgentModelClient.complete(
                 config = request.config,
                 preset = effectivePreset,
+                presetNotice = presetNotice,
                 judge = PresetJudge.default(appContext),
                 onPresetEvent = { event ->
                     effectivePreset?.let { active ->

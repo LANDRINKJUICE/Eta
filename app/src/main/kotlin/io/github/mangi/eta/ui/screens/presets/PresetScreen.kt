@@ -105,6 +105,10 @@ internal fun PresetScreen(
     val activePreset = state.presets.firstOrNull { !presetOff && it.id == boundId }
     // 绑定还开着但找不到对应预设：这不是"没开"，必须让大卡说出真相。
     val bindingMissing = boundId != null && !presetOff && activePreset == null
+    // 同一件事的另一半：预设还在、名字也对，但正文与强化段都是空的 → 这一轮零注入。
+    // 只判"名字在不在"发现不了它，而用户侧表现与"已失效"一模一样。
+    val bindingEmpty = !bindingMissing && activePreset != null &&
+        boundId != null && boundId in state.emptyBodyIds
     val jsonTypes = arrayOf("application/json", "text/plain", "application/octet-stream")
     val noticeText = state.notice?.let { presetNoticeRes(it) }?.let { stringResource(it) }
     var moreExpanded by rememberSaveable { mutableStateOf(false) }
@@ -132,6 +136,7 @@ internal fun PresetScreen(
                 enabled = !presetOff,
                 conversationId = conversationId,
                 bindingMissing = bindingMissing,
+                bindingEmpty = bindingEmpty,
                 onToggle = { onSelect(if (presetOff) enableTargetId(state) else null) },
                 onResetBinding = {
                     // 有会话时回到"新会话默认"那一份；没有会话时默认就是当前这个槽位，直接清空。
@@ -305,6 +310,7 @@ private fun PresetHeroCard(
     enabled: Boolean,
     conversationId: String?,
     bindingMissing: Boolean,
+    bindingEmpty: Boolean,
     onToggle: () -> Unit,
     onResetBinding: () -> Unit,
     onEdit: () -> Unit,
@@ -312,6 +318,7 @@ private fun PresetHeroCard(
     val active = meta?.takeIf { enabled }
     val title = when {
         bindingMissing -> stringResource(R.string.preset_binding_missing)
+        bindingEmpty -> stringResource(R.string.preset_empty_body)
         conversationId == null -> stringResource(
             R.string.preset_default_title,
             active?.name ?: stringResource(R.string.preset_none),
@@ -320,6 +327,7 @@ private fun PresetHeroCard(
     }
     val tagline = when {
         bindingMissing -> stringResource(R.string.preset_binding_missing_summary)
+        bindingEmpty -> stringResource(R.string.preset_empty_body_summary)
         active != null -> PresetVisuals.taglineOf(active)
         else -> stringResource(R.string.preset_none_summary)
     }

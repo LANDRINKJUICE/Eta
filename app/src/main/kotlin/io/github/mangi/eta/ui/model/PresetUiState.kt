@@ -51,6 +51,14 @@ internal data class PresetUiState(
     val presets: List<PresetMeta> = emptyList(),
     val audit: List<PresetAuditEntry> = emptyList(),
     val bindings: Map<String, String> = emptyMap(),
+    /**
+     * 在索引里、却注入不了任何字节的预设 id（正文与强化段都空，开头声明也没开）。
+     *
+     * 与"绑定指向已删 id"并列的第二种失效：解析侧给的是 `PresetResolution.Empty`，
+     * 运行时照样零注入，但名字还在列表里，`nameOf` 找得到——只看"名字在不在"
+     * 永远发现不了它。放在状态里是因为它和 [presets] 同一次读盘就能算出来。
+     */
+    val emptyBodyIds: Set<String> = emptySet(),
     /** 新会话的默认预设；没有会话时页面上选的就是它。 */
     val defaultId: String? = null,
     val editor: PresetEditorUi? = null,

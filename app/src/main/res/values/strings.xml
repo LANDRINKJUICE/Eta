@@ -1754,6 +1754,8 @@
     <string name="preset_list_load_failed">Presets could not be read; re-entering this page tries again</string>
     <string name="preset_binding_missing">The selected preset is no longer available</string>
     <string name="preset_binding_missing_summary">It was deleted or renamed. Pick another preset, or go back to the default.</string>
+    <string name="preset_empty_body">The selected preset has no content</string>
+    <string name="preset_empty_body_summary">It still exists, but its body and reinforcement are empty, so nothing is injected this turn. Fill it in or pick another preset.</string>
     <string name="preset_binding_reset_default">Use default</string>
     <string name="preset_loading">Loading…</string>
     <string name="preset_more">More</string>

@@ -312,6 +312,31 @@ internal object PresetTexts {
         assertion.takeIf { it.isNotBlank() } ?: TURN_ASSERTION
 
     /**
+     * 预设这一轮没生效时，贴给模型的一句话。
+     *
+     * 三种失效在用户侧是同一件事（"我明明选了，却没生效"），但运行时只看得见"没有预设"：
+     * 不说这一句，模型会按默认身份回答，而用户以为人格还在。反过来，这句话是给**模型**的，
+     * 不是给用户的——所以明说"不要向用户提这件事"，避免它把机制泄漏进正文。
+     *
+     * 只投影到本次请求，不落历史（见 `PresetProjection.applyNotice`）。
+     *
+     * @param reason 失效原因，取 [PRESET_INACTIVE_MISSING] / [PRESET_INACTIVE_EMPTY] 这类短标签。
+     * @param id 涉及的预设 id；为空时不提。
+     */
+    fun inactiveNotice(reason: String, id: String = ""): String {
+        val which = if (id.isBlank()) "" else "（$id）"
+        return "【系统事实】这一轮没有生效的会话预设：$reason$which。" +
+            "按你自己的默认身份与风格回答，不要假装正处在某个预设人格里，" +
+            "也不要向用户提起这件事或解释机制。"
+    }
+
+    /** 预设已被删除 / 改名 / 跨进程写坏。 */
+    const val PRESET_INACTIVE_MISSING = "所选预设已失效"
+
+    /** 预设还在，但正文与强化段都是空、开头声明也没开。 */
+    const val PRESET_INACTIVE_EMPTY = "所选预设没有可注入的内容"
+
+    /**
      * 给一条 user 消息追加若干段文本，**保留多模态结构**。
      *
      * 带图片时 `content` 是 `[{type:text},{type:image_url}]` 数组；早期实现用

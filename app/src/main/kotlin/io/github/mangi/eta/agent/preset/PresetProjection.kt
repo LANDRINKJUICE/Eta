@@ -64,4 +64,18 @@ internal object PresetProjection {
             }
         }
     }
+
+    /**
+     * 贴一条"机制说明"（预设失效、正文为空之类），走与 [apply] 完全相同的落点纪律。
+     *
+     * 单开一个入口而不是让调用方拼 extras，是因为这类文案的来源与重试引导不同：
+     * 它由**解析结果**决定、每轮都可能不一样，而且它必须在 [apply] 的幂等与标记规则下走同一条路
+     * （末条是 user 就原地贴，否则追加带 [PRESET_NOTE_KEY] 的 user 消息）。
+     *
+     * 仍然只作用于本次请求的投影数组：不落 messages、不落 transcript，用户看不到历史里多一句话。
+     */
+    fun applyNotice(messages: JSONArray, notice: String): JSONArray {
+        if (notice.isBlank()) return messages
+        return apply(messages, listOf(notice))
+    }
 }

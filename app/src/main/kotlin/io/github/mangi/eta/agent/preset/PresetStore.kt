@@ -51,6 +51,24 @@ internal object PresetStore {
     private const val DEFAULT_FILE = "default.txt"
     private const val ARMS_SUFFIX = ".arms.json"
     private const val FRAME_SUFFIX = ".frame.json"
+    /**
+     * 退役且**已经被清理掉**的 id。
+     *
+     * 与"退役 id"不是一回事：用户改过的那份（有 `.custom`）在 `retireBuiltins` 里会被保留，
+     * 身份转成自定义预设——它必须能正常出现、编辑、删除、被绑定。只有真的清掉了资产的那些，
+     * 才要在各处闸门里挡住，防止它们从老备份或磁盘残留里复活。
+     */
+    private fun isRetiredCleared(context: Context, id: String): Boolean =
+        id in RETIRED_BUILTIN_IDS && !customFile(context, id).isFile
+
+    /**
+     * "这条退役已经记过一条审计"的标记。
+     *
+     * 退役清理每次 `index()` 都会跑到（不能被版本号挡住），审计只在第一次落一条；
+     * 没有这个标记的话，用户每打开一次预设列表就多一条 `preset_builtin_retired`。
+     */
+    private const val RETIRED_MARK_SUFFIX = ".retired"
+
     private const val CUSTOM_SUFFIX = ".custom"
     private const val BAD_SUFFIX = ".bad"
     private const val BAK_SUFFIX = ".bak"
@@ -490,7 +508,7 @@ internal object PresetStore {
             .filterNot { it.endsWith(BOOST_SUFFIX) }
             .mapNotNull { name -> name.takeIf { it.endsWith(TEXT_SUFFIX) }?.removeSuffix(TEXT_SUFFIX) }
             .filter { isValidId(it) }
-            .filterNot { it in RETIRED_BUILTIN_IDS }
+            .filterNot { isRetiredCleared(context, it) }
             .distinct()
             .sorted()
             .toList()
@@ -617,7 +635,7 @@ internal object PresetStore {
             // 只靠 A 的话，恢复一份老备份就能让它们重新出现在列表里。
             // 只靠 B 也不够：那样 existingIds 仍会把退役正文当自定义喂给重建分支，
             // 每轮重建都写一条随即被这里跳过的脏记录，日志会被自己的噪音刷满。
-            if (id in RETIRED_BUILTIN_IDS) {
+            if (isRetiredCleared(context, id)) {
                 AndroidAgentLogger.warnThrottled("preset_retired_skipped") {
                     "Preset retired id still present on disk: id=$id" +
                         " text=${textFile(context, id).isFile}"
@@ -918,7 +936,7 @@ internal object PresetStore {
         // 只靠 `isValidId` 拦不住。写进去的结果是 `index()` 的闸门 B 把它过滤掉、
         // 下一轮 `retireBuiltins` 再删一次——磁盘上留下一份谁都看不见的正文，
         // 而写入方以为成功了。宁可在这里直接返回失败。
-        if (id in RETIRED_BUILTIN_IDS) return false
+        if (isRetiredCleared(context, id)) return false
         // 超限直接拒绝，不静默截断：静默截断会让用户以为存了全文。
         if (main.length > MAX_TEXT_CHARS || boost.length > MAX_TEXT_CHARS) return false
         if (arms.any { it.length > MAX_TEXT_CHARS }) return false
@@ -1107,11 +1125,28 @@ internal object PresetStore {
             val raw = rawIndexEntries(context)
             // opt 而不是 optString：`"id": null` 时 optString 会返回字符串 "null"，
             // 那是合法 id，反而不该被当成退役条目摘掉（与 writeIndex 同一口径）。
+            // 用户改过的那份**留在索引里**，只把 builtin 标记摘掉。
+            //
+            // 只留文件不摘索引也不行：索引没了就等于"看不见、改不了、删不掉"，绑定与默认
+            // 指针却还指着它 → 解析器给 Missing 且不回落 → 那些会话静默零注入
+            // （身份、工具档位、重试、续写一起消失，界面上一个字都没有）。
+            // 所以这里的选择是：保留资产就把它的身份一并转成"自定义预设"，
+            // 让它继续可见、可编辑、可删除，绑定与默认指针因此仍然有效。
             val kept = raw.filterNot { entry ->
+                val rawId = (entry.opt("id") as? String)?.trim().orEmpty()
+                rawId in RETIRED_BUILTIN_IDS && !customFile(context, rawId).isFile
+            }
+            // 退役 id 的 builtin 标记摘掉：`index()` 按 id 派生 builtin，退役后自然是 false，
+            // 这里显式写上是为了让"磁盘上的索引"与派生结果一致，排查时不用脑内推导。
+            val converted = kept.filter { entry ->
                 val rawId = (entry.opt("id") as? String)?.trim().orEmpty()
                 rawId in RETIRED_BUILTIN_IDS
             }
-            if (kept.size != raw.size) {
+            converted.forEach { entry ->
+                entry.put("builtin", false)
+                if (entry.optString("name").isBlank()) entry.put("name", entry.optString("id"))
+            }
+            if (kept.size != raw.size || converted.isNotEmpty()) {
                 val array = JSONArray()
                 kept.forEach(array::put)
                 writeText(File(root(context), INDEX_FILE), array.toString())
@@ -1163,20 +1198,26 @@ internal object PresetStore {
                 }
             }
             // ④ 绑定表：不清的话那些会话会走 Missing(BINDING) 而彻底没有预设。
+            //    （改过的那份已经 `return@forEach` 在上面早退了，它继续是有效目标。）
             dropBindings(context, id)
             // ⑤ 默认预设指针：不清的话所有没单独绑定的会话会一起失去预设，这是最疼的一条。
             if (defaultPreset(context) == id) setDefaultPreset(context, null)
             // ⑥ 历史快照：留着的话，同名 id 将来被导入成自定义预设时会直接接上旧历史。
             PresetHistory.clear(context, id)
             // 留一条审计：退役是"升级时静默发生"的事，用户不会主动触发，事后只能靠这条记录
-            // 解释"我那份预设去哪了"。
-            PresetAudit.record(
-                context = context,
-                conversationId = null,
-                presetId = id,
-                event = PresetAudit.EVENT_BUILTIN_RETIRED,
-                reason = "retired_builtin",
-            )
+            // 解释"我那份预设去哪了"。用一次性标记保证**只记一次**：本函数每次 `index()`
+            // 都会跑到，不加标记的话每开一次列表就多一行，把真记录挤掉。
+            val marked = File(root(context), id + RETIRED_MARK_SUFFIX)
+            if (!marked.isFile) {
+                PresetAudit.record(
+                    context = context,
+                    conversationId = null,
+                    presetId = id,
+                    event = PresetAudit.EVENT_BUILTIN_RETIRED,
+                    reason = "retired_builtin",
+                )
+                writeText(marked, "1")
+            }
         }
     }
 
@@ -1605,7 +1646,7 @@ internal object PresetStore {
      */
     fun setBinding(context: Context, conversationId: String, presetId: String?): Boolean {
         val id = conversationId.takeIf { it.isNotBlank() } ?: return false
-        if (presetId != null && presetId in RETIRED_BUILTIN_IDS) {
+        if (presetId != null && isRetiredCleared(context, presetId)) {
             AndroidAgentLogger.warnThrottled("preset_binding_rejected") {
                 "Preset binding rejected: retired id=$presetId"
             }
@@ -1687,7 +1728,7 @@ internal object PresetStore {
             // 退役 id 的形状完全合法（`armor-policy` 就是），只靠 `isValidId` 拦不住：
             // 写进去会被下一次 `retireBuiltins` 清掉，中间这段时间所有会话都指向一条
             // 已经不存在的预设（解析走 Missing）。宁可这里直接失败。
-            if (presetId in RETIRED_BUILTIN_IDS) {
+            if (isRetiredCleared(context, presetId)) {
                 AndroidAgentLogger.warnThrottled("preset_default_rejected") {
                     "Preset default rejected: retired id=$presetId"
                 }

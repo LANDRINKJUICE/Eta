@@ -1735,6 +1735,8 @@
     <string name="preset_list_load_failed">预设列表读不出来，重新进入这一页会再读一次</string>
     <string name="preset_binding_missing">所选预设已失效</string>
     <string name="preset_binding_missing_summary">它已被删除或改名，重新选一份，或改回默认。</string>
+    <string name="preset_empty_body">所选预设没有内容</string>
+    <string name="preset_empty_body_summary">它还在，但正文和强化段都是空的，这一轮什么都不会注入。把内容填上，或换一份。</string>
     <string name="preset_binding_reset_default">改回默认</string>
     <string name="preset_loading">正在读取…</string>
     <string name="preset_more">更多</string>

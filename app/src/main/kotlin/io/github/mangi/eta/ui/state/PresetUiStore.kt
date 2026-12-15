@@ -57,6 +57,13 @@ internal class PresetUiStore(
                 null
             }
             val bindings = runCatching { PresetStore.bindings(appContext) }.getOrDefault(emptyMap())
+            // 空正文集合与列表读盘同一个批次：它只依赖已读到的 meta，
+            // 另开一次 index() 等于把同一份目录再遍历一遍（文件系统在低端机上并不便宜）。
+            val emptyBodyIds = runCatching {
+                presets.orEmpty()
+                    .filterNot { PresetStore.hasInjectableContent(appContext, it.id) }
+                    .mapTo(mutableSetOf()) { it.id }
+            }.getOrDefault(emptySet())
             val defaultId = runCatching { PresetStore.defaultPreset(appContext) }.getOrNull()
             withContext(Dispatchers.Main) {
                 state = state.copy(
@@ -67,6 +74,7 @@ internal class PresetUiStore(
                     isLoadingList = false,
                     listLoadAttempted = true,
                     bindings = bindings,
+                    emptyBodyIds = emptyBodyIds,
                     defaultId = defaultId,
                     allowModelEdit = allowModelEdit,
                 )
@@ -542,6 +550,19 @@ internal class PresetUiStore(
         val id = state.effectiveId(conversationId) ?: return false
         if (state.isOff(conversationId)) return false
         return state.nameOf(id) == null
+    }
+
+    /**
+     * 绑定指向的那份预设还在，但注入不了任何字节。
+     *
+     * 和 [isBindingMissing] 是同一件事的两种形态：前者名字都找不到，后者名字在、内容是空的。
+     * 用户侧都表现成"我选了预设却没生效"，所以界面必须能把它们分开说清楚——
+     * "重新选一份"和"把这份填上内容"是两个动作。
+     */
+    fun isBindingEmpty(conversationId: String?): Boolean {
+        val id = state.effectiveId(conversationId) ?: return false
+        if (state.isOff(conversationId)) return false
+        return id in state.emptyBodyIds
     }
 
     private companion object {

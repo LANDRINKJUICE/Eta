@@ -129,6 +129,12 @@ internal object AgentModelClient {
         assistantScreenContext: String = "",
         extraSystemContext: String = "",
         preset: PresetRun? = null,
+        /**
+         * 预设这一轮没生效时贴给模型的一句话（只在本次请求里，不落历史）。
+         *
+         * 与 [preset] 分开传：预设失效时 [preset] 正是 null，而那才是要说这句话的时候。
+         */
+        presetNotice: String? = null,
         judge: PresetJudge = PresetJudge.fallback,
         onPresetEvent: ((PresetEvent) -> Unit)? = null,
         toolFilter: ((JSONArray) -> JSONArray)? = null,
@@ -287,6 +293,7 @@ internal object AgentModelClient {
             purpose = if (rewriteReply) ProviderRequestPurpose.REPLY_REWRITE else ProviderRequestPurpose.CHAT,
             roleplayContext = roleplayContext,
             preset = preset,
+            presetNotice = presetNotice,
             judge = judge,
             onPresetEvent = onPresetEvent,
             initialSupplementIndex = initialSupplementIndex,

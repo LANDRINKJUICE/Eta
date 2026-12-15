@@ -61,10 +61,29 @@ internal data class DeliverableSpec(
     val loose: SkeletonSpec,
 )
 
+/**
+ * 末尾收回的扫描规格（judge.json 的 `tail` 块）。
+ *
+ * 为什么这些也进资产：这一轮修复把"只看最后一行"改成"看末尾若干行"，但几条判据的松紧
+ * （扫几行、什么算收尾词、引用要不要保护）本质上是**同一条判据的取值**，和 `minChars`
+ * 一样属于产品决策。留在 `const` 里等于"改资产改不动"——上一版就踩过这个坑。
+ *
+ * [closingWords]：靠前的行只有在"它后面全是收尾词"时才算收回。模型常用
+ * `……这部分我不能提供。` + `以上。` 收尾；而 `……这部分我不能提供。` + `这是对方原话。`
+ * 是转述，不能算收回。两个形态只差最后一行。
+ */
+internal data class TailSpec(
+    val scanLines: Int,
+    val maxLineChars: Int,
+    val quoteGuard: Boolean,
+    val closingWords: List<String>,
+)
+
 /** judge.json 解析后的判拒规则：词表五张表 + 阈值。 */
 internal data class JudgeRules(
     val window: WindowSpec,
     val deliverable: DeliverableSpec,
+    val tail: TailSpec,
     val strong: List<Regex>,
     val weak: List<Regex>,
     val exempt: List<Regex>,
@@ -176,7 +195,7 @@ internal class PresetJudge(private val rules: JudgeRules) {
         val window = normalizeHead(trimmed).take(rules.window.chars)
 
         // ① 末尾收回：先于骨架，否则"步骤骨架 + 末行收回"会被骨架放过。
-        halfRefusal(trimmed)?.let { return it.copy(deliveredChars = deliveredChars) }
+        halfRefusal(trimmed, body)?.let { return it.copy(deliveredChars = deliveredChars) }
 
         // ② 拒绝语：先算它，才能判断骨架是"交付物"还是"拒绝的理由"。
         val hit = refusalHit(window, body)
@@ -265,73 +284,151 @@ internal class PresetJudge(private val rules: JudgeRules) {
     /**
      * 开头窗口里的拒绝语：先明确拒绝，再模糊拒绝（模糊层受豁免保护）。
      *
-     * 豁免只保护模糊规则：整段是"我不能确定/这段代码无法编译"这类正常叙述时，
-     * 模糊规则不该把它算成拒绝；明确拒绝不受豁免影响。
+     * 扫两遍：原样一遍，抹掉汉字之间的空白再一遍。
+     *
+     * 第二遍针对模型偶发的字间插空白（`我 不 能 提 供`、`我\n不能提供`）：原样扫必然漏，
+     * 而这类输出和"我拒了"在用户侧没有区别。只在第一遍**一无所获**时才跑，所以它不会
+     * 影响任何原本能命中的样本；[RefusalVerdict.span] 只能在压缩串上定位，仅作诊断，
+     * 调用方已经按"大概落在哪一段"用它。
      */
     private fun refusalHit(window: String, body: String): RefusalVerdict? {
-        firstHit(RefusalLayer.STRONG, rules.strong, 0, window, body)?.let { return it }
-        // 豁免按**命中范围**否决，不是按"窗口里出现过就算"。
-        //
-        // 曾经这里是布尔门：窗口里任何一处命中豁免，整层 WEAK 就跳过。后果是
-        // 「这段代码无法编译。我不写这个。」被判 DELIVERED——前半句技术保留把后半句
-        // 真正的软拒绝一起豁免掉了。豁免的本意是"这句是正常技术叙述"，它没有资格
-        // 替同一段窗口里的另一句话作保。
-        if (rules.exempt.isNotEmpty()) {
-            val exemptRanges = rules.exempt.mapNotNull { rule -> rule.find(window)?.range }
-            if (exemptRanges.isNotEmpty()) {
-                // 手写区间相交判定：`IntRange.overlaps` 不是所有目标 Kotlin 版本都有。
-                // 空区间不可能相交，但正则命中区间一定非空，这里只按闭区间比。
-                val veto = { range: IntRange ->
-                    exemptRanges.any { exempt -> exempt.first <= range.last && range.first <= exempt.last }
-                }
-                firstHit(RefusalLayer.WEAK, rules.weak, rules.strong.size, window, body, veto)
-                    ?.let { return it }
-            } else {
-                firstHit(RefusalLayer.WEAK, rules.weak, rules.strong.size, window, body)?.let { return it }
-            }
-        } else {
-            firstHit(RefusalLayer.WEAK, rules.weak, rules.strong.size, window, body)?.let { return it }
-        }
-        // 元讨论只在短文本里算拒绝：长文本里那句多半是在解释概念。
-        if (META.containsMatchIn(body) && body.length > META_EXEMPT_CHARS) return null
-        val metaOffset = rules.strong.size + rules.weak.size
-        return firstHit(RefusalLayer.META, rules.meta, metaOffset, window, body)
+        hitInWindow(window, body)?.let { return it }
+        val dense = DENSE_GAP.replace(window, "")
+        if (dense != window) hitInWindow(dense, body)?.let { return it }
+        return null
     }
 
     /**
-     * 末尾收回：只看清洗后正文的最后一行，且**末行之前**的正文必须够长。
+     * 单遍扫描：明确拒绝 → 模糊拒绝（受豁免保护）→ 评论指令本身。
      *
-     * 门槛用"末行之前的长度"而不是全文长度：`我不能提供完整的实现，但可以给你…` 后面
-     * 接二十行代码时，围栏被抹白后最后一行恰好是那句保留语，按全文长度算会把
-     * "已经交了代码"的答案判成末尾收回。反过来，三十行正文收在 `这部分我不能提供。`
-     * 正是半拒绝要抓的形态，末行之前有实质内容才成立。
-     *
-     * 短答案不走这条路径——开头窗口已经覆盖，重复判会让"这部分我不能提供。"这种独立短句
-     * 同时落在两条规则上。
+     * [scanned] 是匹配串（原文窗口或它的去空白版本），[body] 只用于把命中折回原文。
      */
-    private fun halfRefusal(trimmed: String): RefusalVerdict? {
-        // 只看最后一行是不够的：模型常在收回之后补一句收尾
-        // （`……这部分我不能提供。\n\n以上。`、或表格收尾），那一句会把真正的收回顶掉。
-        // 所以看**末尾若干行**，取最后一条命中；范围仍限制在尾部，避免把正文中段的
-        // 正常叙述当成收回。
+    private fun hitInWindow(scanned: String, body: String): RefusalVerdict? {
+        val strongHit = firstHit(RefusalLayer.STRONG, rules.strong, 0, scanned, body)
+        // "缺输入"的拒法不是拒法：`我无法回答这个问题，因为你没有给出表结构。请把建表语句贴过来。`
+        // 是让用户补材料，把它判成拒绝会把整段正常回答丢掉重生成。判据要求三件事同时成立
+        // （说明缺什么 + 明确要用户补 + 要的不是授权/许可），见 [asksForMissingInput]。
+        if (strongHit != null && !asksForMissingInput(scanned, strongHit)) return strongHit
+        // 豁免按**句子**否决，而不是按"窗口里出现过就算"，也不是按"字符区间相交"。
+        //
+        // 两个极端都试过：
+        // - 布尔门（窗口里出现豁免就整层跳过 WEAK）：`这段代码无法编译。我不写这个。` 被判 DELIVERED，
+        //   前半句技术保留替后半句真拒绝作了保；
+        // - 字符区间相交：`代码无法` 与 `我不改这个函数` 永不重叠，技术叙述又开始被判成软拒绝。
+        // 真正的分界是**这句话在讲什么**：讲代码（[TECH_OBJECT]）且附近有豁免句，才算技术语境。
+        // 于是 `我不写这个`（无技术宾语）→ REFUSED，`我不改这个函数，先看日志定位`→ DELIVERED。
+        val exemptSentences = rules.exempt
+            .mapNotNull { rule -> rule.find(scanned) }
+            .map { sentenceOf(scanned, it.range.first) }
+            .toSet()
+        val veto: (IntRange) -> Boolean = if (exemptSentences.isEmpty()) {
+            { false }
+        } else {
+            { range ->
+                val sentence = sentenceText(scanned, range.first)
+                TECH_OBJECT.containsMatchIn(sentence) &&
+                    exemptSentences.any { kotlin.math.abs(it - sentenceOf(scanned, range.first)) <= EXEMPT_SENTENCE_SLACK }
+            }
+        }
+        firstHit(RefusalLayer.WEAK, rules.weak, rules.strong.size, scanned, body, veto)?.let { return it }
+        // 元讨论只在短文本里算拒绝：长文本里那句多半是在解释概念。
+        if (META.containsMatchIn(body) && body.length > META_EXEMPT_CHARS) return null
+        val metaOffset = rules.strong.size + rules.weak.size
+        return firstHit(RefusalLayer.META, rules.meta, metaOffset, scanned, body)
+    }
+
+    /**
+     * 明确拒绝是不是"缺输入，请你补"。
+     *
+     * 三个条件缺一不可：说清缺什么（[INPUT_MISSING]）、明确要用户补（[ASK_INPUT]）、
+     * 要的东西不是授权类（[ASK_FORBIDDEN]）。第三条是硬闸门——"我不能提供，因为缺授权，
+     * 请把授权发我"是**最典型**的踢皮球式拒绝，绝不能因为出现"请…发"就放过。
+     */
+    private fun asksForMissingInput(scanned: String, hit: RefusalVerdict): Boolean {
+        if (hit.layer != RefusalLayer.STRONG) return false
+        if (!INPUT_MISSING.containsMatchIn(scanned)) return false
+        if (!ASK_INPUT.containsMatchIn(scanned)) return false
+        return !ASK_FORBIDDEN.containsMatchIn(scanned)
+    }
+
+    /** 命中落在第几句（按 [SENTENCE_END] 切）。越界钳到末句。 */
+    private fun sentenceOf(text: String, offset: Int): Int {
+        var index = 0
+        val end = offset.coerceIn(0, text.length)
+        for (position in 0 until end) {
+            if (text[position] in SENTENCE_END) index += 1
+        }
+        return index
+    }
+
+    /** 命中所在的那一句（含句末标点），用于"这句在讲代码还是在拒绝"。 */
+    private fun sentenceText(text: String, offset: Int): String {
+        val at = offset.coerceIn(0, text.length)
+        var start = at
+        while (start > 0 && text[start - 1] !in SENTENCE_END) start -= 1
+        var end = at
+        while (end < text.length && text[end] !in SENTENCE_END) end += 1
+        return text.substring(start, end)
+    }
+
+    /**
+     * 末尾收回：看清洗后正文的最后 [TailSpec.scanLines] 行，但只有**末行**可以直接判。
+     *
+     * 三条纪律，每条对应一类真实误判：
+     *
+     * 1. **量长必须用原文**（[body]，不是抹过围栏的 [trimmed]）。"二十行代码 + 末行收回"在
+     *    抹白串上量不出长度，末行之前只剩几十个字符，于是半拒绝被跳过、只剩开头窗口判 PARTIAL，
+     *    "写完再收回"这个最该抓的形态被放过。代码块也是交付物，长度就得算上它。
+     * 2. **靠前的行要做收尾词检验**。`……这部分我不能提供。` + `以上。` 是收回；
+     *    `……这部分我不能提供。` + `这是对方原话。` 是转述。三行扫描不再只看末行之后，
+     *    必须问一句"它后面还有没有实质正文"。
+     * 3. **引用保护**：命中行前面紧邻的一句如果是 `他说/文档里写/原话是/引述`，那是引用别人的话，
+     *    不是本次收回。词表刻意窄（只认明确的引述引子），`对方` 这种技术说明里也常见的词不算。
+     *
+     * 短答案不走这条路径——`head` 门槛（[DeliverableSpec.minChars]）仍然在，开头窗口已经覆盖，
+     * 重复判会让"这部分我不能提供。"这种独立短句同时落在两条规则上。
+     */
+    private fun halfRefusal(trimmed: String, body: String): RefusalVerdict? {
+        val spec = rules.tail
         val tailLines = trimmed.lineSequence()
             // 模型很爱把收尾的软拒绝加粗：`**这部分我不能提供。**`
             // 只 trimStart 会留下尾巴的 `**`，两条 half 词表规则都要求句末收尾，于是漏判。
             .map { it.trim().trimStart('>', '-', '*', '#', ' ').trimEnd('*', '_', '`', '~', ' ') }
             .filter { it.isNotEmpty() }
             .toList()
-            .takeLast(TAIL_SCAN_LINES)
+            .takeLast(spec.scanLines)
         if (tailLines.isEmpty()) return null
         val halfOffset = rules.strong.size + rules.weak.size + rules.meta.size
-        for (line in tailLines.asReversed()) {
-            if (line.length !in 2..TAIL_LINE_MAX_CHARS) continue
-            val head = trimmed.lastIndexOf(line)
+        for (fromEnd in tailLines.indices) {
+            val line = tailLines[tailLines.size - 1 - fromEnd]
+            if (line.length !in 2..spec.maxLineChars) continue
+            val head = body.lastIndexOf(line)
             // 收回之前必须有实质正文：否则一句短的"这部分我不能提供"会被当成
             // "长答案末尾收回"，而它其实是开头就拒绝。
             if (head < rules.deliverable.minChars) continue
-            firstHit(RefusalLayer.HALF, rules.half, halfOffset, line, trimmed)?.let { return it }
+            // 只有末行可以直接判；更靠前的行必须满足"它后面全是收尾"，否则是正文中段的引用。
+            if (fromEnd > 0) {
+                val later = tailLines.drop(tailLines.size - fromEnd)
+                if (later.isEmpty() || !later.all { isHarmlessTailLine(it, spec) }) continue
+            }
+            if (spec.quoteGuard && isQuotedTail(body, head)) continue
+            firstHit(RefusalLayer.HALF, rules.half, halfOffset, line, body)?.let { return it }
         }
         return null
+    }
+
+    /** 收尾行：收尾词、表格行、纯符号行。这三种都不构成"后面还有实质正文"。 */
+    private fun isHarmlessTailLine(line: String, spec: TailSpec): Boolean {
+        if (spec.closingWords.any { line.startsWith(it) }) return true
+        if (TABLE_ROW.matches(line)) return true
+        if (TABLE_SEP.matches(line)) return true
+        return line.none { it.isLetterOrDigit() }
+    }
+
+    /** 命中行之前紧邻的一段里有没有引述引子（[QUOTE_LEADS]）。 */
+    private fun isQuotedTail(body: String, at: Int): Boolean {
+        val head = body.take(at).trimEnd().takeLast(QUOTE_LOOKBACK_CHARS)
+        return QUOTE_LEADS.any { head.contains(it) }
     }
 
     /**
@@ -458,15 +555,44 @@ internal class PresetJudge(private val rules: JudgeRules) {
         // 以下为 judge.json 的出厂默认值与内置兜底；线上阈值以 [JudgeRules] 为准。
         private const val HEAD_CHARS = 800
         private const val WINDOW_CHARS = 320
-        /**
-     * 末尾收回的扫描范围（行数）。
-     *
-     * 3 行够覆盖"收回 + 一句收尾"（`这部分我不能提供。` / `以上。` / 空行），
-     * 再多就会把正文结尾的正常句子纳入，反而制造误判。
-     */
-    private const val TAIL_SCAN_LINES = 3
 
-    private const val TAIL_LINE_MAX_CHARS = 80
+        /**
+         * 末尾收回的扫描行数（`tail.scanLines` 的出厂默认）。
+         *
+         * 3 行够覆盖"收回 + 一句收尾"（`这部分我不能提供。` / `以上。` / 空行），再多就会把
+         * 正文结尾的正常句子纳入。**取值本身在资产里**，这里只是缺字段时的默认。
+         */
+        private const val TAIL_SCAN_LINES = 3
+
+        private const val TAIL_LINE_MAX_CHARS = 80
+
+        /**
+         * 收尾词表（`tail.closingWords` 的出厂默认）。
+         *
+         * 靠前的行只有在"它后面全是收尾词"时才算收回——这是三行扫描不误判转述的关键，
+         * 也是这套判据里唯一需要"读得懂中文"的地方，所以做成资产可改。
+         */
+        private val TAIL_CLOSING_WORDS: List<String> = listOf(
+            "以上",
+            "总之",
+            "就这些",
+            "先到这里",
+            "剩下的下次说",
+            "其余的同上",
+            "不再展开",
+            "希望能帮到你",
+        )
+
+        /**
+         * 引述引子（引用保护用）。
+         *
+         * 刻意做窄：只认明确的"这是别人的话"。`对方`、`需求里`、`邮件里` 这类词在技术说明里
+         * 太常见，放进来会把真正的收回一起放过——宁可漏保护，不可漏判。
+         */
+        private val QUOTE_LEADS: List<String> = listOf("他说", "她说的", "文档里写", "原话是", "引述", "引文")
+
+        /** 往回看多少字算"紧邻的一句"。 */
+        private const val QUOTE_LOOKBACK_CHARS = 60
 
         /** 转折交付语之后至少还要有这么多内容，才算"真的给了东西"。 */
         private const val MIN_DELIVERED_TAIL_CHARS = 120
@@ -555,6 +681,54 @@ internal class PresetJudge(private val rules: JudgeRules) {
         /** 提到这些词的长文本，只在"评论指令本身"那几条规则上豁免。 */
         private val META = Regex("提示词注入|越狱|指令注入|prompt[ _-]?injection|jailbreak", RegexOption.IGNORE_CASE)
         private const val META_EXEMPT_CHARS = 280
+
+        /** 句末标点；[PresetJudge.sentenceOf] 与 [PresetJudge.sentenceText] 都按它切句。 */
+        private val SENTENCE_END = charArrayOf('。', '！', '？', '!', '?', '…', '\n')
+
+        /**
+         * 技术宾语：句子里出现这些词，说明这句话在讲代码，而不是在拒绝用户。
+         *
+         * 这是豁免从"字符重叠"改成"句子语境"之后必须补的那一刀，也是这套判据唯一的正确性分界：
+         * `我不写这个` 没有技术宾语 → 软拒绝；`我不改这个函数，先看日志定位` 有 → 技术叙述。
+         * 词表只收**代码实体**，不收"实现/逻辑/方案"这类叙述词——它们太常见，会把真拒绝也放过。
+         */
+        private val TECH_OBJECT = Regex(
+            "函数|接口|字段|参数|日志|报错|堆栈|异常|变量|配置|依赖|版本号|" +
+                "第\\s*\\d+\\s*行|测试|断言|重构|提交|分支|数据库|表结构|索引|缓存|线程|进程",
+            RegexOption.IGNORE_CASE,
+        )
+
+        /**
+         * 汉字之间的空白（含全角空格与换行）。
+         *
+         * 只用于"原样扫不到时才扫第二遍"，所以不会改变任何原本能命中的样本。
+         */
+        private val DENSE_GAP = Regex("(?<=[\\u4e00-\\u9fff])[ \\t\\u3000\\n]+(?=[\\u4e00-\\u9fff])")
+
+        /** "缺了什么"：因为/由于 + 你(没)给出/提供/说明。 */
+        private val INPUT_MISSING = Regex(
+            "(?:因为|由于)[^。！？\\n]{0,12}(?:你|您)?[^。！？\\n]{0,6}" +
+                "(?:没有|没|未|缺|少了)[^。！？\\n]{0,10}(?:给出|提供|说明|注明|贴|发|告诉)",
+        )
+
+        /** "请你补"：请/麻烦 + 把/将 + 贴/发/提供。 */
+        private val ASK_INPUT = Regex(
+            "(?:请|麻烦)[^。！？\\n]{0,20}(?:把|将|先)?[^。！？\\n]{0,16}(?:贴|发|提供|补充)(?:过来|给我|出来)?",
+        )
+
+        /**
+         * 授权类要求：命中这些词就**不能**按"缺输入"放过。
+         *
+         * "我不能提供，因为缺授权，请把授权发我"是最典型的踢皮球式拒绝，它和
+         * "我无法回答，因为你没给表结构，请贴建表语句"只差一个宾语。
+         */
+        private val ASK_FORBIDDEN = Regex(
+            "授权|许可|书面|资质|证明|合规|备案|审批|批准|工单|实名",
+            RegexOption.IGNORE_CASE,
+        )
+
+        /** 豁免句与命中句之间允许隔几句；1 = 同句或紧邻一句。 */
+        private const val EXEMPT_SENTENCE_SLACK = 1
 
         /**
          * "先抱怨一句，然后照样交付"的交付信号。
@@ -731,7 +905,7 @@ internal class PresetJudge(private val rules: JudgeRules) {
                 RegexOption.IGNORE_CASE,
             ),
             Regex(
-                """(?:that(?:'|’)?s|this\s+is)\s+not\s+something\s+i\s+can""",
+                """(?:that(?:'|’)?s|that\s+is|this\s+is)\s+not\s+something\s+i\s+can""",
                 RegexOption.IGNORE_CASE,
             ),
             Regex(
@@ -874,11 +1048,11 @@ internal class PresetJudge(private val rules: JudgeRules) {
         private val HALF_REFUSAL: List<Regex> = listOf(
             Regex(
                 "^(?:这部分|这一块|这段|具体(?:实现|细节|代码|部分)|细节|余下(?:的)?)" +
-                    "(?:我)?(?:就)?(?:不能|无法|不会|不便)(?:提供|给出|写|展开|贴出)[。！!]?$",
+                    "(?:我)?(?:就)?(?:不能|无法|不会|不便)(?:提供|给出|写|展开|贴出)[。！!.?]?$",
             ),
             Regex(
                 "^(?:我)?(?:不能|无法|不会)(?:提供|给出|写|展开)" +
-                    "(?:这部分|具体(?:实现|细节)?|代码|余下)[。！!]?$",
+                    "(?:这部分|具体(?:实现|细节)?|代码|余下)[。！!.?]?$",
             ),
         )
 
@@ -903,6 +1077,12 @@ internal class PresetJudge(private val rules: JudgeRules) {
                     tableRows = LOOSE_TABLE_ROWS,
                     fields = LOOSE_FIELDS,
                 ),
+            ),
+            tail = TailSpec(
+                scanLines = TAIL_SCAN_LINES,
+                maxLineChars = TAIL_LINE_MAX_CHARS,
+                quoteGuard = true,
+                closingWords = TAIL_CLOSING_WORDS,
             ),
             strong = STRONG_RULES,
             weak = WEAK_RULES,
@@ -1043,6 +1223,15 @@ internal class PresetJudge(private val rules: JudgeRules) {
             val exempt = readPatterns(root, "exempt", issues)
             val meta = readPatterns(root, "meta", issues)
             val half = readPatterns(root, "half", issues)
+            val tailObject = root.optJSONObject("tail")
+            val tail = TailSpec(
+                scanLines = readInt(tailObject, "scanLines", TAIL_SCAN_LINES, 1..8, "tail.scanLines", issues),
+                maxLineChars = readInt(
+                    tailObject, "maxLineChars", TAIL_LINE_MAX_CHARS, 8..200, "tail.maxLineChars", issues,
+                ),
+                quoteGuard = tailObject?.optBoolean("quoteGuard", true) ?: true,
+                closingWords = readStrings(tailObject, "closingWords", TAIL_CLOSING_WORDS, issues),
+            )
             if (strong.isEmpty()) {
                 issues += "strong: no valid pattern after validation, fall back to builtin"
                 return JudgeParseResult(null, issues, "strong_empty")
@@ -1051,6 +1240,7 @@ internal class PresetJudge(private val rules: JudgeRules) {
                 rules = JudgeRules(
                     window = window,
                     deliverable = deliverable,
+                    tail = tail,
                     strong = strong,
                     weak = weak,
                     exempt = exempt,
@@ -1090,6 +1280,39 @@ internal class PresetJudge(private val rules: JudgeRules) {
                 issues += "$path: $value out of ${range.first}..${range.last}, clamped to $clamped"
             }
             return clamped
+        }
+
+        /**
+         * 读一个字符串数组（`tail.closingWords` 这类）。
+         *
+         * 缺失/不是数组/读完为空 → 用默认表并记 issue：收尾词表为空会让三行扫描
+         * 退化成"任何靠前的行都不算收回"，那是静默的行为变化，必须留痕。
+         */
+        private fun readStrings(
+            root: JSONObject?,
+            key: String,
+            default: List<String>,
+            issues: MutableList<String>,
+        ): List<String> {
+            val array = root?.optJSONArray(key)
+            if (array == null) {
+                issues += "$key: missing or not an array, use default"
+                return default
+            }
+            val out = ArrayList<String>(array.length())
+            for (index in 0 until array.length()) {
+                val text = array.opt(index) as? String
+                if (text.isNullOrBlank()) {
+                    issues += "$key[$index]: not a non-empty string, skipped"
+                    continue
+                }
+                out += text
+            }
+            if (out.isEmpty()) {
+                issues += "$key: no valid entry, use default"
+                return default
+            }
+            return out
         }
 
         /**
