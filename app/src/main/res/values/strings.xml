@@ -99,8 +99,6 @@
   <string name="runtime_stop_confirm_action">Stop</string>
   <string name="dsh_not_running_reason">DeepSeek Harness failed to start (%1$s). Check the Linux environment and try again.</string>
   <string name="runtime_not_running">%1$s is not running</string>
-  <string name="runtime_state_running">Running · long press to stop</string>
-  <string name="runtime_state_stopped">Not running · tap to open</string>
   <string name="runtime_stopped">Stopped %1$s</string>
   <string name="runtime_stop_failed">Stopping %1$s failed, try again</string>
   <string name="route_tools">Tools</string>

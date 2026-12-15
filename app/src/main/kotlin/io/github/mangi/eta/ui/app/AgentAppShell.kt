@@ -458,12 +458,13 @@ private fun TopBarOverflowMenu(
                     },
                 )
                 // 三个外部程序面板共用一套交互：点开 = 启动并打开，长按 = 停下来。
-                // 每项自带状态行，用户不用先长按一次才知道它没在跑。
+                // 运行中的项在行尾亮一颗呼吸灯，未运行就是普通单行项——
+                // 状态看得见，但不占第二行、也不三项各写一句「长按停止」。
                 RuntimePanelEntry.entries.forEach { entry ->
                     val state = runtimeStates[entry] ?: return@forEach
                     EtaPopupItem(
                         text = stringResource(entry.labelRes),
-                        summary = stringResource(state.labelRes),
+                        running = state == RuntimePanelState.RUNNING,
                         icon = ImageVector.vectorResource(entry.iconRes),
                         onClick = {
                             showMenu = false

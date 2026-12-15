@@ -26,13 +26,14 @@ internal enum class RuntimePanelEntry(
 /**
  * 菜单项要显示的运行状态。
  *
+ * 只有两种，且**只有 [RUNNING] 在界面上留痕**（行尾呼吸灯）；[STOPPED] 就是普通菜单项。
  * 探测代价不一样：Magpie 与 Opencode 端口固定/可读日志，探测便宜；dsh 要读守护记录。
  * 所以状态由调用方在菜单展开时统一探一次，随菜单一起渲染，而不是每次长按才问。
  */
-internal enum class RuntimePanelState(@param:StringRes val labelRes: Int) {
+internal enum class RuntimePanelState {
     /** 正在跑：长按会停止它。 */
-    RUNNING(R.string.runtime_state_running),
+    RUNNING,
 
-    /** 已安装但没在跑：长按没有意义，提示未运行。 */
-    STOPPED(R.string.runtime_state_stopped),
+    /** 已安装但没在跑：长按没有意义，点按直接启动。 */
+    STOPPED,
 }

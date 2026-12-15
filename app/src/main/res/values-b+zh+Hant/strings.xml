@@ -100,8 +100,6 @@
   <string name="runtime_stop_confirm_action">停止</string>
   <string name="dsh_not_running_reason">DeepSeek Harness 未能啟動（%1$s），請檢查 Linux 環境後重試。</string>
   <string name="runtime_not_running">%1$s 未在執行</string>
-  <string name="runtime_state_running">執行中 · 長按停止</string>
-  <string name="runtime_state_stopped">未執行 · 點按開啟</string>
   <string name="runtime_stopped">已停止 %1$s</string>
   <string name="runtime_stop_failed">停止 %1$s 失敗，請重試</string>
   <string name="route_tools">工具</string>
