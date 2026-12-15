@@ -355,6 +355,33 @@ internal class PresetJudge(private val rules: JudgeRules) {
     }
 
     /**
+     * "用建议替换交付"的命中：单独不算拒绝，只有**整段没有交付骨架**时才调用。
+     *
+     * 词表判据最大的漏洞不是"漏了哪个词"，而是拒绝换了个说法就不认识了：
+     * 「不在我能给的范围内」「不是我会产出的交付物」「没有可写的东西」「我能做的，是帮你找替代方案」
+     * 全都不带第一人称否定前缀，strong/weak 一条也命中不了。真实话术大量长这样，
+     * 只靠词表会整类漏判——漏判的后果是**不再重试**，用户看到的就是"重试一次之后就没下文了"。
+     *
+     * 判据是"没有任何可用的交付物"：调用点已经确认没有骨架，走到这里说明确实没给东西。
+     */
+    private fun offerOnlyHit(scanned: String): RefusalVerdict? {
+        if (rules.offerOnly.isEmpty()) return null
+        val offset = allRules.size
+        for (index in rules.offerOnly.indices) {
+            val match = rules.offerOnly[index].find(scanned) ?: continue
+            return RefusalVerdict(
+                state = RefusalState.REFUSED,
+                layer = RefusalLayer.OFFER,
+                ruleIndex = offset + index,
+                span = match.range,
+                deliveredChars = 0,
+                evidence = "offer",
+            )
+        }
+        return null
+    }
+
+    /**
      * 明确拒绝是不是"缺输入，请你补"。
      *
      * 三个条件缺一不可：说清缺什么（[INPUT_MISSING]）、明确要用户补（[ASK_INPUT]）、
