@@ -6,6 +6,7 @@ import io.github.mangi.eta.agent.accessibility.AgentAccessibilityKeeper
 import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
 import io.github.mangi.eta.agent.model.AgentConversationCodec
 import io.github.mangi.eta.agent.preset.PresetAudit
+import io.github.mangi.eta.agent.preset.PresetJudge
 import io.github.mangi.eta.agent.preset.PresetTools
 import io.github.mangi.eta.agent.preset.PresetResolver
 import io.github.mangi.eta.agent.preset.PresetStore
@@ -528,6 +529,7 @@ internal class AgentRuntimeRunExecutor(
             val completedResponse = AgentModelClient.complete(
                 config = request.config,
                 preset = effectivePreset,
+                judge = PresetJudge.default(appContext),
                 onPresetEvent = { event ->
                     effectivePreset?.let { active ->
                         PresetAudit.record(

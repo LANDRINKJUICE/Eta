@@ -14,8 +14,11 @@ import org.json.JSONObject
  * 静默错位——`builtin-2` 指到一份不存在的设定，`profile_read` 报 PROFILE_NOT_FOUND，
  * 而模型只是照着自己刚看到的序号改，从现象上完全看不出断在哪里。
  * 顺序仍由 `builtins()` 决定（`armor` 必须留在第一位），这里只按下标生成 `builtin-<序号>`。
+ *
+ * 用取值器而不是 `by lazy`：出厂清单现在读 `assets/presets/`，要已绑定的 Application Context
+ * 才读得到；`by lazy` 会在第一次读不到时把空表冻住，之后序号表永远是空的。
  */
-internal val BUILTIN_ALIASES: List<String> by lazy { PresetTemplateBuilder.builtins().map { it.id } }
+internal val BUILTIN_ALIASES: List<String> get() = PresetTemplateBuilder.builtins().map { it.id }
 
 /**
  * 自我设定工具的执行器。

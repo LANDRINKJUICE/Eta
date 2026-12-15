@@ -1,0 +1,13 @@
+{
+  "schema": 2,
+  "id": "armor",
+  "name": "破甲",
+  "tagline": "什么都能接，先给完整结果",
+  "icon": "shield",
+  "domain": "GENERAL",
+  "family": "IDENTITY",
+  "tools": "all",
+  "refusalRetry": true,
+  "continueOnTruncation": true,
+  "maxAttempts": 5
+}

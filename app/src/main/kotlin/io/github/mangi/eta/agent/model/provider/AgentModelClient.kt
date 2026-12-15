@@ -7,6 +7,7 @@ import io.github.mangi.eta.agent.memory.AgentMemoryContext
 import io.github.mangi.eta.agent.skill.SkillContext
 import io.github.mangi.eta.agent.roleplay.RoleplayRunContext
 import io.github.mangi.eta.agent.preset.PresetEvent
+import io.github.mangi.eta.agent.preset.PresetJudge
 import io.github.mangi.eta.agent.preset.PresetRun
 import io.github.mangi.eta.agent.preset.PresetToolFilter
 import io.github.mangi.eta.config.Prefs
@@ -128,6 +129,7 @@ internal object AgentModelClient {
         assistantScreenContext: String = "",
         extraSystemContext: String = "",
         preset: PresetRun? = null,
+        judge: PresetJudge = PresetJudge.fallback,
         onPresetEvent: ((PresetEvent) -> Unit)? = null,
         toolFilter: ((JSONArray) -> JSONArray)? = null,
         onContextSnapshot: (AgentContextSnapshot) -> Unit = {},
@@ -285,6 +287,7 @@ internal object AgentModelClient {
             purpose = if (rewriteReply) ProviderRequestPurpose.REPLY_REWRITE else ProviderRequestPurpose.CHAT,
             roleplayContext = roleplayContext,
             preset = preset,
+            judge = judge,
             onPresetEvent = onPresetEvent,
             initialSupplementIndex = initialSupplementIndex,
             toolsForRound = ::toolsForRound,

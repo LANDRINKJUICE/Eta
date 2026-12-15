@@ -102,7 +102,6 @@ import io.github.mangi.eta.ui.screens.memory.AgentMemoryScreen
 import io.github.mangi.eta.ui.screens.presets.PresetAuditScreen
 import io.github.mangi.eta.ui.screens.presets.PresetTemplatesScreen
 import io.github.mangi.eta.ui.screens.presets.PresetVersionHistoryScreen
-import io.github.mangi.eta.ui.screens.presets.PresetDiagnosticsScreen
 import io.github.mangi.eta.ui.screens.presets.PresetEditorScreen
 import io.github.mangi.eta.ui.screens.presets.PresetScreen
 import io.github.mangi.eta.ui.screens.permissions.PermissionHealthScreen
@@ -1065,14 +1064,6 @@ fun AgentAppRoot(
                             onBack = ::popRoute,
                         )
                     }
-                    entry<AppRoute.PresetDiagnostics>(swipeDismiss = activeSwipeDismiss) { route ->
-                        PresetDiagnosticsScreen(
-                            state = presets.state,
-                            presetId = route.presetId,
-                            onLoad = presets::openDiagnostics,
-                            onBack = ::popRoute,
-                        )
-                    }
                     // 编辑器禁用侧滑返回：侧滑会绕过"未保存改动"确认，直接丢掉几千字正文。
                     entry<AppRoute.PresetEditor>(swipeDismiss = null) { route ->
                         PresetEditorScreen(
@@ -1092,7 +1083,6 @@ fun AgentAppRoot(
                             onFrameChange = presets::updateFrame,
                             onResetFrame = presets::resetFrame,
                             onOpenHistory = { pushRoute(AppRoute.PresetVersionHistory(route.presetId)) },
-                            onOpenDiagnostics = { pushRoute(AppRoute.PresetDiagnostics(route.presetId)) },
                             onDuplicate = {
                                 presets.create(route.presetId) { created ->
                                     created?.let { pushRoute(AppRoute.PresetEditor(it)) }

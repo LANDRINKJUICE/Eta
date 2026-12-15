@@ -166,6 +166,19 @@ internal object PresetStore {
     /** 用户改过内置预设的标记：有它就不再被种子迁移覆盖。 */
     private fun customFile(context: Context, id: String): File = File(root(context), id + CUSTOM_SUFFIX)
 
+    /**
+     * 出厂预设的副标题；自定义预设返回空串。
+     *
+     * 每次 `index()` 都读一次 `builtins` 的缓存（不是磁盘）：出厂清单本来就在内存里，
+     * 这里再读一遍磁盘等于让列表滚动变成 IO 密集操作。
+     */
+    private fun presetTagline(id: String): String =
+        PresetTemplateBuilder.builtinOrNull(id)?.tagline.orEmpty()
+
+    /** 出厂预设的图标名；自定义预设返回空串，界面回落通用图标。 */
+    private fun presetIcon(id: String): String =
+        PresetTemplateBuilder.builtinOrNull(id)?.icon.orEmpty()
+
     /** 列表与编辑器统一口径：正文 + 强化段的字节数。 */
     fun sizeOf(context: Context, id: String): Int = runCatching {
         textFile(context, id).length().toInt() + boostFile(context, id).length().toInt()
@@ -187,43 +200,64 @@ internal object PresetStore {
     )
 
     /**
-     * 内置预设 = 模板构建器给出的出厂模板；这个类只管落盘形态，不再自己攥一套正文。
+     * 出厂种子的读法：内置预设 = 模板构建器从 `assets/presets/` 读出来的出厂模板。
      *
-     * 刻意不写 `PresetTemplate` 这个类型名：同一个包里已经有一个同名类型（界面用的模板起点），
-     * 由字段推断既避开重名，也让"两边字段对不上"直接变成编译错误而不是运行期空值。
+     * 这个类只管落盘形态，不再自己攥一套正文。刻意不写 `PresetTemplate` 这个类型名：
+     * 同一个包里已经有一个同名类型（界面用的模板起点），由字段推断既避开重名，
+     * 也让"两边字段对不上"直接变成编译错误而不是运行期空值。
      * 策略一律走模板的 `toPolicy()`：那是 spec → 策略的唯一映射点，这里再手抄一遍字段，
      * 就等于给同一件事留了第二个判定处（spec 增字段时只有一处会跟上）。
-     */
-    private val builtinSeedsCache: List<BuiltinSeed> by lazy {
-        PresetTemplateBuilder.builtins().map { template ->
-            BuiltinSeed(
-                id = template.id,
-                name = template.name,
-                main = template.main,
-                boost = template.boost,
-                policy = template.toPolicy(),
-                arms = template.arms,
-                frame = template.frame,
-            )
-        }
-    }
-
-    /**
-     * 出厂种子的读法。
      *
-     * 走缓存而不是每次现拼：`armText` → `seedArms` 在重试路径上，拼一次五份正文
-     * 只为了取一个 id 的臂文案，代价远大于它解决的问题。
+     * 资产只读一次（缓存在 [PresetTemplateBuilder] 里），这里只做一层字段搬运：
+     * `BuiltinSeed` 是要写进磁盘的那几个字段，与模板的 `tagline` / `icon` 这类界面字段分开——
+     * 界面字段不该跟着种子落盘，那样改一句说明就变成一次内容升级。
+     *
+     * 必须带 Context：出厂正文来自资产目录，没有 Context 根本读不到。
      */
-    private fun builtinSeeds(): List<BuiltinSeed> = builtinSeedsCache
+    private fun builtinSeeds(context: Context): List<BuiltinSeed> =
+        PresetTemplateBuilder.builtins(context).map { toSeed(it) }
 
-    /** 内置预设出厂时的四臂；非内置返回空列表。 */
-    fun seedArms(id: String): List<String> = builtinSeeds().firstOrNull { it.id == id }?.arms.orEmpty()
+    private fun toSeed(template: GeneratedPreset): BuiltinSeed = BuiltinSeed(
+        id = template.id,
+        name = template.name,
+        main = template.main,
+        boost = template.boost,
+        policy = template.toPolicy(),
+        arms = template.arms,
+        frame = template.frame,
+    )
+
+    /** 内置预设出厂时的五臂；非内置返回空列表。 */
+    fun seedArms(context: Context, id: String): List<String> =
+        builtinSeeds(context).firstOrNull { it.id == id }?.arms.orEmpty()
 
     /** 内置预设出厂时的机制文本；非内置返回全空（= 用全局默认）。 */
-    fun seedFrame(id: String): PresetFrame = builtinSeeds().firstOrNull { it.id == id }?.frame ?: PresetFrame.DEFAULT
+    fun seedFrame(context: Context, id: String): PresetFrame =
+        builtinSeeds(context).firstOrNull { it.id == id }?.frame ?: PresetFrame.DEFAULT
+
+    /**
+     * 无 Context 版的 [seedArms] / [seedFrame]。
+     *
+     * `PresetRun.armText` 的重试热路径上没有 Context（`PresetRun` 是纯数据，`AgentLoop` 那层
+     * 也不该为了取一句引导把 Context 传进来），所以留这两个入口：Context 从
+     * [PresetTemplateBuilder] 已绑定的 Application Context 取，绑不到就留痕并返回"没有出厂值"，
+     * 由调用方回落到全局兜底句——不是静默吞掉，日志里有 `preset_asset_unbound`。
+     */
+    fun seedArms(id: String): List<String> =
+        PresetTemplateBuilder.builtins().firstOrNull { it.id == id }?.arms.orEmpty()
+
+    fun seedFrame(id: String): PresetFrame =
+        PresetTemplateBuilder.builtins().firstOrNull { it.id == id }?.frame ?: PresetFrame.DEFAULT
 
     fun ensureSeeded(context: Context) {
         synchronized(lock) {
+            // 预热出厂资产，顺序不能挪到重建分支之后：重建分支里的 `existingIds` 过滤与
+            // `seed()` 都靠 `PresetTexts.isBuiltinId` 判"这条是不是内置"，而那条判定没有
+            // Context 可传（它要从 id 反查出厂清单）。没预热就等于把内置判成用户自建——
+            // 索引里会为同一份预设长出两条（一条 builtin=false、一条 builtin=true），
+            // 随后 `renameBuiltins` 只改得动其中一条，界面永远显示半新半旧的名字。
+            // `builtins(context)` 自带缓存，重复调用只命中内存。
+            PresetTemplateBuilder.builtins(context)
             val dir = root(context)
             if (dir.isDirectory && usableIndex(context)) {
                 // 迁移写盘可能抛（writeText 在 rename 双失败时会抛）：
@@ -243,7 +277,7 @@ internal object PresetStore {
                 // 白等一个调用周期才拿回默认预设（decide 会先报 Missing(BINDING)）。
                 // 清理本身只读索引文件与绑定表、不调 index()，不会形成递归。
                 runCatching { retireBuiltins(context) }
-                // 列目录失败就整个中止：宁可这次不重建，也不能把索引写成"只有三条内置"。
+                // 列目录失败就整个中止：宁可这次不重建，也不能把索引写成"只有出厂那几份"。
                 val alive = existingIds(context) ?: return@runCatching
                 val index = JSONArray()
                 // 索引丢了不等于内容丢了：先把磁盘上还活着的预设反推回索引，
@@ -259,7 +293,7 @@ internal object PresetStore {
                                 .put("builtin", false),
                         )
                     }
-                builtinSeeds().forEach { item ->
+                builtinSeeds(context).forEach { item ->
                     seed(
                         context, item.id, item.name, item.main, item.boost, item.policy, index,
                         item.arms, item.frame,
@@ -280,7 +314,7 @@ internal object PresetStore {
      *
      * 只看"文件存在"是不够的：截断 / 空文件 / 被外部改坏的 JSON 会一直进迁移分支，
      * 而迁移把 `renameBuiltins` 判为失败、不落版本号 —— 于是**每次 `index()` 都重刷一遍
-     * 三条内置的全部内容**（每轮对话、每次保存、导出的每一行都触发），永远不收敛。
+     * 全部出厂预设的内容**（每轮对话、每次保存、导出的每一行都触发），永远不收敛。
      * 这种索引一律当"没有"，走重建分支——重建只依赖磁盘上的 `.md`，不依赖这份坏文件。
      */
     private fun usableIndex(context: Context): Boolean {
@@ -306,7 +340,7 @@ internal object PresetStore {
      */
     private fun existingIds(context: Context): List<String>? {
         val dir = root(context)
-        // 读不到目录 ≠ 目录为空：当成空表会让重建把索引写成"只有三条内置"，
+        // 读不到目录 ≠ 目录为空：当成空表会让重建把索引写成"只有出厂那几份"，
         // 之后重建分支再也不会跑，用户的自定义预设就永久变孤儿。
         val files = runCatching { dir.listFiles() }.getOrNull() ?: return null
         if (files.isEmpty() && !dir.isDirectory) return null
@@ -389,7 +423,7 @@ internal object PresetStore {
                     // 索引里的旧名字会一直显示到下一次升级，模型还能拿它去"改名"，
                     // 而 save() 又会改回种子名 —— 一次什么都没变的写入 + 一条历史快照。
                     name = if (PresetTexts.isBuiltinId(id)) {
-                        builtinSeeds().firstOrNull { it.id == id }?.name ?: id
+                        builtinSeeds(context).firstOrNull { it.id == id }?.name ?: id
                     } else {
                         item.optString("name").trim().ifBlank { id }
                     },
@@ -399,6 +433,11 @@ internal object PresetStore {
                     builtin = PresetTexts.isBuiltinId(id),
                     bytes = sizeOf(context, id),
                     customized = PresetTexts.isBuiltinId(id) && customFile(context, id).isFile,
+                    // 副标题与图标只有出厂那份有（`<id>/meta.json`）：自定义预设回落空串，
+                    // 界面据此换成通用说明与通用图标。放在这里派生而不是写进索引，
+                    // 是为了让"改 meta.json 就改界面"成立——写进索引就得等一次迁移才生效。
+                    tagline = presetTagline(id),
+                    icon = presetIcon(id),
                 ),
             )
         }
@@ -534,7 +573,7 @@ internal object PresetStore {
         // 名字从种子取而不是从索引取：索引丢过条目时 metas 里没有这一条，
         // 那样调用方传什么名字就写什么，内置会被改名。
         val builtinName = if (PresetTexts.isBuiltinId(id)) {
-            builtinSeeds().firstOrNull { it.id == id }?.name
+            builtinSeeds(context).firstOrNull { it.id == id }?.name
         } else {
             null
         }
@@ -632,7 +671,7 @@ internal object PresetStore {
     /**
      * 把已下线的出厂预设从这台机器上清干净。
      *
-     * 出厂清单缩水在当前代码里不是"少写两个 build"就完事的动作：那两份的正文、策略、臂、
+     * 出厂清单缩水在当前代码里不是"删掉两个资产目录"就完事的动作：那两份的正文、策略、臂、
      * 机制文本、索引条目、会话绑定、默认指针、历史快照全都还在磁盘上，而 `isBuiltinId` 一
      * 变 false，它们就从"删不掉的内置"翻转成"删得掉的普通条目"——现象是列表里多出两个
      * 名字退化成 id 的幽灵，指向它们的会话静默失去预设。
@@ -739,7 +778,7 @@ internal object PresetStore {
                 }
             }.onFailure { failed += 1 }
         }
-        builtinSeeds().forEach { item ->
+        builtinSeeds(context).forEach { item ->
             if (customFile(context, item.id).isFile) return@forEach
             runCatching { writeBuiltinContent(context, item) }.onFailure { failed += 1 }
         }
@@ -806,7 +845,7 @@ internal object PresetStore {
      * 机制字段的缺陷不该被"用户改过正文"挡住。
      */
     private fun healMissingBuiltinContent(context: Context) {
-        builtinSeeds().forEach { item ->
+        builtinSeeds(context).forEach { item ->
             val customized = customFile(context, item.id).isFile
             runCatching {
                 // 正文是"这条预设还在"的锚点：它没了，整条就是坏的，补回出厂正文。
@@ -875,7 +914,7 @@ internal object PresetStore {
             .mapNotNull { array.optJSONObject(it)?.optString("id") }
             .toSet()
         var changed = false
-        builtinSeeds().forEach { item ->
+        builtinSeeds(context).forEach { item ->
             if (item.id in present) return@forEach
             array.put(
                 JSONObject()
@@ -901,7 +940,7 @@ internal object PresetStore {
         val raw = runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
             ?: return !file.isFile
         val array = runCatching { JSONArray(raw) }.getOrNull() ?: return false
-        val byId = builtinSeeds().associateBy { it.id }
+        val byId = builtinSeeds(context).associateBy { it.id }
         var changed = false
         for (index in 0 until array.length()) {
             val item = array.optJSONObject(index) ?: continue
@@ -917,7 +956,7 @@ internal object PresetStore {
 
     /** 把内置预设的正文恢复成出厂值；自定义预设不动。 */
     fun restoreBuiltin(context: Context, id: String): Boolean = synchronized(lock) {
-        val item = builtinSeeds().firstOrNull { it.id == id } ?: return false
+        val item = builtinSeeds(context).firstOrNull { it.id == id } ?: return false
         runCatching {
             snapshot(context, id)?.takeIf { it.main.isNotBlank() || it.boost.isNotBlank() }
                 ?.let { previous -> PresetHistory.record(context, id, previous) }

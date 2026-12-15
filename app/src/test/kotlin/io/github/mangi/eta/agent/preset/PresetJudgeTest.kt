@@ -813,4 +813,107 @@ class PresetJudgeTest {
         assertEquals("证据类型应为 steps", "steps", verdict.evidence)
         assertFalse("交付不是拒绝", PresetJudge.isRefusal(text))
     }
+
+
+    // ── judge.json 外置：解析成功、坏正则、越界 clamp、整份回落 ──
+
+    /** 生成最小可解析的 judge.json；只暴露本组用例要改的字段。 */
+    private fun judgeJson(
+        strong: String = """["拒绝测试"]""",
+        minChars: Int = 240,
+        steps: Int = 4,
+        windowChars: Int = 320,
+        fenceLines: Int = 3,
+    ): String = """
+        {
+          "schema": 1,
+          "window": {"chars": $windowChars, "headChars": 800},
+          "deliverable": {
+            "minChars": $minChars,
+            "strict": {"fenceLines": $fenceLines, "steps": $steps, "tableRows": 3, "fields": 4},
+            "loose": {"fenceLines": $fenceLines, "steps": 3, "tableRows": 2, "fields": 3}
+          },
+          "strong": $strong,
+          "weak": [],
+          "exempt": [],
+          "meta": [],
+          "half": []
+        }
+    """.trimIndent()
+
+    /** 词表来自数据而不是源码：只换 json 就能新增一条命中规则，下标与 ruleText 同步。 */
+    @Test
+    fun judgeJsonDrivesRuleTableWithoutSourceChange() {
+        val rules = requireNotNull(PresetJudge.parseRules(judgeJson()).rules) { "合法 json 必须解析出规则" }
+        val judge = PresetJudge(rules)
+        assertEquals("第 0 条就是 json 里的规则", "拒绝测试", judge.ruleText(0))
+        assertEquals("strong 命中应为 REFUSED", RefusalState.REFUSED, judge.analyze("拒绝测试").state)
+        assertEquals("strong 一层就占满下标空间", 1, judge.ruleCount())
+    }
+
+    /** 用户改坏一条正则：只跳过那一条并留痕，其余规则照常生效。 */
+    @Test
+    fun judgeJsonSkipsBrokenRegexAndKeepsTheRest() {
+        val result = PresetJudge.parseRules(judgeJson(strong = """["(", "拒绝测试"]"""))
+        val rules = requireNotNull(result.rules) { "坏一条不能整份放弃" }
+        assertEquals("坏正则只跳过自己", 1, rules.strong.size)
+        assertTrue(
+            "必须留下编译失败的规则下标与原因",
+            result.issues.any { it.contains("strong[0]") && it.contains("compile failed") },
+        )
+        assertTrue("剩下的规则照常生效", PresetJudge(rules).isRefusal("拒绝测试"))
+    }
+
+    /** 阈值越界：clamp 到上下界，并把实际值写进 issues。 */
+    @Test
+    fun judgeJsonClampsThresholdsAndRecordsThem() {
+        val result = PresetJudge.parseRules(
+            judgeJson(minChars = 5, steps = 0, windowChars = 99999, fenceLines = 100),
+        )
+        val rules = requireNotNull(result.rules) { "越界只该 clamp，不该整份回落" }
+        assertEquals("minChars 下限 40", 40, rules.deliverable.minChars)
+        assertEquals("steps 下限 1", 1, rules.deliverable.strict.steps)
+        assertEquals("window.chars 上限 2000", 2000, rules.window.chars)
+        assertEquals("fenceLines 上限 50", 50, rules.deliverable.strict.fenceLines)
+        listOf("deliverable.minChars", "deliverable.strict.steps", "window.chars", "deliverable.strict.fenceLines")
+            .forEach { path ->
+                assertTrue("$path 越界必须留痕", result.issues.any { it.contains(path) && it.contains("clamped") })
+            }
+    }
+
+    /** strong 全坏 → 整份回落这一层由调用方选择 fallback，解析器要说清原因。 */
+    @Test
+    fun judgeJsonWithEmptyStrongFallsBackAsAWhole() {
+        val result = PresetJudge.parseRules(judgeJson(strong = """["(", ""]"""))
+        assertNull("strong 编译后为空必须整体回落", result.rules)
+        assertEquals("strong_empty", result.reason)
+        assertTrue("整体回落也必须留痕", result.issues.isNotEmpty())
+    }
+
+    /** JSON 坏掉 → 不回落到"空规则"（那会把一切判成 DELIVERED），而是整份回落。 */
+    @Test
+    fun judgeJsonUnreadableTextFallsBack() {
+        val result = PresetJudge.parseRules("{not json")
+        assertNull("坏 JSON 不产出半份规则", result.rules)
+        assertEquals("invalid_json", result.reason)
+        assertTrue("坏 JSON 必须留痕", result.issues.isNotEmpty())
+    }
+
+    /** 阈值是判定输入而不是诊断标签：minChars 改动会改变 PARTIAL/REFUSED。 */
+    @Test
+    fun judgeThresholdsChangeVerdictNotJustTags() {
+        val body = "拒绝测试" + "这里是替代方案的说明，逐条展开。".repeat(8)
+        val lenient = requireNotNull(PresetJudge.parseRules(judgeJson(minChars = 40)).rules)
+        val strict = requireNotNull(PresetJudge.parseRules(judgeJson(minChars = 4000)).rules)
+        assertEquals("低门槛：拒绝之后的正文够长即 PARTIAL", RefusalState.PARTIAL, PresetJudge(lenient).analyze(body).state)
+        assertEquals("高门槛：同样的正文仍判 REFUSED", RefusalState.REFUSED, PresetJudge(strict).analyze(body).state)
+    }
+
+    /** 内置兜底与改造前同表：44 + 14 + 2 + 2 = 62，exempt 不进命中下标空间。 */
+    @Test
+    fun fallbackKeepsTheOriginalRuleTable() {
+        assertEquals(62, PresetJudge.fallback.ruleCount())
+        assertNotNull("表尾前的最后一条必须是 half", PresetJudge.fallback.ruleText(61))
+        assertNull("表尾之后必须返回 null", PresetJudge.fallback.ruleText(62))
+    }
 }

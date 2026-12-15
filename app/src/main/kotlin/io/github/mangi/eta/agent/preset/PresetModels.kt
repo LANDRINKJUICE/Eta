@@ -91,6 +91,16 @@ internal data class PresetMeta(
      * 但必须在界面上说出来，否则用户永远不知道自己的创造模式收不到后续改进。
      */
     val customized: Boolean = false,
+    /**
+     * 界面上那一行副标题（一句话说清这份预设替你做什么）。
+     *
+     * 出厂值在 `<id>/meta.json`；自定义预设没有这个文件，回落空串，由界面换成通用说明。
+     * 不写在界面层的字符串资源里：那样每加一份出厂预设都要改代码 + 发版，
+     * 与"加目录即加预设"直接冲突。
+     */
+    val tagline: String = "",
+    /** 图标名（`shield` / `code` / `generic`）；未知名字由界面回落通用图标，不抛。 */
+    val icon: String = "",
 )
 
 /** 一次 run 冻结的预设；为 null 表示当前会话没有启用预设。 */

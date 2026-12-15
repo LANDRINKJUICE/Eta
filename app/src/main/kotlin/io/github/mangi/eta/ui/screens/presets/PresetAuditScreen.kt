@@ -1,29 +1,44 @@
 package io.github.mangi.eta.ui.screens.presets
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
-import androidx.compose.material.icons.Icons
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Security
+import io.github.mangi.eta.agent.preset.PresetAuditEntry
 import io.github.mangi.eta.ui.components.ListEmptyState
 import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.model.PresetUiState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Security
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 预设审计：只读，按时间倒序展示最近 50 条重试/续写记录。 */
+/**
+ * 预设审计：只读，按时间倒序展示最近 50 条重试/续写记录。
+ *
+ * 一条记录四块信息各就各位：事件名（这行字）· 时间（右上）· 元信息（预设/轮次/臂）·
+ * 详情（`k=v` 小胶囊）。以前这些全 append 成一个以 `·` 连接的长串
+ * （`state=refused evidence=fence chars=412` 也在里面），读的人分不清哪是键哪是值。
+ */
 @Composable
 internal fun PresetAuditScreen(
     state: PresetUiState,
@@ -32,52 +47,26 @@ internal fun PresetAuditScreen(
 ) {
     LaunchedEffect(Unit) { onLoad() }
 
-    val pageTitle = stringResource(R.string.route_preset_audit)
-    val sectionTitle = stringResource(R.string.preset_audit_section)
-    val emptyText = stringResource(R.string.preset_audit_empty)
     val names = state.presets.associate { it.id to it.name }
 
     ScaffoldPage(
-        title = pageTitle,
+        title = stringResource(R.string.route_preset_audit),
         onBack = onBack,
     ) {
         item(key = "preset_audit_section") {
-            SmallTitle(sectionTitle)
+            SmallTitle(stringResource(R.string.preset_audit_section))
             if (state.audit.isEmpty()) {
                 ListEmptyState(
-                    title = emptyText,
+                    title = stringResource(R.string.preset_audit_empty),
                     icon = Icons.Rounded.History,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
             } else {
-                Card(
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
-                ) {
+                PresetCard {
                     state.audit.forEach { entry ->
-                        val label = stringResource(auditEventRes(entry.event))
-                        val armText = if (entry.arm.isNotBlank()) {
-                            stringResource(R.string.preset_audit_arm, entry.arm)
-                        } else {
-                            ""
-                        }
-                        val charsText = if (entry.chars > 0) {
-                            stringResource(R.string.preset_audit_chars, entry.chars)
-                        } else {
-                            ""
-                        }
-                        BasicComponent(
-                            title = label,
-                            startAction = { PresetIcon(icon = auditEventIcon(entry.event)) },
-                            summary = auditSummary(
-                                time = formatTime(entry.ts),
-                                presetName = names[entry.presetId] ?: entry.presetId,
-                                attempt = entry.attempt,
-                                arm = armText,
-                                chars = charsText,
-                                reason = entry.reason,
-                            ),
+                        PresetAuditRow(
+                            entry = entry,
+                            presetName = names[entry.presetId] ?: entry.presetId,
                         )
                     }
                 }
@@ -86,51 +75,137 @@ internal fun PresetAuditScreen(
     }
 }
 
-private fun auditEventRes(event: String): Int = when (event) {
-    "refusal_retry" -> R.string.preset_audit_event_refusal
-    "continue_truncated" -> R.string.preset_audit_event_continue
-    "preset_applied" -> R.string.preset_audit_event_applied
-    "preset_missing" -> R.string.preset_audit_event_missing
-    "preset_empty" -> R.string.preset_audit_event_empty
-    "content_filter_retry" -> R.string.preset_audit_event_filter
-    else -> R.string.preset_audit_event_other
+/** 一条审计记录：标题行是事件与时间，第二行是元信息，第三行是键值详情。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PresetAuditRow(
+    entry: PresetAuditEntry,
+    presetName: String,
+) {
+    val colors = MiuixTheme.colorScheme
+    val armText = if (entry.arm.isNotBlank()) {
+        stringResource(R.string.preset_audit_arm, entry.arm)
+    } else {
+        ""
+    }
+    val meta = auditMeta(presetName = presetName, attempt = entry.attempt, arm = armText)
+    val details = auditDetails(entry.reason)
+    val charsText = if (entry.chars > 0) stringResource(R.string.preset_chars_only, entry.chars) else null
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        PresetIcon(icon = auditEventIcon(entry.event))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(auditEventRes(entry.event)),
+                    style = MiuixTheme.textStyles.body1,
+                    color = colors.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = formatTime(entry.ts),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colors.onSurfaceVariantSummary,
+                )
+            }
+            if (meta.isNotBlank()) {
+                Text(
+                    text = meta,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colors.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            if (details.isNotEmpty() || charsText != null) {
+                FlowRow(
+                    modifier = Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    details.forEach { detail ->
+                        AuditDetailChip(
+                            text = if (detail.value.isBlank()) {
+                                detail.key
+                            } else {
+                                "${detail.key}=${detail.value}"
+                            },
+                        )
+                    }
+                    if (charsText != null) {
+                        AuditDetailChip(text = charsText)
+                    }
+                }
+            }
+        }
+    }
 }
 
-/** 审计行里分隔各段的记号；`reason` 内部的 `k=v` 也用它拆。 */
+/** 详情胶囊：只读的小方块，没有点击语义，所以不复用可选中的 ChoiceChip。 */
+@Composable
+private fun AuditDetailChip(text: String) {
+    Text(
+        text = text,
+        style = MiuixTheme.textStyles.footnote1,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = Modifier
+            .squircleSurface(
+                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                cornerRadius = 8.dp,
+            )
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+/** 审计行里分隔元信息各段的记号；页面与测试共用它，改样式不用改两遍。 */
 internal const val AUDIT_SEPARATOR = " · "
 
 /**
- * 一条审计记录的摘要行。
+ * 一条审计的元信息行：预设名 · 轮次 · 臂。空段直接跳过，不留连续分隔符。
  *
- * 抽成纯函数是因为这里要覆盖的边界（空 reason、只有时间、`arm`/`chars` 缺省）
+ * 抽成纯函数是因为这里要覆盖的边界（空名字、`attempt` 为 0、没有臂）
  * 只能靠喂文本复现，而 Compose 侧没法断言排版。
- *
- * [arm] 与 [chars] 是**已经本地化好的片段**（空串表示不显示）：`stringResource`
- * 只能在 Composable 里调，拼串这一步不该被绑进组合期。
- *
- * `reason` 落盘时是 `state=refused evidence=fence chars=412` 这种空格分隔的键值串，
- * 整串 append 会跟前面的 `·` 分隔项连成一长条，读起来分不清哪是键哪是值；
- * 这里按空白拆开、再用同一个 `·` 串起来，与其它段落对齐。
+ * [arm] 是**已经本地化好的片段**（空串表示不显示）：`stringResource` 只能在 Composable 里调。
  */
-internal fun auditSummary(
-    time: String,
+internal fun auditMeta(
     presetName: String,
     attempt: Int,
     arm: String,
-    chars: String,
-    reason: String,
 ): String = buildString {
-    append(time)
-    if (presetName.isNotBlank()) append(AUDIT_SEPARATOR).append(presetName)
-    if (attempt > 0) append(AUDIT_SEPARATOR).append("#").append(attempt)
-    if (arm.isNotBlank()) append(AUDIT_SEPARATOR).append(arm)
-    if (chars.isNotBlank()) append(AUDIT_SEPARATOR).append(chars)
-    if (reason.isNotBlank()) {
-        reason.split(' ', '\n')
-            .filter { it.isNotBlank() }
-            .forEach { part -> append(AUDIT_SEPARATOR).append(part.trim()) }
+    if (presetName.isNotBlank()) append(presetName)
+    if (attempt > 0) {
+        if (isNotEmpty()) append(AUDIT_SEPARATOR)
+        append("#").append(attempt)
+    }
+    if (arm.isNotBlank()) {
+        if (isNotEmpty()) append(AUDIT_SEPARATOR)
+        append(arm)
     }
 }
+
+/** 一条 `reason` 里的一项：`k=v` 拆成两半；没有 `=` 的单 token 只占 key。 */
+internal data class AuditDetail(val key: String, val value: String)
+
+/**
+ * `reason` 落盘是 `state=refused evidence=fence chars=412`（空格）或 `main=12,boost=3`（逗号）
+ * 这种混合串，也有 `filtered` 这样的单 token。这里按空格/逗号/换行拆开，交给页面分块展示。
+ */
+internal fun auditDetails(reason: String): List<AuditDetail> =
+    reason.split(',', ' ', '\n')
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .map { token ->
+            val at = token.indexOf('=')
+            if (at <= 0) {
+                AuditDetail(key = token, value = "")
+            } else {
+                AuditDetail(key = token.take(at), value = token.drop(at + 1))
+            }
+        }
 
 private val TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
 
@@ -142,6 +217,16 @@ private fun formatTime(epochMillis: Long): String =
             Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(TIME_FORMATTER)
         }.getOrDefault("--")
     }
+
+private fun auditEventRes(event: String): Int = when (event) {
+    "refusal_retry" -> R.string.preset_audit_event_refusal
+    "continue_truncated" -> R.string.preset_audit_event_continue
+    "preset_applied" -> R.string.preset_audit_event_applied
+    "preset_missing" -> R.string.preset_audit_event_missing
+    "preset_empty" -> R.string.preset_audit_event_empty
+    "content_filter_retry" -> R.string.preset_audit_event_filter
+    else -> R.string.preset_audit_event_other
+}
 
 /** 审计事件图标：与文案语义对齐，扫一眼就能分出"注入/重试/续写"。 */
 private fun auditEventIcon(event: String): ImageVector = when (event) {

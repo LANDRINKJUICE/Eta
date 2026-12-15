@@ -558,7 +558,6 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
     is AppRoute.PresetTemplates -> stringResource(R.string.route_preset_templates)
     is AppRoute.PresetVersionHistory -> stringResource(R.string.route_preset_history)
     is AppRoute.PresetAudit -> stringResource(R.string.route_preset_audit)
-    is AppRoute.PresetDiagnostics -> stringResource(R.string.route_preset_diagnostics)
     is AppRoute.LinuxEnvironment -> stringResource(R.string.route_linux_environment)
     is AppRoute.Workspace -> stringResource(R.string.capability_workspace)
     is AppRoute.SharedFolders -> stringResource(R.string.route_shared_folders)

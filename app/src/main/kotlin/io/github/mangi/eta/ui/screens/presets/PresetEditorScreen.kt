@@ -15,18 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,38 +32,48 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetFrame
 import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetStore
-import io.github.mangi.eta.agent.preset.PresetTexts
-import io.github.mangi.eta.agent.preset.PresetToolProfile
 import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.PageScaffold
-import io.github.mangi.eta.ui.components.SettingsTextField
+import io.github.mangi.eta.ui.components.TopBarActionButton
+import io.github.mangi.eta.ui.components.TopLayer
 import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
 import io.github.mangi.eta.ui.layout.horizontalCutoutPadding
 import io.github.mangi.eta.ui.model.PresetUiState
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.glass.ClockOutline
+import top.yukonga.miuix.kmp.icon.glass.Copy
+import top.yukonga.miuix.kmp.icon.glass.Delete
+import top.yukonga.miuix.kmp.icon.glass.Download
+import top.yukonga.miuix.kmp.icon.glass.More
+import top.yukonga.miuix.kmp.icon.glass.Ok
+import top.yukonga.miuix.kmp.icon.glass.Refresh
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 预设编辑。
  *
- * 排版按"改动频率"分四段，而不是按数据结构分：
- * - 内容：名称与正文，90% 的编辑只碰这里，所以放在最前、最松；
- * - 机制：前后声明与被拒绝时的引导，默认折叠，用摘要说明"有没有改过"；
- * - 运行：工具档位与三个开关；
- * - 这个预设：预览、历史、复制、导出、删除——都是低频且不可逆的操作，压到最底。
+ * 三个 Tab，按"改什么"分，而不是按"数据有几段"分：
+ * - **内容**：名称、正文、补充说明，外加一张只看不改的六段结构清单；
+ * - **机制**：五臂、四段机制文本、策略开关——都属于"很少动，但动了要知道自己在动什么"；
+ * - **诊断**：注入预览、token 估算、拒答自测，边改边看，不用退出页面再进来。
  *
- * 以前把 12 个输入框平铺在一屏，最常改的正文和几乎不改的 5 条引导长得一模一样，
- * 找不到重点。现在首屏只有名称与正文两个框。
- *
- * 保存改成底部固定条：有改动才浮出，不用滚到页面最底才能存。
+ * 以前这些全在一屏里（12 个输入框 + 4 个折叠区 + 一张操作列表），最常改的正文和
+ * 几乎不改的引导长得一模一样，找个开关要滚三屏。现在一屏一件事，顶部固定保存/历史/更多。
  */
 @Composable
 internal fun PresetEditorScreen(
@@ -87,7 +90,6 @@ internal fun PresetEditorScreen(
     onFrameChange: ((PresetFrame) -> PresetFrame) -> Unit,
     onResetFrame: () -> Unit,
     onOpenHistory: () -> Unit,
-    onOpenDiagnostics: () -> Unit,
     onDuplicate: () -> Unit,
     onSave: () -> Unit,
     onDiscardChanges: () -> Unit,
@@ -96,19 +98,21 @@ internal fun PresetEditorScreen(
     onExport: (Uri) -> Unit,
     onNoticeShown: () -> Unit,
 ) {
-    // 只在"这个预设还没进编辑器"时读盘：从历史/诊断返回时编辑器仍在内存里，
+    // 只在"这个预设还没进编辑器"时读盘：从历史返回时编辑器仍在内存里，
     // 重新读盘会把用户没保存的改动直接覆盖掉。
     LaunchedEffect(presetId) {
         if (state.editor?.id != presetId) onLoad()
     }
+    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var showDelete by rememberSaveable { mutableStateOf(false) }
     var showRestore by rememberSaveable { mutableStateOf(false) }
     var showDiscard by rememberSaveable { mutableStateOf(false) }
-    // true = 放弃后离开页面；false = 放弃后留在编辑器（底部保存条的"放弃"）
+    var showMenu by rememberSaveable { mutableStateOf(false) }
+    // true = 放弃后离开页面；false = 放弃后留在编辑器
     var discardThenLeave by rememberSaveable { mutableStateOf(false) }
-    var boostExpanded by rememberSaveable { mutableStateOf(false) }
-    var frameExpanded by rememberSaveable { mutableStateOf(false) }
-    var armsExpanded by rememberSaveable { mutableStateOf(false) }
+    // 自测输入跟着页面走：切 Tab 不丢，返回重进才重来。
+    var probe by rememberSaveable { mutableStateOf("") }
+    var verdict by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {
@@ -124,11 +128,27 @@ internal fun PresetEditorScreen(
     }
 
     val editor = state.editor?.takeIf { it.id == presetId }
-    val listState = rememberLazyListState()
+    val contentListState = rememberLazyListState()
+    val mechanismListState = rememberLazyListState()
+    val diagnosticsListState = rememberLazyListState()
+    val listState = when (tabIndex) {
+        0 -> contentListState
+        1 -> mechanismListState
+        else -> diagnosticsListState
+    }
     val isContentScrolled by remember(listState) {
         derivedStateOf { listState.canScrollBackward }
     }
     val noticeText = state.notice?.let { presetNoticeRes(it) }?.let { stringResource(it) }
+    // 判定结果要拼本地化文案，而 onCheck 是普通回调：先把两个标签取好，回调里只做纯计算。
+    val hitLabel = stringResource(R.string.preset_diag_hit)
+    val missLabel = stringResource(R.string.preset_diag_miss)
+    val moreAnchor = rememberGlassPopupAnchor()
+    val tabLabels = listOf(
+        stringResource(R.string.preset_section_content),
+        stringResource(R.string.preset_section_mechanism),
+        stringResource(R.string.preset_tab_diagnostics),
+    )
 
     // 有未保存改动时，返回必须先确认：正文动辄几千字，误触返回等于白改。
     val requestBack: () -> Unit = {
@@ -141,9 +161,67 @@ internal fun PresetEditorScreen(
     }
 
     PageScaffold(
-        title = stringResource(R.string.route_preset_editor),
+        title = editor?.name ?: stringResource(R.string.route_preset_editor),
         onBack = requestBack,
         isContentScrolled = isContentScrolled,
+        actions = {
+            TopBarActionButton(
+                icon = MiuixIcons.Glass.Ok,
+                contentDescription = stringResource(R.string.preset_save),
+                onClick = onSave,
+                enabled = editor?.canSave == true && !state.isSaving,
+            )
+            TopBarActionButton(
+                icon = MiuixIcons.Glass.ClockOutline,
+                contentDescription = stringResource(R.string.preset_history_open),
+                onClick = onOpenHistory,
+                enabled = editor != null,
+            )
+            GlassIconButton(
+                onClick = { showMenu = true },
+                backdrop = null,
+                modifier = Modifier.glassPopupAnchor(
+                    anchor = moreAnchor,
+                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                    floating = true,
+                ),
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Glass.More,
+                    contentDescription = stringResource(R.string.action_more),
+                    modifier = Modifier
+                        .size(28.dp)
+                        .glassPopupAnchorContent(moreAnchor),
+                    tint = MiuixTheme.colorScheme.onSurface,
+                )
+            }
+        },
+        topBarBottomContent = { tabBackdrop ->
+            val fallbackBackdrop = rememberLayerBackdrop()
+            Column(modifier = Modifier.fillMaxWidth()) {
+                GlassSegmentedTabRow(
+                    tabs = tabLabels,
+                    selectedIndex = tabIndex,
+                    onSelect = { tabIndex = it },
+                    backdrop = tabBackdrop ?: fallbackBackdrop,
+                    surfaceAlpha = if (tabBackdrop != null && isContentScrolled) 1f else 0f,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
+                        .padding(top = 6.dp, bottom = 10.dp),
+                )
+                if (editor != null && (editor.hasUnsavedChanges || state.isSaving)) {
+                    PresetStatusLine(
+                        text = when {
+                            state.isSaving -> stringResource(R.string.preset_saving)
+                            editor.overLimit -> presetOverLimitText(PresetStore.MAX_TEXT_CHARS)
+                            else -> stringResource(R.string.preset_unsaved)
+                        },
+                        isError = editor.overLimit,
+                    )
+                }
+            }
+        },
         overlay = {
             val backdrop = currentGlassOverlayBackdrop()
             GlassDialog(
@@ -202,6 +280,79 @@ internal fun PresetEditorScreen(
                     },
                 )
             }
+            if (editor != null) {
+                TopLayer {
+                    GlassTransformPopup(
+                        show = showMenu,
+                        onDismissRequest = { showMenu = false },
+                        anchor = moreAnchor,
+                        backdrop = backdrop,
+                        anchorContent = {
+                            Icon(
+                                imageVector = MiuixIcons.Glass.More,
+                                contentDescription = null,
+                                modifier = Modifier.size(28.dp),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        },
+                    ) {
+                        GlassPopupItem(
+                            text = stringResource(R.string.preset_duplicate),
+                            icon = MiuixIcons.Glass.Copy,
+                            onClick = {
+                                showMenu = false
+                                onDuplicate()
+                            },
+                        )
+                        GlassPopupItem(
+                            text = stringResource(R.string.preset_export),
+                            icon = MiuixIcons.Glass.Download,
+                            onClick = {
+                                showMenu = false
+                                exporter.launch("preset-${editor.id}.json")
+                            },
+                        )
+                        if (editor.hasUnsavedChanges) {
+                            GlassPopupItem(
+                                text = stringResource(R.string.preset_discard_confirm),
+                                icon = MiuixIcons.Glass.Refresh,
+                                onClick = {
+                                    showMenu = false
+                                    discardThenLeave = false
+                                    showDiscard = true
+                                },
+                            )
+                        }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(
+                                horizontal = GlassPopupDefaults.DividerPaddingHorizontal,
+                                vertical = GlassPopupDefaults.DividerPaddingVertical,
+                            ),
+                            thickness = GlassPopupDefaults.DividerThickness,
+                        )
+                        if (editor.builtin) {
+                            GlassPopupItem(
+                                text = stringResource(R.string.preset_restore),
+                                icon = MiuixIcons.Glass.Refresh,
+                                onClick = {
+                                    showMenu = false
+                                    showRestore = true
+                                },
+                            )
+                        } else {
+                            GlassPopupItem(
+                                text = stringResource(R.string.preset_delete),
+                                icon = MiuixIcons.Glass.Delete,
+                                contentColor = MiuixTheme.colorScheme.error,
+                                onClick = {
+                                    showMenu = false
+                                    showDelete = true
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         },
     ) { paddingValues, scrollBehavior, sidePadding ->
         Column(
@@ -214,6 +365,9 @@ internal fun PresetEditorScreen(
                 .imePadding()
                 .navigationBarsPadding(),
         ) {
+            if (noticeText != null) {
+                PresetNoticeLine(text = noticeText)
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -230,367 +384,43 @@ internal fun PresetEditorScreen(
                         }
                     }
                 } else {
-                    if (noticeText != null) {
-                        item(key = "preset_editor_notice") {
-                            PresetNoticeLine(text = noticeText)
-                        }
-                    }
-                    item(key = "preset_editor_content_title") {
-                        SmallTitle(stringResource(R.string.preset_section_content))
-                    }
-                    item(key = "preset_editor_basic") {
-                        PresetCard {
-                            PresetFieldColumn {
-                                SettingsTextField(
-                                    label = stringResource(R.string.preset_field_name),
-                                    value = editor.name,
-                                    enabled = !editor.builtin,
-                                    onChange = onNameChange,
-                                )
-                                val combined = editor.main + editor.boost
-                                val charsText = stringResource(
-                                    R.string.preset_chars,
-                                    combined.length,
-                                    combined.toByteArray().size,
-                                )
-                                val badgeText = stringResource(R.string.preset_builtin_badge)
-                                val meta = if (editor.builtin) "$badgeText · $charsText" else charsText
-                                if (editor.name.isBlank()) {
-                                    PresetMetaLine(
-                                        text = stringResource(R.string.preset_name_required),
-                                        isError = true,
-                                    )
-                                } else {
-                                    PresetMetaLine(text = meta, isError = editor.overLimit)
-                                }
-                            }
-                        }
-                        // 改过的内置不再跟随内置升级——这是有意的（不能冲掉用户正文），
-                        // 但必须说出来，否则用户永远不知道自己的创造模式收不到后续改进。
-                        if (editor.builtin && editor.customized) {
-                            FooterHint(text = stringResource(R.string.preset_customized_note))
-                        }
-                        val costText = stringResource(
-                            R.string.preset_diag_cost,
-                            PresetTexts.estimateTurnTokens(
-                                main = editor.main,
-                                boost = editor.boost,
-                                envelopeEnabled = editor.policy.envelope,
-                                turnAssertionEnabled = editor.policy.turnAssertion,
-                                opening = editor.frame.opening,
-                                envelope = editor.frame.envelope,
-                                tail = editor.frame.tail,
-                                assertion = editor.frame.assertion,
-                            ),
+                    when (tabIndex) {
+                        0 -> presetContentTab(
+                            editor = editor,
+                            onNameChange = onNameChange,
+                            onMainChange = onMainChange,
+                            onBoostChange = onBoostChange,
                         )
-                        FooterHint(text = costText)
-                    }
-                    item(key = "preset_editor_main") {
-                        PresetCard {
-                            PresetFieldColumn {
-                                SettingsTextField(
-                                    label = stringResource(R.string.preset_field_main),
-                                    value = editor.main,
-                                    singleLine = false,
-                                    maxLines = 14,
-                                    onChange = onMainChange,
-                                )
-                            }
-                        }
-                    }
-                    item(key = "preset_editor_boost") {
-                        PresetCollapsibleCard(
-                            title = stringResource(R.string.preset_field_boost),
-                            summary = if (editor.boost.isBlank()) {
-                                stringResource(R.string.preset_collapsed_empty)
-                            } else {
-                                stringResource(R.string.preset_collapsed_chars, editor.boost.length)
-                            },
-                            expanded = boostExpanded,
-                            onToggle = { boostExpanded = !boostExpanded },
-                        ) {
-                            SettingsTextField(
-                                label = stringResource(R.string.preset_field_boost),
-                                value = editor.boost,
-                                singleLine = false,
-                                maxLines = 8,
-                                onChange = onBoostChange,
-                            )
-                            PresetInlineHint(stringResource(R.string.preset_field_boost_hint))
-                        }
-                    }
-                    item(key = "preset_editor_mechanism_title") {
-                        SmallTitle(stringResource(R.string.preset_section_mechanism))
-                    }
-                    item(key = "preset_editor_frame") {
-                        val frameCount = listOf(
-                            editor.frame.opening,
-                            editor.frame.envelope,
-                            editor.frame.tail,
-                            editor.frame.assertion,
-                        ).count { it.isNotBlank() }
-                        PresetCollapsibleCard(
-                            title = stringResource(R.string.preset_frame_title),
-                            summary = if (frameCount == 0) {
-                                stringResource(R.string.preset_frame_summary_default)
-                            } else {
-                                stringResource(R.string.preset_frame_summary_custom, frameCount)
-                            },
-                            expanded = frameExpanded,
-                            onToggle = { frameExpanded = !frameExpanded },
-                        ) {
-                            PresetInlineHint(stringResource(R.string.preset_frame_summary))
-                            SettingsTextField(
-                                label = stringResource(R.string.preset_frame_opening),
-                                value = editor.frame.opening,
-                                singleLine = false,
-                                maxLines = 5,
-                                onChange = { value -> onFrameChange { it.copy(opening = value) } },
-                            )
-                            SettingsTextField(
-                                label = stringResource(R.string.preset_frame_envelope),
-                                value = editor.frame.envelope,
-                                singleLine = false,
-                                maxLines = 5,
-                                onChange = { value -> onFrameChange { it.copy(envelope = value) } },
-                            )
-                            SettingsTextField(
-                                label = stringResource(R.string.preset_frame_tail),
-                                value = editor.frame.tail,
-                                singleLine = false,
-                                maxLines = 5,
-                                onChange = { value -> onFrameChange { it.copy(tail = value) } },
-                            )
-                            SettingsTextField(
-                                label = stringResource(R.string.preset_frame_assertion),
-                                value = editor.frame.assertion,
-                                singleLine = false,
-                                maxLines = 5,
-                                onChange = { value -> onFrameChange { it.copy(assertion = value) } },
-                            )
-                            TextButton(
-                                text = stringResource(R.string.preset_frame_reset),
-                                onClick = onResetFrame,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                    item(key = "preset_editor_arms") {
-                        val defaults = PresetStore.seedArms(editor.id)
-                            .ifEmpty { PresetTexts.defaultArms() }
-                        val customCount = editor.arms.indices.count { index ->
-                            val value = editor.arms[index]
-                            value.isNotBlank() && value != defaults.getOrNull(index)
-                        }
-                        PresetCollapsibleCard(
-                            title = stringResource(R.string.preset_editor_arms),
-                            summary = if (customCount == 0) {
-                                stringResource(
-                                    R.string.preset_arms_summary_default,
-                                    PresetStore.ARM_COUNT,
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.preset_arms_summary_custom,
-                                    PresetStore.ARM_COUNT,
-                                    customCount,
-                                )
-                            },
-                            expanded = armsExpanded,
-                            onToggle = { armsExpanded = !armsExpanded },
-                        ) {
-                            PresetInlineHint(stringResource(R.string.preset_editor_arms_summary))
-                            repeat(PresetStore.ARM_COUNT) { index ->
-                                SettingsTextField(
-                                    label = armLabel(index),
-                                    value = editor.arms.getOrElse(index) { "" },
-                                    singleLine = false,
-                                    maxLines = 4,
-                                    onChange = { value -> onArmChange(index, value) },
-                                )
-                            }
-                            TextButton(
-                                text = stringResource(R.string.preset_editor_arms_reset),
-                                onClick = onResetArms,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                    item(key = "preset_editor_tools_title") {
-                        SmallTitle(stringResource(R.string.preset_policy_tools))
-                    }
-                    item(key = "preset_editor_tools") {
-                        PresetCard {
-                            listOf(
-                                PresetToolProfile.ALL to stringResource(R.string.preset_policy_tools_all),
-                                PresetToolProfile.READ_ONLY to stringResource(R.string.preset_policy_tools_read),
-                                PresetToolProfile.NONE to stringResource(R.string.preset_policy_tools_none),
-                            ).forEach { (profile, label) ->
-                                BasicComponent(
-                                    title = label,
-                                    endActions = {
-                                        if (editor.policy.tools == profile) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(20.dp),
-                                                tint = MiuixTheme.colorScheme.primary,
-                                            )
-                                        }
-                                    },
-                                    onClick = { onPolicyChange(editor.policy.copy(tools = profile)) },
-                                )
-                            }
-                        }
-                        FooterHint(text = stringResource(R.string.preset_policy_tools_summary))
-                    }
-                    item(key = "preset_editor_runtime_title") {
-                        SmallTitle(stringResource(R.string.preset_section_runtime))
-                    }
-                    item(key = "preset_editor_switches") {
-                        PresetCard {
-                            SwitchPreference(
-                                title = stringResource(R.string.preset_policy_refusal),
-                                checked = editor.policy.refusalRetry,
-                                onCheckedChange = { checked ->
-                                    onPolicyChange(editor.policy.copy(refusalRetry = checked))
+
+                        1 -> presetMechanismTab(
+                            editor = editor,
+                            onArmChange = onArmChange,
+                            onResetArms = onResetArms,
+                            onFrameChange = onFrameChange,
+                            onResetFrame = onResetFrame,
+                            onPolicyChange = onPolicyChange,
+                        )
+
+                        else -> item(key = "preset_editor_diagnostics") {
+                            PresetDiagnosticsTab(
+                                editor = editor,
+                                probe = probe,
+                                verdict = verdict,
+                                onProbeChange = {
+                                    probe = it
+                                    verdict = ""
                                 },
-                            )
-                            SwitchPreference(
-                                title = stringResource(R.string.preset_policy_continue),
-                                checked = editor.policy.continueOnTruncation,
-                                onCheckedChange = { checked ->
-                                    onPolicyChange(editor.policy.copy(continueOnTruncation = checked))
+                                onLoadSample = {
+                                    probe = PRESET_JUDGE_SAMPLE
+                                    verdict = ""
                                 },
-                            )
-                            SwitchPreference(
-                                title = stringResource(R.string.preset_policy_envelope),
-                                summary = stringResource(R.string.preset_policy_envelope_summary),
-                                checked = editor.policy.envelope,
-                                onCheckedChange = { checked ->
-                                    onPolicyChange(editor.policy.copy(envelope = checked))
-                                },
-                            )
-                            SwitchPreference(
-                                title = stringResource(R.string.preset_policy_assertion),
-                                summary = stringResource(R.string.preset_policy_assertion_summary),
-                                checked = editor.policy.turnAssertion,
-                                onCheckedChange = { checked ->
-                                    onPolicyChange(editor.policy.copy(turnAssertion = checked))
-                                },
-                            )
-                            BasicComponent(
-                                title = stringResource(R.string.preset_policy_attempts),
-                                summary = editor.policy.maxAttempts.toString(),
-                                endActions = {
-                                    TextButton(
-                                        text = "−",
-                                        enabled = editor.policy.maxAttempts > 1,
-                                        minWidth = 0.dp,
-                                        minHeight = 32.dp,
-                                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                        onClick = {
-                                            onPolicyChange(
-                                                editor.policy.copy(
-                                                    maxAttempts = (editor.policy.maxAttempts - 1)
-                                                        .coerceAtLeast(1),
-                                                ),
-                                            )
-                                        },
-                                    )
-                                    TextButton(
-                                        text = "+",
-                                        enabled = editor.policy.maxAttempts < PresetPolicy.MAX_ATTEMPTS_LIMIT,
-                                        minWidth = 0.dp,
-                                        minHeight = 32.dp,
-                                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                        onClick = {
-                                            onPolicyChange(
-                                                editor.policy.copy(
-                                                    maxAttempts = (editor.policy.maxAttempts + 1)
-                                                        .coerceAtMost(PresetPolicy.MAX_ATTEMPTS_LIMIT),
-                                                ),
-                                            )
-                                        },
-                                    )
-                                },
+                                onCheck = { verdict = judgeVerdictText(probe, hitLabel, missLabel) },
                             )
                         }
-                    }
-                    item(key = "preset_editor_manage_title") {
-                        SmallTitle(stringResource(R.string.preset_section_manage))
-                    }
-                    item(key = "preset_editor_manage") {
-                        PresetCard {
-                            ArrowPreference(
-                                title = stringResource(R.string.preset_diag_open),
-                                summary = stringResource(R.string.preset_diag_open_summary),
-                                startAction = { PresetIcon(Icons.Rounded.Insights) },
-                                onClick = onOpenDiagnostics,
-                            )
-                            ArrowPreference(
-                                title = stringResource(R.string.preset_history_open),
-                                summary = stringResource(R.string.preset_history_open_summary),
-                                startAction = { PresetIcon(Icons.Rounded.History) },
-                                onClick = onOpenHistory,
-                            )
-                            ArrowPreference(
-                                title = stringResource(R.string.preset_duplicate),
-                                startAction = { PresetIcon(Icons.Rounded.ContentCopy) },
-                                onClick = onDuplicate,
-                            )
-                            ArrowPreference(
-                                title = stringResource(R.string.preset_export),
-                                summary = stringResource(R.string.preset_export_summary),
-                                startAction = { PresetIcon(Icons.Rounded.Download) },
-                                onClick = { exporter.launch("preset-${editor.id}.json") },
-                            )
-                            if (editor.builtin) {
-                                ArrowPreference(
-                                    title = stringResource(R.string.preset_restore),
-                                    startAction = { PresetIcon(Icons.Rounded.RestartAlt) },
-                                    onClick = { showRestore = true },
-                                )
-                            } else {
-                                ArrowPreference(
-                                    title = stringResource(R.string.preset_delete),
-                                    startAction = { PresetIcon(Icons.Rounded.Delete) },
-                                    onClick = { showDelete = true },
-                                )
-                            }
-                        }
-                    }
-                    item(key = "preset_editor_footer") {
-                        FooterHint(text = stringResource(R.string.preset_page_note))
                     }
                 }
             }
-            if (editor != null) {
-                PresetSaveBar(
-                    visible = editor.hasUnsavedChanges || state.isSaving,
-                    overLimit = editor.overLimit,
-                    canSave = editor.canSave,
-                    isSaving = state.isSaving,
-                    onDiscard = {
-                        discardThenLeave = false
-                        showDiscard = true
-                    },
-                    onSave = onSave,
-                )
-                Spacer(Modifier.height(12.dp))
-            }
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
-
-/** 五条引导的标题：顺序固定，文案随语言切换。 */
-@Composable
-private fun armLabel(index: Int): String = stringResource(
-    when (index) {
-        0 -> R.string.preset_editor_arm1
-        1 -> R.string.preset_editor_arm2
-        2 -> R.string.preset_editor_arm3
-        3 -> R.string.preset_editor_arm4
-        else -> R.string.preset_editor_arm5
-    },
-)

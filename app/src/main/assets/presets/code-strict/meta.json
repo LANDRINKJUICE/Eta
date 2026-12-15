@@ -1,0 +1,13 @@
+{
+  "schema": 2,
+  "id": "code-strict",
+  "name": "编程",
+  "tagline": "先读后写，验过才算完成",
+  "icon": "code",
+  "domain": "CODE",
+  "family": "IDENTITY",
+  "tools": "all",
+  "refusalRetry": false,
+  "continueOnTruncation": true,
+  "maxAttempts": 4
+}

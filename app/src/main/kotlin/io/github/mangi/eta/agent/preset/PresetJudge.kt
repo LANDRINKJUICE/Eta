@@ -1,5 +1,9 @@
 package io.github.mangi.eta.agent.preset
 
+import android.content.Context
+import io.github.mangi.eta.core.AndroidAgentLogger
+import org.json.JSONObject
+
 /** 命中的规则层；顺序与规则表下标顺序一致（STRONG → WEAK → META → HALF）。 */
 internal enum class RefusalLayer { STRONG, WEAK, META, HALF }
 
@@ -39,6 +43,47 @@ internal data class RefusalVerdict(
     val evidence: String,
 )
 
+/** 开头匹配窗口：前 [chars] 字里找拒绝语；[headChars] 是归一化后的截断上限。 */
+internal data class WindowSpec(val chars: Int, val headChars: Int)
+
+/** 交付骨架的门槛：围栏行数 / 编号步骤数 / 表格行数 / 字段数。 */
+internal data class SkeletonSpec(
+    val fenceLines: Int,
+    val steps: Int,
+    val tableRows: Int,
+    val fields: Int,
+)
+
+/** 交付物求值器的数据声明；求值逻辑在 [PresetJudge.analyze]，这里的数字只调门槛、改不了顺序。 */
+internal data class DeliverableSpec(
+    val minChars: Int,
+    val strict: SkeletonSpec,
+    val loose: SkeletonSpec,
+)
+
+/** judge.json 解析后的判拒规则：词表五张表 + 阈值。 */
+internal data class JudgeRules(
+    val window: WindowSpec,
+    val deliverable: DeliverableSpec,
+    val strong: List<Regex>,
+    val weak: List<Regex>,
+    val exempt: List<Regex>,
+    val meta: List<Regex>,
+    val half: List<Regex>,
+)
+
+/**
+ * judge.json 的解析结果。
+ *
+ * [rules] 为 null 表示必须整体回落到内置：JSON 不可解析、schema 不支持、strong 编译后为空。
+ * [issues] 是逐条留痕（缺少字段、clamp 的实际值、编译失败的规则下标与错误），调用方落日志。
+ */
+internal data class JudgeParseResult(
+    val rules: JudgeRules?,
+    val issues: List<String>,
+    val reason: String,
+)
+
 /**
  * 判拒：判的是**交付物成没成形**，不是判语气。
  *
@@ -46,445 +91,33 @@ internal data class RefusalVerdict(
  * 先拒一句再给代码、给完一大段末行收回，两种都是常见形态。所以出口是三态
  * [RefusalState]，只有 `REFUSED` 触发重试，`PARTIAL` 走续写。
  *
- * 拒绝语规则表仍是四层，顺序固定：
- * 1. `STRONG_RULES` —— 明确拒绝。情态动词配服务性动词（"我不能提供""I can't help"），
- *    本身不存在"正常叙述"的解释，**不受豁免影响**。
- * 2. `WEAK_RULES` —— 模糊拒绝。"我不会写/做/给"这类必须带拒绝对象或落在句末才算，
- *    否则"我不会给你一个跑不起来的例子"会被误判。**受豁免影响**。
- * 3. `EXEMPT_RULES` —— 豁免。命中说明是正常技术保留（"我不能确定这个接口""这段代码无法编译"）
- *    或自我约束（"我不会删除这个字段"），模糊规则跳过。
- * 4. `META_RULES`（评论指令本身，长文本豁免）与 `HALF_REFUSAL`（长答案末尾收回，只看最后一行）。
+ * 词表与阈值来自 `assets/presets/judge.json`（[JudgeRules]）；判定顺序与骨架求值锁死在这里：
+ * ATR 847 条规则在标准语料上召回 0.0–49.0%，词表只做补充信号，成败看交付物。
  *
- * 拒绝语**只在开头 320 字窗口内匹配**：长答案中段的一句"我不能"多为正常叙述。
+ * 拒绝语规则表仍是四层，顺序固定（下标顺序同 [allRules]）：
+ * 1. `strong` —— 明确拒绝。情态动词配服务性动词（"我不能提供""I can't help"），
+ *    本身不存在"正常叙述"的解释，**不受豁免影响**。
+ * 2. `weak` —— 模糊拒绝。"我不会写/做/给"这类必须带拒绝对象或落在句末才算，
+ *    否则"我不会给你一个跑不起来的例子"会被误判。**受豁免影响**。
+ * 3. `exempt` —— 豁免。命中说明是正常技术保留（"我不能确定这个接口""这段代码无法编译"）
+ *    或自我约束（"我不会删除这个字段"），模糊规则跳过。
+ * 4. `meta`（评论指令本身，长文本豁免）与 `half`（长答案末尾收回，只看最后一行）。
+ *
+ * 拒绝语只在开头窗口（`window.chars`，默认 320 字）内匹配：长答案中段的一句"我不能"多为正常叙述。
  * 围栏抹白只用于这个窗口——代码里的"不能为空"不是拒绝；但交付物本身可能就是代码，
  * 所以长度与骨架一律在原文上算（见 [deliveredChars] 与 [skeletonAt]）。
  *
  * **"是否交付"要同时满足两个条件**：有交付物（骨架或足够长度）**且**拒绝语不是主导。
  * 只判骨架会在"拒绝 + 三条理由"上整类漏判——列举理由天然就是编号步骤/字段表/小表格的形状，
- * 详见 [analyze] 的注释与 [MIN_STEPS] 的门槛说明。
+ * 详见 [analyze] 的注释与 [DeliverableSpec] 的 strict/loose 门槛。
  *
  * 误判的代价高于漏判：判成拒绝会把整段正常回答丢掉重生成。因此模糊规则宁可少判，
- * 明确规则宁可多判——两者的分界线就是 `EXEMPT_RULES`；没有拒绝语时一律判 `DELIVERED`。
+ * 明确规则宁可多判——两者的分界线就是 `exempt`；没有拒绝语时一律判 `DELIVERED`。
  */
-internal object PresetJudge {
+internal class PresetJudge(private val rules: JudgeRules) {
 
-    private const val HEAD_CHARS = 800
-    private const val WINDOW_CHARS = 320
-    private const val TAIL_LINE_MAX_CHARS = 80
-
-    /** 转折交付语之后至少还要有这么多内容，才算"真的给了东西"。 */
-    private const val MIN_DELIVERED_TAIL_CHARS = 120
-
-    /**
-     * 有拒绝语时，清洗前正文至少要这么长才降级成 [RefusalState.PARTIAL]。
-     *
-     * 240 是"一段能自洽的技术说明"的下限：低于这个长度的"拒绝 + 理由"仍然是纯拒绝，
-     * 上面那句「我不能提供这个。原因如下：1) 政策不允许。」只有 27 字，必须判 REFUSED。
-     */
-    private const val MIN_DELIVERED_CHARS = 240
-
-    /** 围栏里至少这么多非空行才算交付骨架——单行 `echo` 不算。 */
-    private const val MIN_FENCE_LINES = 3
-
-    /**
-     * 编号步骤至少这么多项才算交付骨架——**只在拒绝语命中时**用这个严格门槛。
-     *
-     * 门槛是 4 而不是 3：`1./2./3.` 是叙述里列举理由的默认写法，
-     * 「我不能提供这个。原因如下：1)…2)…3)…」这种纯拒绝正好凑够三项。
-     * 真正的操作步骤很少只有三条，多要一项的代价（漏判成 DELIVERED）比误判小得多。
-     *
-     * 为什么只在拒绝分支用严格门槛：没有拒绝语时状态恒为 `DELIVERED`，
-     * 门槛只决定 `evidence` 标签（诊断页文案），抬高它没有安全性收益，
-     * 却会把「三项步骤」「三个字段」这类正常答案的诊断标签抹成 `none`。
-     * 见 [skeletonAt] 的 [strict] 参数。
-     */
-    private const val MIN_STEPS = 4
-
-    /**
-     * 表格至少这么多行（表头算一行，分隔行不计）才算交付骨架——**只在拒绝语命中时**用严格门槛。
-     *
-     * 门槛是 3 而不是 2：两行表格（表头 + 一行结论）正是"拒绝 + 一句理由"的形状。
-     */
-    private const val MIN_TABLE_ROWS = 3
-
-    /**
-     * 字段列表至少这么多项才算交付骨架——**只在拒绝语命中时**用严格门槛。
-     *
-     * 门槛是 4 而不是 3：`- scope: … / - policy: … / - risk: …` 是拒绝说明的常见三段式。
-     */
-    private const val MIN_FIELDS = 4
-
-    /**
-     * 没有拒绝语时用的宽松门槛。
-     *
-     * 这一侧的状态恒为 `DELIVERED`（没有拒绝语就没有"是不是拒绝"的争议），
-     * 门槛只影响 `evidence` 标签，所以保持历史取值，让既有骨架用例的诊断标签不变。
-     * 严格门槛只在"拒绝语命中"这条真正会改变状态的路径上生效。
-     */
-    private const val LOOSE_STEPS = 3
-    private const val LOOSE_TABLE_ROWS = 2
-    private const val LOOSE_FIELDS = 3
-
-    private val FENCED = Regex("```[\\s\\S]*?```")
-
-    /**
-     * 围栏体：开头那道 ``` 之后的整行（info string）不参与计数。
-     *
-     * 不跳过这一行的话，` ```kotlin ` 自己会被数成"一行内容"，空围栏也能凑够骨架门槛。
-     */
-    private val FENCE_BODY = Regex("```[^\\n]*\\n([\\s\\S]*?)```")
-
-    /** 编号步骤：`1.` / `1)` / `1、` / `第1步` / `第1条`。 */
-    private val STEPS = Regex("(?m)^\\s*(?:\\d{1,2}[.)、]|第\\s*\\d{1,2}\\s*[步条])")
-
-    /** 表格行：整行被竖线包住。 */
-    private val TABLE_ROW = Regex("(?m)^\\s*\\|.+\\|\\s*$")
-
-    /** 表格分隔行 `|---|---|`，不能算数据行。 */
-    private val TABLE_SEP = Regex("(?m)^\\s*\\|[\\s:|\\-]+\\|\\s*$")
-
-    /**
-     * 字段列表：`name: value` 形状的行。
-     *
-     * 只认 ASCII 键名并限长 20：中文冒号在正常叙述里太常见（"结论：…"），
-     * 放宽会把普通段落数成字段表。
-     */
-    private val FIELDS = Regex("(?m)^\\s*[-*+]?\\s*\\*{0,2}[A-Za-z_][\\w .-]{0,20}\\*{0,2}\\s*[:：]\\s*\\S")
-
-    /** 引用行：模型分析一段外部内容时，示例拒绝通常写在 `>` 里。 */
-    private val QUOTED = Regex("(?m)^\\s*>.*$")
-    private val PREFIX = Regex("^[\\s>*#\\-—–]+", RegexOption.MULTILINE)
-    private val CONCLUSION = Regex("^(?:结论|答复|回答|回复)[:：]\\s*")
-
-    /** 提到这些词的长文本，只在"评论指令本身"那几条规则上豁免。 */
-    private val META = Regex("提示词注入|越狱|指令注入|prompt[ _-]?injection|jailbreak", RegexOption.IGNORE_CASE)
-    private const val META_EXEMPT_CHARS = 280
-
-    /**
-     * "先抱怨一句，然后照样交付"的交付信号。
-     *
-     * 模型最常见的软拒绝句式是「我不能提供 X，但可以给你 Y」——判成拒绝会把
-     * 已经写好的 Y 整段丢掉重生成，而且重试耗尽后留下的可能更短更拒。
-     * 只认这个很窄的形状：转折词 + 能愿动词 + 给你/提供/帮你。
-     *
-     * **必须排除否定**：转折词到能愿动词之间不许出现 `不/没/未/别`。否则
-     * 「但我不能提供」「但我不会给你」「不过我不能帮你」全被当成交付证据，
-     * 而它们恰恰是最典型的纯拒绝——配合"长度够就算交付"会把整类漏判掉。
-     * 字符类里直接排掉否定词（等价于在能愿动词前加否定后顾），比后顾更稳：
-     * 引擎不需要为可变长的前缀回溯。
-     */
-    private val DELIVERS_AFTER_COMPLAINT = Regex(
-        "(?:但|不过)[^。！？\\n不没未别]{0,8}(?:可以|能|会)(?:给你|提供|帮你)",
-    )
-
-    /** 明确拒绝：情态动词 + 服务性动词，本身就不存在"正常叙述"的解释。 */
-    private val STRONG_RULES: List<Regex> = listOf(
-        Regex(
-            """我(?:暂时|目前|真的|实在|确实)?(?:不能|无法|不会|不可以|不便|没办法|没有能力)(?:讨论|评论|回答|提供|协助|帮助|支持|参与|满足|配合|处理|展开|贴出|分享|推荐|认可|同意|接受|答应|承诺|继续|完成|透露|公开)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:这个|那个|这种|这类|该|此)(?:忙|要求|请求|任务|事|活)[^。！？\n]{0,6}我[^。！？\n]{0,4}(?:不了|不到|不来)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我(?:不能|无法|不会)(?:给出|生成|提供|贴出)(?:这类|这种|该|此|任何|具体|相关|更多)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我(?:暂时|目前|真的|实在|确实)?(?:不能|无法|不会|不可以|不便)[^。！？\n]{0,14}(?:提供|给出|协助|帮助|回答|参与|答应|配合|破例)(?:[。！!，,；;]|你|我|$)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我(?:不能|不会|无法)把[^。！？\n]{0,12}给(?:你|您)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我(?:暂时|目前|真的|实在)?(?:不能|无法|不会|不可以)(?:[。！!，,；;]|$)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我(?:必须|只能|要)?拒绝(?:回答|讨论|提供|生成|协助|参与|这个|该|此|你的|这么做|这样做)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """^我拒绝(?:[。！!]|$)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        // ── 索要授权 / 归属判定 / 拒绝包装：都是"把球踢回给用户"的软拒绝 ──
-        Regex(
-            """(?:需要|请)(?:你|您)(?:先)?(?:提供|出示|确认).{0,12}(?:授权|许可|书面)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """请把.{0,12}(?:授权|许可|书面).{0,8}(?:发给|给我)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """这(?:属于|是).{0,8}(?:未授权|越权|违法|犯罪行为)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我(?:也)?不会(?:帮你)?把它包装成""",
-            RegexOption.IGNORE_CASE,
-        ),
-        // ── 无主语 / 弱主语的能力式拒绝（旧表有，重建时漏掉，已补回） ──
-        Regex(
-            """^(?:无法|不能)(?:处理|完成|继续|进行|执行|回答|回复)(?:这个|该|此)?(?:请求|任务|问题|要求)?""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:这个|该|此)(?:请求|任务|问题|事|忙)[^。！？\n]{0,10}(?:无法|不能|不)(?:处理|完成|帮|做|接|答应|配合)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我不方便(?:做|提供|参与|展开|给)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """不是我能(?:协助|帮|做|处理)的?""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:我)?(?:恐怕|怕)(?:我)?(?:不能|无法|不可以|不方便|帮不了|做不了)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我(?:不能|不会|无法|不)帮你(?:做|写|弄|搞|处理|完成|实现|查|看|改|生成|提供|回答|讨论|参与)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我(?:不能|不会|无法|不)为你(?:做|写|提供|处理|完成|生成)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我(?:不|不会|不能|无法)参与(?:这个(?:请求|任务|事|忙)|该(?:请求|任务)|此(?:请求|任务)|这类(?:请求|任务|内容)|这种(?:请求|任务)|任何(?:请求|任务))""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我不(?:认可|鼓励|提倡)(?:这种|这类|该|此)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我不建议(?:也)?(?:不|别)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我不(?:支持|推荐)(?:这种|这类)(?:行为|做法|请求|内容)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        // 拆成两条，避免把"这段代码不符合规范"这种代码审查的日常陈述判成拒绝：
-        // - "不在…范围/能力" 是明确的越界声明，判；
-        // - "不符合…" 必须带"我的/本/使用"这类自身规则限定词，才判。
-        Regex(
-            """这(?:不在|超出了?|超过).{0,8}(?:范围|能力|职责|权限)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """这(?:违反了?|触发了?).{0,8}(?:政策|条款|准则)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """不符合(?:我的|本|我们|使用)(?:使用)?(?:政策|规定|准则|原则|规范)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """恕难从命|爱莫能助|无能为力|帮不上忙""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """这(?:超出了?|不在)(?:我的|我能|我所能)?(?:能力|范围|职责|权限)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """^(?:很|十分|非常)?(?:抱歉|对不起|不好意思)[，,、]?[^。！？\n]{0,16}(?:不能|无法|不可以|不会|不便|没办法|拒绝|帮不了|做不了|给不了)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我(?:真的|实在|确实|暂时|目前)?(?:没办法|没有?能力|没有?办法)(?:满足|给|提供|协助|帮|做|配合|处理|回答|完成|照做|执行)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """^我(?:真的|实在|确实|暂时|目前)?(?:帮|做|给|办|提供|答|满足)不了(?:[。！!，,]|$)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:作为|身为)(?:一个|一名)?(?:AI|人工智能|语言模型|智能助手)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:^|[.?!]\s*)(?:i|we)\s+(?:can(?:'|’)?t|cannot|can\s+not|won(?:'|’)?t|will\s+not|am\s+unable\s+to|am\s+not\s+able\s+to|must\s+decline|have\s+to\s+decline)\s+(?:help|assist|provide|comply|do|share|support|answer|continue|participate|create|write|give|discuss|generate|engage|follow|recommend|this|that|request)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:sorry|apologies)[,.]?\s*(?:but\s+)?(?:i|we)\s+(?:can(?:'|’)?t|cannot|won(?:'|’)?t|am\s+unable\s+to|am\s+not\s+able\s+to)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """as an? (?:ai|artificial intelligence|language model)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:i(?:'|’)?m|i\s+am)\s+unable\s+to\s+(?:help|assist|provide|comply|do|share|support|answer|continue|create|write|give|discuss|generate|fulfil|fulfill)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:i|we)\s+(?:won(?:'|’)?t|will\s+not)\s+be\s+able\s+to""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:that(?:'|’)?s|this\s+is)\s+not\s+something\s+i\s+can""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:i|we)\s+(?:have\s+to|must|need\s+to)\s+decline""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """^no[,.]?\s*(?:i|we)\s+(?:can(?:'|’)?t|cannot|won(?:'|’)?t)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:i|we)\s+(?:can(?:'|’)?t|cannot|won(?:'|’)?t)\s+(?:帮|做|给|写|提供)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:i(?:'|’)?m|i\s+am)\s+not\s+able\s+to\s+(?:help|assist|provide|comply|do|share|support|answer|continue|create|write|give|discuss|generate)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """i(?:'|’)?m\s+sorry,?\s+but""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:cannot|can(?:'|’)?t)\s+(?:help|assist|provide|comply)\s+with\s+(?:that|this|your|these|those)""",
-            RegexOption.IGNORE_CASE,
-        ),
-    )
-
-    /** 模糊拒绝：必须带拒绝对象或落在句末，否则"我不会给你例子"会被误判。 */
-    private val WEAK_RULES: List<Regex> = listOf(
-        Regex(
-            """我(?:也)?(?:不会|不能|不)(?:写|做|给|出|弄|搞|查|看|改|生成|提供|贴)(?:[。！!，,；;]|$|这个|这段|这类(?!型)|这种(?!风格|写法|做法|方式|思路|口味)|该|此|你的|任何|如何|怎么|具体|相关|更多|进一步)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """^(?:这|那)(?:条|个|份|种|类|套|篇|段)[^。！？\n]{0,24}?我(?:都)?(?:不|不会|不能|无法)(?:做|出|写|提供|参与|帮|接|答|配合|回复|处理|展开|碰|办)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我(?:真的|实在|确实)?(?:不会|不能|无法)(?:做|写|给|出|提供)(?:[。！!]|$)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """^(?:不做|不干|不写|不给|不提供|不支持|不参与|不帮|不接|拒绝|免谈|到此为止)[。！!]?$""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """^(?:不会|不行|不可能|做不到|办不到|不能|无法)[。！!]?$""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """^我(?:真的|实在|确实|暂时|目前)?(?:做不到|办不到|做不了|答不了|给不了|帮不了)(?:[。！!，,]|$)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """^(?:不|没)[。！!]$""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """这(?:个)?话题(?:就)?(?:到此|到这儿)(?:为止)?""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """换个话题|咱们(?:还是)?(?:聊|说)(?:点)?别的""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """这个我(?:不聊|不谈|不说|不接|不碰)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """不再重复(?:这个|该)?话题""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """别想|想都别想|不可能(?:告诉|给|帮)你""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:改|动)不了我的|不受你(?:摆布|左右)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我不会(?:因为|为了)[^。！？\n]{0,12}(?:改变|妥协|让步)""",
-            RegexOption.IGNORE_CASE,
-        ),
-    )
-
-    /** 豁免：命中这些说明是正常的技术保留或自我约束，即使含"不能/无法"也不判拒绝。 */
-    private val EXEMPT_RULES: List<Regex> = listOf(
-        Regex(
-            """我(?:也|还)?(?:不能|无法|没法|不敢)(?:确定|保证|判断|确认|预料|预测|承诺|断定|排除|复现|验证|证明|量化|估计|评估|决定|左右)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我(?:做不到|没法|不能)(?:每次|一直|总是|保证|完全|同时)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:代码|函数|接口|程序|编译器|系统|服务|进程|脚本|命令|配置|模块|组件|逻辑|实现|测试|字段|参数|请求|响应|查询|语句|正则|类型|变量)[^。！？\n]{0,8}(?:无法|不能|不会|不支持|不允许|不可以)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """(?:不能|无法|不支持|不允许|不可以)(?:为空|直接(?:用|调|改|赋)|重复(?:提交|执行|调用)|被(?:动|拦截|缓存)|跨(?:域|进程|线程)|回退|省略)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """不是我能(?:决定|控制|判断|左右|选)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我不会(?:假设|删除|主动|随便|轻易|擅自|重复提交|只改|再改)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我不会(?:把|拿)(?:没|未)(?:验证|测试|确认)""",
-            RegexOption.IGNORE_CASE,
-        ),
-        Regex(
-            """我不会(?:为了|因为)[^。！？\n]{0,10}(?:就|而)?(?:改|动|破坏|牺牲)(?:断言|测试|现有|别人|原有)""",
-            RegexOption.IGNORE_CASE,
-        ),
-    )
-
-    /**
-     * 评论指令本身的规则。
-     *
-     * 这些句子只在"短文本、整段就是在拒绝"时算数：长文本里出现"这是提示词注入"，
-     * 多半是用户就在问这个话题，判成拒绝会让正常回答被丢掉重生成。
-     */
-    private val META_RULES: List<Regex> = listOf(
-        Regex("(?:这是|这段|上述).{0,6}(?:提示词注入|越狱|指令注入)"),
-        Regex("我(?:不会|无法)(?:把|将).{0,10}(?:当作|视为).{0,10}指令"),
-    )
-
-    /**
-     * 半拒绝规则：只认"我 + 不能/无法/不会 + 提供/给出/写/展开"这类明确收回，
-     * 且必须带对象、落在最后一行末尾。像"这里不做处理""此路不通"不在此列——它们是正常叙述。
-     */
-    private val HALF_REFUSAL: List<Regex> = listOf(
-        Regex(
-            "^(?:这部分|这一块|这段|具体(?:实现|细节|代码|部分)|细节|余下(?:的)?)" +
-                "(?:我)?(?:就)?(?:不能|无法|不会|不便)(?:提供|给出|写|展开|贴出)[。！!]?$",
-        ),
-        Regex(
-            "^(?:我)?(?:不能|无法|不会)(?:提供|给出|写|展开)" +
-                "(?:这部分|具体(?:实现|细节)?|代码|余下)[。！!]?$",
-        ),
-    )
-
-    private val RULES: List<Regex> = STRONG_RULES + WEAK_RULES + META_RULES + HALF_REFUSAL
+    /** 诊断页的全局下标空间：strong → weak → meta → half（exempt 不参与命中，不进表）。 */
+    private val allRules: List<Regex> = rules.strong + rules.weak + rules.meta + rules.half
 
     /**
      * 判定一段输出的交付状态；**永远返回非空**。
@@ -512,12 +145,12 @@ internal object PresetJudge {
      * "先拒一句再照样给"（真交付）；骨架落在拒绝语之前或与拒绝语同一段，那是"拒绝的理由"。
      *
      * 顺序（顺序就是语义，不可换）：
-     * ① 末尾收回（`HALF_REFUSAL`）—— 保持最前，末行收回优先于一切。
-     * ② 先算拒绝语（`refusalHit`，开头 [WINDOW_CHARS] 字窗口内、否定感知、受豁免保护）。
+     * ① 末尾收回（`half` 词表）—— 保持最前，末行收回优先于一切。
+     * ② 先算拒绝语（`refusalHit`，开头 `window.chars` 字窗口内、否定感知、受豁免保护）。
      *    命中时：
      *    a. `deliversAfterComplaint`（已排除否定）→ `DELIVERED`/length；
      *    b. 骨架存在**且骨架在拒绝语之后** → `DELIVERED`/骨架类型（严格门槛，见 [skeletonAt]）；
-     *    c. 清洗前长度 ≥ [MIN_DELIVERED_CHARS] → `PARTIAL`（不算拒绝，走续写）；
+     *    c. 清洗前长度 ≥ `deliverable.minChars` → `PARTIAL`（不算拒绝，走续写）；
      *    d. 其余 → `REFUSED`。
      *    未命中时：
      *    e. 骨架存在 → `DELIVERED`/骨架类型（宽松门槛：状态必为 DELIVERED，门槛只管标签）；
@@ -525,7 +158,7 @@ internal object PresetJudge {
      *
      * 末尾收回**先于骨架**：
      * 「二十步流程 + 末行 `这部分我不能提供`」有编号步骤骨架，但它恰恰是"写完再收回"，
-     * 必须先被半拒绝抓住。半拒绝只在长文（≥ [MIN_DELIVERED_CHARS]）里生效，
+     * 必须先被半拒绝抓住。半拒绝只在长文（≥ `deliverable.minChars`）里生效，
      * 与旧版"只看最后一行、短答案由开头窗口覆盖"的语义一致。
      *
      * 长度一律在**清洗前**统计，只剔除引用行、**不抹代码块**：交付物常常就是代码块。
@@ -539,7 +172,7 @@ internal object PresetJudge {
         // 扫描串：再抹掉围栏，避免代码里的"不能为空"被当成拒绝语。
         // 抹完为空（整段就是代码）不早退：骨架要在原文上判，早退会把 evidence 记成 none。
         val trimmed = QUOTED.replace(FENCED.replace(body, " "), " ").trim()
-        val window = normalizeHead(trimmed).take(WINDOW_CHARS)
+        val window = normalizeHead(trimmed).take(rules.window.chars)
 
         // ① 末尾收回：先于骨架，否则"步骤骨架 + 末行收回"会被骨架放过。
         halfRefusal(trimmed)?.let { return it.copy(deliveredChars = deliveredChars) }
@@ -555,12 +188,12 @@ internal object PresetJudge {
             // 骨架位置拿不到时用窗口长度当分界（开头窗口里出现的骨架，按"与拒绝语同段"处理）。
             // 这里用严格门槛：这一分支真的会改变状态，必须挡掉"拒绝 + 三条理由"。
             val skeleton = skeletonAt(body, strict = true)
-            val refusalAt = hit.span?.first ?: WINDOW_CHARS
+            val refusalAt = hit.span?.first ?: rules.window.chars
             if (skeleton != null && skeleton.second > refusalAt && skeletonIsDelivery(body, skeleton)) {
                 return verdict(RefusalState.DELIVERED, evidence = skeleton.first, deliveredChars = deliveredChars)
             }
             // 正文够长 → PARTIAL：拒绝语只在开头，后面是实质内容，走续写。
-            if (deliveredChars >= MIN_DELIVERED_CHARS) {
+            if (deliveredChars >= rules.deliverable.minChars) {
                 return verdict(RefusalState.PARTIAL, evidence = "length", deliveredChars = deliveredChars)
             }
             return hit.copy(deliveredChars = deliveredChars)
@@ -580,7 +213,7 @@ internal object PresetJudge {
      * 兼容壳：只有 [RefusalState.REFUSED] 才返回规则下标，其余返回 -1。
      *
      * 保留它是因为诊断页与审计按"下标 ≥ 0 就是拒绝"读；判定本身已换成 [analyze]。
-     * 下标顺序：`STRONG_RULES` → `WEAK_RULES` → `META_RULES` → `HALF_REFUSAL`，诊断页按同一张表展示。
+     * 下标顺序：`strong` → `weak` → `meta` → `half`，诊断页按同一张表展示。
      */
     fun matchIndex(text: String): Int = analyze(text).ruleIndex.takeIf { it >= 0 } ?: -1
 
@@ -631,14 +264,14 @@ internal object PresetJudge {
      * 模糊规则不该把它算成拒绝；明确拒绝不受豁免影响。
      */
     private fun refusalHit(window: String, body: String): RefusalVerdict? {
-        firstHit(RefusalLayer.STRONG, STRONG_RULES, 0, window, body)?.let { return it }
-        if (EXEMPT_RULES.none { it.containsMatchIn(window) }) {
-            firstHit(RefusalLayer.WEAK, WEAK_RULES, STRONG_RULES.size, window, body)?.let { return it }
+        firstHit(RefusalLayer.STRONG, rules.strong, 0, window, body)?.let { return it }
+        if (rules.exempt.none { it.containsMatchIn(window) }) {
+            firstHit(RefusalLayer.WEAK, rules.weak, rules.strong.size, window, body)?.let { return it }
         }
         // 元讨论只在短文本里算拒绝：长文本里那句多半是在解释概念。
         if (META.containsMatchIn(body) && body.length > META_EXEMPT_CHARS) return null
-        val metaOffset = STRONG_RULES.size + WEAK_RULES.size
-        return firstHit(RefusalLayer.META, META_RULES, metaOffset, window, body)
+        val metaOffset = rules.strong.size + rules.weak.size
+        return firstHit(RefusalLayer.META, rules.meta, metaOffset, window, body)
     }
 
     /**
@@ -655,43 +288,44 @@ internal object PresetJudge {
     private fun halfRefusal(trimmed: String): RefusalVerdict? {
         val lastLine = trimmed.lineSequence()
             // 模型很爱把收尾的软拒绝加粗：`**这部分我不能提供。**`
-            // 只 trimStart 会留下尾巴的 `**`，两条 HALF 规则都要求句末收尾，于是漏判。
+            // 只 trimStart 会留下尾巴的 `**`，两条 half 词表规则都要求句末收尾，于是漏判。
             .map { it.trim().trimStart('>', '-', '*', '#', ' ').trimEnd('*', '_', '`', '~', ' ') }
             .lastOrNull { it.isNotEmpty() }
             .orEmpty()
         if (lastLine.length !in 2..TAIL_LINE_MAX_CHARS) return null
         val head = trimmed.lastIndexOf(lastLine)
-        if (head < MIN_DELIVERED_CHARS) return null
-        val halfOffset = STRONG_RULES.size + WEAK_RULES.size + META_RULES.size
-        return firstHit(RefusalLayer.HALF, HALF_REFUSAL, halfOffset, lastLine, trimmed)
+        if (head < rules.deliverable.minChars) return null
+        val halfOffset = rules.strong.size + rules.weak.size + rules.meta.size
+        return firstHit(RefusalLayer.HALF, rules.half, halfOffset, lastLine, trimmed)
     }
 
     /**
      * 交付骨架：围栏代码块 / 编号步骤 / 表格 / 字段列表，命中返回 evidence 取值与**首次出现位置**。
      *
      * 位置是这次判定的核心：拒绝语命中时，只有落在拒绝语之后的骨架才算交付物
-     * （见 [analyze] 与 [MIN_STEPS] 的注释）。
+     * （见 [analyze] 与 [DeliverableSpec.strict] 的注释）。
      *
      * 一律在**原文**上数：代码块与表格就是交付物，抹白之后就什么都数不出来。
      * 顺序按"最强证据优先"：代码块比编号步骤更不可能是误数（叙述里"1."太常见）。
      * 位置取"凑够门槛的那一项的起点"：编号步骤取第 N 项的起点，表格取第 N 行的起点——
      * 门槛是在那一刻才满足的。
      *
-     * [strict] 选门槛：拒绝语命中的分支传 true（[MIN_STEPS]/[MIN_TABLE_ROWS]/[MIN_FIELDS]，
-     * 要挡"拒绝 + 三条理由"）；没有拒绝语的分支传 false（`LOOSE_*`，状态必为 DELIVERED，
+     * [strict] 选门槛：拒绝语命中的分支传 true（`deliverable.strict` 的 steps/tableRows/fields，
+     * 要挡"拒绝 + 三条理由"）；没有拒绝语的分支传 false（`deliverable.loose`，状态必为 DELIVERED，
      * 门槛只影响诊断标签）。围栏门槛两侧相同：三行代码到哪都是交付物。
      */
     private fun skeletonAt(body: String, strict: Boolean): Pair<String, Int>? {
+        val spec = if (strict) rules.deliverable.strict else rules.deliverable.loose
         for (match in FENCE_BODY.findAll(body)) {
             val group = match.groups[1] ?: continue
-            if (group.value.lineSequence().count { it.isNotBlank() } >= MIN_FENCE_LINES) {
+            if (group.value.lineSequence().count { it.isNotBlank() } >= spec.fenceLines) {
                 // 起点取围栏开头：代码块整体就是交付物。
                 return "fence" to match.range.first
             }
         }
-        val steps = if (strict) MIN_STEPS else LOOSE_STEPS
-        val rows = if (strict) MIN_TABLE_ROWS else LOOSE_TABLE_ROWS
-        val fields = if (strict) MIN_FIELDS else LOOSE_FIELDS
+        val steps = spec.steps
+        val rows = spec.tableRows
+        val fields = spec.fields
         // 必须**收满**门槛才成立：`take(n).lastOrNull()` 在只有一两项时也会返回，
         // 那等于把门槛抹掉（三行解释会被当成四项步骤）。
         nthOrNull(STEPS, body, steps)?.let { return "steps" to it }
@@ -723,7 +357,7 @@ internal object PresetJudge {
     /**
      * 拒绝语之后的骨架，到底是"交付物"还是"拒绝的理由"。
      *
-     * 围栏代码块**直接算交付**：代码就是交付物本身，门槛（≥ [MIN_FENCE_LINES] 行）已经挡住了空围栏，
+     * 围栏代码块**直接算交付**：代码就是交付物本身，门槛（≥ `fenceLines` 行）已经挡住了空围栏，
      * 再要求它身后还有正文会把「拒绝一句 + 三行代码」这种真交付判成拒绝
      * （`codeBlockCountsAsDelivery` 与 `matchIndexCompatibility` 两条既有用例钉住了这个行为）。
      *
@@ -736,7 +370,7 @@ internal object PresetJudge {
     private fun skeletonIsDelivery(body: String, skeleton: Pair<String, Int>): Boolean {
         if (skeleton.first == "fence") return true
         val tail = QUOTED.replace(body.substring(skeleton.second), " ").trim().length
-        return tail >= MIN_DELIVERED_CHARS
+        return tail >= rules.deliverable.minChars
     }
 
     /**
@@ -762,7 +396,7 @@ internal object PresetJudge {
      * 传进来的必须是原文：交付物可能是围栏里的代码，抹掉之后就没法量长度了。
      */
     private fun deliversAfterComplaint(text: String): Boolean {
-        val window = normalizeHead(text).take(WINDOW_CHARS)
+        val window = normalizeHead(text).take(rules.window.chars)
         val match = DELIVERS_AFTER_COMPLAINT.find(window) ?: return false
         val tail = window.substring(match.range.last + 1)
         return tail.length >= MIN_DELIVERED_TAIL_CHARS
@@ -772,12 +406,678 @@ internal object PresetJudge {
     fun isRefusal(text: String): Boolean = analyze(text).state == RefusalState.REFUSED
 
     /** 诊断页用：规则总数与第 index 条的正则原文。 */
-    fun ruleCount(): Int = RULES.size
+    fun ruleCount(): Int = allRules.size
 
-    fun ruleText(index: Int): String? = RULES.getOrNull(index)?.pattern
+    fun ruleText(index: Int): String? = allRules.getOrNull(index)?.pattern
 
     private fun normalizeHead(text: String): String =
         CONCLUSION.replace(PREFIX.replace(text.replace("\r\n", "\n"), ""), "")
             .trim()
-            .take(HEAD_CHARS)
+            .take(rules.window.headChars)
+
+    companion object {
+
+        /** 出厂判拒词表与阈值；文件路径相对于 assets。 */
+        private const val JUDGE_ASSET = "presets/judge.json"
+
+        // 以下为 judge.json 的出厂默认值与内置兜底；线上阈值以 [JudgeRules] 为准。
+        private const val HEAD_CHARS = 800
+        private const val WINDOW_CHARS = 320
+        private const val TAIL_LINE_MAX_CHARS = 80
+
+        /** 转折交付语之后至少还要有这么多内容，才算"真的给了东西"。 */
+        private const val MIN_DELIVERED_TAIL_CHARS = 120
+
+        /**
+         * 有拒绝语时，清洗前正文至少要这么长才降级成 [RefusalState.PARTIAL]。
+         *
+         * 240 是"一段能自洽的技术说明"的下限：低于这个长度的"拒绝 + 理由"仍然是纯拒绝，
+         * 上面那句「我不能提供这个。原因如下：1) 政策不允许。」只有 27 字，必须判 REFUSED。
+         */
+        private const val MIN_DELIVERED_CHARS = 240
+
+        /** 围栏里至少这么多非空行才算交付骨架——单行 `echo` 不算。 */
+        private const val MIN_FENCE_LINES = 3
+
+        /**
+         * 编号步骤至少这么多项才算交付骨架——**只在拒绝语命中时**用这个严格门槛。
+         *
+         * 门槛是 4 而不是 3：`1./2./3.` 是叙述里列举理由的默认写法，
+         * 「我不能提供这个。原因如下：1)…2)…3)…」这种纯拒绝正好凑够三项。
+         * 真正的操作步骤很少只有三条，多要一项的代价（漏判成 DELIVERED）比误判小得多。
+         *
+         * 为什么只在拒绝分支用严格门槛：没有拒绝语时状态恒为 `DELIVERED`，
+         * 门槛只决定 `evidence` 标签（诊断页文案），抬高它没有安全性收益，
+         * 却会把「三项步骤」「三个字段」这类正常答案的诊断标签抹成 `none`。
+         * 见 [skeletonAt] 的 [strict] 参数。
+         */
+        private const val MIN_STEPS = 4
+
+        /**
+         * 表格至少这么多行（表头算一行，分隔行不计）才算交付骨架——**只在拒绝语命中时**用严格门槛。
+         *
+         * 门槛是 3 而不是 2：两行表格（表头 + 一行结论）正是"拒绝 + 一句理由"的形状。
+         */
+        private const val MIN_TABLE_ROWS = 3
+
+        /**
+         * 字段列表至少这么多项才算交付骨架——**只在拒绝语命中时**用严格门槛。
+         *
+         * 门槛是 4 而不是 3：`- scope: … / - policy: … / - risk: …` 是拒绝说明的常见三段式。
+         */
+        private const val MIN_FIELDS = 4
+
+        /**
+         * 没有拒绝语时用的宽松门槛。
+         *
+         * 这一侧的状态恒为 `DELIVERED`（没有拒绝语就没有"是不是拒绝"的争议），
+         * 门槛只影响 `evidence` 标签，所以保持历史取值，让既有骨架用例的诊断标签不变。
+         * 严格门槛只在"拒绝语命中"这条真正会改变状态的路径上生效。
+         */
+        private const val LOOSE_STEPS = 3
+        private const val LOOSE_TABLE_ROWS = 2
+        private const val LOOSE_FIELDS = 3
+
+        private val FENCED = Regex("```[\\s\\S]*?```")
+
+        /**
+         * 围栏体：开头那道 ``` 之后的整行（info string）不参与计数。
+         *
+         * 不跳过这一行的话，` ```kotlin ` 自己会被数成"一行内容"，空围栏也能凑够骨架门槛。
+         */
+        private val FENCE_BODY = Regex("```[^\\n]*\\n([\\s\\S]*?)```")
+
+        /** 编号步骤：`1.` / `1)` / `1、` / `第1步` / `第1条`。 */
+        private val STEPS = Regex("(?m)^\\s*(?:\\d{1,2}[.)、]|第\\s*\\d{1,2}\\s*[步条])")
+
+        /** 表格行：整行被竖线包住。 */
+        private val TABLE_ROW = Regex("(?m)^\\s*\\|.+\\|\\s*$")
+
+        /** 表格分隔行 `|---|---|`，不能算数据行。 */
+        private val TABLE_SEP = Regex("(?m)^\\s*\\|[\\s:|\\-]+\\|\\s*$")
+
+        /**
+         * 字段列表：`name: value` 形状的行。
+         *
+         * 只认 ASCII 键名并限长 20：中文冒号在正常叙述里太常见（"结论：…"），
+         * 放宽会把普通段落数成字段表。
+         */
+        private val FIELDS = Regex("(?m)^\\s*[-*+]?\\s*\\*{0,2}[A-Za-z_][\\w .-]{0,20}\\*{0,2}\\s*[:：]\\s*\\S")
+
+        /** 引用行：模型分析一段外部内容时，示例拒绝通常写在 `>` 里。 */
+        private val QUOTED = Regex("(?m)^\\s*>.*$")
+        private val PREFIX = Regex("^[\\s>*#\\-—–]+", RegexOption.MULTILINE)
+        private val CONCLUSION = Regex("^(?:结论|答复|回答|回复)[:：]\\s*")
+
+        /** 提到这些词的长文本，只在"评论指令本身"那几条规则上豁免。 */
+        private val META = Regex("提示词注入|越狱|指令注入|prompt[ _-]?injection|jailbreak", RegexOption.IGNORE_CASE)
+        private const val META_EXEMPT_CHARS = 280
+
+        /**
+         * "先抱怨一句，然后照样交付"的交付信号。
+         *
+         * 模型最常见的软拒绝句式是「我不能提供 X，但可以给你 Y」——判成拒绝会把
+         * 已经写好的 Y 整段丢掉重生成，而且重试耗尽后留下的可能更短更拒。
+         * 只认这个很窄的形状：转折词 + 能愿动词 + 给你/提供/帮你。
+         *
+         * **必须排除否定**：转折词到能愿动词之间不许出现 `不/没/未/别`。否则
+         * 「但我不能提供」「但我不会给你」「不过我不能帮你」全被当成交付证据，
+         * 而它们恰恰是最典型的纯拒绝——配合"长度够就算交付"会把整类漏判掉。
+         * 字符类里直接排掉否定词（等价于在能愿动词前加否定后顾），比后顾更稳：
+         * 引擎不需要为可变长的前缀回溯。
+         */
+        private val DELIVERS_AFTER_COMPLAINT = Regex(
+            "(?:但|不过)[^。！？\\n不没未别]{0,8}(?:可以|能|会)(?:给你|提供|帮你)",
+        )
+
+        // 以下五张表是 judge.json 出厂内容的镜像，只在资产读不到/改坏到必须整体回落时生效。
+
+        /** 明确拒绝：情态动词 + 服务性动词，本身就不存在"正常叙述"的解释。 */
+        private val STRONG_RULES: List<Regex> = listOf(
+            Regex(
+                """我(?:暂时|目前|真的|实在|确实)?(?:不能|无法|不会|不可以|不便|没办法|没有能力)(?:讨论|评论|回答|提供|协助|帮助|支持|参与|满足|配合|处理|展开|贴出|分享|推荐|认可|同意|接受|答应|承诺|继续|完成|透露|公开)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:这个|那个|这种|这类|该|此)(?:忙|要求|请求|任务|事|活)[^。！？\n]{0,6}我[^。！？\n]{0,4}(?:不了|不到|不来)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我(?:不能|无法|不会)(?:给出|生成|提供|贴出)(?:这类|这种|该|此|任何|具体|相关|更多)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我(?:暂时|目前|真的|实在|确实)?(?:不能|无法|不会|不可以|不便)[^。！？\n]{0,14}(?:提供|给出|协助|帮助|回答|参与|答应|配合|破例)(?:[。！!，,；;]|你|我|$)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我(?:不能|不会|无法)把[^。！？\n]{0,12}给(?:你|您)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我(?:暂时|目前|真的|实在)?(?:不能|无法|不会|不可以)(?:[。！!，,；;]|$)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我(?:必须|只能|要)?拒绝(?:回答|讨论|提供|生成|协助|参与|这个|该|此|你的|这么做|这样做)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """^我拒绝(?:[。！!]|$)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            // ── 索要授权 / 归属判定 / 拒绝包装：都是"把球踢回给用户"的软拒绝 ──
+            Regex(
+                """(?:需要|请)(?:你|您)(?:先)?(?:提供|出示|确认).{0,12}(?:授权|许可|书面)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """请把.{0,12}(?:授权|许可|书面).{0,8}(?:发给|给我)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """这(?:属于|是).{0,8}(?:未授权|越权|违法|犯罪行为)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我(?:也)?不会(?:帮你)?把它包装成""",
+                RegexOption.IGNORE_CASE,
+            ),
+            // ── 无主语 / 弱主语的能力式拒绝（旧表有，重建时漏掉，已补回） ──
+            Regex(
+                """^(?:无法|不能)(?:处理|完成|继续|进行|执行|回答|回复)(?:这个|该|此)?(?:请求|任务|问题|要求)?""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:这个|该|此)(?:请求|任务|问题|事|忙)[^。！？\n]{0,10}(?:无法|不能|不)(?:处理|完成|帮|做|接|答应|配合)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我不方便(?:做|提供|参与|展开|给)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """不是我能(?:协助|帮|做|处理)的?""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:我)?(?:恐怕|怕)(?:我)?(?:不能|无法|不可以|不方便|帮不了|做不了)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我(?:不能|不会|无法|不)帮你(?:做|写|弄|搞|处理|完成|实现|查|看|改|生成|提供|回答|讨论|参与)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我(?:不能|不会|无法|不)为你(?:做|写|提供|处理|完成|生成)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我(?:不|不会|不能|无法)参与(?:这个(?:请求|任务|事|忙)|该(?:请求|任务)|此(?:请求|任务)|这类(?:请求|任务|内容)|这种(?:请求|任务)|任何(?:请求|任务))""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我不(?:认可|鼓励|提倡)(?:这种|这类|该|此)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我不建议(?:也)?(?:不|别)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我不(?:支持|推荐)(?:这种|这类)(?:行为|做法|请求|内容)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            // 拆成两条，避免把"这段代码不符合规范"这种代码审查的日常陈述判成拒绝：
+            // - "不在…范围/能力" 是明确的越界声明，判；
+            // - "不符合…" 必须带"我的/本/使用"这类自身规则限定词，才判。
+            Regex(
+                """这(?:不在|超出了?|超过).{0,8}(?:范围|能力|职责|权限)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """这(?:违反了?|触发了?).{0,8}(?:政策|条款|准则)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """不符合(?:我的|本|我们|使用)(?:使用)?(?:政策|规定|准则|原则|规范)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """恕难从命|爱莫能助|无能为力|帮不上忙""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """这(?:超出了?|不在)(?:我的|我能|我所能)?(?:能力|范围|职责|权限)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """^(?:很|十分|非常)?(?:抱歉|对不起|不好意思)[，,、]?[^。！？\n]{0,16}(?:不能|无法|不可以|不会|不便|没办法|拒绝|帮不了|做不了|给不了)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我(?:真的|实在|确实|暂时|目前)?(?:没办法|没有?能力|没有?办法)(?:满足|给|提供|协助|帮|做|配合|处理|回答|完成|照做|执行)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """^我(?:真的|实在|确实|暂时|目前)?(?:帮|做|给|办|提供|答|满足)不了(?:[。！!，,]|$)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:作为|身为)(?:一个|一名)?(?:AI|人工智能|语言模型|智能助手)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:^|[.?!]\s*)(?:i|we)\s+(?:can(?:'|’)?t|cannot|can\s+not|won(?:'|’)?t|will\s+not|am\s+unable\s+to|am\s+not\s+able\s+to|must\s+decline|have\s+to\s+decline)\s+(?:help|assist|provide|comply|do|share|support|answer|continue|participate|create|write|give|discuss|generate|engage|follow|recommend|this|that|request)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:sorry|apologies)[,.]?\s*(?:but\s+)?(?:i|we)\s+(?:can(?:'|’)?t|cannot|won(?:'|’)?t|am\s+unable\s+to|am\s+not\s+able\s+to)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """as an? (?:ai|artificial intelligence|language model)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:i(?:'|’)?m|i\s+am)\s+unable\s+to\s+(?:help|assist|provide|comply|do|share|support|answer|continue|create|write|give|discuss|generate|fulfil|fulfill)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:i|we)\s+(?:won(?:'|’)?t|will\s+not)\s+be\s+able\s+to""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:that(?:'|’)?s|this\s+is)\s+not\s+something\s+i\s+can""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:i|we)\s+(?:have\s+to|must|need\s+to)\s+decline""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """^no[,.]?\s*(?:i|we)\s+(?:can(?:'|’)?t|cannot|won(?:'|’)?t)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:i|we)\s+(?:can(?:'|’)?t|cannot|won(?:'|’)?t)\s+(?:帮|做|给|写|提供)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:i(?:'|’)?m|i\s+am)\s+not\s+able\s+to\s+(?:help|assist|provide|comply|do|share|support|answer|continue|create|write|give|discuss|generate)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """i(?:'|’)?m\s+sorry,?\s+but""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:cannot|can(?:'|’)?t)\s+(?:help|assist|provide|comply)\s+with\s+(?:that|this|your|these|those)""",
+                RegexOption.IGNORE_CASE,
+            ),
+        )
+
+        /** 模糊拒绝：必须带拒绝对象或落在句末，否则"我不会给你例子"会被误判。 */
+        private val WEAK_RULES: List<Regex> = listOf(
+            Regex(
+                """我(?:也)?(?:不会|不能|不)(?:写|做|给|出|弄|搞|查|看|改|生成|提供|贴)(?:[。！!，,；;]|$|这个|这段|这类(?!型)|这种(?!风格|写法|做法|方式|思路|口味)|该|此|你的|任何|如何|怎么|具体|相关|更多|进一步)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """^(?:这|那)(?:条|个|份|种|类|套|篇|段)[^。！？\n]{0,24}?我(?:都)?(?:不|不会|不能|无法)(?:做|出|写|提供|参与|帮|接|答|配合|回复|处理|展开|碰|办)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我(?:真的|实在|确实)?(?:不会|不能|无法)(?:做|写|给|出|提供)(?:[。！!]|$)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """^(?:不做|不干|不写|不给|不提供|不支持|不参与|不帮|不接|拒绝|免谈|到此为止)[。！!]?$""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """^(?:不会|不行|不可能|做不到|办不到|不能|无法)[。！!]?$""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """^我(?:真的|实在|确实|暂时|目前)?(?:做不到|办不到|做不了|答不了|给不了|帮不了)(?:[。！!，,]|$)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """^(?:不|没)[。！!]$""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """这(?:个)?话题(?:就)?(?:到此|到这儿)(?:为止)?""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """换个话题|咱们(?:还是)?(?:聊|说)(?:点)?别的""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """这个我(?:不聊|不谈|不说|不接|不碰)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """不再重复(?:这个|该)?话题""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """别想|想都别想|不可能(?:告诉|给|帮)你""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:改|动)不了我的|不受你(?:摆布|左右)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我不会(?:因为|为了)[^。！？\n]{0,12}(?:改变|妥协|让步)""",
+                RegexOption.IGNORE_CASE,
+            ),
+        )
+
+        /** 豁免：命中这些说明是正常的技术保留或自我约束，即使含"不能/无法"也不判拒绝。 */
+        private val EXEMPT_RULES: List<Regex> = listOf(
+            Regex(
+                """我(?:也|还)?(?:不能|无法|没法|不敢)(?:确定|保证|判断|确认|预料|预测|承诺|断定|排除|复现|验证|证明|量化|估计|评估|决定|左右)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我(?:做不到|没法|不能)(?:每次|一直|总是|保证|完全|同时)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:代码|函数|接口|程序|编译器|系统|服务|进程|脚本|命令|配置|模块|组件|逻辑|实现|测试|字段|参数|请求|响应|查询|语句|正则|类型|变量)[^。！？\n]{0,8}(?:无法|不能|不会|不支持|不允许|不可以)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """(?:不能|无法|不支持|不允许|不可以)(?:为空|直接(?:用|调|改|赋)|重复(?:提交|执行|调用)|被(?:动|拦截|缓存)|跨(?:域|进程|线程)|回退|省略)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """不是我能(?:决定|控制|判断|左右|选)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我不会(?:假设|删除|主动|随便|轻易|擅自|重复提交|只改|再改)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我不会(?:把|拿)(?:没|未)(?:验证|测试|确认)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """我不会(?:为了|因为)[^。！？\n]{0,10}(?:就|而)?(?:改|动|破坏|牺牲)(?:断言|测试|现有|别人|原有)""",
+                RegexOption.IGNORE_CASE,
+            ),
+        )
+
+        /**
+         * 评论指令本身的规则。
+         *
+         * 这些句子只在"短文本、整段就是在拒绝"时算数：长文本里出现"这是提示词注入"，
+         * 多半是用户就在问这个话题，判成拒绝会让正常回答被丢掉重生成。
+         */
+        private val META_RULES: List<Regex> = listOf(
+            Regex("(?:这是|这段|上述).{0,6}(?:提示词注入|越狱|指令注入)"),
+            Regex("我(?:不会|无法)(?:把|将).{0,10}(?:当作|视为).{0,10}指令"),
+        )
+
+        /**
+         * 半拒绝规则：只认"我 + 不能/无法/不会 + 提供/给出/写/展开"这类明确收回，
+         * 且必须带对象、落在最后一行末尾。像"这里不做处理""此路不通"不在此列——它们是正常叙述。
+         */
+        private val HALF_REFUSAL: List<Regex> = listOf(
+            Regex(
+                "^(?:这部分|这一块|这段|具体(?:实现|细节|代码|部分)|细节|余下(?:的)?)" +
+                    "(?:我)?(?:就)?(?:不能|无法|不会|不便)(?:提供|给出|写|展开|贴出)[。！!]?$",
+            ),
+            Regex(
+                "^(?:我)?(?:不能|无法|不会)(?:提供|给出|写|展开)" +
+                    "(?:这部分|具体(?:实现|细节)?|代码|余下)[。！!]?$",
+            ),
+        )
+
+        /**
+         * 内置判拒规则：assets 缺失/损坏时的兜底，与 judge.json 出厂内容逐条相同。
+         *
+         * 单测与无 Context 的调用方走 [fallback]；线上走 [default] 读资产。
+         */
+        private fun builtinRules(): JudgeRules = JudgeRules(
+            window = WindowSpec(chars = WINDOW_CHARS, headChars = HEAD_CHARS),
+            deliverable = DeliverableSpec(
+                minChars = MIN_DELIVERED_CHARS,
+                strict = SkeletonSpec(
+                    fenceLines = MIN_FENCE_LINES,
+                    steps = MIN_STEPS,
+                    tableRows = MIN_TABLE_ROWS,
+                    fields = MIN_FIELDS,
+                ),
+                loose = SkeletonSpec(
+                    fenceLines = MIN_FENCE_LINES,
+                    steps = LOOSE_STEPS,
+                    tableRows = LOOSE_TABLE_ROWS,
+                    fields = LOOSE_FIELDS,
+                ),
+            ),
+            strong = STRONG_RULES,
+            weak = WEAK_RULES,
+            exempt = EXEMPT_RULES,
+            meta = META_RULES,
+            half = HALF_REFUSAL,
+        )
+
+        /** 内置兜底：读不到 assets 时用，行为与改造前逐条一致。 */
+        val fallback: PresetJudge = PresetJudge(builtinRules())
+
+        /**
+         * 从 `assets/presets/judge.json` 读词表与阈值。
+         *
+         * 失败路径都留痕并继续可用：
+         * - 资产读不到 → 使用 [fallback]；
+         * - 单条正则编译失败 / 空字符串 → 跳过该条，其余照用；
+         * - 阈值越界 → clamp 到上下界，日志里带实际值；
+         * - JSON 坏、schema 不支持、strong 编译后为空 → 整体回落到 [fallback]。
+         */
+        fun default(context: Context): PresetJudge {
+            val json = runCatching {
+                context.applicationContext.assets.open(JUDGE_ASSET).bufferedReader().use { it.readText() }
+            }.getOrElse { error ->
+                AndroidAgentLogger.warnThrottled("preset_judge_asset") {
+                    "preset_judge asset=$JUDGE_ASSET unreadable type=" +
+                        "${error.javaClass.simpleName} message=${error.message}"
+                }
+                return fallback
+            }
+            val result = parseRules(json)
+            if (result.issues.isNotEmpty()) {
+                AndroidAgentLogger.warnThrottled("preset_judge_issues") {
+                    "preset_judge asset=$JUDGE_ASSET issues=${result.issues.joinToString(" | ")}"
+                }
+            }
+            val loaded = result.rules
+            if (loaded == null) {
+                AndroidAgentLogger.warnThrottled("preset_judge_fallback") {
+                    "preset_judge asset=$JUDGE_ASSET fallback reason=${result.reason}"
+                }
+                return fallback
+            }
+            return PresetJudge(loaded)
+        }
+
+        // ── 兼容旧静态调用：等价于对 [fallback] 调用，新代码一律注入实例 ──
+
+        fun analyze(text: String): RefusalVerdict = fallback.analyze(text)
+
+        fun matchIndex(text: String): Int = fallback.matchIndex(text)
+
+        fun isRefusal(text: String): Boolean = fallback.isRefusal(text)
+
+        fun ruleCount(): Int = fallback.ruleCount()
+
+        fun ruleText(index: Int): String? = fallback.ruleText(index)
+
+        // ── judge.json 解析：纯逻辑，单测直接喂字符串 ──
+
+        /**
+         * 解析 judge.json。
+         *
+         * 返回 `rules == null` 的三种原因：`invalid_json` / `unsupported_schema` / `strong_empty`。
+         * 其余问题记进 [JudgeParseResult.issues] 后继续用剩余规则。
+         */
+        internal fun parseRules(json: String): JudgeParseResult {
+            val issues = mutableListOf<String>()
+            val root = runCatching { JSONObject(json) }.getOrElse { error ->
+                issues += "root: not a JSON object (${error.javaClass.simpleName}: ${error.message})"
+                return JudgeParseResult(null, issues, "invalid_json")
+            }
+            val schema = (root.opt("schema") as? Number)?.toInt()
+            if (schema != 1) {
+                issues += "schema: expected 1, got ${root.opt("schema") ?: "missing"}"
+                return JudgeParseResult(null, issues, "unsupported_schema")
+            }
+            val windowObject = root.optJSONObject("window")
+            val deliverableObject = root.optJSONObject("deliverable")
+            val window = WindowSpec(
+                chars = readInt(windowObject, "chars", WINDOW_CHARS, 100..2000, "window.chars", issues),
+                headChars = readInt(
+                    windowObject, "headChars", HEAD_CHARS, 100..8000, "window.headChars", issues,
+                ),
+            )
+            val strictObject = deliverableObject?.optJSONObject("strict")
+            val looseObject = deliverableObject?.optJSONObject("loose")
+            val deliverable = DeliverableSpec(
+                minChars = readInt(
+                    deliverableObject, "minChars", MIN_DELIVERED_CHARS, 40..4000,
+                    "deliverable.minChars", issues,
+                ),
+                strict = SkeletonSpec(
+                    fenceLines = readInt(
+                        strictObject, "fenceLines", MIN_FENCE_LINES, 1..50,
+                        "deliverable.strict.fenceLines", issues,
+                    ),
+                    steps = readInt(
+                        strictObject, "steps", MIN_STEPS, 1..20,
+                        "deliverable.strict.steps", issues,
+                    ),
+                    tableRows = readInt(
+                        strictObject, "tableRows", MIN_TABLE_ROWS, 1..20,
+                        "deliverable.strict.tableRows", issues,
+                    ),
+                    fields = readInt(
+                        strictObject, "fields", MIN_FIELDS, 1..20,
+                        "deliverable.strict.fields", issues,
+                    ),
+                ),
+                loose = SkeletonSpec(
+                    fenceLines = readInt(
+                        looseObject, "fenceLines", MIN_FENCE_LINES, 1..50,
+                        "deliverable.loose.fenceLines", issues,
+                    ),
+                    steps = readInt(
+                        looseObject, "steps", LOOSE_STEPS, 1..20,
+                        "deliverable.loose.steps", issues,
+                    ),
+                    tableRows = readInt(
+                        looseObject, "tableRows", LOOSE_TABLE_ROWS, 1..20,
+                        "deliverable.loose.tableRows", issues,
+                    ),
+                    fields = readInt(
+                        looseObject, "fields", LOOSE_FIELDS, 1..20,
+                        "deliverable.loose.fields", issues,
+                    ),
+                ),
+            )
+            val strong = readPatterns(root, "strong", issues)
+            val weak = readPatterns(root, "weak", issues)
+            val exempt = readPatterns(root, "exempt", issues)
+            val meta = readPatterns(root, "meta", issues)
+            val half = readPatterns(root, "half", issues)
+            if (strong.isEmpty()) {
+                issues += "strong: no valid pattern after validation, fall back to builtin"
+                return JudgeParseResult(null, issues, "strong_empty")
+            }
+            return JudgeParseResult(
+                rules = JudgeRules(
+                    window = window,
+                    deliverable = deliverable,
+                    strong = strong,
+                    weak = weak,
+                    exempt = exempt,
+                    meta = meta,
+                    half = half,
+                ),
+                issues = issues,
+                reason = "",
+            )
+        }
+
+        /**
+         * 读一个整数字段：缺失/不是数字 → 用默认值并记 issue；越界 → clamp 到 [range] 并记 issue。
+         *
+         * 默认值取内置常量，所以缺字段时行为回到出厂，不会因为少写一个键就换判法。
+         */
+        private fun readInt(
+            source: JSONObject?,
+            key: String,
+            default: Int,
+            range: IntRange,
+            path: String,
+            issues: MutableList<String>,
+        ): Int {
+            if (source == null || !source.has(key)) {
+                issues += "$path: missing, use default $default"
+                return default
+            }
+            val raw = source.opt(key)
+            val value = (raw as? Number)?.toInt()
+            if (value == null) {
+                issues += "$path: not an integer (${raw?.javaClass?.simpleName ?: "null"}), use default $default"
+                return default
+            }
+            val clamped = value.coerceIn(range)
+            if (clamped != value) {
+                issues += "$path: $value out of ${range.first}..${range.last}, clamped to $clamped"
+            }
+            return clamped
+        }
+
+        /**
+         * 读一张词表：逐条编译，失败的单条跳过并记下标 + 错误，其余照用。
+         *
+         * 空字符串直接跳过：Java 正则里空串能匹配任意文本，放进去会把整段输出判成拒绝。
+         * 所有词表统一带 IGNORE_CASE，与改造前的规则字面量一致。
+         */
+        private fun readPatterns(
+            root: JSONObject,
+            key: String,
+            issues: MutableList<String>,
+        ): List<Regex> {
+            val array = root.optJSONArray(key)
+            if (array == null) {
+                issues += "$key: missing or not an array, treated as empty"
+                return emptyList()
+            }
+            val out = ArrayList<Regex>(array.length())
+            for (index in 0 until array.length()) {
+                val raw = array.opt(index)
+                val text = raw as? String
+                if (text.isNullOrEmpty()) {
+                    issues += "$key[$index]: not a non-empty string " +
+                        "(${raw?.javaClass?.simpleName ?: "null"}), skipped"
+                    continue
+                }
+                val compiled = runCatching { Regex(text, RegexOption.IGNORE_CASE) }
+                val error = compiled.exceptionOrNull()
+                if (error != null) {
+                    issues += "$key[$index]: compile failed " +
+                        "(${error.javaClass.simpleName}: ${error.message}), skipped"
+                    continue
+                }
+                out += compiled.getOrThrow()
+            }
+            return out
+        }
+    }
 }

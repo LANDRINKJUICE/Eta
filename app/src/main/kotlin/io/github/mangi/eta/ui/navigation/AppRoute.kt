@@ -129,10 +129,6 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data class PresetVersionHistory(val presetId: String) : AppRoute
 
-    /** 预设诊断：本地预览注入内容与判定规则。 */
-    @Serializable
-    data class PresetDiagnostics(val presetId: String) : AppRoute
-
     @Serializable
     data object LinuxEnvironment : AppRoute
 

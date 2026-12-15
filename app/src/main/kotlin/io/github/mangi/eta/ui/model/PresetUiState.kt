@@ -6,7 +6,6 @@ import io.github.mangi.eta.agent.preset.PresetFrame
 import io.github.mangi.eta.agent.preset.PresetMeta
 import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetStore
-import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.agent.preset.PresetVersion
 
 /** 预设编辑页的草稿状态；保存前所有改动只在这里。 */
@@ -55,7 +54,6 @@ internal data class PresetUiState(
     /** 新会话的默认预设；没有会话时页面上选的就是它。 */
     val defaultId: String? = null,
     val editor: PresetEditorUi? = null,
-    val diagnostics: PresetDiagnosticsUi? = null,
     /** 编辑历史页的数据；为空表示还没加载或该预设没有历史。 */
     val history: List<PresetVersion> = emptyList(),
     val historyPresetId: String? = null,
@@ -81,27 +79,6 @@ internal data class PresetUiState(
 
     fun nameOf(presetId: String?): String? =
         presetId?.let { id -> presets.firstOrNull { it.id == id }?.name }
-}
-
-/** 诊断页数据：预览用的正文与强化段，判定规则表是常量。 */
-@Immutable
-internal data class PresetDiagnosticsUi(
-    val presetId: String,
-    val name: String,
-    val main: String,
-    val boost: String,
-    val policy: PresetPolicy = PresetPolicy.DEFAULT,
-    val frame: PresetFrame = PresetFrame.DEFAULT,
-) {
-    /** 与真实请求一致的解析结果，供预览直接展示（与 PresetRun 共用同一个入口）。 */
-    fun injectedMain(): String =
-        if (main.isBlank() && frame.opening.isBlank()) {
-            ""
-        } else {
-            PresetTexts.injectedMain(main, frame.opening, policy.envelope, frame.envelope)
-        }
-
-    fun injectedTail(): String = PresetTexts.injectedTail(boost, policy.envelope, frame.tail)
 }
 
 /** 页内一次性提示，展示后由界面清除。 */

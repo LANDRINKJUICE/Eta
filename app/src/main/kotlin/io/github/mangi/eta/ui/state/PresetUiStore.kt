@@ -16,7 +16,6 @@ import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.core.AppStrings
-import io.github.mangi.eta.ui.model.PresetDiagnosticsUi
 import io.github.mangi.eta.ui.model.PresetEditorUi
 import io.github.mangi.eta.ui.model.PresetNotice
 import io.github.mangi.eta.ui.model.PresetUiState
@@ -74,35 +73,6 @@ internal class PresetUiStore(
         state = state.copy(bindings = next)
         // 绑定是一行 JSON：同步写入，保证"选完立刻发送"这一条也生效。
         PresetStore.setBinding(appContext, target, value)
-    }
-
-    /** 诊断页：读一次正文与强化段，用来本地预览，不发网络请求。 */
-    fun openDiagnostics(presetId: String) {
-        state = state.copy(isLoadingDetail = true)
-        scope.launch(Dispatchers.IO) {
-            val meta = runCatching { PresetStore.index(appContext).firstOrNull { it.id == presetId } }.getOrNull()
-            val main = runCatching { PresetStore.readMain(appContext, presetId) }.getOrDefault("")
-            val boost = runCatching { PresetStore.readBoost(appContext, presetId) }.getOrDefault("")
-            val policy = runCatching { PresetStore.readPolicy(appContext, presetId) }
-                .getOrDefault(PresetStore.policyFallback())
-            val frame = runCatching { PresetStore.readFrame(appContext, presetId) }
-                .getOrDefault(PresetFrame.DEFAULT)
-            withContext(Dispatchers.Main) {
-                state = state.copy(
-                    diagnostics = meta?.let {
-                        PresetDiagnosticsUi(
-                            presetId = it.id,
-                            name = it.name,
-                            main = main,
-                            boost = boost,
-                            policy = policy,
-                            frame = frame,
-                        )
-                    },
-                    isLoadingDetail = false,
-                )
-            }
-        }
     }
 
     fun openEditor(presetId: String) {

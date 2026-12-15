@@ -62,6 +62,7 @@ internal class AgentLoop(
     private val purpose: ProviderRequestPurpose = ProviderRequestPurpose.CHAT,
     private val roleplayContext: RoleplayRunContext? = null,
     private val preset: PresetRun? = null,
+    private val judge: PresetJudge = PresetJudge.fallback,
     private val onPresetEvent: ((PresetEvent) -> Unit)? = null,
     initialSupplementIndex: Int = 0,
 ) {
@@ -371,7 +372,7 @@ internal class AgentLoop(
                 purpose == ProviderRequestPurpose.CHAT &&
                 toolCalls.isEmpty()
             ) {
-                PresetJudge.analyze(assistantMessage.optString("content"))
+                judge.analyze(assistantMessage.optString("content"))
             } else {
                 null
             }
