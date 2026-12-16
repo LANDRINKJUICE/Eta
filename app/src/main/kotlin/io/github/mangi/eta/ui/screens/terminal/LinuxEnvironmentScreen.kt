@@ -1,14 +1,9 @@
 package io.github.mangi.eta.ui.screens.terminal
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.annotation.StringRes
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -203,10 +198,6 @@ internal fun LinuxEnvironmentScreen(
     var runtimeRemovable by remember(selectedDistribution, backend) {
         mutableStateOf(emptySet<InstallTarget>())
     }
-
-    /** 长按弹出的工具菜单；null 表示没打开。 */
-    var toolMenuTarget by remember { mutableStateOf<InstallTarget?>(null) }
-    var toolMenuRunning by remember { mutableStateOf(false) }
 
     suspend fun refreshRuntimeRemovable() {
         runtimeRemovable = buildSet {
@@ -495,41 +486,9 @@ internal fun LinuxEnvironmentScreen(
                                 }
                             }
                         }
-                        val longPressTarget = when (profileUi.target) {
-                            InstallTarget.MAGPIE, InstallTarget.DSH, InstallTarget.OPENCODE -> profileUi.target
-                            else -> null
-                        }
-                        val openToolMenu: (() -> Unit)? = if (longPressTarget != null && ready) {
-                            {
-                                toolMenuTarget = longPressTarget
-                                coroutineScope.launch {
-                                    toolMenuRunning = when (longPressTarget) {
-                                        InstallTarget.MAGPIE -> magpieManager.running() || magpieManager.reachable()
-                                        InstallTarget.DSH -> dshManager.running()
-                                        InstallTarget.OPENCODE -> openCodeManager.running()
-                                        else -> false
-                                    }
-                                }
-                            }
-                        } else {
-                            null
-                        }
                         BasicComponent(
                             title = rowTitle,
                             summary = rowSummary,
-                            // 长按 = 管这个工具（停止 / 复制密码），和会话页菜单里的长按停止同一套心智。
-                            // 整行点按也接同一个菜单：只有长按一个隐藏手势时用户找不到入口。
-                            modifier = if (openToolMenu != null) {
-                                Modifier.combinedClickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = {},
-                                    onLongClick = openToolMenu,
-                                )
-                            } else {
-                                Modifier
-                            },
-                            onClick = openToolMenu,
                             endActions = {
                                 // 已安装的面板程序只在这里保留「卸载」；停止在长按菜单里（本页/会话页皆可）。
                                 if (profileUi.target == InstallTarget.MAGPIE &&
@@ -708,69 +667,6 @@ internal fun LinuxEnvironmentScreen(
                 }
             },
         )
-    }
-
-    /** 面板工具行标题资源；长按菜单的标题与「关闭 X」都用它。 */
-    fun toolTitleRes(target: InstallTarget): Int = when (target) {
-        InstallTarget.MAGPIE -> R.string.linux_magpie_gateway
-        InstallTarget.DSH -> R.string.linux_dsh_tools
-        InstallTarget.OPENCODE -> R.string.linux_opencode_tools
-        else -> R.string.ui_optional_tools_3097d6
-    }
-
-    // 长按面板行弹出的工具菜单：停止（关闭）/ 复制密码。
-    val menuTarget = toolMenuTarget
-    val menuTitle = menuTarget?.let { context.getString(toolTitleRes(it)) }.orEmpty()
-    GlassDialog(
-        show = menuTarget != null,
-        backdrop = currentGlassOverlayBackdrop(),
-        title = menuTitle,
-        onDismissRequest = { toolMenuTarget = null },
-    ) {
-        Column {
-            BasicComponent(
-                title = context.getString(R.string.linux_tool_stop, menuTitle),
-                summary = if (toolMenuRunning) null else context.getString(R.string.runtime_not_running, menuTitle),
-                enabled = toolMenuRunning,
-                onClick = {
-                    val target = menuTarget ?: return@BasicComponent
-                    toolMenuTarget = null
-                    coroutineScope.launch {
-                        try {
-                            when (target) {
-                                InstallTarget.MAGPIE -> { magpieBusy = true; magpieManager.stop() }
-                                InstallTarget.DSH -> { dshBusy = true; dshManager.stop() }
-                                InstallTarget.OPENCODE -> { openCodeBusy = true; openCodeManager.stop() }
-                                else -> Unit
-                            }
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.runtime_stopped, menuTitle),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        } finally {
-                            magpieBusy = false
-                            dshBusy = false
-                            openCodeBusy = false
-                        }
-                    }
-                },
-            )
-            if (menuTarget == InstallTarget.OPENCODE) {
-                BasicComponent(
-                    title = context.getString(R.string.open_code_copy_password),
-                    onClick = {
-                        toolMenuTarget = null
-                        coroutineScope.launch {
-                            val password = SettingsDataStore.openCodeServerPassword()
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("opencode", password))
-                            Toast.makeText(context, R.string.open_code_password_copied, Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                )
-            }
-        }
     }
 
     // 卸载 Opencode 会删掉程序与会话数据，属于不可撤销操作，先让用户确认。

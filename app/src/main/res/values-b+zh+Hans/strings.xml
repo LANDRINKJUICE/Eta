@@ -60,6 +60,12 @@
   <string name="action_more">更多选项</string>
   <string name="action_open_terminal">打开终端</string>
   <string name="action_open_browser">打开浏览器</string>
+  <string name="action_name_magpie">Magpie</string>
+  <string name="action_name_dsh">Dsh</string>
+  <string name="action_name_opencode">Opencode</string>
+  <string name="action_close_magpie">关闭 Magpie</string>
+  <string name="action_close_dsh">关闭 Dsh</string>
+  <string name="action_close_opencode">关闭 Opencode</string>
   <string name="action_open_magpie">打开Magpie</string>
   <string name="magpie_run_confirm_title">运行 Magpie 网关？</string>
   <string name="magpie_run_confirm_message">Magpie 将在 Linux 环境的后台运行，监听 127.0.0.1:3425，直到你主动关闭它。</string>
@@ -93,7 +99,6 @@
   <string name="open_code_run">打开</string>
   <string name="open_code_not_running">Opencode 未能启动，请检查 Linux 环境后重试。</string>
   <string name="open_code_not_installed">尚未安装 Opencode，请先在 Linux 工具环境中安装。</string>
-  <string name="linux_tool_stop">关闭 %1$s</string>
   <string name="open_code_copy_password">复制密码</string>
   <string name="open_code_password_copied">已复制 Opencode 登录密码</string>
   <string name="open_code_uninstall">卸载</string>

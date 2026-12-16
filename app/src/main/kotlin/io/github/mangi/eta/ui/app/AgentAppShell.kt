@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -36,6 +37,7 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.ui.components.EtaPopupItem
 import io.github.mangi.eta.R
+import io.github.mangi.eta.data.datastore.SettingsDataStore
 import io.github.mangi.eta.data.model.TtsProvider
 import io.github.mangi.eta.data.repository.SpeechSettingsRepository
 import io.github.mangi.eta.ui.components.AdaptiveTopAppBar
@@ -64,6 +66,10 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
@@ -385,10 +391,13 @@ private fun TopBarOverflowMenu(
     onRefreshRuntimeEntries: () -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    // 长按面板项后弹出的二级小菜单（关闭 X / 复制密码），与上级菜单同一套组件。
+    var subMenuEntry by remember { mutableStateOf<RuntimePanelEntry?>(null) }
     LaunchedEffect(isCurrentRoute) {
         if (!isCurrentRoute) showMenu = false
     }
     val moreAnchor = rememberGlassPopupAnchor()
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val speechSettings by remember { SpeechSettingsRepository.settingsFlow() }.collectAsStateWithLifecycle(initialValue = null)
     val hasSpeechPlayback = speechSettings?.let { it.tts != TtsProvider.NONE } == true
@@ -475,7 +484,7 @@ private fun TopBarOverflowMenu(
                         onLongClick = if (state == RuntimePanelState.RUNNING) {
                             {
                                 showMenu = false
-                                onStopRuntime(entry)
+                                subMenuEntry = entry
                             }
                         } else {
                             null
@@ -503,6 +512,50 @@ private fun TopBarOverflowMenu(
                             }
                         },
                     )
+                }
+            }
+            GlassTransformPopup(
+                show = subMenuEntry != null,
+                onDismissRequest = { subMenuEntry = null },
+                anchor = moreAnchor,
+                backdrop = overlayBackdrop,
+                anchorContent = {
+                    Icon(
+                        imageVector = MiuixIcons.Glass.More,
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp),
+                        tint = MiuixTheme.colorScheme.onSurface,
+                    )
+                },
+            ) {
+                val entry = subMenuEntry
+                if (entry != null) {
+                    EtaPopupItem(
+                        text = stringResource(entry.stopLabelRes),
+                        icon = ImageVector.vectorResource(entry.iconRes),
+                        onClick = {
+                            subMenuEntry = null
+                            onStopRuntime(entry)
+                        },
+                    )
+                    if (entry == RuntimePanelEntry.OPENCODE) {
+                        EtaPopupItem(
+                            text = stringResource(R.string.open_code_copy_password),
+                            onClick = {
+                                subMenuEntry = null
+                                scope.launch {
+                                    val password = SettingsDataStore.openCodeServerPassword()
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("opencode", password))
+                                    Toast.makeText(
+                                        context,
+                                        R.string.open_code_password_copied,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }

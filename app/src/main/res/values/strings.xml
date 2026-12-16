@@ -58,6 +58,12 @@
   <string name="action_more">More options</string>
   <string name="action_open_terminal">Open terminal</string>
   <string name="action_open_browser">Open browser</string>
+  <string name="action_name_magpie">Magpie</string>
+  <string name="action_name_dsh">Dsh</string>
+  <string name="action_name_opencode">Opencode</string>
+  <string name="action_close_magpie">Close Magpie</string>
+  <string name="action_close_dsh">Close Dsh</string>
+  <string name="action_close_opencode">Close Opencode</string>
   <string name="action_open_magpie">Open Magpie</string>
   <string name="magpie_run_confirm_title">Run the Magpie gateway?</string>
   <string name="magpie_run_confirm_message">Magpie will run in the background inside Linux on 127.0.0.1:3425, and stays running until you close it.</string>
@@ -91,7 +97,6 @@
   <string name="open_code_run">Open</string>
   <string name="open_code_not_running">Opencode did not start. Check the Linux environment and try again.</string>
   <string name="open_code_not_installed">Opencode is not installed. Install it from Linux tools first.</string>
-  <string name="linux_tool_stop">Stop %1$s</string>
   <string name="open_code_copy_password">Copy password</string>
   <string name="open_code_password_copied">Opencode password copied</string>
   <string name="open_code_uninstall">Uninstall</string>

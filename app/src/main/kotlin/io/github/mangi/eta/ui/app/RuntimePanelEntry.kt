@@ -17,10 +17,19 @@ import io.github.mangi.eta.R
 internal enum class RuntimePanelEntry(
     @param:StringRes val labelRes: Int,
     @param:DrawableRes val iconRes: Int,
+    /** 长按后小菜单里的「关闭 X」文案：不带「打开」前缀。 */
+    @param:StringRes val stopLabelRes: Int,
+    /** 纯工具名，用于确认框与 Toast（「停止 Opencode?」而不是「停止 打开Opencode?」）。 */
+    @param:StringRes val nameRes: Int,
 ) {
-    MAGPIE(R.string.action_open_magpie, R.drawable.ic_magpie),
-    DSH(R.string.action_open_dsh, R.drawable.ic_dsh),
-    OPENCODE(R.string.action_open_opencode, R.drawable.ic_opencode),
+    MAGPIE(R.string.action_open_magpie, R.drawable.ic_magpie, R.string.action_close_magpie, R.string.action_name_magpie),
+    DSH(R.string.action_open_dsh, R.drawable.ic_dsh, R.string.action_close_dsh, R.string.action_name_dsh),
+    OPENCODE(
+        R.string.action_open_opencode,
+        R.drawable.ic_opencode,
+        R.string.action_close_opencode,
+        R.string.action_name_opencode,
+    ),
 }
 
 /**
