@@ -50,7 +50,7 @@ internal object LinuxToolVersions {
         .mapNotNull { Regex("^cpython-(.+)-linux.*").find(it)?.groupValues?.get(1) }
         // 跳过 cpython-3.14-linux-… 这种指向补丁版的短名软链，只认 cpython-3.14.7-…。
         .filter { it.count { ch -> ch == '.' } >= 2 }
-        .maxByOrNull { versionKey(it) }
+        .maxWithOrNull { a, b -> compareVersion(a, b) }
 
     /** dsh 是 npm 全局包：读它的 package.json 的 version 字段。 */
     private fun dsh(rootfs: File): String? = runCatching {
