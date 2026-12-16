@@ -1,5 +1,7 @@
 package io.github.mangi.eta.ui.screens.terminal
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.text.format.Formatter
 import android.widget.Toast
@@ -518,6 +520,22 @@ internal fun LinuxEnvironmentScreen(
                                 if (profileUi.target == InstallTarget.OPENCODE &&
                                     (ready || InstallTarget.OPENCODE in runtimeRemovable)
                                 ) {
+                                    // 给 WebView 壳子首次设置用：把服务密码复制出来贴过去。
+                                    TextButton(
+                                        text = stringResource(R.string.open_code_copy_password),
+                                        enabled = !openCodeBusy,
+                                        minWidth = 0.dp,
+                                        minHeight = 32.dp,
+                                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        onClick = {
+                                            coroutineScope.launch {
+                                                val password = SettingsDataStore.openCodeServerPassword()
+                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                clipboard.setPrimaryClip(ClipData.newPlainText("opencode", password))
+                                                Toast.makeText(context, R.string.open_code_password_copied, Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                    )
                                     TextButton(
                                         text = stringResource(R.string.open_code_uninstall),
                                         enabled = !openCodeBusy,

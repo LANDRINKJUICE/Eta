@@ -93,6 +93,8 @@
   <string name="open_code_run">打开</string>
   <string name="open_code_not_running">Opencode 未能启动，请检查 Linux 环境后重试。</string>
   <string name="open_code_not_installed">尚未安装 Opencode，请先在 Linux 工具环境中安装。</string>
+  <string name="open_code_copy_password">复制密码</string>
+  <string name="open_code_password_copied">已复制 Opencode 登录密码</string>
   <string name="open_code_uninstall">卸载</string>
   <string name="open_code_uninstall_confirm_title">卸载 Opencode？</string>
   <string name="open_code_uninstall_confirm_message">将停止 Opencode 进程并删除其程序、会话与配置，且无法恢复。</string>
