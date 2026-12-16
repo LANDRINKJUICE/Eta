@@ -11,8 +11,8 @@
     <group
         android:scaleX="0.0525"
         android:scaleY="0.0525"
-        android:translateX="0"
-        android:translateY="0">
+        android:translateX="-1.44"
+        android:translateY="-1.44">
         <path
             android:fillColor="#FF000000"
             android:fillType="evenOdd"
