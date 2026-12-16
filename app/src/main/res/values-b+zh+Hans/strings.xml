@@ -83,12 +83,12 @@
   <string name="dsh_run">打开</string>
   <string name="dsh_not_running">DeepSeek Harness 未能启动，请检查 Linux 环境后重试。</string>
   <string name="dsh_not_installed">尚未安装 DeepSeek Harness，请先在 Linux 工具环境中安装。</string>
-  <string name="action_open_opencode">打开 Opencode</string>
+  <string name="action_open_opencode">打开Opencode</string>
   <string name="linux_opencode_tools">Opencode</string>
   <string name="linux_opencode_tools_summary">在 Linux 环境中安装 Opencode（约 300 MB）；安装后可在聊天菜单打开网页面板</string>
   <string name="linux_opencode_tools_ready">Opencode 已安装，可在聊天菜单打开网页面板</string>
   <string name="linux_opencode_install_hint">正在安装 Opencode，首次安装要下载约 130 MB，可能需要几分钟，请勿离开此页。</string>
-  <string name="open_code_run_confirm_title">打开 Opencode？</string>
+  <string name="open_code_run_confirm_title">打开Opencode？</string>
   <string name="open_code_run_confirm_message">Opencode 将在 Linux 环境中启动网页面板，并用浏览器打开。</string>
   <string name="open_code_run">打开</string>
   <string name="open_code_not_running">Opencode 未能启动，请检查 Linux 环境后重试。</string>
