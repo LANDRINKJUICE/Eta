@@ -8,7 +8,7 @@ package io.github.mangi.eta.agent.terminal.linux
  */
 internal object OpenCodeProtocol {
 
-    /** `opencode serve` 启动成功后的地址行；`--port 0` 由内核分配随机端口。 */
+    /** `opencode serve` 启动成功后的地址行；默认端口 4096，被占用时退回随机端口。 */
     private val WEB_URL = Regex("""server listening on (http://127\.0\.0\.1:\d+)""")
 
     /** 未注入密码时的随机面板密码行。 */

@@ -350,7 +350,7 @@ internal object SettingsDataStore {
      * 必须固定：它的 session token 是用密码签名的（`packages/server/src/auth.ts` 里
      * 「rotating the password revokes every session」），每次重启换随机密码就等于
      * 把浏览器里已登录的会话全部作废，用户得反复重新登录。
-     * 只存在本机 DataStore，不进日志、不进命令行可见的参数。
+     * 只存本机 DataStore；启动时经 supervisor command 的 env 前缀注入（不进日志）。
      */
     suspend fun openCodeServerPassword(): String {
         ensureInitialized()
@@ -375,7 +375,7 @@ internal object SettingsDataStore {
      *
      * 不能只靠日志：任务日志只留尾部 64 KB，面板横幅跑久了会被挤出窗口，
      * 每次都读不到就会被误判成「实例坏了」而重启，等于把用户正在用的会话掐掉。
-     * 标记对不上（换了实例）时由调用方回落到日志。密码只存在本机 DataStore，不进日志。
+     * 标记对不上（换了实例）时由调用方回落到日志。密码存本机 DataStore，启动时经 supervisor env 注入；不写日志。
      */
     suspend fun openCodePanel(): Triple<String, String, String?>? {
         ensureInitialized()

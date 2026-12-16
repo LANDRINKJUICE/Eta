@@ -156,10 +156,10 @@ internal class OpenCodeRuntimeManager(
      * 打开面板并返回浏览器地址。
      *
      * 已在运行时复用当前日志里的地址，不重启进程——重启会掐断用户正在用的会话。
-     * 只有确实没在跑（或日志里拿不到地址）才重新拉起。端口随机，地址只能从日志里取。
+     * 只有确实没在跑（或日志里拿不到地址）才重新拉起。端口默认固定 4096（被占用时才退回随机），
+     * 地址仍从日志里取。
      *
-     * 拿不到面板密码时退回到裸地址：那说明用户自己在配置里固定了密码，
-     * 这时由用户手动输入，不猜、不写死。
+     * 拿不到服务密码时退回到裸地址：让用户手动输入当前服务密码，不猜、不写死。
      */
     suspend fun openPanel(): String? = mutex.withLock {
         val active = withContext(Dispatchers.IO) { runningTask() }
@@ -266,7 +266,7 @@ internal class OpenCodeRuntimeManager(
     }
 
     /**
-     * 读面板地址与一次性密码：先看按实例标记缓存的地址，再回落到任务日志。
+     * 读面板地址与服务密码：先看按实例标记缓存的地址，再回落到任务日志。
      *
      * 只读日志是不够的：任务日志只留尾部 64 KB（`DetachedTaskSupervisor` 的读取上限），
      * Opencode 跑久了会把 `server listening on …` 挤出窗口，于是每次点开都被误判成
@@ -548,7 +548,7 @@ internal class OpenCodeRuntimeManager(
         removed
     }
 
-    /** 任务日志里的面板地址与一次性密码。 */
+    /** 任务日志里的面板地址与服务密码。 */
     private data class Panel(val url: String, val password: String?)
 
     companion object {

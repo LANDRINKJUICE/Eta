@@ -173,7 +173,7 @@ internal fun LinuxEnvironmentScreen(
     }
     var status by remember(installer) { mutableStateOf(installer.status()) }
     var debianStatus by remember(debianInstaller) { mutableStateOf(debianInstaller.status()) }
-    // 三个外部程序面板的**卸载**在本页操作；停止统一挪到会话页菜单项的长按上。
+    // 三个外部程序面板的**卸载**在本页操作；停止在会话页菜单项长按，本页面板行长按也弹菜单。
     // backend 变化由 manager 内部的 rootfs provider 动态处理，不必重建实例。
     val magpieManager = remember(appContext, selectedDistribution) {
         MagpieGatewayManager(appContext, selectedDistribution)
@@ -181,7 +181,7 @@ internal fun LinuxEnvironmentScreen(
     var magpieBusy by remember { mutableStateOf(false) }
     var magpieUninstallConfirm by remember { mutableStateOf(false) }
 
-    // dsh 与 Magpie 一样只在本页卸载；停止不在这里，交给会话页菜单项的长按。
+    // dsh 与 Magpie 一样只在本页卸载；停止平时在会话页菜单项长按，本页长按同样有菜单。
     val dshManager = remember(appContext, selectedDistribution) {
         DshRuntimeManager(appContext, selectedDistribution)
     }
@@ -524,7 +524,7 @@ internal fun LinuxEnvironmentScreen(
                                 Modifier
                             },
                             endActions = {
-                                // 已安装的面板程序只在这里保留「卸载」；停止改成长按会话页菜单项。
+                                // 已安装的面板程序只在这里保留「卸载」；停止在长按菜单里（本页/会话页皆可）。
                                 if (profileUi.target == InstallTarget.MAGPIE &&
                                     (ready || InstallTarget.MAGPIE in runtimeRemovable)
                                 ) {

@@ -404,7 +404,7 @@ private fun TopBarOverflowMenu(
     GlassIconButton(
         onClick = {
             // 展开前重新探测安装状态与运行状态：在别处装好、卸载或刚停掉，
-            // 菜单项都要立刻反映真实情况，否则状态行显示的是上一轮的旧值。
+            // 菜单项都要立刻反映真实情况，否则状态灯显示的是上一轮的旧值。
             onRefreshRuntimeEntries()
             showMenu = true
         },
@@ -471,7 +471,7 @@ private fun TopBarOverflowMenu(
                             onOpenRuntime(entry)
                         },
                         // 没在跑时长按没有意义：直接不给长按，避免用户按下去只收到
-                        // 一句「未在运行」。状态行已经写明「未运行 · 点按打开」。
+                        // 一句「未在运行」。未运行就是普通单行项（没有状态点）。
                         onLongClick = if (state == RuntimePanelState.RUNNING) {
                             {
                                 showMenu = false
