@@ -41,7 +41,9 @@ import io.github.mangi.eta.agent.terminal.linux.LinuxPackageProfileInstaller
 import io.github.mangi.eta.agent.terminal.linux.LinuxEnvironmentPaths
 import io.github.mangi.eta.agent.terminal.linux.LinuxPackageProfiles
 import io.github.mangi.eta.agent.terminal.linux.LinuxToolVersions
+import io.github.mangi.eta.agent.terminal.linux.InstallerShellRunner
 import io.github.mangi.eta.agent.terminal.linux.MagpieGatewayManager
+import io.github.mangi.eta.agent.terminal.terminalEnvironment
 import io.github.mangi.eta.agent.terminal.linux.PackageProfileInstallProgress
 import io.github.mangi.eta.agent.terminal.linux.PackageProfileInstallResult
 import io.github.mangi.eta.agent.terminal.linux.PackageProfileInstallStage
@@ -228,7 +230,20 @@ internal fun LinuxEnvironmentScreen(
     var toolVersions by remember(selectedDistribution, backend) { mutableStateOf<Map<String, String>>(emptyMap()) }
     LaunchedEffect(selectedDistribution, backend, profileReady, apkAnalysisReady) {
         val rootfs = LinuxEnvironmentPaths.rootfsDir(appContext, selectedDistribution, backend)
-        toolVersions = withContext(Dispatchers.IO) { LinuxToolVersions.read(rootfs) }
+        var versions = withContext(Dispatchers.IO) { LinuxToolVersions.read(rootfs) }
+        if (versions["magpie"] == null) {
+            // /root 是 700，App 进程读不到 last-version；退回 chroot 里跑 magpie --version（root 身份）。
+            val result = withContext(Dispatchers.IO) {
+                InstallerShellRunner.run(
+                    command = "magpie --version",
+                    timeoutSeconds = 10,
+                    environment = selectedDistribution.terminalEnvironment,
+                    linuxRootfsPath = rootfs.absolutePath,
+                )
+            }
+            Regex("\\d+(?:\\.\\d+)+").find(result.output)?.value?.let { versions = versions + ("magpie" to it) }
+        }
+        toolVersions = versions
     }
 
     fun versionedReadySummary(target: InstallTarget): String? = when (target) {
