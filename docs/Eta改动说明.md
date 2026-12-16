@@ -2296,8 +2296,9 @@ HOME=/root ETA_OPENCODE_INSTANCE=<uuid> OPENCODE_SERVER_PASSWORD=<固定密码> 
 扫尾脚本排除自身与 `$$`，只认可执行路径，不按关键字模糊匹配。
 
 卸载：停不干净不动文件；逐条绝对路径（程序根、包装脚本、`/root/.opencode`、四类 XDG 目录、
-`/root/.local/share/opencode-workbuddy-auth`、`/tmp/opencode`、标记），另按前缀清 `/tmp/opencode-pty-*`；
-删完逐条回读。自更新保持上游默认，它可能把程序换到别的版本目录，所以按**整个程序根**删。
+`/tmp/opencode`、标记），另按前缀清 `/tmp/opencode-pty-*`；删完逐条回读。
+Magpie 插件 `@magpie-community/opencode-workbuddy-auth` 写在 `/root/.local/share/opencode-workbuddy-auth`
+（名字带 opencode 但归 Magpie），不删。自更新保持上游默认，它可能把程序换到别的版本目录，所以按**整个程序根**删。
 真机核对：opencode 还起了一个 `opencode-pty` 守护进程（在 `/root/.cache/opencode/bin/` 下），
 环境里有 `ETA_OPENCODE_INSTANCE` 标记 → 停止扫尾的标记段能收；路径段也补了 `/root/.cache/opencode/bin/*`。
 Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen.json` 等）是 Magpie 的，不删。

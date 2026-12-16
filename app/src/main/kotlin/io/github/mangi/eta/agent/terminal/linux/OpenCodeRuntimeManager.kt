@@ -504,9 +504,6 @@ internal class OpenCodeRuntimeManager(
             "/root/.local/share/opencode",
             "/root/.cache/opencode",
             "/root/.local/state/opencode",
-            // 插件自己的数据：实测 workbuddy 插件在 XDG 数据目录旁建了 opencode-workbuddy-auth
-            // （state.json 是它的登录态），真机文件系统上核对出来的，别漏。
-            "/root/.local/share/opencode-workbuddy-auth",
             // 它把 os.tmpdir()/opencode 当临时根；里面是运行时 socket 与临时文件。
             "/tmp/opencode",
             "/${LinuxPackageProfiles.OPENCODE.markerName}",
