@@ -11,8 +11,9 @@ import io.github.mangi.eta.R
  * 点开 = 启动并打开面板，长按 = 停止。所以菜单只认这个枚举，
  * 不再为每个程序各加一组参数。
  *
- * 菜单项会显示运行状态（见 [RuntimePanelState]）：只有「运行中」的项长按才有意义，
- * 用户不用先按一次才知道它没在跑。
+ * 菜单项会显示运行状态（见 [RuntimePanelState]）：运行中在行尾亮呼吸灯。
+ * 长按一律可用——停止失败后状态可能被判成未运行，禁掉长按就没有重试入口；
+ * 能不能停由子菜单里的「关闭 X」自己判断。
  */
 internal enum class RuntimePanelEntry(
     @param:StringRes val labelRes: Int,
