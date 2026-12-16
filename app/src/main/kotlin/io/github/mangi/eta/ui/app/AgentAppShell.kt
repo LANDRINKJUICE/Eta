@@ -488,15 +488,12 @@ private fun TopBarOverflowMenu(
                             showMenu = false
                             onOpenRuntime(entry)
                         },
-                        // 没在跑时长按没有意义：直接不给长按，避免用户按下去只收到
-                        // 一句「未在运行」。未运行就是普通单行项（没有状态点）。
-                        onLongClick = if (state == RuntimePanelState.RUNNING) {
-                            {
-                                showMenu = false
-                                subMenuEntry = entry
-                            }
-                        } else {
-                            null
+                        // 长按一律可用：停止失败后运行状态可能被判成「未运行」，
+                        // 若这时禁用长按，用户就再也进不去菜单重试。
+                        // 能不能关由子菜单里的「关闭 X」自己判断，没跑就提示未在运行。
+                        onLongClick = {
+                            showMenu = false
+                            subMenuEntry = entry
                         },
                     )
                 }
