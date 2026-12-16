@@ -1,17 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Opencode 图标：上游 logo 的方框标记，按菜单里其它图标的线描风格重画为圆角空心框。
      实心版本在 28dp 下是一整块白，与 Magpie 的空心鸟身、Dsh 的细剪影放在一起偏重，
-     所以只保留轮廓；墨迹缩到画布 83% 并居中，与 Miuix 内置图标光学尺寸一致。 -->
+     所以只保留轮廓。原比例 256×320（竖长）在 24 视口里会比其他图标高 30%，
+     按光学尺寸缩到 12×15dp、居中（scale 0.046875）。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="28dp"
     android:height="28dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <group
-        android:scaleX="0.06225"
-        android:scaleY="0.06225"
-        android:translateX="-3.93600"
-        android:translateY="-3.93600">
+        android:scaleX="0.046875"
+        android:scaleY="0.046875"
+        android:translateX="0"
+        android:translateY="0">
         <path
             android:fillColor="#FF000000"
             android:fillType="evenOdd"
