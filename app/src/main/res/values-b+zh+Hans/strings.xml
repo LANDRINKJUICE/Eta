@@ -80,7 +80,7 @@
   <string name="linux_dsh_install_hint">正在安装 DeepSeek Harness，首次安装要下载约 1 GB 依赖，可能需要几分钟，请勿离开此页。</string>
   <string name="linux_dsh_tools">DeepSeek Harness</string>
   <string name="linux_dsh_tools_summary">在 Linux 环境中安装 DeepSeek Harness（dsh）及 pnpm；安装后可在聊天菜单打开网页面板</string>
-  <string name="linux_dsh_tools_ready">DeepSeek Harness 已安装，可在聊天菜单打开网页面板</string>
+  <string name="linux_dsh_tools_ready">可在聊天菜单打开网页面板</string>
   <string name="dsh_uninstall">卸载</string>
   <string name="dsh_uninstall_confirm_title">卸载 DeepSeek Harness？</string>
   <string name="dsh_uninstall_confirm_message">将停止 dsh 进程并删除其程序、数据与 pnpm，且无法恢复。</string>
@@ -92,7 +92,7 @@
   <string name="action_open_opencode">打开 Opencode</string>
   <string name="linux_opencode_tools">Opencode</string>
   <string name="linux_opencode_tools_summary">在 Linux 环境中安装 Opencode（约 300 MB）；安装后可在聊天菜单打开网页面板</string>
-  <string name="linux_opencode_tools_ready">Opencode 已安装，可在聊天菜单打开网页面板</string>
+  <string name="linux_opencode_tools_ready">可在聊天菜单打开网页面板</string>
   <string name="linux_opencode_install_hint">正在安装 Opencode，首次安装要下载约 130 MB，可能需要几分钟，请勿离开此页。</string>
   <string name="open_code_run_confirm_title">打开Opencode？</string>
   <string name="open_code_run_confirm_message">Opencode 将在 Linux 环境中启动网页面板，并用浏览器打开。</string>
@@ -1017,7 +1017,7 @@
   <string name="linux_ssh_tools_ready">sshd、ssh-keygen 与 ssh-agent 已就绪</string>
   <string name="linux_magpie_gateway">Magpie 网关</string>
   <string name="linux_magpie_gateway_summary">安装本机 Magpie 模型网关（122 MB），运行在 127.0.0.1:3425；其模型服务商需在 Linux 里用 magpie 命令配置</string>
-  <string name="linux_magpie_gateway_ready">Magpie 已安装，可在聊天菜单中打开</string>
+  <string name="linux_magpie_gateway_ready">可在聊天菜单中打开</string>
   <string name="linux_profile_dependency_missing">需要先安装 %1$s</string>
   <string name="linux_profile_stage_checking">检查 Linux 基础环境</string>
   <string name="linux_profile_stage_downloading">下载%1$s</string>

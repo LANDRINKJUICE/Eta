@@ -78,7 +78,7 @@
   <string name="linux_dsh_install_hint">Installing DeepSeek Harness. The first install downloads about 1 GB and may take a few minutes; do not leave this page.</string>
   <string name="linux_dsh_tools">DeepSeek Harness</string>
   <string name="linux_dsh_tools_summary">Install DeepSeek Harness (dsh) into the Linux environment together with pnpm; open its web panel from the chat menu</string>
-  <string name="linux_dsh_tools_ready">DeepSeek Harness is installed; open its web panel from the chat menu</string>
+  <string name="linux_dsh_tools_ready">Open its web panel from the chat menu</string>
   <string name="dsh_uninstall">Uninstall</string>
   <string name="dsh_uninstall_confirm_title">Uninstall DeepSeek Harness?</string>
   <string name="dsh_uninstall_confirm_message">The dsh process will be stopped and its program, data and pnpm will be deleted. This cannot be undone.</string>
@@ -90,7 +90,7 @@
   <string name="action_open_opencode">Open Opencode</string>
   <string name="linux_opencode_tools">Opencode</string>
   <string name="linux_opencode_tools_summary">Install Opencode into the Linux environment (about 300 MB); open its web panel from the chat menu</string>
-  <string name="linux_opencode_tools_ready">Opencode is installed; open its web panel from the chat menu</string>
+  <string name="linux_opencode_tools_ready">Open its web panel from the chat menu</string>
   <string name="linux_opencode_install_hint">Installing Opencode. The first install downloads about 130 MB and may take a few minutes; do not leave this page.</string>
   <string name="open_code_run_confirm_title">Open Opencode?</string>
   <string name="open_code_run_confirm_message">Opencode will start its web panel inside Linux and open it in your browser.</string>
@@ -1032,7 +1032,7 @@
   <string name="linux_ssh_tools_ready">sshd, ssh-keygen, and ssh-agent are ready</string>
   <string name="linux_magpie_gateway">Magpie gateway</string>
   <string name="linux_magpie_gateway_summary">Install the local Magpie model gateway (122 MB) and serve it on 127.0.0.1:3425; configure its providers with the magpie CLI inside Linux</string>
-  <string name="linux_magpie_gateway_ready">Magpie is installed; manage it from the chat menu</string>
+  <string name="linux_magpie_gateway_ready">Manage it from the chat menu</string>
   <string name="linux_profile_dependency_missing">Install %1$s first</string>
   <string name="linux_profile_stage_checking">Checking the Linux base environment</string>
   <string name="linux_profile_stage_downloading">Downloading %1$s</string>
