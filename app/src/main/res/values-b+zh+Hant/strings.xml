@@ -62,10 +62,10 @@
   <string name="action_name_magpie">Magpie</string>
   <string name="action_name_dsh">Dsh</string>
   <string name="action_name_opencode">Opencode</string>
-  <string name="action_close_magpie">關閉Magpie</string>
-  <string name="action_close_dsh">關閉Dsh</string>
-  <string name="action_close_opencode">關閉Opencode</string>
-  <string name="action_open_magpie">開啟Magpie</string>
+  <string name="action_close_magpie">關閉 Magpie</string>
+  <string name="action_close_dsh">關閉 Dsh</string>
+  <string name="action_close_opencode">關閉 Opencode</string>
+  <string name="action_open_magpie">開啟 Magpie</string>
   <string name="magpie_run_confirm_title">執行 Magpie 閘道？</string>
   <string name="magpie_run_confirm_message">Magpie 將在 Linux 環境的背景執行，監聽 127.0.0.1:3425，直到你主動關閉它。</string>
   <string name="magpie_run">執行</string>
@@ -75,7 +75,7 @@
   <string name="magpie_uninstall_failed">解除安裝 Magpie 失敗</string>
   <string name="magpie_uninstall_confirm_title">解除安裝 Magpie？</string>
   <string name="magpie_uninstall_confirm_message">閘道會停止並刪除其二進位檔。你在 Magpie 裡設定的 provider 會保留，重新安裝後依然可用。</string>
-  <string name="action_open_dsh">開啟Dsh</string>
+  <string name="action_open_dsh">開啟 Dsh</string>
   <string name="linux_dsh_install_hint">正在安裝 DeepSeek Harness，首次安裝要下載約 1 GB 依賴，可能需要幾分鐘，請勿離開此頁。</string>
   <string name="linux_dsh_tools">DeepSeek Harness</string>
   <string name="linux_dsh_tools_summary">在 Linux 環境中安裝 DeepSeek Harness（dsh）及 pnpm；安裝後可在聊天選單開啟網頁面板</string>
@@ -88,7 +88,7 @@
   <string name="dsh_run">開啟</string>
   <string name="dsh_not_running">DeepSeek Harness 未能啟動，請檢查 Linux 環境後重試。</string>
   <string name="dsh_not_installed">尚未安裝 DeepSeek Harness，請先在 Linux 工具環境中安裝。</string>
-  <string name="action_open_opencode">開啟Opencode</string>
+  <string name="action_open_opencode">開啟 Opencode</string>
   <string name="linux_opencode_tools">Opencode</string>
   <string name="linux_opencode_tools_summary">在 Linux 環境中安裝 Opencode（約 300 MB）；安裝後可在聊天選單開啟網頁面板</string>
   <string name="linux_opencode_tools_ready">Opencode 已安裝，可在聊天選單開啟網頁面板</string>
