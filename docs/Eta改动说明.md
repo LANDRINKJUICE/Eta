@@ -423,7 +423,7 @@ git rebase upstream/main feat/dsh-runtime     # 或 feat/magpie-gateway
 ```
 
 预期冲突仅出现在实际修改的文件里；`magpie-build.yml`、`ic_magpie.xml`、
-`ic_dsh.xml`、`provider_logo_magpie.webp`、`DshPanelPlugin.kt`、
+`ic_dsh.xml`、`provider_logo_magpie.webp`、
 `DshRuntimeManager.kt`、本文件为新增，不会冲突。
 
 **dsh 接入不依赖上游任何改动**：插件装在 dsh 自己的数据目录（`/root/.dsh`），
@@ -438,7 +438,6 @@ Eta 侧只新增文件与少量注册行。
 新增：
 
 ```
-agent/terminal/linux/DshPanelPlugin.kt   清理器：删旧插件目录并从 profile 清单摘登记
 agent/terminal/linux/DshRuntimeManager.kt 368 行  启停、面板地址、停止扫尾、卸载
 res/drawable/ic_dsh.xml                    18 行  DeepSeek 官方虎鲸矢量图标（28dp）
 ```
@@ -2323,9 +2322,8 @@ Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen
 三个网页面板统一成同一套：**Eta 把带凭证的链接交给面板，面板自己完成一次登录并种 Cookie**。
 
 - **dsh**：移除 `dsh-eta-panel`（它把回环请求认作 owner，绕开 dsh 鉴权）。
-  安装不再装它；启动时发现旧残留会删掉并从 profile 清单摘登记。
-  **不为此重启正在跑的 dsh**（里面可能有用户的会话/任务），旧插件留在内存里等下次自然重启；
-  它与官方 token 并存，不冲突。
+  安装不再装它；单设备已完成迁移后，本版删掉了启动时的迁移清理代码。
+  卸载清单仍保留 `/usr/local/lib/node_modules/dsh-eta-panel` 兜底。
   打开的地址是 dsh 自己打印的 `http://127.0.0.1:4097/?token=…`，首次打开种 30 天 Cookie。
   authority 绑 host+port：端口固定 4097、入口统一 `127.0.0.1`，Cookie 才能长期复用。
 - **Magpie**：链接是 `http://127.0.0.1:3430/?k=<MAGPIE_WEB_KEY>`；key 由 Eta 生成并固定注入，

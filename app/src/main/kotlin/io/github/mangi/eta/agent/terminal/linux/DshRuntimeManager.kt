@@ -169,10 +169,6 @@ internal class DshRuntimeManager(
     suspend fun start(): String? = mutex.withLock { startLocked() }
 
     private suspend fun startLocked(): String? {
-        // 旧版本的入口插件会绕开 dsh 自带鉴权：发现残留就把文件与登记清掉。
-        // 但**不为此重启正在跑的实例**——dsh 里可能正跑着用户的会话/任务，
-        // 旧插件留在内存里等到下次自然重启即可，token 与它并存，不冲突。
-        removePanelPlugin()
         // supervisor.list() 要读记录文件，不能在主线程上做。
         val active = withContext(Dispatchers.IO) { runningTask() }
         active?.let { task ->
@@ -423,35 +419,6 @@ internal class DshRuntimeManager(
     }
 
     /**
-     * 清掉旧版装进 dsh 的「面板入口插件」（它绕开了 dsh 自带 token 鉴权）。
-     *
-     * 判断与写入都在 Linux 环境里做：`/root` 权限是 700，App 进程进不去。
-     * 返回 true 表示这次确实清掉了东西——旧插件已经加载在 dsh 进程里，
-     * 必须重启一次才会失效。
-     */
-    private suspend fun removePanelPlugin(): Boolean = withContext(Dispatchers.IO) {
-        val present = InstallerShellRunner.run(
-            command = DshPanelPlugin.presenceScript(),
-            timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
-            environment = environment(),
-            linuxRootfsPath = rootfsPath(),
-        )
-        if (!present.output.contains("PRESENT")) return@withContext false
-        val result = InstallerShellRunner.run(
-            command = DshPanelPlugin.removeScript(),
-            timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
-            environment = environment(),
-            linuxRootfsPath = rootfsPath(),
-        )
-        val removed = result.exitCode == 0 && result.output.contains(DshPanelPlugin.REMOVED_MARK)
-        AndroidAgentLogger.info(
-            "Dsh action=remove-panel-plugin outcome=${if (removed) "succeeded" else "failed"} " +
-                "exitCode=${result.exitCode}",
-        )
-        removed
-    }
-
-    /**
      * 卸载：先停进程，再删掉 dsh、pnpm、用户数据与完成标记，最后回读确认。
      *
      * 两段式：
@@ -476,8 +443,7 @@ internal class DshRuntimeManager(
         // 漏掉哪个，卸载后都会留下一条指向已删目录的断链。
         val paths = listOf(
             "/usr/local/lib/node_modules/@deepseek-ai/dsh",
-            // 早前版本把面板入口插件写进过安装目录（见 DshPanelPlugin 里的清理），
-            // 装上过旧版的机器会留一份，卸载清单里必须带上。
+            // 旧版 Eta 装过的面板入口插件目录；现已不再安装，卸载时顺手清掉残留。
             "/usr/local/lib/node_modules/dsh-eta-panel",
             "/usr/local/lib/node_modules/pnpm",
             "/usr/local/bin/dsh",
