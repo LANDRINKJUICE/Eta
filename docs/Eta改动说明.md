@@ -2323,7 +2323,9 @@ Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen
 三个网页面板统一成同一套：**Eta 把带凭证的链接交给面板，面板自己完成一次登录并种 Cookie**。
 
 - **dsh**：移除 `dsh-eta-panel`（它把回环请求认作 owner，绕开 dsh 鉴权）。
-  安装不再装它；启动时发现旧残留会删掉并从 profile 清单摘登记，然后重启一次 dsh 让新规则生效。
+  安装不再装它；启动时发现旧残留会删掉并从 profile 清单摘登记。
+  **不为此重启正在跑的 dsh**（里面可能有用户的会话/任务），旧插件留在内存里等下次自然重启；
+  它与官方 token 并存，不冲突。
   打开的地址是 dsh 自己打印的 `http://127.0.0.1:4097/?token=…`，首次打开种 30 天 Cookie。
   authority 绑 host+port：端口固定 4097、入口统一 `127.0.0.1`，Cookie 才能长期复用。
 - **Magpie**：链接是 `http://127.0.0.1:3430/?k=<MAGPIE_WEB_KEY>`；key 由 Eta 生成并固定注入，
@@ -2333,7 +2335,8 @@ Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen
 
 **入口**：新增 `PanelLauncher`，按包名把 URL 通过 `Intent` extra `url` 交给已安装的壳
 （dsh-webview / opencode-webview / magpie-panel），没装才回落系统浏览器。
-壳子冷启动丢失 Cookie 时，可从长按菜单「复制登录链接」粘贴兜底。
+壳子冷启动丢失 Cookie 时，可从长按菜单「复制登录链接」粘贴兜底；
+该菜单项只在面板**正在运行**时可用——停着的服务拿到的链接用不了，也不该借它绕过首次运行确认。
 
 **壳子配套**：三个壳都支持 `Intent` extra `url`、`onNewIntent`，并在 `onPause` 调
 `CookieManager.flush()`；opencode 壳收到链接后置 `paired` 标记，不再拦设置页。

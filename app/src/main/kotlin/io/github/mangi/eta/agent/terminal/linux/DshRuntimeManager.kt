@@ -169,16 +169,15 @@ internal class DshRuntimeManager(
     suspend fun start(): String? = mutex.withLock { startLocked() }
 
     private suspend fun startLocked(): String? {
-        // 旧版本的入口插件会绕开 dsh 自带鉴权：发现残留就清掉，并让正在跑的实例重启一次，
-        // 否则新规则在旧进程里不生效。
-        val pluginRemoved = removePanelPlugin()
+        // 旧版本的入口插件会绕开 dsh 自带鉴权：发现残留就把文件与登记清掉。
+        // 但**不为此重启正在跑的实例**——dsh 里可能正跑着用户的会话/任务，
+        // 旧插件留在内存里等到下次自然重启即可，token 与它并存，不冲突。
+        removePanelPlugin()
         // supervisor.list() 要读记录文件，不能在主线程上做。
         val active = withContext(Dispatchers.IO) { runningTask() }
         active?.let { task ->
-            if (!pluginRemoved) {
-                withContext(Dispatchers.IO) { readUrl(task.id) }?.let { return it }
-            }
-            // 日志里拿不到地址，或刚清了插件需要重启：先停再重拉。
+            withContext(Dispatchers.IO) { readUrl(task.id) }?.let { return it }
+            // 日志里拿不到地址，说明这条实例已经不可用；先停再重拉。
             // 同样区分"还有进程"和"扫尾校验本身失败"：环境异常不该挡住重新启动。
             if (!stopLocked() && running()) return null
         }

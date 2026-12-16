@@ -700,15 +700,21 @@ fun AgentAppRoot(
             onCopyPanelLink = { entry ->
                 // 兜底：把带凭证的登录链接放到剪贴板，壳子没装/没收到 Intent 时可以粘贴。
                 uiScope.launch {
+                    // 只复制“已经在跑”的面板链接：起点服务会绕过首次运行确认，
+                    // 而且停着的服务拿到的链接本来也用不了。
+                    val running = when (entry) {
+                        RuntimePanelEntry.MAGPIE -> magpieManager.running() || magpieManager.reachable()
+                        RuntimePanelEntry.DSH -> dshManager.running()
+                        RuntimePanelEntry.OPENCODE -> openCodeManager.running()
+                    }
+                    if (!running) {
+                        Toast.makeText(context, R.string.action_login_link_needs_running, Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
                     val url = when (entry) {
-                        RuntimePanelEntry.MAGPIE ->
-                            if (!magpieManager.installed()) null else {
-                                magpieManager.start()
-                                magpieManager.panelUrl()
-                            }
-                        RuntimePanelEntry.DSH -> if (!dshManager.installed()) null else dshManager.start()
-                        RuntimePanelEntry.OPENCODE ->
-                            if (!openCodeManager.installed()) null else openCodeManager.openPanel()
+                        RuntimePanelEntry.MAGPIE -> magpieManager.panelUrl()
+                        RuntimePanelEntry.DSH -> dshManager.start()
+                        RuntimePanelEntry.OPENCODE -> openCodeManager.openPanel()
                     }
                     if (url != null) {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
