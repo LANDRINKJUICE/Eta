@@ -3,6 +3,9 @@ package io.github.mangi.eta.ui.app
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.Context
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
