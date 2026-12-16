@@ -499,30 +499,37 @@ internal fun LinuxEnvironmentScreen(
                             InstallTarget.MAGPIE, InstallTarget.DSH, InstallTarget.OPENCODE -> profileUi.target
                             else -> null
                         }
+                        val openToolMenu: (() -> Unit)? = if (longPressTarget != null && ready) {
+                            {
+                                toolMenuTarget = longPressTarget
+                                coroutineScope.launch {
+                                    toolMenuRunning = when (longPressTarget) {
+                                        InstallTarget.MAGPIE -> magpieManager.running() || magpieManager.reachable()
+                                        InstallTarget.DSH -> dshManager.running()
+                                        InstallTarget.OPENCODE -> openCodeManager.running()
+                                        else -> false
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        }
                         BasicComponent(
                             title = rowTitle,
                             summary = rowSummary,
-                            modifier = if (longPressTarget != null && ready) {
-                                // 长按 = 管这个工具（停止 / 复制密码），和会话页菜单里的长按停止同一套心智。
+                            // 长按 = 管这个工具（停止 / 复制密码），和会话页菜单里的长按停止同一套心智。
+                            // 整行点按也接同一个菜单：只有长按一个隐藏手势时用户找不到入口。
+                            modifier = if (openToolMenu != null) {
                                 Modifier.combinedClickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
                                     onClick = {},
-                                    onLongClick = {
-                                        toolMenuTarget = longPressTarget
-                                        coroutineScope.launch {
-                                            toolMenuRunning = when (longPressTarget) {
-                                                InstallTarget.MAGPIE -> magpieManager.running() || magpieManager.reachable()
-                                                InstallTarget.DSH -> dshManager.running()
-                                                InstallTarget.OPENCODE -> openCodeManager.running()
-                                                else -> false
-                                            }
-                                        }
-                                    },
+                                    onLongClick = openToolMenu,
                                 )
                             } else {
                                 Modifier
                             },
+                            onClick = openToolMenu,
                             endActions = {
                                 // 已安装的面板程序只在这里保留「卸载」；停止在长按菜单里（本页/会话页皆可）。
                                 if (profileUi.target == InstallTarget.MAGPIE &&
