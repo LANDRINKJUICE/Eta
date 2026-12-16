@@ -63,6 +63,9 @@
   <string name="action_name_magpie">Magpie</string>
   <string name="action_name_dsh">Dsh</string>
   <string name="action_name_opencode">Opencode</string>
+  <string name="action_copy_login_link">复制登录链接</string>
+  <string name="action_login_link_copied">已复制登录链接</string>
+  <string name="action_login_link_failed">没有可复制的登录链接（未安装或未启动）</string>
   <string name="action_close_magpie">关闭 Magpie</string>
   <string name="action_close_dsh">关闭 Dsh</string>
   <string name="action_close_opencode">关闭 Opencode</string>

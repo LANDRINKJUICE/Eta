@@ -116,6 +116,7 @@ internal fun AgentAppShell(
     runtimeStates: Map<RuntimePanelEntry, RuntimePanelState>,
     onOpenRuntime: (RuntimePanelEntry) -> Unit,
     onStopRuntime: (RuntimePanelEntry) -> Unit,
+    onCopyPanelLink: (RuntimePanelEntry) -> Unit,
     onRefreshRuntimeEntries: () -> Unit,
     onSelectConversation: (String) -> Unit,
     onConversationTogglePin: (ConversationSummaryUi) -> Unit,
@@ -163,6 +164,7 @@ internal fun AgentAppShell(
                         runtimeStates = runtimeStates,
                         onOpenRuntime = onOpenRuntime,
                         onStopRuntime = onStopRuntime,
+                        onCopyPanelLink = onCopyPanelLink,
                         onRefreshRuntimeEntries = onRefreshRuntimeEntries,
                         homeTitle = homeTitle,
                         homeCharacter = homeCharacter,
@@ -247,6 +249,7 @@ private fun AgentTopBar(
     runtimeStates: Map<RuntimePanelEntry, RuntimePanelState>,
     onOpenRuntime: (RuntimePanelEntry) -> Unit,
     onStopRuntime: (RuntimePanelEntry) -> Unit,
+    onCopyPanelLink: (RuntimePanelEntry) -> Unit,
     onRefreshRuntimeEntries: () -> Unit,
     homeTitle: String?,
     homeCharacter: RoleplayChatUi?,
@@ -267,6 +270,7 @@ private fun AgentTopBar(
             runtimeStates = runtimeStates,
             onOpenRuntime = onOpenRuntime,
             onStopRuntime = onStopRuntime,
+            onCopyPanelLink = onCopyPanelLink,
             onRefreshRuntimeEntries = onRefreshRuntimeEntries,
         ) {
             AgentTopBarChatHeader(
@@ -302,6 +306,7 @@ private fun HomeTopBar(
     runtimeStates: Map<RuntimePanelEntry, RuntimePanelState>,
     onOpenRuntime: (RuntimePanelEntry) -> Unit,
     onStopRuntime: (RuntimePanelEntry) -> Unit,
+    onCopyPanelLink: (RuntimePanelEntry) -> Unit,
     onRefreshRuntimeEntries: () -> Unit,
     centerContent: @Composable () -> Unit,
 ) {
@@ -374,6 +379,7 @@ private fun HomeTopBar(
                 runtimeStates = runtimeStates,
                 onOpenRuntime = onOpenRuntime,
                 onStopRuntime = onStopRuntime,
+                onCopyPanelLink = onCopyPanelLink,
                 onRefreshRuntimeEntries = onRefreshRuntimeEntries,
             )
         }
@@ -390,6 +396,7 @@ private fun TopBarOverflowMenu(
     runtimeStates: Map<RuntimePanelEntry, RuntimePanelState>,
     onOpenRuntime: (RuntimePanelEntry) -> Unit,
     onStopRuntime: (RuntimePanelEntry) -> Unit,
+    onCopyPanelLink: (RuntimePanelEntry) -> Unit,
     onRefreshRuntimeEntries: () -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -538,6 +545,14 @@ private fun TopBarOverflowMenu(
                         onClick = {
                             subMenuEntry = null
                             onStopRuntime(entry)
+                        },
+                    )
+                    EtaPopupItem(
+                        text = stringResource(R.string.action_copy_login_link),
+                        icon = MiuixIcons.Glass.Copy,
+                        onClick = {
+                            subMenuEntry = null
+                            onCopyPanelLink(entry)
                         },
                     )
                     if (entry == RuntimePanelEntry.OPENCODE) {

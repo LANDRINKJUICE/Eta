@@ -694,6 +694,28 @@ fun AgentAppRoot(
                 }
             },
             onStopRuntime = { entry -> runtimeStopTarget = entry },
+            onCopyPanelLink = { entry ->
+                // 兜底：把带凭证的登录链接放到剪贴板，壳子没装/没收到 Intent 时可以粘贴。
+                uiScope.launch {
+                    val url = when (entry) {
+                        RuntimePanelEntry.MAGPIE ->
+                            if (!magpieManager.installed()) null else {
+                                magpieManager.start()
+                                magpieManager.panelUrl()
+                            }
+                        RuntimePanelEntry.DSH -> if (!dshManager.installed()) null else dshManager.start()
+                        RuntimePanelEntry.OPENCODE ->
+                            if (!openCodeManager.installed()) null else openCodeManager.openPanel()
+                    }
+                    if (url != null) {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("panel", url))
+                        Toast.makeText(context, R.string.action_login_link_copied, Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, R.string.action_login_link_failed, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
             onRefreshRuntimeEntries = {
                 if (!magpieBusy && !dshBusy && !openCodeBusy) {
                     uiScope.launch { refreshRuntimeEntries() }
