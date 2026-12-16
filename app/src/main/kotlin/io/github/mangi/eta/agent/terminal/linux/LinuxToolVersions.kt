@@ -25,13 +25,20 @@ internal object LinuxToolVersions {
     private fun dirs(rootfs: File, relative: String): List<String> =
         File(rootfs, relative).listFiles()?.filter { it.isDirectory }?.map { it.name }.orEmpty()
 
-    /** 只认形如 1.2.3 的目录名，取数值最大者。 */
+    /** 只认形如 1.2.3 的目录名，按数字段比较取最大者（3.15 > 3.14.7）。 */
     private fun highestVersion(names: List<String>): String? = names
         .filter { it.matches(Regex("[0-9]+(?:\\.[0-9]+)+")) }
-        .maxByOrNull { versionKey(it) }
+        .maxWithOrNull { a, b -> compareVersion(a, b) }
 
-    private fun versionKey(version: String): Long =
-        version.split('.').fold(0L) { acc, part -> acc * 10_000 + (part.toIntOrNull() ?: 0) }
+    private fun compareVersion(a: String, b: String): Int {
+        val pa = a.split('.').map { it.toIntOrNull() ?: 0 }
+        val pb = b.split('.').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(pa.size, pb.size)) {
+            val c = pa.getOrElse(i) { 0 }.compareTo(pb.getOrElse(i) { 0 })
+            if (c != 0) return c
+        }
+        return 0
+    }
 
     private fun uv(rootfs: File): String? = highestVersion(dirs(rootfs, "opt/eta/uv"))
 
@@ -76,7 +83,7 @@ internal object LinuxToolVersions {
         val apkDb = File(rootfs, "lib/apk/db/installed")
         if (apkDb.isFile) {
             val block = apkDb.readText().split("\n\n").firstOrNull { "\nP:openssh\n" in "\n$it\n" }
-            block?.lines?.firstOrNull { it.startsWith("V:") }?.substringAfter("V:")
+            block?.lines()?.firstOrNull { it.startsWith("V:") }?.substringAfter("V:")
                 ?.substringBefore('-')?.replace('_', '.')
         } else {
             null
