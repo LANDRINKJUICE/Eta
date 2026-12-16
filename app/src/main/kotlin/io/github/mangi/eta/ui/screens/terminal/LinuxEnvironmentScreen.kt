@@ -39,6 +39,7 @@ import io.github.mangi.eta.agent.terminal.LinuxExecutionBackend
 import io.github.mangi.eta.agent.terminal.linux.LinuxPackageProfile
 import io.github.mangi.eta.agent.terminal.linux.LinuxPackageProfileInstaller
 import io.github.mangi.eta.agent.terminal.linux.LinuxPackageProfiles
+import io.github.mangi.eta.agent.terminal.linux.LinuxToolVersions
 import io.github.mangi.eta.agent.terminal.linux.MagpieGatewayManager
 import io.github.mangi.eta.agent.terminal.linux.PackageProfileInstallProgress
 import io.github.mangi.eta.agent.terminal.linux.PackageProfileInstallResult
