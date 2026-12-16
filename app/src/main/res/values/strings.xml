@@ -91,6 +91,7 @@
   <string name="open_code_run">Open</string>
   <string name="open_code_not_running">Opencode did not start. Check the Linux environment and try again.</string>
   <string name="open_code_not_installed">Opencode is not installed. Install it from Linux tools first.</string>
+  <string name="linux_tool_stop">Stop %1$s</string>
   <string name="open_code_copy_password">Copy password</string>
   <string name="open_code_password_copied">Opencode password copied</string>
   <string name="open_code_uninstall">Uninstall</string>
