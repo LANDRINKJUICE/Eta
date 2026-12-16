@@ -27,7 +27,8 @@
 2. 安装后，会话页快捷菜单在「打开终端」下方出现「打开Dsh」
 3. 首次点击弹出运行确认；确认后不再询问
 4. 点击打开：启动 `dsh web --no-open --port 4097`（占用时才退回随机端口），用**系统默认浏览器**打开面板。
-   **装完自带面板入口插件，点开免 token 直接进**，不需要手动粘贴地址
+   Eta 从它的启动日志里取官方 `?token=` 链接交给浏览器/壳子，**点开即完成登录**，
+   不需要手动粘贴 token（首次打开种下 30 天 Cookie）
 5. 已安装时，Linux 工具页那一行出现「卸载」（二次确认）；**停止不在按钮上**，
    改为在会话页菜单项上长按（触觉反馈 → 确认框 → Toast「已停止」），三个面板统一；
    工具行本身长按也弹菜单（「关闭 X」/「复制密码」）（见 0.8.5）
@@ -44,7 +45,11 @@
   与 `--allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,protobufjs`
   （npm 默认拒绝安装脚本，缺了这些原生模块 dsh 的终端与子进程能力会坏）
 
-### 0.2 面板入口插件
+### 0.2 面板入口插件（已在 0.9 移除，以下为历史记录）
+
+> 该插件把回环请求认作 owner、绕开 dsh 鉴权，已在 2026-12-16 移除；
+> 现在统一走 dsh 官方 launch token，见 0.9。
+
 
 dsh 的网页面板只认「带一次性 token 的入口地址」。从 Eta 用 Intent 打开浏览器时：
 
@@ -102,9 +107,8 @@ const installed = dependencies.includes(name)   // 只认 dependencies
 
 **`4.0.0+97093d3`（含 dsh 停止修复）**
 
-- **插件自动安装成立**：装 dsh 时 Eta 就写好了 `profiles/node_modules/dsh-eta-panel/`
-  并把名字登记进 `dependencies` 与 `bundles[0]`，不需要手动打开一次面板。
-- **免 token 直达成立**：从菜单点「打开Dsh」，系统浏览器直接进面板，用户确认无需粘贴地址。
+- ~~**插件自动安装成立**~~、~~**免 token 直达成立**~~：这两条属于已被移除的插件方案，
+  现由 0.9 的官方 token 方案取代。
 - **停止干净**：停止 dsh 后复查——无进程、无带 `ETA_DSH_INSTANCE` 标记的进程、
   无派生 worker 进程、所有历史随机端口无响应、supervisor 里 0 条 dsh 记录。
 - **卸载干净**：16 条路径 + 插件自建缓存全部清除、`/usr/local/bin` 零断链、命令消失。
@@ -434,7 +438,7 @@ Eta 侧只新增文件与少量注册行。
 新增：
 
 ```
-agent/terminal/linux/DshPanelPlugin.kt    191 行  面板入口插件的文件内容 + 安装脚本
+agent/terminal/linux/DshPanelPlugin.kt   清理器：删旧插件目录并从 profile 清单摘登记
 agent/terminal/linux/DshRuntimeManager.kt 368 行  启停、面板地址、停止扫尾、卸载
 res/drawable/ic_dsh.xml                    18 行  DeepSeek 官方虎鲸矢量图标（28dp）
 ```
@@ -1684,7 +1688,7 @@ dsh 与 Magpie 是同一个设计缺陷，两处都已修。
 说明插件可以往 HOME 任意位置写。卸载改成先读 profile 的 `dependencies`，
 删完按包名短名扫四个 XDG 目录（`c55a7b1`）。
 
-### 2026-11-30：dsh 面板入口插件（免 token 直达 + 进插件列表）
+### 2026-11-30：dsh 面板入口插件（免 token 直达 + 进插件列表；已于 2026-12-16 移除，见 0.9）
 
 初版（11-29）解决了「装、启、停、卸」，但用户从 Eta 菜单打开面板时会被 dsh 的跨站栅栏挡住，
 只能手动粘贴带 token 的地址。本节是后续五轮修复的最终结果。
@@ -2228,7 +2232,7 @@ Node 26.13.1 已满足其 `engines`（`^24.22.3 || >=26.13.1`），不需要再�
 保持不变（少了后者，node-pty/koffi 这些原生模块会缺产物，dsh 的终端能力会坏）。
 
 **插件与数据不受影响**：面板插件装在 `/root/.dsh/profiles/`，不在 dsh 安装目录里，
-升级后逐个比对过——`profiles/web/node_modules` 与升级前完全一致（含 `dsh-eta-panel`），
+升级后逐个比对过——`profiles/web/node_modules` 与升级前完全一致（含当时还未移除的 `dsh-eta-panel`），
 `dsh.profile.bundles` 数量不变，会话目录不变。
 
 **唯一变化**：`@deepseek-ai/dsh-deepseek-chat-import` 从 profile 里被移除。这不是丢失——
@@ -2241,7 +2245,7 @@ Node 26.13.1 已满足其 `engines`（`^24.22.3 || >=26.13.1`），不需要再�
 - `DSH_TOOLS_REVISION` 2 → 3：已装用户重走一次安装才会换到新版本；
 - 本文 0.1 / 第 12 章两处版本描述同步更新。
 
-**真机验证项**：升级后第一次打开面板应仍免 token 进入（插件幂等补齐）；
+**真机验证项（已被 0.9 取代）**：当时验证的是插件方案；现在升级后会清掉插件、改用官方 token。
 终端、子进程能力正常（原生模块）；插件列表里 `dsh-eta-panel` 仍在。
 
 
@@ -2307,5 +2311,28 @@ Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen
 
 - 会话页溢出菜单：三个面板（Magpie / Dsh / Opencode）统一——**点按 = 启动并打开，长按 = 停止**；
   运行中用行尾绿色呼吸灯表示（`StatusSuccess #34A853`，6dp，1.8s 往返）；未运行即普通单行项。
-- Linux 工具环境页：已安装只留「卸载」（「已安装」灰标签已去掉）；**长按整行弹菜单**——
-  「关闭 X」（按运行状态启用），Opencode 多一项「复制密码」（给 WebView 壳首次设置）。
+- 长按运行中的项会收起上级菜单，原地弹同款 Glass 小菜单：「关闭 X」进入停止确认框；
+  另有「复制登录链接」兜底，Opencode 多一项「复制密码」。
+- Linux 工具环境页只留「卸载」（「已安装」灰标签已去掉），不再挂整行点按/长按菜单。
+
+---
+
+### 0.9 面板认证统一（2026-12-16）
+
+三个网页面板统一成同一套：**Eta 把带凭证的链接交给面板，面板自己完成一次登录并种 Cookie**。
+
+- **dsh**：移除 `dsh-eta-panel`（它把回环请求认作 owner，绕开 dsh 鉴权）。
+  安装不再装它；启动时发现旧残留会删掉并从 profile 清单摘登记，然后重启一次 dsh 让新规则生效。
+  打开的地址是 dsh 自己打印的 `http://127.0.0.1:4097/?token=…`，首次打开种 30 天 Cookie。
+  authority 绑 host+port：端口固定 4097、入口统一 `127.0.0.1`，Cookie 才能长期复用。
+- **Magpie**：链接是 `http://127.0.0.1:3430/?k=<MAGPIE_WEB_KEY>`；key 由 Eta 生成并固定注入，
+  登录有效期 400 天。
+- **Opencode**：链接是现换的 `/auth/connect/<code>`（5 分钟、单次），换到 400 天 session；
+  壳子收到后不再要求手输密码。
+
+**入口**：新增 `PanelLauncher`，按包名把 URL 通过 `Intent` extra `url` 交给已安装的壳
+（dsh-webview / opencode-webview / magpie-panel），没装才回落系统浏览器。
+壳子冷启动丢失 Cookie 时，可从长按菜单「复制登录链接」粘贴兜底。
+
+**壳子配套**：三个壳都支持 `Intent` extra `url`、`onNewIntent`，并在 `onPause` 调
+`CookieManager.flush()`；opencode 壳收到链接后置 `paired` 标记，不再拦设置页。
