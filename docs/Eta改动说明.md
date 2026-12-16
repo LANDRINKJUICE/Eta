@@ -557,6 +557,9 @@ glibc 版 131,421,417 字节 / sha256 `c9d41425…207b14`，musl 版 130,342,251
   日志记 `code/message`，Toast 显示「未能启动（CODE）」。
 - 长按停止时若本来没在跑，提示「未在运行」而不是「已停止」。
 - 「已安装」这个只读灰按钮去掉：有「卸载」就说明装好了，多一个标签只会把行撑成两行。
+- Linux 工具页摘要带实际版本（`LinuxToolVersions`，读现场：/opt/eta/<工具>/<版本> 目录名、
+  dsh/pnpm 的 package.json、magpie 的 last-version、dpkg 的 openssh 版本、jadx jar 名）。
+  不读 pin 常量（Magpie 自更新后 pin 是旧值）。dsh 行同时显示同批安装的 pnpm 版本。
 - 会话页溢出菜单里长按「打开 Dsh / 打开 Opencode」等运行中的项：弹二级小菜单（同一套 GlassPopup 小列表，
   不是对话框）——「关闭 X」，Opencode 多一项「复制密码」（给 WebView 壳首次设置）；
   点「关闭 X」才进入原来的停止确认框。Linux 工具环境页恢复原样：不再有整行点按/长按菜单，

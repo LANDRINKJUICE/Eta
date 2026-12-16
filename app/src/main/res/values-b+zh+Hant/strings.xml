@@ -987,6 +987,13 @@
   <string name="linux_apk_tools_summary">安裝正式版 OpenJDK 25，以及最新正式版 JADX、Apktool、smali 與 baksmali；需預留 768 MB</string>
   <string name="linux_python_tools">Python / uv 環境</string>
   <string name="linux_python_tools_summary">安裝最新正式版 uv；Python 版本和專案環境由 uv 按需下載與管理</string>
+  <string name="linux_python_tools_ready_versioned">Python %1$s · uv %2$s 已就緒</string>
+  <string name="linux_node_tools_ready_versioned">Node.js %1$s · npm 已就緒</string>
+  <string name="linux_ssh_tools_ready_versioned">OpenSSH %1$s 已就緒</string>
+  <string name="linux_magpie_gateway_ready_versioned">Magpie %1$s · 可在聊天選單中開啟</string>
+  <string name="linux_dsh_tools_ready_versioned">DeepSeek Harness %1$s · pnpm %2$s · 可在聊天選單開啟網頁面板</string>
+  <string name="linux_opencode_tools_ready_versioned">Opencode %1$s · 可在聊天選單開啟網頁面板</string>
+  <string name="linux_apk_tools_ready_versioned">JADX %1$s · Apktool · smali 與 baksmali 已就緒；Apktool 暫不支援重新編譯</string>
   <string name="linux_python_tools_ready">uv 與最新正式版 Python 已就緒</string>
   <string name="linux_python_tools_summary_debian">安裝最新正式版 uv；Python 版本和專案環境由 uv 按需下載與管理</string>
   <string name="linux_python_tools_ready_debian">uv 與最新正式版 Python 已就緒</string>

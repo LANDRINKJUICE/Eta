@@ -1014,6 +1014,13 @@
   <string name="linux_apk_tools_summary">Install stable OpenJDK 25 and the latest stable JADX, Apktool, smali, and baksmali; requires 768 MB of free space</string>
   <string name="linux_python_tools">Python / uv environment</string>
   <string name="linux_python_tools_summary">Install the latest stable uv; uv downloads and manages Python versions and project environments as needed</string>
+  <string name="linux_python_tools_ready_versioned">Python %1$s · uv %2$s are ready</string>
+  <string name="linux_node_tools_ready_versioned">Node.js %1$s · npm is ready</string>
+  <string name="linux_ssh_tools_ready_versioned">OpenSSH %1$s is ready</string>
+  <string name="linux_magpie_gateway_ready_versioned">Magpie %1$s · manage it from the chat menu</string>
+  <string name="linux_dsh_tools_ready_versioned">DeepSeek Harness %1$s · pnpm %2$s · open its web panel from the chat menu</string>
+  <string name="linux_opencode_tools_ready_versioned">Opencode %1$s · open its web panel from the chat menu</string>
+  <string name="linux_apk_tools_ready_versioned">JADX %1$s · Apktool · smali, and baksmali are ready. Apktool rebuilding is not yet supported</string>
   <string name="linux_python_tools_ready">uv and the latest stable Python are ready</string>
   <string name="linux_python_tools_summary_debian">Install the latest stable uv; uv downloads and manages Python versions and project environments as needed</string>
   <string name="linux_python_tools_ready_debian">uv and the latest stable Python are ready</string>

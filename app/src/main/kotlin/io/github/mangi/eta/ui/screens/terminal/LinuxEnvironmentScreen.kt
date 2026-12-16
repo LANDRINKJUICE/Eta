@@ -222,6 +222,39 @@ internal fun LinuxEnvironmentScreen(
         mutableStateOf(apkAnalysisInstaller.isReady())
     }
     var apkAnalysisProgress by remember { mutableStateOf<ApkAnalysisInstallProgress?>(null) }
+    // 已安装工具的实际版本：从现场读（目录名/package.json/状态文件），不是代码里的 pin。
+    var toolVersions by remember(selectedDistribution, backend) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(selectedDistribution, backend, profileReady, apkAnalysisReady) {
+        val rootfs = LinuxEnvironmentPaths.rootfsDir(appContext, selectedDistribution, backend)
+        toolVersions = withContext(Dispatchers.IO) { LinuxToolVersions.read(rootfs) }
+    }
+
+    fun versionedReadySummary(target: InstallTarget): String? = when (target) {
+        InstallTarget.PYTHON -> {
+            val python = toolVersions["python"]
+            val uv = toolVersions["uv"]
+            if (python != null && uv != null) context.getString(R.string.linux_python_tools_ready_versioned, python, uv) else null
+        }
+        InstallTarget.NODE -> toolVersions["node"]?.let {
+            context.getString(R.string.linux_node_tools_ready_versioned, it)
+        }
+        InstallTarget.SSH -> toolVersions["ssh"]?.let {
+            context.getString(R.string.linux_ssh_tools_ready_versioned, it)
+        }
+        InstallTarget.MAGPIE -> toolVersions["magpie"]?.let {
+            context.getString(R.string.linux_magpie_gateway_ready_versioned, it)
+        }
+        InstallTarget.DSH -> {
+            val dsh = toolVersions["dsh"]
+            val pnpm = toolVersions["pnpm"]
+            if (dsh != null && pnpm != null) context.getString(R.string.linux_dsh_tools_ready_versioned, dsh, pnpm) else null
+        }
+        InstallTarget.OPENCODE -> toolVersions["opencode"]?.let {
+            context.getString(R.string.linux_opencode_tools_ready_versioned, it)
+        }
+        else -> null
+    }
+
     val selectedBaseReady = when (selectedDistribution) {
         LinuxDistribution.ALPINE -> status.state != AlpineEnvironmentState.NOT_INSTALLED
         LinuxDistribution.DEBIAN -> debianStatus.state != DebianEnvironmentState.NOT_INSTALLED
@@ -437,7 +470,7 @@ internal fun LinuxEnvironmentScreen(
                         val rowSummary = if (busyTarget == profileUi.target) {
                             profileProgressSummary ?: stringResource(summaryRes)
                         } else if (ready) {
-                            stringResource(readyRes)
+                            versionedReadySummary(profileUi.target) ?: stringResource(readyRes)
                         } else {
                             stringResource(summaryRes)
                         }
@@ -544,7 +577,8 @@ internal fun LinuxEnvironmentScreen(
                     }
 
                     val apkSummary = apkAnalysisProgress?.summary(context) ?: if (apkAnalysisReady) {
-                        context.getString(R.string.linux_apk_tools_ready)
+                        toolVersions["apk"]?.let { context.getString(R.string.linux_apk_tools_ready_versioned, it) }
+                            ?: context.getString(R.string.linux_apk_tools_ready)
                     } else {
                         context.getString(R.string.linux_apk_tools_summary)
                     }
