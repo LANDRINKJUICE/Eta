@@ -532,7 +532,7 @@ private fun TopBarOverflowMenu(
                 if (entry != null) {
                     EtaPopupItem(
                         text = stringResource(entry.stopLabelRes),
-                        icon = ImageVector.vectorResource(entry.iconRes),
+                        icon = MiuixIcons.Glass.Close,
                         onClick = {
                             subMenuEntry = null
                             onStopRuntime(entry)
@@ -541,6 +541,7 @@ private fun TopBarOverflowMenu(
                     if (entry == RuntimePanelEntry.OPENCODE) {
                         EtaPopupItem(
                             text = stringResource(R.string.open_code_copy_password),
+                            icon = MiuixIcons.Glass.Copy,
                             onClick = {
                                 subMenuEntry = null
                                 scope.launch {
