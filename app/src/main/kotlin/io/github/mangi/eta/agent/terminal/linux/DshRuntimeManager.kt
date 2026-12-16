@@ -169,22 +169,20 @@ internal class DshRuntimeManager(
     suspend fun start(): String? = mutex.withLock { startLocked() }
 
     private suspend fun startLocked(): String? {
+        // 旧版本的入口插件会绕开 dsh 自带鉴权：发现残留就清掉，并让正在跑的实例重启一次，
+        // 否则新规则在旧进程里不生效。
+        val pluginRemoved = removePanelPlugin()
         // supervisor.list() 要读记录文件，不能在主线程上做。
         val active = withContext(Dispatchers.IO) { runningTask() }
         active?.let { task ->
-            withContext(Dispatchers.IO) { readUrl(task.id) }?.let { return it }
-            // 日志里拿不到地址，说明这条实例已经不可用；先停再重拉。
+            if (!pluginRemoved) {
+                withContext(Dispatchers.IO) { readUrl(task.id) }?.let { return it }
+            }
+            // 日志里拿不到地址，或刚清了插件需要重启：先停再重拉。
             // 同样区分"还有进程"和"扫尾校验本身失败"：环境异常不该挡住重新启动。
             if (!stopLocked() && running()) return null
         }
-        // profile 已存在就先补齐面板插件；不存在说明 dsh 还没首启过，交给下面补装。
-        ensurePanelPlugin()
-        var url = launchOnce()
-        // 首启会生成 profile，插件只能在那之后装；而插件要重启一次才会被 dsh 加载。
-        if (url != null && ensurePanelPlugin()) {
-            if (stopLocked()) url = launchOnce() ?: url
-        }
-        return url
+        return launchOnce()
     }
 
     /**
@@ -426,27 +424,32 @@ internal class DshRuntimeManager(
     }
 
     /**
-     * 确保面板入口插件已就位，并把它登记进 profile 清单。
+     * 清掉旧版装进 dsh 的「面板入口插件」（它绕开了 dsh 自带 token 鉴权）。
      *
-     * 全部判断与写入都在 Linux 环境里做：`/root` 权限是 700，App 进程进不去，
-     * 在这里用 File API 探测只会得到「不存在」（这正是插件一直没被装上的原因）。
-     *
-     * 只在插件层需要重启时才返回 true，即这次才第一次挂进 `dsh.profile.bundles`。
-     * 只是补 `dependencies` 不需要重启：插件列表是每次现读清单算出来的。
+     * 判断与写入都在 Linux 环境里做：`/root` 权限是 700，App 进程进不去。
+     * 返回 true 表示这次确实清掉了东西——旧插件已经加载在 dsh 进程里，
+     * 必须重启一次才会失效。
      */
-    private suspend fun ensurePanelPlugin(): Boolean = withContext(Dispatchers.IO) {
-        val result = InstallerShellRunner.run(
-            command = DshPanelPlugin.installScript(),
+    private suspend fun removePanelPlugin(): Boolean = withContext(Dispatchers.IO) {
+        val present = InstallerShellRunner.run(
+            command = DshPanelPlugin.presenceScript(),
             timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
-        val added = result.output.contains(DshPanelPlugin.NEW_LAYER_MARK)
-        AndroidAgentLogger.info(
-            "Dsh action=install-panel-plugin outcome=${if (result.exitCode == 0) "succeeded" else "failed"} " +
-                "exitCode=${result.exitCode} newLayer=$added",
+        if (!present.output.contains("PRESENT")) return@withContext false
+        val result = InstallerShellRunner.run(
+            command = DshPanelPlugin.removeScript(),
+            timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
+            environment = environment(),
+            linuxRootfsPath = rootfsPath(),
         )
-        result.exitCode == 0 && added
+        val removed = result.exitCode == 0 && result.output.contains(DshPanelPlugin.REMOVED_MARK)
+        AndroidAgentLogger.info(
+            "Dsh action=remove-panel-plugin outcome=${if (removed) "succeeded" else "failed"} " +
+                "exitCode=${result.exitCode}",
+        )
+        removed
     }
 
     /**

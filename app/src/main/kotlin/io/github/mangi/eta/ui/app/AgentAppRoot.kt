@@ -2,7 +2,6 @@ package io.github.mangi.eta.ui.app
 
 import android.Manifest
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -487,13 +486,8 @@ fun AgentAppRoot(
                     val ready = magpieManager.start()
                     magpieRunning = ready || magpieManager.running() || magpieManager.reachable()
                     if (ready) {
-                        try {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(magpieManager.panelUrl())),
-                            )
-                        } catch (_: ActivityNotFoundException) {
-                            Toast.makeText(context, R.string.provider_i18n_no_browser, Toast.LENGTH_SHORT).show()
-                        }
+                        // 带 ?k= 的完整链接交给壳子；没装壳子则回落浏览器。
+                        PanelLauncher.openMagpie(context, magpieManager.panelUrl())
                     } else {
                         // 启动失败：重新确认安装状态，避免菜单停留在过期判断上。
                         refreshMagpieState()
@@ -524,11 +518,8 @@ fun AgentAppRoot(
                     val url = dshManager.start()
                     dshRunning = url != null || dshManager.running()
                     if (url != null) {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        } catch (_: ActivityNotFoundException) {
-                            Toast.makeText(context, R.string.provider_i18n_no_browser, Toast.LENGTH_SHORT).show()
-                        }
+                        // dsh 启动日志里的 ?token= 链接直接交给壳子，第一次打开即完成登录。
+                        PanelLauncher.openDash(context, url)
                     } else {
                         // 启动失败：重新确认安装状态，避免菜单停留在过期判断上。
                         refreshDshState()
@@ -569,11 +560,8 @@ fun AgentAppRoot(
                     val url = openCodeManager.openPanel()
                     openCodeRunning = url != null || openCodeManager.running()
                     if (url != null) {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        } catch (_: ActivityNotFoundException) {
-                            Toast.makeText(context, R.string.provider_i18n_no_browser, Toast.LENGTH_SHORT).show()
-                        }
+                        // Opencode 的 /auth/connect/<code> 链接交给壳子，壳子不用再让用户输密码。
+                        PanelLauncher.openOpenCode(context, url)
                     } else {
                         // 启动失败：重新确认安装状态，避免菜单停留在过期判断上。
                         refreshOpenCodeState()

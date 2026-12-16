@@ -71,10 +71,7 @@ internal object LinuxPackageProfiles {
     private val DSH_INSTALL_SCRIPT =
         "npm install --global --prefix /usr/local --no-fund --no-audit " +
             "--allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,protobufjs " +
-            "@deepseek-ai/dsh@0.3.0-rc.1 pnpm@11.28.5\n" +
-            // 装完程序顺手把面板入口插件装好：dsh 自己生成 profile，插件写进去并登记，
-            // 这样首次从 Eta 打开面板时一次启动就能免 token 进入，不用等第二轮重启。
-            DshPanelPlugin.installScript()
+            "@deepseek-ai/dsh@0.3.0-rc.1 pnpm@11.28.5\n"
 
     val PYTHON = LinuxPackageProfile(
         id = "python",
