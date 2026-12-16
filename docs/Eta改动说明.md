@@ -28,8 +28,9 @@
 3. 首次点击弹出运行确认；确认后不再询问
 4. 点击打开：启动 `dsh web --no-open --port 0`，用**系统默认浏览器**打开面板。
    **装完自带面板入口插件，点开免 token 直接进**，不需要手动粘贴地址
-5. 已安装时，Linux 工具页那一行出现「卸载」（二次确认）；**停止不在那一页**，
-   改为在会话页菜单项上长按（触觉反馈 → 确认框 → Toast「已停止」），三个面板统一（见 0.8.5）
+5. 已安装时，Linux 工具页那一行出现「卸载」（二次确认）；**停止不在按钮上**，
+   改为在会话页菜单项上长按（触觉反馈 → 确认框 → Toast「已停止」），三个面板统一；
+   工具行本身长按也弹菜单（「关闭 X」/「复制密码」）（见 0.8.5）
 
 明确不做：不改 dsh 源码、不在 APK 内打包 dsh、不做 WebView 面板、
 不集成 dsh 的模型 provider、不做开机自启。
@@ -568,7 +569,8 @@ glibc 版 131,421,417 字节 / sha256 `c9d41425…207b14`，musl 版 130,342,251
 
 **交互改动（三个面板统一）**：会话页溢出菜单里 Magpie / Dsh / Opencode 三项
 **点按 = 启动并打开面板，长按 = 停止**：先给一次触觉反馈，弹确认框，停完 Toast「已停止 X」。
-Linux 工具环境页随之去掉三个「停止」按钮，只保留「卸载」。
+Linux 工具环境页去掉三个「停止」按钮、去掉「已安装」灰标签，只留「卸载」；
+长按整行弹菜单（「关闭 X」、Opencode 的「复制密码」）。
 Miuix 的 `GlassPopupItem` 内部用 `selectable` 抢手势，外层长按收不到事件，
 所以新增 `EtaPopupItem`：布局与尺寸常量全部取自 `GlassPopupDefaults`，手势换成 `combinedClickable`。
 
@@ -578,10 +580,10 @@ Miuix 的 `GlassPopupItem` 内部用 `selectable` 抢手势，外层长按收不
 新增  agent/terminal/linux/OpenCodeRuntimeManager.kt   启停、面板地址、pairing、扫尾、卸载
 新增  ui/components/EtaPopupItem.kt                    支持长按的菜单项
 新增  ui/app/RuntimePanelEntry.kt                      三个面板入口的枚举（文案 + 图标）
-新增  res/drawable/ic_opencode.xml                     Opencode 单色剪影（圆角方块 + 两根竖条，evenOdd 挖空）
+新增  res/drawable/ic_opencode.xml                     Opencode 圆角纯描边图标（13.4×16.8dp）
 改动  agent/terminal/linux/PinnedLinuxToolInstaller.kt ManagedLinuxTool.OPENCODE、制品表、两种后端的落盘
 改动  agent/terminal/linux/LinuxPackageProfiles.kt     OPENCODE profile（Alpine 取不到 musl 制品）
-改动  agent/terminal/linux/AlpineEnvironmentPaths.kt   OPENCODE_TOOLS_MARKER / REVISION=1
+改动  agent/terminal/linux/AlpineEnvironmentPaths.kt   OPENCODE_TOOLS_MARKER / REVISION=3
 改动  data/datastore/SettingsDataStore.kt              opencodeFirstRunConfirmed
 改动  ui/app/AgentAppShell.kt                          菜单参数收敛成 runtimeEntries + 三个回调，接 EtaPopupItem
 改动  ui/app/AgentAppRoot.kt                           Opencode 状态与打开、长按停止、两个确认框、Toast
@@ -2261,7 +2263,7 @@ Node 26.13.1 已满足其 `engines`（`^24.22.3 || >=26.13.1`），不需要再�
 ```
 /opt/eta/opencode/<version>/opencode     真身（两种后端同一个位置）
 /usr/local/bin/opencode                  两行包装脚本（真文件，不是软链）
-/.eta-opencode-tools-ready               完成标记：profile=2 / version=<ver>
+/.eta-opencode-tools-ready               完成标记：profile=3 / version=<ver>
 ```
 
 标记只认普通文件，`installed()` 不去 `exists()` 包装脚本——SELinux 下 app 解不开 app_data_file 软链。
@@ -2269,11 +2271,15 @@ Node 26.13.1 已满足其 `engines`（`^24.22.3 || >=26.13.1`），不需要再�
 ### 0.8.3 启动与面板
 
 ```
-HOME=/root ETA_OPENCODE_INSTANCE=<uuid> exec /usr/local/bin/opencode serve --hostname 127.0.0.1 --port 0
+HOME=/root ETA_OPENCODE_INSTANCE=<uuid> OPENCODE_SERVER_PASSWORD=<固定密码> \
+  exec /usr/local/bin/opencode serve --hostname 127.0.0.1 --port 4096
 ```
 
-- 行为保持上游默认：不注入 `OPENCODE_SERVER_PASSWORD`，它自己打随机密码，Eta 从日志读。
-- 地址与密码都从**本次任务的日志**里取，App 重启后仍能复用同一实例，不重启正在用的面板。
+- **端口与密码固定**：session token 由密码签名（`rotating the password revokes every session`），
+  密码一换所有登录态作废；Web UI 的登录态在 localStorage 里按 origin 分区，端口一变就是另一个站点。
+  所以 `--port 4096` 固定、`OPENCODE_SERVER_PASSWORD`（32 字节 base64url，首次生成存 DataStore）注入不变。
+- 地址从**本次任务的日志**里取（`server listening on …`），按实例标记缓存；App 重启后仍能复用同一实例。
+  固定端口被占用时退回随机端口重试一次并留 `port-busy` 日志。
 - 免登录：`POST /api/pair`（Basic `opencode:<密码>`）→ code → 浏览器开
   `/auth/connect/<code>` → 302 到 `/#pair=<code>` → 网页换 token。code 单次、5 分钟，
   所以每次点开都现换，不复用旧 URL。
@@ -2285,10 +2291,16 @@ HOME=/root ETA_OPENCODE_INSTANCE=<uuid> exec /usr/local/bin/opencode serve --hos
 按命令行第一个参数再扫一遍（覆盖用户自己起的实例）→ 再扫一遍回读，输出为空才算干净。
 扫尾脚本排除自身与 `$$`，只认可执行路径，不按关键字模糊匹配。
 
-卸载：停不干净不动文件；删 9 条绝对路径（程序根、包装脚本、`/root/.opencode`、四类 XDG 目录、标记），
+卸载：停不干净不动文件；逐条绝对路径（程序根、包装脚本、`/root/.opencode`、四类 XDG 目录、
+`/root/.local/share/opencode-workbuddy-auth`、`/tmp/opencode`、标记），另按前缀清 `/tmp/opencode-pty-*`；
 删完逐条回读。自更新保持上游默认，它可能把程序换到别的版本目录，所以按**整个程序根**删。
+真机核对：opencode 还起了一个 `opencode-pty` 守护进程（在 `/root/.cache/opencode/bin/` 下），
+环境里有 `ETA_OPENCODE_INSTANCE` 标记 → 停止扫尾的标记段能收；路径段也补了 `/root/.cache/opencode/bin/*`。
+Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen.json` 等）是 Magpie 的，不删。
 
 ### 0.8.5 交互
 
-三个面板（Magpie / Dsh / Opencode）统一：**点按 = 启动并打开，长按 = 停止**。
-长按先触觉反馈，再弹确认，停完 Toast「已停止 X」；Linux 工具页只留卸载。
+- 会话页溢出菜单：三个面板（Magpie / Dsh / Opencode）统一——**点按 = 启动并打开，长按 = 停止**；
+  运行中用行尾绿色呼吸灯表示（`StatusSuccess #34A853`，6dp，1.8s 往返）；未运行即普通单行项。
+- Linux 工具环境页：已安装只留「卸载」（「已安装」灰标签已去掉）；**长按整行弹菜单**——
+  「关闭 X」（按运行状态启用），Opencode 多一项「复制密码」（给 WebView 壳首次设置）。

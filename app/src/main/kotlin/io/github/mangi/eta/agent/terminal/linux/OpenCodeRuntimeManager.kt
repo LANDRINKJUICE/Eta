@@ -400,7 +400,7 @@ internal class OpenCodeRuntimeManager(
               [ -r "${'$'}p/cmdline" ] || continue
               first=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 1p)
               case "${'$'}first" in
-                /usr/local/bin/opencode|$PROGRAM_ROOT/*/opencode|opencode)
+                /usr/local/bin/opencode|$PROGRAM_ROOT/*/opencode|/root/.cache/opencode/bin/*|opencode)
                   pid=${'$'}{p#/proc/}
                   [ "${'$'}pid" = "${'$'}${'$'}" ] && continue
                   [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
@@ -438,7 +438,7 @@ internal class OpenCodeRuntimeManager(
               [ -r "${'$'}p/cmdline" ] || continue
               first=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 1p)
               case "${'$'}first" in
-                /usr/local/bin/opencode|$PROGRAM_ROOT/*/opencode|opencode)
+                /usr/local/bin/opencode|$PROGRAM_ROOT/*/opencode|/root/.cache/opencode/bin/*|opencode)
                   [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
                   echo "ETA_OPENCODE_LEFT:${'$'}{p#/proc/}"
                   ;;
@@ -504,11 +504,16 @@ internal class OpenCodeRuntimeManager(
             "/root/.local/share/opencode",
             "/root/.cache/opencode",
             "/root/.local/state/opencode",
+            // 插件自己的数据：实测 workbuddy 插件在 XDG 数据目录旁建了 opencode-workbuddy-auth
+            // （state.json 是它的登录态），真机文件系统上核对出来的，别漏。
+            "/root/.local/share/opencode-workbuddy-auth",
             // 它把 os.tmpdir()/opencode 当临时根；里面是运行时 socket 与临时文件。
             "/tmp/opencode",
             "/${LinuxPackageProfiles.OPENCODE.markerName}",
         )
-        val command = "rm -rf " + paths.joinToString(" ") { shellQuote(it) }
+        // `/tmp/opencode-pty-<n>` 按实例编号命名，写不死，单独用前缀清。
+        val command = "rm -rf " + paths.joinToString(" ") { shellQuote(it) } +
+            " /tmp/opencode-pty-*"
         val result = InstallerShellRunner.run(
             command = command,
             timeoutSeconds = UNINSTALL_TIMEOUT_SECONDS,
@@ -521,7 +526,8 @@ internal class OpenCodeRuntimeManager(
         } else {
             InstallerShellRunner.run(
                 command = "for f in " + paths.joinToString(" ") { shellQuote(it) } +
-                    "; do { [ -e \"${'$'}f\" ] || [ -L \"${'$'}f\" ]; } && echo \"${'$'}f\"; done; exit 0",
+                    "; do { [ -e \"${'$'}f\" ] || [ -L \"${'$'}f\" ]; } && echo \"${'$'}f\"; done; " +
+                    "for d in /tmp/opencode-pty-*; do [ -e \"${'$'}d\" ] && echo \"${'$'}d\"; done; exit 0",
                 timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
                 environment = environment(),
                 linuxRootfsPath = rootfsPath(),
