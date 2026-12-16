@@ -3,6 +3,9 @@ package io.github.mangi.eta.ui.app
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -237,6 +240,8 @@ fun AgentAppRoot(
     var magpieRunning by remember { mutableStateOf(false) }
     var dshRunning by remember { mutableStateOf(false) }
     var openCodeRunning by remember { mutableStateOf(false) }
+    // 长按菜单项弹出的工具菜单（与 Linux 工具环境页同一套）：关闭 X / 复制密码。
+    var runtimeMenuTarget by remember { mutableStateOf<RuntimePanelEntry?>(null) }
     // 长按菜单项要停止的那个程序；确认后才会真的停。
     var runtimeStopTarget by remember { mutableStateOf<RuntimePanelEntry?>(null) }
     var runtimeStopping by remember { mutableStateOf(false) }
@@ -705,7 +710,7 @@ fun AgentAppRoot(
                         }
                 }
             },
-            onStopRuntime = { entry -> runtimeStopTarget = entry },
+            onStopRuntime = { entry -> runtimeMenuTarget = entry },
             onRefreshRuntimeEntries = {
                 if (!magpieBusy && !dshBusy && !openCodeBusy) {
                     uiScope.launch { refreshRuntimeEntries() }
@@ -1577,6 +1582,51 @@ fun AgentAppRoot(
                 openOpenCode()
             },
         )
+    }
+
+    // 长按菜单项弹出的工具菜单：与 Linux 工具环境页同一套（关闭 X / 复制密码）。
+    val runtimeMenuLabel = runtimeMenuTarget?.let { stringResource(it.labelRes) }.orEmpty()
+    GlassDialog(
+        show = runtimeMenuTarget != null,
+        backdrop = sceneBackdrop,
+        title = runtimeMenuLabel,
+        onDismissRequest = { runtimeMenuTarget = null },
+    ) {
+        Column {
+            GlassDialogButton(
+                onClick = {
+                    runtimeStopTarget = runtimeMenuTarget
+                    runtimeMenuTarget = null
+                },
+                role = GlassDialogButtonRole.Destructive,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.linux_tool_stop, runtimeMenuLabel),
+                    style = MiuixTheme.textStyles.button,
+                )
+            }
+            if (runtimeMenuTarget == RuntimePanelEntry.OPENCODE) {
+                GlassDialogButton(
+                    onClick = {
+                        runtimeMenuTarget = null
+                        uiScope.launch {
+                            val password = SettingsDataStore.openCodeServerPassword()
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("opencode", password))
+                            Toast.makeText(context, R.string.open_code_password_copied, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    role = GlassDialogButtonRole.Normal,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.open_code_copy_password),
+                        style = MiuixTheme.textStyles.button,
+                    )
+                }
+            }
+        }
     }
 
     // 长按菜单项触发的停止确认：确认后才真的停，停完用 Toast 回报结果。
