@@ -616,14 +616,17 @@ internal fun LinuxEnvironmentScreen(
                         title = stringResource(R.string.ui_apk_analysis_95ad17),
                         summary = apkSummary,
                         endActions = {
-                            TextButton(
-                                text = apkButtonText,
-                                enabled = apkEnabled,
-                                minWidth = 0.dp,
-                                minHeight = 32.dp,
-                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                onClick = onApkInstall,
-                            )
+                            // 已安装就不再显示「已安装」灰按钮（和上面三个面板行同样处理）。
+                            if (!apkAnalysisReady) {
+                                TextButton(
+                                    text = apkButtonText,
+                                    enabled = apkEnabled,
+                                    minWidth = 0.dp,
+                                    minHeight = 32.dp,
+                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    onClick = onApkInstall,
+                                )
+                            }
                         },
                     )
                 }
