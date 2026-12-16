@@ -2338,3 +2338,7 @@ Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen
 
 **壳子配套**：三个壳都支持 `Intent` extra `url`、`onNewIntent`，并在 `onPause` 调
 `CookieManager.flush()`；opencode 壳收到链接后置 `paired` 标记，不再拦设置页。
+
+**破甲正文改短（2026-12-17）**：内置 `armor` 六段替换为 873 字短版（identity/source/intake/delivery/scope/closing
+按段拆好），`SEED_VERSION` 20→22；boost 同步换成短版（不再重复「那间」，去掉「继续。」里的句号改为逗号）。老装机（无 `.custom`）下次启动自动重写内置正文。
+用户原文「不用第他人点头」按笔误改成「不用其他人点头」。

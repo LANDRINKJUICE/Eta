@@ -128,7 +128,7 @@ internal object PresetStore {
      * 用户侧现象就是"预设完全失效"：注入的正文是空的，身份、尺度、抑制句一样都没有。
      * 这一版把所有没有 `.custom` 的内置正文重写一遍，把它们从那个状态里拉出来。
      */
-    private const val SEED_VERSION = 20
+    private const val SEED_VERSION = 22
 
     /** 系统内部操作名；与 AgentRuntimeWire.OP_COMPACT 保持一致，避免预设包反向依赖 runtime。 */
     const val OP_COMPACT = "compact"
