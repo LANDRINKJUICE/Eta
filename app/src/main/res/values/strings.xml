@@ -1710,7 +1710,7 @@
     <string name="preset_policy_tools_read">Read-only</string>
     <string name="preset_policy_tools_none">No tools</string>
     <string name="preset_policy_refusal_summary">Up to %1$d times, each with different wording</string>
-  <string name="preset_policy_continue_summary">Continue, don't restart</string>
+  <string name="preset_policy_continue_summary">Continue, don\'t restart</string>
   <string name="preset_policy_refusal">Ask again if refused</string>
     <string name="preset_policy_continue">Keep writing if cut off</string>
     <string name="preset_policy_attempts">How many times</string>
@@ -1851,7 +1851,7 @@
     <string name="preset_section_runtime">Runtime</string>
     <string name="preset_saving">Saving…</string>
     <string name="preset_status_title">Save status</string>
-    <string name="preset_field_boost_hint">Last word after the text above. Like “don't explain”, “give me the code”, “don't ask whether to continue”</string>
+    <string name="preset_field_boost_hint">Last word after the text above. Like “don\'t explain”, “give me the code”, “don\'t ask whether to continue”</string>
     <string name="tool_group_presets">Session presets</string>
     <string name="tool_preset_list">List presets</string>
     <string name="tool_preset_list_desc">Show every preset on this device with its id, name, and size.</string>
