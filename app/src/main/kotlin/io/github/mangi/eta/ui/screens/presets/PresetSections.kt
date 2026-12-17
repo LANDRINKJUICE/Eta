@@ -1,8 +1,10 @@
 package io.github.mangi.eta.ui.screens.presets
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,8 +24,12 @@ import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.ui.model.PresetEditorUi
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -63,6 +71,138 @@ internal fun PresetMetaLine(
         style = MiuixTheme.textStyles.footnote1,
         color = if (isError) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary,
         modifier = modifier.fillMaxWidth(),
+    )
+}
+
+/**
+ * 无卡片列表的一行：左侧图标 · 标题，右侧可挂内容，整行可点。
+ *
+ * 与 Miuix 的 `BasicComponent` / `ArrowPreference` 的区别：那两个自带卡片内边距与背景，
+ * 放进 LazyColumn 就是一坨一坨的卡片；这里改成扁平行 + 分割线，
+ * 与画布上的列表布局一致（高度 54dp、图标 20dp、行间一条线）。
+ */
+@Composable
+internal fun PresetNavRow(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PresetIcon(icon, size = 20.dp)
+        Text(
+            text = title,
+            style = MiuixTheme.textStyles.body1,
+            color = MiuixTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+    }
+}
+
+/** 无卡片列表里的开关行：标题在左、开关在右，与 [PresetNavRow] 同高。 */
+@Composable
+internal fun PresetSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MiuixTheme.textStyles.body1,
+            color = MiuixTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/**
+ * 「使用预设」那一行：开关 + 一行可选说明。
+ *
+ * 说明只在"开了却没生效"时出现（绑定丢了、内容空了、没有会话），
+ * 平时这里只有标题和开关——这是画布上定下的形态。
+ */
+@Composable
+internal fun PresetEnableRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    notice: String?,
+    onResetBinding: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.preset_enable_switch),
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
+            )
+            if (onResetBinding != null) {
+                TextButton(
+                    text = stringResource(R.string.preset_binding_reset_default),
+                    onClick = onResetBinding,
+                    minWidth = 0.dp,
+                    minHeight = 32.dp,
+                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                )
+            } else {
+                Switch(checked = checked, onCheckedChange = onCheckedChange)
+            }
+        }
+        if (!notice.isNullOrBlank()) {
+            Text(
+                text = notice,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+            )
+        }
+        PresetRowDivider()
+    }
+}
+
+/** 行间一条线：左右留 16dp，与行的文字左边缘对齐。 */
+@Composable
+internal fun PresetRowDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        thickness = 0.5.dp,
+    )
+}
+
+/** 无卡片列表里的空态 / 错误行。 */
+@Composable
+internal fun PresetEmptyLine(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MiuixTheme.textStyles.body2,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 14.dp),
     )
 }
 
