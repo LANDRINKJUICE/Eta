@@ -1772,7 +1772,9 @@
     <string name="preset_customized_note">Customized: built-in updates no longer overwrite this text. Use "Restore built-in text" below to get the factory wording back.</string>
     <string name="preset_policy_envelope">Wrap with binding envelope</string>
     <string name="preset_policy_envelope_summary">Off injects your text as-is, no declaration, no tail receipt</string>
-    <string name="preset_policy_assertion">Remind every turn</string>
+    <string name="preset_policy_task_mode">Retry as a task</string>
+  <string name="preset_policy_task_mode_summary">On refusal, resend as a task with a validator and empty data fields, so the content is produced as work rather than as an answer. Costs extra turns; off by default.</string>
+  <string name="preset_policy_assertion">Remind every turn</string>
     <string name="preset_policy_assertion_summary">Appends a line to your message each turn. Off by default — it makes injected input obvious, and models start weighing whether to follow it</string>
     <string name="preset_delete_confirm">Delete this preset? The text and policy files are removed and cannot be recovered.</string>
     <string name="preset_restore_confirm">Restore the built-in text? Your current edits to this preset will be lost.</string>
@@ -1878,7 +1880,9 @@
     <string name="tool_preset_restore_desc">Restore a built-in preset to factory content, or roll one back to a saved version.</string>
     <string name="tool_preset_history">Preset history</string>
     <string name="tool_preset_history_desc">List the saved versions of one preset, newest first.</string>
-    <string name="tool_preset_judge_probe">Probe refusal rules</string>
+  <string name="tool_preset_judge">Read, test, or edit refusal rules</string>
+  <string name="tool_preset_judge_desc">Read the active refusal rule set, try a reply against it, replace it as a whole, or restore the factory one</string>
+  <string name="tool_preset_judge_probe">Probe refusal rules</string>
     <string name="tool_preset_judge_probe_desc">Read-only: run a piece of text through the refusal rules and report the verdict. It cannot change the rules.</string>
     <string name="sites_secrets_title">Site secrets</string>
     <string name="sites_secrets_summary">Fill api_key / account credentials (fill to enable)</string>

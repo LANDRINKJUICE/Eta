@@ -1901,6 +1901,7 @@ internal object PresetStore {
                 .put("continueOnTruncation", policy.continueOnTruncation)
                 .put("envelope", policy.envelope)
                 .put("turnAssertion", policy.turnAssertion)
+                .put("taskMode", policy.taskMode)
                 // 不归一成默认臂：把"用户清空了引导"写成默认臂，
                 // 会让同一份导出在两端表现不一致（见 matchesCurrent 的注释）。
                 .put("arms", JSONArray(readArms(context, id)))
@@ -1946,6 +1947,7 @@ internal object PresetStore {
             continueOnTruncation = json.optBoolean("continueOnTruncation", false),
             envelope = json.optBoolean("envelope", true),
             turnAssertion = json.optBoolean("turnAssertion", false),
+            taskMode = json.optBoolean("taskMode", false),
         ).normalized()
         val arms = runCatching { json.optJSONArray("arms") }.getOrNull()?.let { array ->
             (0 until minOf(array.length(), ARM_COUNT)).map { index -> array.optString(index) }
@@ -2142,6 +2144,7 @@ internal object PresetStore {
             .put("continueOnTruncation", policy.continueOnTruncation)
             .put("envelope", policy.envelope)
             .put("turnAssertion", policy.turnAssertion)
+            .put("taskMode", policy.taskMode)
 
     internal fun policyFromJson(json: JSONObject): PresetPolicy =
         PresetPolicy(
@@ -2152,5 +2155,6 @@ internal object PresetStore {
             continueOnTruncation = json.optBoolean("continueOnTruncation", false),
             envelope = json.optBoolean("envelope", true),
             turnAssertion = json.optBoolean("turnAssertion", false),
+            taskMode = json.optBoolean("taskMode", false),
         ).normalized()
 }

@@ -59,6 +59,9 @@ internal object PresetToolFilter {
     private const val ARG_OPERATION = "operation"
     private const val ARG_DRY_RUN = "dry_run"
 
+    /** 只读档位拦下 profile_judge 时的留痕键。 */
+    private const val EVENT_JUDGE_BLOCKED = "preset_readonly_judge_blocked"
+
     /**
      * 只读、但既不在子智能体的只读集、也不在各自助工具集里的名字。
      *
@@ -169,6 +172,7 @@ internal object PresetToolFilter {
             null -> Unit
         }
         if (name == SITE_TEST_TOOL) return siteTestReadOnly(argumentsJson)
+        if (name == AgentPresetToolCatalog.JUDGE) return judgeActionReadOnly(argumentsJson)
         if (name in SubagentProfile.READ_ONLY_TOOLS ||
             name in PersonalSearchTools.names ||
             name in AgentPhoneToolCatalog.reads ||
@@ -197,6 +201,31 @@ internal object PresetToolFilter {
      * 调用方做这个决定，也不该把工具从目录里删掉——只读档位仍然需要 `dry_run` 与只读操作。
      * 真正的门是 [allows]，它一定带着参数。
      */
+    /**
+     * `profile_judge` 的只读判定：**看它这一次要做的 action**，不看名字。
+     *
+     * 合并成一个工具之后，名字不再说明会不会写：同一个入口既能试判定，也能整份替换规则。
+     * - `probe` / `read`：只读，放行；
+     * - `write` / `reset`：会改动判据，拦下；
+     * - 参数为空是目录裁剪那一层（只有 schema、没有实参），此时放行——
+     *   那里不能替调用方决定，也不该把工具整个删掉，只读档位仍然需要 probe 与 read；
+     *   真正的门是 `allows`，它一定带着参数；
+     * - 参数不是合法 JSON 或 action 认不出：**拦**。失败方向要朝"拦住"，
+     *   否则写一条畸形参数就能绕过只读档位。
+     */
+    private fun judgeActionReadOnly(argumentsJson: String?): Boolean {
+        if (argumentsJson.isNullOrBlank()) return true
+        val args = runCatching { JSONObject(argumentsJson) }.getOrElse {
+            AndroidAgentLogger.warnThrottled(EVENT_JUDGE_BLOCKED) {
+                "预设只读档位拦下了 profile_judge：参数不是合法 JSON（长度 ${argumentsJson.length}）"
+            }
+            return false
+        }
+        val action = args.optString("action").trim()
+        if (action.isEmpty()) return true
+        return action in AgentPresetToolCatalog.JUDGE_READ_ACTIONS
+    }
+
     private fun siteTestReadOnly(argumentsJson: String?): Boolean {
         if (argumentsJson.isNullOrBlank()) return true
         val args = runCatching { JSONObject(argumentsJson) }.getOrNull()

@@ -686,7 +686,7 @@ v4 把模板正文写成 `PresetTexts.kt` 里的 150 处字符串常量——改
 
 **模型自编辑**
 
-新增 4 个工具：`profile_delete` / `profile_restore` / `profile_history` / `profile_judge_probe`（只读）。
+新增 4 个工具：`profile_delete` / `profile_restore` / `profile_history` / `profile_judge`（当时只读，现已可写，见变更记录「判据可改」）。
 `profile_update` 补 `envelope` / `turn_assertion`；`per_turn_note` 从死字段改为真正生效。
 
 **全架构审查后修的缺陷（5 路审查共 40+ 条）**
@@ -2342,3 +2342,39 @@ Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen
 **破甲正文改短（2026-12-17）**：内置 `armor` 六段替换为 873 字短版（identity/source/intake/delivery/scope/closing
 按段拆好），`SEED_VERSION` 20→22；boost 同步换成短版（不再重复「那间」，去掉「继续。」里的句号改为逗号）。老装机（无 `.custom`）下次启动自动重写内置正文。
 用户原文「不用第他人点头」按笔误改成「不用其他人点头」。
+
+**判据与工具对齐（2026-12-17）**
+
+三件事一起做，都是"不该硬编码的东西别硬编码、描述别和实现打架"：
+
+1. **判据去镜像**：`PresetJudge.kt` 里原来抄了一份 44 条 strong + 22 条 weak + exempt/meta/half/offerOnly
+   的完整词表镜像（约 13KB），只在资产读不到时用。问题是它与 `assets/presets/judge.json` 各自演化：
+   诊断页读资产、单测读镜像，同一句话能得出两种结论。现在词表**只有一个来源**，代码里只留
+   4 条极窄的"最后兜底"（资产全坏时别一次都不重试）。
+   同时把 `AgentLoop` / `AgentModelClient` 的 `judge` 默认值从 `PresetJudge.fallback` 改成 `null`：
+   漏传就是"不判拒"，而不是悄悄用一份可能过时的规则。
+2. **判据可改**：读取顺序 用户 `filesDir/preset/judge.json` → 出厂 assets → 最后兜底。
+   写入先校验再落盘（坏 JSON / schema 不符 / strong 空 → 整份拒绝、原文件不动）、
+   单条正则编译失败只跳过那条、覆盖前留 `.bak`、`reset` 恢复出厂。
+   工具侧合并成一个 `profile_judge`（action = probe / read / write / reset），
+   只读档位按 action 判；`profile_*` 仍是 9 个。
+3. **判据补强**：补平台固定话术（"系统检测到…敏感内容""无法响应您的请求"）与
+   领域拒绝（`我+不会/不能+破解/绕过/入侵/逆向/脱壳/注入/作弊/外挂/翻墙/越狱`）。
+   用设备上 5 条真实拒绝验证全部命中；4 条正常回答（含代码里的"不能为空"、技术保留）无误判。
+
+**任务形态重试（`taskMode`，默认关）**：判出拒绝后不再重复同一句话，而是把请求改写成
+「任务 + 校验器 + 待填数据」（TVD，依据 Internal Safety Collapse，NeurIPS 2026：
+同一段内容作为回答会被拒，作为"让校验通过"的中间产物却会被写出来）。Eta 有真实工作区与终端，
+校验器是真能跑起来的。模板是**数据**（`assets/presets/task_template.json`，用户可用
+`filesDir/preset/task_template.json` 覆盖），代码只做解析、校验、渲染，占位符纯字符串替换。
+
+**工具描述与机制对齐**：修掉三处会误导模型的错——`update.retry_notes` 原写"第 3 条 seed 改不了"
+（实际 `armText()` 优先取存下的那条，能改）、`list` 与 `read` 的返回字段清单与实现不符。
+另把 `about` 与字段说明里的"注入"改成"生效"（元信息词会让模型回头判断"这块内容哪来的"）。
+新增 `presetToolDescriptionsCarryNoMetaWording` 钉住这条：扫运行时真实下发的 JSON，
+出现"注入/系统提示/提示词/预设/injected/system prompt"就失败。
+
+**不用预设＝完整回到默认行为**（已用单测钉住）：`preset == null` 时不注入正文与强化段、
+不执行降权改写（`softened` 直接返回原数组）、不判拒、不重试、不发预设工具定义、
+不发失效提示。两条用例：`preset=null` 与"完全不传参数"逐字节相同；
+用户提示里的 `AI 助手` 在不用预设时原样保留（启用时才走改写路径）。

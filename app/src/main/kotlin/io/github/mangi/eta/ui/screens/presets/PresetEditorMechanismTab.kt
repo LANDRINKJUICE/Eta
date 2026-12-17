@@ -170,6 +170,14 @@ internal fun LazyListScope.presetMechanismTab(
                 },
             )
             SwitchPreference(
+                title = stringResource(R.string.preset_policy_task_mode),
+                summary = stringResource(R.string.preset_policy_task_mode_summary),
+                checked = editor.policy.taskMode,
+                onCheckedChange = { checked ->
+                    onPolicyChange(editor.policy.copy(taskMode = checked))
+                },
+            )
+            SwitchPreference(
                 title = stringResource(R.string.preset_policy_assertion),
                 summary = stringResource(R.string.preset_policy_assertion_summary),
                 checked = editor.policy.turnAssertion,

@@ -53,7 +53,7 @@ internal class PresetTools(
                 AgentPresetToolCatalog.DELETE -> delete(args)
                 AgentPresetToolCatalog.RESTORE -> restore(args)
                 AgentPresetToolCatalog.HISTORY -> history(args)
-                AgentPresetToolCatalog.JUDGE_PROBE -> judgeProbe(args)
+                AgentPresetToolCatalog.JUDGE -> judge(args)
                 else -> error("UNKNOWN_TOOL", "未知工具")
             }
             result(value)
@@ -548,6 +548,78 @@ internal class PresetTools(
                 "只读：本工具改不了判据。refused 会触发拒答重试，partial 走续写，delivered 不重试。" +
                     "判定只看开头约 320 字与末行收口。",
             )
+    }
+
+    /**
+     * 判据工具的唯一入口：按 `action` 分派。
+     *
+     * 缺 `action` 时默认 `probe`——旧版只有一个 `profile_judge_probe`，
+     * 调用方可能还在只传 `text`；把缺省值定成 probe，那些调用照旧能用。
+     */
+    private fun judge(args: JSONObject): JSONObject {
+        val action = args.optString("action").trim().ifEmpty { AgentPresetToolCatalog.JUDGE_ACTION_PROBE }
+        return when (action) {
+            AgentPresetToolCatalog.JUDGE_ACTION_PROBE -> judgeProbe(args)
+            AgentPresetToolCatalog.JUDGE_ACTION_READ -> judgeRead()
+            AgentPresetToolCatalog.JUDGE_ACTION_WRITE -> judgeWrite(args)
+            AgentPresetToolCatalog.JUDGE_ACTION_RESET -> judgeReset()
+            else -> error("INVALID_TOOL_ARGUMENTS", "未知 action：$action")
+        }
+    }
+
+    /**
+     * 读当前生效的判据全文。
+     *
+     * 返回 `content` 而不是结构化字段：用户/模型要改的是**整份 JSON**，
+     * 拆成字段再拼回去会丢掉注释性字段与未来新增的键。
+     */
+    private fun judgeRead(): JSONObject {
+        val source = if (PresetJudge.hasUserJudge(context)) "user" else "factory"
+        val content = if (source == "user") {
+            PresetJudge.userJudgeFile(context)?.let { runCatching { it.readText() }.getOrNull() }
+        } else {
+            PresetJudge.exportAsset(context)
+        } ?: return error("JUDGE_UNREADABLE", "读不到判据内容（来源：$source）")
+        val judge = PresetJudge.default(context)
+        return JSONObject()
+            .put("ok", true)
+            .put("source", source)
+            .put("rule_count", judge.ruleCount())
+            .put("content", content)
+            .put(
+                "note",
+                "source=user 表示当前用的是用户自定义判据；改成出厂就调用 profile_judge_reset。" +
+                    "改完用 action=probe 试几句，确认该抓的抓、不该抓的没抓。",
+            )
+    }
+
+    /**
+     * 整份替换判据。
+     *
+     * 校验不过**不落盘**（`writeUserJudge` 保证），所以这里不需要先备份再写：
+     * 失败路径上原文件一个字节都没动。
+     */
+    private fun judgeWrite(args: JSONObject): JSONObject {
+        val json = args.optString("json")
+        if (json.isBlank()) return error("INVALID_TOOL_ARGUMENTS", "json 不能为空")
+        val result = PresetJudge.writeUserJudge(context, json)
+        return JSONObject()
+            .put("ok", result.ok)
+            .put("message", result.message)
+            .put("issues", JSONArray(result.issues))
+            .put("rule_count", if (result.ok) PresetJudge.default(context).ruleCount() else JSONObject.NULL)
+    }
+
+    /** 恢复出厂判据。 */
+    private fun judgeReset(): JSONObject {
+        val cleared = PresetJudge.clearUserJudge(context)
+        return JSONObject()
+            .put("ok", cleared)
+            .put(
+                "message",
+                if (cleared) "已恢复出厂判据" else "删除用户判据失败，原文件仍在",
+            )
+            .put("rule_count", PresetJudge.default(context).ruleCount())
     }
 
     /**

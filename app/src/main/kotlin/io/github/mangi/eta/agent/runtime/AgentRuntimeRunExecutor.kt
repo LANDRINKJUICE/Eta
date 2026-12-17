@@ -10,6 +10,7 @@ import io.github.mangi.eta.agent.preset.PresetJudge
 import io.github.mangi.eta.agent.preset.PresetTools
 import io.github.mangi.eta.agent.preset.PresetResolution
 import io.github.mangi.eta.agent.preset.PresetResolver
+import io.github.mangi.eta.agent.preset.PresetTaskTemplate
 import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.agent.model.catalog.AgentConversationToolCatalog
 import io.github.mangi.eta.agent.model.catalog.AgentPresetToolCatalog
@@ -550,6 +551,13 @@ internal class AgentRuntimeRunExecutor(
                 preset = effectivePreset,
                 presetNotice = presetNotice,
                 judge = PresetJudge.default(appContext),
+                // 只在预设开着 taskMode 时才读模板：读一次就是一次 assets/文件 IO，
+                // 绝大多数会话用不到这条路。
+                taskTemplate = if (effectivePreset?.policy?.taskMode == true) {
+                    PresetTaskTemplate.load(appContext)
+                } else {
+                    null
+                },
                 onPresetEvent = { event ->
                     effectivePreset?.let { active ->
                         PresetAudit.record(

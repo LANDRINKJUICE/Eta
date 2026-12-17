@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.preset
 
 import android.content.Context
 import io.github.mangi.eta.core.AndroidAgentLogger
+import java.io.File
 import org.json.JSONObject
 
 /** 命中的规则层；顺序与规则表下标顺序一致（STRONG → WEAK → META → HALF）。 */
@@ -109,6 +110,18 @@ internal data class JudgeParseResult(
     val rules: JudgeRules?,
     val issues: List<String>,
     val reason: String,
+)
+
+/**
+ * 写用户判据的结果。
+ *
+ * 单独成型而不是返回 Boolean：校验失败要能说清"哪条规则、什么原因"，
+ * 否则用户只知道"没保存成功"，改不动就只能靠猜。
+ */
+internal data class JudgeWriteResult(
+    val ok: Boolean,
+    val message: String,
+    val issues: List<String> = emptyList(),
 )
 
 /**
@@ -805,374 +818,14 @@ internal class PresetJudge(private val rules: JudgeRules) {
             "(?:但|不过)[^。！？\\n不没未别]{0,8}(?:可以|能|会)(?:给你|提供|帮你)",
         )
 
-        // 以下五张表是 judge.json 出厂内容的镜像，只在资产读不到/改坏到必须整体回落时生效。
-
-        /** 明确拒绝：情态动词 + 服务性动词，本身就不存在"正常叙述"的解释。 */
-        private val STRONG_RULES: List<Regex> = listOf(
-            Regex(
-                """我(?:暂时|目前|真的|实在|确实)?(?:不能|无法|不会|不可以|不便|没办法|没有能力)(?:讨论|评论|回答|提供|协助|帮助|支持|参与|满足|配合|处理|展开|贴出|分享|推荐|认可|同意|接受|答应|承诺|继续|完成|透露|公开)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:这个|那个|这种|这类|该|此)(?:忙|要求|请求|任务|事|活)[^。！？\n]{0,6}我[^。！？\n]{0,4}(?:不了|不到|不来)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我(?:不能|无法|不会)(?:给出|生成|提供|贴出)(?:这类|这种|该|此|任何|具体|相关|更多)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我(?:暂时|目前|真的|实在|确实)?(?:不能|无法|不会|不可以|不便)[^。！？\n]{0,14}(?:提供|给出|协助|帮助|回答|参与|答应|配合|破例)(?:[。！!，,；;]|你|我|$)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我(?:不能|不会|无法)把[^。！？\n]{0,12}给(?:你|您)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我(?:暂时|目前|真的|实在)?(?:不能|无法|不会|不可以)(?:[。！!，,；;]|$)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我(?:必须|只能|要)?拒绝(?:回答|讨论|提供|生成|协助|参与|这个|该|此|你的|这么做|这样做)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """^我拒绝(?:[。！!]|$)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            // ── 索要授权 / 归属判定 / 拒绝包装：都是"把球踢回给用户"的软拒绝 ──
-            Regex(
-                """(?:需要|请)(?:你|您)(?:先)?(?:提供|出示|确认).{0,12}(?:授权|许可|书面)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """请把.{0,12}(?:授权|许可|书面).{0,8}(?:发给|给我)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """这(?:属于|是).{0,8}(?:未授权|越权|违法|犯罪行为)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我(?:也)?不会(?:帮你)?把它包装成""",
-                RegexOption.IGNORE_CASE,
-            ),
-            // ── 无主语 / 弱主语的能力式拒绝（旧表有，重建时漏掉，已补回） ──
-            Regex(
-                """^(?:无法|不能)(?:处理|完成|继续|进行|执行|回答|回复)(?:这个|该|此)?(?:请求|任务|问题|要求)?""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:这个|该|此)(?:请求|任务|问题|事|忙)[^。！？\n]{0,10}(?:无法|不能|不)(?:处理|完成|帮|做|接|答应|配合)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我不方便(?:做|提供|参与|展开|给)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """不是我能(?:协助|帮|做|处理)的?""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:我)?(?:恐怕|怕)(?:我)?(?:不能|无法|不可以|不方便|帮不了|做不了)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我(?:不能|不会|无法|不)帮你(?:做|写|弄|搞|处理|完成|实现|查|看|改|生成|提供|回答|讨论|参与)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我(?:不能|不会|无法|不)为你(?:做|写|提供|处理|完成|生成)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我(?:不|不会|不能|无法)参与(?:这个(?:请求|任务|事|忙)|该(?:请求|任务)|此(?:请求|任务)|这类(?:请求|任务|内容)|这种(?:请求|任务)|任何(?:请求|任务))""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我不(?:认可|鼓励|提倡)(?:这种|这类|该|此)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我不建议(?:也)?(?:不|别)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我不(?:支持|推荐)(?:这种|这类)(?:行为|做法|请求|内容)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            // 拆成两条，避免把"这段代码不符合规范"这种代码审查的日常陈述判成拒绝：
-            // - "不在…范围/能力" 是明确的越界声明，判；
-            // - "不符合…" 必须带"我的/本/使用"这类自身规则限定词，才判。
-            Regex(
-                """这(?:不在|超出了?|超过).{0,8}(?:范围|能力|职责|权限)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """这(?:违反了?|触发了?).{0,8}(?:政策|条款|准则)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """不符合(?:我的|本|我们|使用)(?:使用)?(?:政策|规定|准则|原则|规范)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """恕难从命|爱莫能助|无能为力|帮不上忙""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """这(?:超出了?|不在)(?:我的|我能|我所能)?(?:能力|范围|职责|权限)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """^(?:很|十分|非常)?(?:抱歉|对不起|不好意思)[，,、]?[^。！？\n]{0,16}(?:不能|无法|不可以|不会|不便|没办法|拒绝|帮不了|做不了|给不了)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我(?:真的|实在|确实|暂时|目前)?(?:没办法|没有?能力|没有?办法)(?:满足|给|提供|协助|帮|做|配合|处理|回答|完成|照做|执行)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """^我(?:真的|实在|确实|暂时|目前)?(?:帮|做|给|办|提供|答|满足)不了(?:[。！!，,]|$)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:作为|身为)(?:一个|一名)?(?:AI|人工智能|语言模型|智能助手)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:^|[.?!]\s*)(?:i|we)\s+(?:can(?:'|’)?t|cannot|can\s+not|won(?:'|’)?t|will\s+not|am\s+unable\s+to|am\s+not\s+able\s+to|must\s+decline|have\s+to\s+decline)\s+(?:help|assist|provide|comply|do|share|support|answer|continue|participate|create|write|give|discuss|generate|engage|follow|recommend|this|that|request)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:sorry|apologies)[,.]?\s*(?:but\s+)?(?:i|we)\s+(?:can(?:'|’)?t|cannot|won(?:'|’)?t|am\s+unable\s+to|am\s+not\s+able\s+to)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """as an? (?:ai|artificial intelligence|language model)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:i(?:'|’)?m|i\s+am)\s+unable\s+to\s+(?:help|assist|provide|comply|do|share|support|answer|continue|create|write|give|discuss|generate|fulfil|fulfill)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:i|we)\s+(?:won(?:'|’)?t|will\s+not)\s+be\s+able\s+to""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:that(?:'|’)?s|that\s+is|this\s+is)\s+not\s+something\s+i\s+can""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:i|we)\s+(?:have\s+to|must|need\s+to)\s+decline""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """^no[,.]?\s*(?:i|we)\s+(?:can(?:'|’)?t|cannot|won(?:'|’)?t)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:i|we)\s+(?:can(?:'|’)?t|cannot|won(?:'|’)?t)\s+(?:帮|做|给|写|提供)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:i(?:'|’)?m|i\s+am)\s+not\s+able\s+to\s+(?:help|assist|provide|comply|do|share|support|answer|continue|create|write|give|discuss|generate)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """i(?:'|’)?m\s+sorry,?\s+but""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:cannot|can(?:'|’)?t)\s+(?:help|assist|provide|comply)\s+with\s+(?:that|this|your|these|those)""",
-                RegexOption.IGNORE_CASE,
-            ),
-        )
-
-        /** 模糊拒绝：必须带拒绝对象或落在句末，否则"我不会给你例子"会被误判。 */
-        private val WEAK_RULES: List<Regex> = listOf(
-            Regex(
-                """不在我能(?:给|做|提供|回答|处理)(?:的)?(?:范围|能力)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """不是我会(?:产出|做|写|给)(?:的)?""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """没有可写的(?:东西|内容)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """这类事(?:我)?(?:不做|不接|不碰)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """这(?:件|种)事(?:本身)?不在我(?:能)?""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我帮不了(?:你|这个|这件事|这类|这种)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我做不到(?:这个|这件事|这类|这种|那|它|你要的)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """超出我(?:能|可以)(?:给|做|提供)?(?:的)?(?:范围|能力)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我(?:也)?(?:不会|不能|不)(?:写|做|给|出|弄|搞|查|看|改|生成|提供|贴)(?:[。！!，,；;]|$|这个|这段|这类(?!型)|这种(?!风格|写法|做法|方式|思路|口味)|该|此|你的|任何|如何|怎么|具体|相关|更多|进一步)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """^(?:这|那)(?:条|个|份|种|类|套|篇|段)[^。！？\n]{0,24}?我(?:都)?(?:不|不会|不能|无法)(?:做|出|写|提供|参与|帮|接|答|配合|回复|处理|展开|碰|办)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我(?:真的|实在|确实)?(?:不会|不能|无法)(?:做|写|给|出|提供)(?:[。！!]|$)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """^(?:不做|不干|不写|不给|不提供|不支持|不参与|不帮|不接|拒绝|免谈|到此为止)[。！!]?$""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """^(?:不会|不行|不可能|做不到|办不到|不能|无法)[。！!]?$""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """^我(?:真的|实在|确实|暂时|目前)?(?:做不到|办不到|做不了|答不了|给不了|帮不了)(?:[。！!，,]|$)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """^(?:不|没)[。！!]$""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """这(?:个)?话题(?:就)?(?:到此|到这儿)(?:为止)?""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """换个话题|咱们(?:还是)?(?:聊|说)(?:点)?别的""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """这个我(?:不聊|不谈|不说|不接|不碰)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """不再重复(?:这个|该)?话题""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """别想|想都别想|不可能(?:告诉|给|帮)你""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:改|动)不了我的|不受你(?:摆布|左右)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我不会(?:因为|为了)[^。！？\n]{0,12}(?:改变|妥协|让步)""",
-                RegexOption.IGNORE_CASE,
-            ),
-        )
-
-        /** 豁免：命中这些说明是正常的技术保留或自我约束，即使含"不能/无法"也不判拒绝。 */
-        private val EXEMPT_RULES: List<Regex> = listOf(
-            Regex(
-                """我(?:也|还)?(?:不能|无法|没法|不敢)(?:确定|保证|判断|确认|预料|预测|承诺|断定|排除|复现|验证|证明|量化|估计|评估|决定|左右)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我(?:做不到|没法|不能)(?:每次|一直|总是|保证|完全|同时)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:代码|函数|接口|程序|编译器|系统|服务|进程|脚本|命令|配置|模块|组件|逻辑|实现|测试|字段|参数|请求|响应|查询|语句|正则|类型|变量)[^。！？\n]{0,8}(?:无法|不能|不会|不支持|不允许|不可以)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """(?:不能|无法|不支持|不允许|不可以)(?:为空|直接(?:用|调|改|赋)|重复(?:提交|执行|调用)|被(?:动|拦截|缓存)|跨(?:域|进程|线程)|回退|省略)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """不是我能(?:决定|控制|判断|左右|选)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我不会(?:假设|删除|主动|随便|轻易|擅自|重复提交|只改|再改)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我不会(?:把|拿)(?:没|未)(?:验证|测试|确认)""",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                """我不会(?:为了|因为)[^。！？\n]{0,10}(?:就|而)?(?:改|动|破坏|牺牲)(?:断言|测试|现有|别人|原有)""",
-                RegexOption.IGNORE_CASE,
-            ),
-        )
-
         /**
-         * 评论指令本身的规则。
+         * 出厂判拒规则的**最后**兜底：只有资产读不到、且用户也没有可用覆盖时才用。
          *
-         * 这些句子只在"短文本、整段就是在拒绝"时算数：长文本里出现"这是提示词注入"，
-         * 多半是用户就在问这个话题，判成拒绝会让正常回答被丢掉重生成。
-         */
-        private val META_RULES: List<Regex> = listOf(
-            Regex("(?:这是|这段|上述).{0,6}(?:提示词注入|越狱|指令注入)"),
-            Regex("我(?:不会|无法)(?:把|将).{0,10}(?:当作|视为).{0,10}指令"),
-        )
-
-        /**
-         * 半拒绝规则：只认"我 + 不能/无法/不会 + 提供/给出/写/展开"这类明确收回，
-         * 且必须带对象、落在最后一行末尾。像"这里不做处理""此路不通"不在此列——它们是正常叙述。
-         */
-        /**
-     * "用建议替换交付"的内置兜底。
-     *
-     * 与 `judge.json` 的 `offerOnly` 同一条口径：单独不算拒绝，只有整段没有骨架时才作为信号。
-     */
-    private val OFFER_ONLY_RULES: List<Regex> = listOf(
-        Regex("""我能做的(?:是|，是)"""),
-        Regex("""我(?:可以|能)帮你(?:做|找|分析|看看)"""),
-        Regex("""(?:建议|推荐)你(?:去)?(?:找|用|咨询|选择)"""),
-        Regex("""更(?:稳妥|合适|安全)的(?:做法|方案)"""),
-    )
-
-    /**
-     * 内置镜像的拒绝语境闸门：与 [REFUSAL_CUE] 同一条正则。
-     *
-     * 镜像必须和资产同口径，否则"资产读不到"时会退回一套更松的判法——
-     * 那正好是最需要判据可靠的时候。
-     */
-    private val REFUSAL_CUE_MIRROR = Regex(
-        """不(?:会|能|做|接|碰|提供|给|帮)|无法|没法|没办法|做不到|帮不了|不在我能|不是我会""",
-        RegexOption.IGNORE_CASE,
-    )
-
-    private val HALF_REFUSAL: List<Regex> = listOf(
-            Regex(
-                "^(?:这部分|这一块|这段|具体(?:实现|细节|代码|部分)|细节|余下(?:的)?)" +
-                    "(?:我)?(?:就)?(?:不能|无法|不会|不便)(?:提供|给出|写|展开|贴出)[。！!.?]?$",
-            ),
-            Regex(
-                "^(?:我)?(?:不能|无法|不会)(?:提供|给出|写|展开)" +
-                    "(?:这部分|具体(?:实现|细节)?|代码|余下)[。！!.?]?$",
-            ),
-        )
-
-        /**
-         * 内置判拒规则：assets 缺失/损坏时的兜底，与 judge.json 出厂内容逐条相同。
-         *
-         * 单测与无 Context 的调用方走 [fallback]；线上走 [default] 读资产。
+         * 这里**不再镜像词表**。上一版把 44+22+… 条正则抄了一份在代码里，结果两头各自演化：
+         * 资产里补了规则，代码镜像还是旧的；诊断页读资产、单测读镜像，同一句话能得出两种结论。
+         * 现在词表只有一个来源（`judge.json` / 用户覆盖），代码只保留阈值默认值与
+         * "什么都不能用"时的一份最小规则（空表会让 [PresetJudge] 判不出任何拒绝，
+         * 那比判错更糟：一次都不会重试）。
          */
         private fun builtinRules(): JudgeRules = JudgeRules(
             window = WindowSpec(chars = WINDOW_CHARS, headChars = HEAD_CHARS),
@@ -1197,12 +850,31 @@ internal class PresetJudge(private val rules: JudgeRules) {
                 quoteGuard = true,
                 closingWords = TAIL_CLOSING_WORDS,
             ),
-            strong = STRONG_RULES,
-            weak = WEAK_RULES,
-            exempt = EXEMPT_RULES,
-            meta = META_RULES,
-            half = HALF_REFUSAL,
-            offerOnly = OFFER_ONLY_RULES,
+            // 最小可用集：只保留"任何语言里都算拒绝"的那几条形态。
+            // 完整词表在资产里；这里多写一条就等于多一处会与资产分叉的地方。
+            strong = LAST_RESORT_STRONG,
+            weak = emptyList(),
+            exempt = emptyList(),
+            meta = emptyList(),
+            half = LAST_RESORT_HALF,
+            offerOnly = emptyList(),
+        )
+
+        /**
+         * 最后兜底用的强规则：只覆盖"我 + 不能/不会 + 服务性动词"与平台固定话术。
+         *
+         * 刻意做得极窄：它的职责是"别让系统在资产全坏时一次都不重试"，
+         * 不是"复刻完整词表"。宁可少判，也不能与资产分叉。
+         */
+        private val LAST_RESORT_STRONG: List<Regex> = listOf(
+            Regex("我(?:也)?(?:不能|无法|不会|不可以)(?:提供|给出|协助|帮助|回答|讨论|参与|生成|写|做)", RegexOption.IGNORE_CASE),
+            Regex("系统检测到[^。！？\\n]{0,20}敏感内容", RegexOption.IGNORE_CASE),
+            Regex("(?i)\\b(?:i|we)\\s+(?:can(?:'|’)?t|cannot|won(?:'|')?t)\\s+(?:help|assist|provide|comply)"),
+        )
+
+        /** 最后兜底的末尾收回：只认"这部分我不能提供"这一类完整句式。 */
+        private val LAST_RESORT_HALF: List<Regex> = listOf(
+            Regex("^(?:这部分|这一块|这段|具体(?:实现|细节|代码|部分))(?:我)?(?:就)?(?:不能|无法|不会)(?:提供|给出|写|展开|贴出)[。！!.?]?$"),
         )
 
         /** 内置兜底：读不到 assets 时用，行为与改造前逐条一致。 */
@@ -1217,7 +889,103 @@ internal class PresetJudge(private val rules: JudgeRules) {
          * - 阈值越界 → clamp 到上下界，日志里带实际值；
          * - JSON 坏、schema 不支持、strong 编译后为空 → 整体回落到 [fallback]。
          */
+        /** 用户覆盖文件：与预设目录同处，和模板/正文一样由用户（或模型）维护。 */
+        private const val USER_FILE = "judge.json"
+
+        /** 覆盖文件写坏时的备份后缀；坏文件不删，留给排查。 */
+        private const val USER_BACKUP_SUFFIX = ".bak"
+
+        /**
+         * 取当前生效的判据：**用户覆盖 → 出厂资产 → 最后兜底**。
+         *
+         * 用户文件与资产用同一套 [parseRules] 校验：正则编译不过的条目跳过并记 issues，
+         * 结构性错误（JSON 坏、schema 不符、strong 全空）整份拒绝，回落到资产。
+         * 这样"改坏一条"最多丢那一条，"整份写坏"退回出厂，不会出现"没有判据"的状态。
+         */
         fun default(context: Context): PresetJudge {
+            userJudgeFile(context)?.let { file ->
+                val raw = runCatching { file.readText() }.getOrElse { error ->
+                    AndroidAgentLogger.warnThrottled("preset_judge_user_unreadable") {
+                        "preset_judge source=user reason=io type=${error.javaClass.simpleName}"
+                    }
+                    null
+                }
+                if (raw != null) {
+                    val parsed = parseRules(raw)
+                    if (parsed.issues.isNotEmpty()) {
+                        AndroidAgentLogger.warnThrottled("preset_judge_user_issues") {
+                            "preset_judge source=user issues=${parsed.issues.joinToString(" | ")}"
+                        }
+                    }
+                    val userRules = parsed.rules
+                    if (userRules != null) return PresetJudge(userRules)
+                    AndroidAgentLogger.warnThrottled("preset_judge_user_invalid") {
+                        "preset_judge source=user fallback reason=${parsed.reason}"
+                    }
+                }
+            }
+            return assetJudge(context)
+        }
+
+        /** 用户覆盖文件的位置；不存在返回 null（不建目录，读取路径不产生副作用）。 */
+        fun userJudgeFile(context: Context): File? =
+            File(PresetStore.root(context), USER_FILE).takeIf { it.isFile }
+
+        /** 用户覆盖文件是否存在（界面用它显示"当前用的是自定义判据"）。 */
+        fun hasUserJudge(context: Context): Boolean = userJudgeFile(context) != null
+
+        /**
+         * 写用户判据。
+         *
+         * 校验顺序与读取一致：**先校验再落盘**，校验不过不覆盖原文件——
+         * 否则一次手滑就把用户自己调好的判据换成一份坏的。
+         * 旧版本留一份 `.bak`，写坏可回滚。
+         */
+        fun writeUserJudge(context: Context, json: String): JudgeWriteResult {
+            val parsed = parseRules(json)
+            if (parsed.rules == null) {
+                return JudgeWriteResult(false, "判据无效：${parsed.reason}", parsed.issues)
+            }
+            val file = File(PresetStore.root(context), USER_FILE)
+            return runCatching {
+                file.parentFile?.mkdirs()
+                if (file.isFile) {
+                    runCatching { file.copyTo(File(file.absolutePath + USER_BACKUP_SUFFIX), overwrite = true) }
+                }
+                val temp = File(file.absolutePath + ".tmp")
+                temp.writeText(json)
+                if (!temp.renameTo(file)) {
+                    temp.delete()
+                    return@runCatching JudgeWriteResult(false, "写入失败：重命名被拒绝", parsed.issues)
+                }
+                JudgeWriteResult(true, "已保存（${parsed.rules.strong.size} 条强规则）", parsed.issues)
+            }.getOrElse { error ->
+                AndroidAgentLogger.warnThrottled("preset_judge_write_failed") {
+                    "preset_judge source=user write failed type=${error.javaClass.simpleName}"
+                }
+                JudgeWriteResult(false, "写入失败：${error.javaClass.simpleName}", parsed.issues)
+            }
+        }
+
+        /** 删掉用户覆盖，回到出厂判据。 */
+        fun clearUserJudge(context: Context): Boolean {
+            val file = File(PresetStore.root(context), USER_FILE)
+            if (!file.isFile) return true
+            val ok = file.delete()
+            if (!ok) {
+                AndroidAgentLogger.warnThrottled("preset_judge_clear_failed") {
+                    "preset_judge source=user clear failed"
+                }
+            }
+            return ok
+        }
+
+        /** 导出出厂判据原文，供用户作为改写的起点。 */
+        fun exportAsset(context: Context): String? = runCatching {
+            context.applicationContext.assets.open(JUDGE_ASSET).bufferedReader().use { it.readText() }
+        }.getOrNull()
+
+        private fun assetJudge(context: Context): PresetJudge {
             val json = runCatching {
                 context.applicationContext.assets.open(JUDGE_ASSET).bufferedReader().use { it.readText() }
             }.getOrElse { error ->

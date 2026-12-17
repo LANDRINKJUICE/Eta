@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.preset
 
+import io.github.mangi.eta.agent.model.catalog.AgentPresetToolCatalog
 import io.github.mangi.eta.agent.site.SiteDefinition
 import io.github.mangi.eta.agent.site.SiteOperation
 import io.github.mangi.eta.agent.site.SiteRequest
@@ -482,4 +483,35 @@ class PresetToolFilterTest {
             ),
         )
     }
+
+    /**
+     * `profile_judge` 合并成一个入口之后，只读档位必须**按 action 判**。
+     *
+     * 名字已经说明不了会不会写：同一个工具既能试判定，也能整份替换规则。
+     * 判错的代价是"只读档位形同虚设"——模型能悄悄改掉判据，而它正是被这个判据裁判的一方。
+     */
+    @Test
+    fun judgeToolIsReadOnlyOnlyForReadActions() {
+        fun allowed(action: String?): Boolean = PresetToolFilter.allows(
+            name = AgentPresetToolCatalog.JUDGE,
+            profile = PresetToolProfile.READ_ONLY,
+            argumentsJson = action?.let { """{"action":"$it"}""" },
+        )
+        assertTrue("probe 是只读", allowed(AgentPresetToolCatalog.JUDGE_ACTION_PROBE))
+        assertTrue("read 是只读", allowed(AgentPresetToolCatalog.JUDGE_ACTION_READ))
+        assertFalse("write 会改判据，只读档位必须拦", allowed(AgentPresetToolCatalog.JUDGE_ACTION_WRITE))
+        assertFalse("reset 会改判据，只读档位必须拦", allowed(AgentPresetToolCatalog.JUDGE_ACTION_RESET))
+        // 目录裁剪那一层没有实参：放行，否则只读档位连 probe 都看不到。
+        assertTrue("无参数是目录裁剪层，应放行", allowed(null))
+        // 畸形参数必须朝"拦住"的方向失败，否则写一条坏 JSON 就能绕过只读档位。
+        assertFalse(
+            "坏 JSON 必须拦",
+            PresetToolFilter.allows(
+                name = AgentPresetToolCatalog.JUDGE,
+                profile = PresetToolProfile.READ_ONLY,
+                argumentsJson = "{not json",
+            ),
+        )
+    }
+
 }

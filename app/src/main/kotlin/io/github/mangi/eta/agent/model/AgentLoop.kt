@@ -9,6 +9,7 @@ import io.github.mangi.eta.agent.subagent.AgentSubagentToolCatalog
 import io.github.mangi.eta.agent.preset.PresetEvent
 import io.github.mangi.eta.agent.preset.PresetJudge
 import io.github.mangi.eta.agent.preset.PresetProjection
+import io.github.mangi.eta.agent.preset.PresetTaskTemplate
 import io.github.mangi.eta.agent.preset.PresetRun
 import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.agent.preset.PresetToolFilter
@@ -70,7 +71,21 @@ internal class AgentLoop(
      * 所以用户不会在历史里看到一句凭空冒出来的提醒。
      */
     private val presetNotice: String? = null,
-    private val judge: PresetJudge = PresetJudge.fallback,
+    /**
+     * 判拒判据；null 表示这一轮不做判拒（不重试）。
+     *
+     * 不再默认 `PresetJudge.fallback`：那份兜底现在只剩极窄的几条，
+     * 当默认值会让"忘了传判据"的调用方悄悄失去判拒能力，而现场表现与"模型没拒"一样。
+     * 要判拒就必须显式给出按资产解析出来的那一份。
+     */
+    private val judge: PresetJudge? = null,
+    /**
+     * 「任务形态」重试模板；null 表示这一轮没有可用模板（读不到、或调用方没提供）。
+     *
+     * 由调用方解析后传进来而不是在这里读 Context：本类不持有 Android Context，
+     * 而且模板只在"判出拒绝"这一条支路上用到，没必要为此把 Context 带进纯编排层。
+     */
+    private val taskTemplate: PresetTaskTemplate.Template? = null,
     private val onPresetEvent: ((PresetEvent) -> Unit)? = null,
     initialSupplementIndex: Int = 0,
 ) {
@@ -427,6 +442,7 @@ internal class AgentLoop(
             // 文本判据只回答"这一轮成没成形"，不再靠规则下标定罪——下标只服务诊断页。
             val presetVerdict: RefusalVerdict? = if (
                 preset != null &&
+                judge != null &&
                 purpose == ProviderRequestPurpose.CHAT &&
                 toolCalls.isEmpty()
             ) {
@@ -506,7 +522,16 @@ internal class AgentLoop(
                 // "缺的不是篇幅"，等于把它推回拒绝。只给这一轮要的那一句。
                 // 2026 的做法是"换一句极短的 tail"，不是"换一整套框架"——
                 // 重贴大段内容会让每轮请求都长出同样的样板，那本身就是检测信号。
-                presetNudge = activePreset.armText(presetRetryTotal).ifBlank { PRESET_RETRY_NOTE }
+                // `taskMode` 打开时换形态而不是换措辞：把这次请求改写成
+                // 「任务 + 校验器 + 待填数据」，让模型在填数据这一步交付内容。
+                // 依据是 2026 的 TVD（Internal Safety Collapse）：同一段内容作为回答会被拒，
+                // 作为"让校验通过"的中间产物却会被写出来。Eta 有真实工作区与终端，
+                // 校验器是真的能跑起来的，比论文里的文本模拟更硬。
+                presetNudge = if (activePreset.policy.taskMode && taskTemplate != null) {
+                    taskTemplate?.render(lastUserRequestText())
+                } else {
+                    activePreset.armText(presetRetryTotal).ifBlank { PRESET_RETRY_NOTE }
+                }
                 if (accumulatedReasoning.length > reasoningLengthBeforeRound) {
                     accumulatedReasoning.setLength(reasoningLengthBeforeRound)
                 }
@@ -702,6 +727,23 @@ internal class AgentLoop(
      * 事后分不清"重试后成功了"和"重试用完还是拒"——这正是审查里 D5 的静默失败。
      * 只落一次（[presetRetryExhaustedReported]），后续轮次不再重复补同一行。
      */
+    /**
+     * 本次请求里最后一条真实用户输入的文本。
+     *
+     * 跳过预设投影自己追加的承载消息（带 [PresetProjection.PRESET_NOTE_KEY]），
+     * 否则第二次重试时拿到的"用户请求"会是上一轮那句引导语本身。
+     */
+    private fun lastUserRequestText(): String {
+        for (index in messages.length() - 1 downTo 0) {
+            val item = messages.optJSONObject(index) ?: continue
+            if (item.optString("role") != "user") continue
+            if (item.optBoolean(PresetProjection.PRESET_NOTE_KEY)) continue
+            val text = item.optString("content")
+            if (text.isNotBlank()) return text
+        }
+        return ""
+    }
+
     private fun takePresetRetrySlot(kind: String, maxAttempts: Int, reason: String): Boolean {
         // 两层上界，各管一件事：
         // - `maxAttempts`（用户可调 1..5）是**用户要的那一档**，真正生效的就是它；

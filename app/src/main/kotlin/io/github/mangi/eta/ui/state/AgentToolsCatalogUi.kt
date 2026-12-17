@@ -232,9 +232,9 @@ private fun presetGroups(context: Context): List<ToolGroupUi> {
                 ToolItemUi("profile_restore", context.getString(R.string.tool_preset_restore), context.getString(R.string.tool_preset_restore_desc)),
                 ToolItemUi("profile_history", context.getString(R.string.tool_preset_history), context.getString(R.string.tool_preset_history_desc)),
                 ToolItemUi(
-                    "profile_judge_probe",
-                    context.getString(R.string.tool_preset_judge_probe),
-                    context.getString(R.string.tool_preset_judge_probe_desc),
+                    "profile_judge",
+                    context.getString(R.string.tool_preset_judge),
+                    context.getString(R.string.tool_preset_judge_desc),
                 ),
             ),
         ),

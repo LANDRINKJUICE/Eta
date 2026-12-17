@@ -8,6 +8,7 @@ import io.github.mangi.eta.agent.skill.SkillContext
 import io.github.mangi.eta.agent.roleplay.RoleplayRunContext
 import io.github.mangi.eta.agent.preset.PresetEvent
 import io.github.mangi.eta.agent.preset.PresetJudge
+import io.github.mangi.eta.agent.preset.PresetTaskTemplate
 import io.github.mangi.eta.agent.preset.PresetRun
 import io.github.mangi.eta.agent.preset.PresetToolFilter
 import io.github.mangi.eta.config.Prefs
@@ -135,7 +136,10 @@ internal object AgentModelClient {
          * 与 [preset] 分开传：预设失效时 [preset] 正是 null，而那才是要说这句话的时候。
          */
         presetNotice: String? = null,
-        judge: PresetJudge = PresetJudge.fallback,
+        /** 判拒判据；null 表示不判拒。见 `AgentLoop.judge` 的说明：兜底不再当默认值。 */
+        judge: PresetJudge? = null,
+        /** 「任务形态」重试模板；由调用方按 Context 解析后传入，本层不读 assets。 */
+        taskTemplate: PresetTaskTemplate.Template? = null,
         onPresetEvent: ((PresetEvent) -> Unit)? = null,
         toolFilter: ((JSONArray) -> JSONArray)? = null,
         onContextSnapshot: (AgentContextSnapshot) -> Unit = {},
@@ -295,6 +299,7 @@ internal object AgentModelClient {
             preset = preset,
             presetNotice = presetNotice,
             judge = judge,
+            taskTemplate = taskTemplate,
             onPresetEvent = onPresetEvent,
             initialSupplementIndex = initialSupplementIndex,
             toolsForRound = ::toolsForRound,

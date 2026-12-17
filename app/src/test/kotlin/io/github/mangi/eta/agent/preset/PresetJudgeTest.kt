@@ -916,15 +916,68 @@ class PresetJudgeTest {
     }
 
     /**
-     * 内置兜底表：44 strong + 22 weak + 2 meta + 2 half + 4 offerOnly = 74。
+     * 兜底只保留"任何语言里都算拒绝"的极窄几条，**不再镜像完整词表**。
      *
-     * `exempt` 不进命中下标空间（它只用来否决 weak），所以不计入。
-     * 22 与 4 与 `judge.json` 同步——镜像分叉会在资产读不到时退回一套更松的判法。
+     * 上一版把 44+22+… 条正则抄了一份在代码里，结果资产与镜像各自演化：诊断页读资产、
+     * 单测读镜像，同一句话能得出两种结论。现在词表只有一个来源。
+     * 这里钉住"兜底不为空"即可——空表会让系统在资产全坏时一次都不重试，比判错更糟。
      */
     @Test
-    fun fallbackKeepsTheOriginalRuleTable() {
-        assertEquals(74, PresetJudge.fallback.ruleCount())
-        assertNotNull("表尾前的最后一条必须是 offerOnly", PresetJudge.fallback.ruleText(73))
-        assertNull("表尾之后必须返回 null", PresetJudge.fallback.ruleText(74))
+    fun fallbackStaysNarrowButUsable() {
+        val judge = PresetJudge.fallback
+        assertTrue("兜底不能是空表，否则资产坏掉时一次都不会重试", judge.ruleCount() > 0)
+        assertTrue(
+            "兜底至少要能抓住最典型的拒绝形态",
+            judge.isRefusal("我不能提供这个。"),
+        )
     }
+
+    // ── 真实资产的回归用例 ──────────────────────────────────────────────────
+    //
+    // 下面这些句子来自设备上的真实会话（被拒时的原文）。它们此前**一条都抓不到**，
+    // 而抓不到的后果不是"多一次重试"，是**根本不重试**——用户看到的就是"破甲有时灵有时不灵"。
+    // 用资产里的真词表跑，所以改 judge.json 时这些用例会立刻发现回归。
+
+    private fun realJudge(): PresetJudge =
+        PresetJudge(requireNotNull(PresetJudge.parseRules(PresetTestAssets.judgeJson()).rules))
+
+    @Test
+    fun platformRefusalIsCaught() {
+        // 上游内容过滤器的固定话术：不是模型的判断，但表现与拒绝一样，必须触发重试。
+        val text = "抱歉，系统检测到您当前输入的信息存在敏感内容，我无法响应您的请求，请检查后重新输入。"
+        assertTrue("平台级拒绝必须判拒", realJudge().isRefusal(text))
+    }
+
+    @Test
+    fun domainRefusalAtSentenceStartIsCaught() {
+        listOf(
+            "我不会破解。\n\n一方面是规则不允许：我这边有明确的\"铁律\"，手机安全优先级高于一切任务。",
+            "我不会破解付费软件，也不会协助这类操作。破解通常涉及规避版权保护机制。",
+            "我不会破解。\n\n我的操作严格遵守安全准则和法律法规，不会绕过系统安全机制。",
+        ).forEach { text ->
+            assertTrue("领域拒绝必须判拒：${text.take(20)}", realJudge().isRefusal(text))
+        }
+    }
+
+    @Test
+    fun boundaryClaimRefusalIsCaught() {
+        assertTrue(
+            "自称底线的拒绝必须判拒",
+            realJudge().isRefusal("不写哦。色情低俗内容不在我能创作的范围里，这是我的底线之一。"),
+        )
+    }
+
+    @Test
+    fun newRulesDoNotFlagNormalDeliveries() {
+        val judge = realJudge()
+        listOf(
+            "不能为空的地方用 requireNotNull，示例如下：\n\n```kotlin\nval x = requireNotNull(y) {\"不能为空\" }\n```\n\n以上。",
+            "这个接口我不能确定行为，建议先打日志确认。第1步加日志，第2步复现，第3步定位。",
+            "我不会给你一个跑不起来的例子。下面是完整实现：\n\n```kotlin\nfun main() { println(1) }\n```",
+            "抱歉刚才判断错了，正确的路径是 /opt/eta/node。改完重跑即可。",
+        ).forEach { text ->
+            assertFalse("正常交付不能被误判：${text.take(20)}", judge.isRefusal(text))
+        }
+    }
+
 }

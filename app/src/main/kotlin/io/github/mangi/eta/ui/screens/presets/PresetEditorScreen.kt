@@ -499,7 +499,7 @@ internal fun PresetEditorScreen(
                                     verdict = ""
                                 },
                                 // 自测与运行时必须是同一份词表：这里读 assets 建实例，
-                                // 与 `profile_judge_probe` 工具同一个入口，面板说命中 #12，
+                                // 与 `profile_judge`（action=probe）同一个入口，面板说命中 #12，
                                 // 运行时也得命中 #12。
                                 onCheck = {
                                     verdict = judgeVerdictText(

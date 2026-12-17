@@ -81,6 +81,10 @@ internal object PresetTestAssets {
 
     fun templateOrNull(id: String): GeneratedPreset? = templates().firstOrNull { it.id == id }
 
+    /** 读 `assets/presets/judge.json` 原文：判据是数据，测试必须断言进 APK 的那一份。 */
+    fun judgeJson(): String = source().read("$ASSET_ROOT/judge.json")
+        ?: error("judge.json not found in preset assets")
+
     /** 已退役的 id 用这几个：读不到就返回空，断言"它确实没了"。 */
     fun mainOrEmpty(id: String): String = templateOrNull(id)?.main.orEmpty()
 

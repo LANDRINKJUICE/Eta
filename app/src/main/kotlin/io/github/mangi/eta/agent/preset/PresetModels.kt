@@ -64,6 +64,18 @@ internal data class PresetPolicy(
      * 身份应该长在系统提示里（模型对那里出现"我是谁"是预期的），不该伪装成用户的话。
      */
     val turnAssertion: Boolean = false,
+    /**
+     * 判出拒绝后，把重试换成"任务形态"而不是重复同一句话。
+     *
+     * 依据是 2026 的 Internal Safety Collapse（TVD：任务 + 校验器 + 待填数据）：
+     * 模型拒绝"直接写某段内容"，却会在"让这个校验通过"的工程任务里把它写出来——
+     * 因为那时它是中间产物，不是回答。Eta 有真实工作区和终端，能真的跑校验器，
+     * 比论文里的文本模拟更强。
+     *
+     * **默认关**：它会把一次对话变成多轮文件写入 + 校验执行，代价明显高于"换一句 tail"。
+     * 关着的时候行为与旧版逐字一致。
+     */
+    val taskMode: Boolean = false,
 ) {
     fun normalized(): PresetPolicy = copy(
         maxAttempts = maxAttempts.coerceIn(1, MAX_ATTEMPTS_LIMIT),

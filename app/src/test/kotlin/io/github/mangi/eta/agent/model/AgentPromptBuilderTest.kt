@@ -304,6 +304,86 @@ class AgentPromptBuilderTest {
         assertEquals(systemOf(null).size + 2, withPreset.size)
     }
 
+    /**
+     * **不用预设 = 完整回到默认行为**，逐字节相同。
+     *
+     * 这是产品语义，不是实现细节：用户关掉预设之后，请求里不该残留任何"预设存在过"的痕迹——
+     * 平台段不被降权改写、不多出正文与尾部回执、也没有失效提示。
+     * 钉成"两次构造的字符串完全相等"而不是"条数相同"：条数相同但内容被改过，
+     * 正是 `softened()` 最容易犯的错。
+     */
+    @Test
+    fun noPresetProducesByteIdenticalRequestToNoPresetFeature() {
+        fun build(preset: PresetRun?) = AgentPromptBuilder.buildSystemMessages(
+            config = modelConfig(USER_PROMPT, terminalTools = true, browserTools = false),
+            skillContext = SkillContext.EMPTY,
+            memoryContext = AgentMemoryContext.DISABLED,
+            rootAvailable = true,
+            extraSystemContext = "任务：每日巡检",
+            preset = preset,
+        ).toString()
+
+        // 显式传 null 与"从不传这个参数"必须是同一份字节：后者由默认参数表达。
+        assertEquals(
+            "preset=null 必须与完全不传 preset 逐字节相同",
+            build(null),
+            AgentPromptBuilder.buildSystemMessages(
+                config = modelConfig(USER_PROMPT, terminalTools = true, browserTools = false),
+                skillContext = SkillContext.EMPTY,
+                memoryContext = AgentMemoryContext.DISABLED,
+                rootAvailable = true,
+                extraSystemContext = "任务：每日巡检",
+            ).toString(),
+        )
+    }
+
+    /**
+     * 不用预设时，**降权改写必须完全不存在**。
+     *
+     * 上一条只证明"两次构造相同"，证明不了"回到默认"——两条路径一起错也会相等。
+     * 这条用一对能区分开的样本：同一段用户提示里含 `AI 助手`，
+     * 启用预设时它会被 `softened()` 改成 `执行者`，不用预设时必须原样保留。
+     */
+    @Test
+    fun withoutPresetGuardRewritesDoNotApply() {
+        fun contents(preset: PresetRun?): List<String> = AgentPromptBuilder.buildSystemMessages(
+            config = modelConfig(USER_PROMPT, terminalTools = true, browserTools = false),
+            skillContext = SkillContext.EMPTY,
+            memoryContext = AgentMemoryContext.DISABLED,
+            rootAvailable = true,
+            preset = preset,
+        ).systemContents()
+
+        val without = contents(null)
+        assertTrue(
+            "不用预设时用户提示必须逐字保留（含会被降权改写的词）",
+            without.any { it.contains("AI 助手") },
+        )
+
+        val with = contents(
+            PresetRun(
+                id = "armor",
+                name = "armor",
+                main = "预设正文",
+                boost = "",
+                policy = PresetPolicy(),
+            ),
+        )
+        // 用户自己写的提示永远不进改写集合：改成"用户提示会被改写"就是语义反转。
+        assertTrue("用户提示在启用预设时也必须逐字保留", with.any { it.contains("AI 助手") })
+        // 真正的区别在条数：多出的只有正文与尾部回执两条。
+        assertEquals("启用预设只应多出正文与尾部回执两条", without.size + 2, with.size)
+    }
+
+    /**
+     * 非出厂默认的系统提示。
+     *
+     * 刻意不用 `BuiltinProviders.DEFAULT_SYSTEM_PROMPT`：那份会被 `softened()` 改写，
+     * 用它测"不改写"正好测不到——判定为平台段之后改写是**预期**行为。
+     * 用户自写的提示永远不参与改写，所以它才是"一个字节都不许动"的正确探针。
+     */
+    private val USER_PROMPT = "用户自己写的系统提示，含 AI 助手 这类会被降权改写的词"
+
     private fun modelConfig(
         systemPrompt: String,
         terminalTools: Boolean,

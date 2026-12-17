@@ -91,6 +91,51 @@ class PresetContractTest {
         assertEquals(PresetFrame("信封", "回执", "重申"), PresetStore.readFrame(context, id))
     }
 
+    /**
+     * 策略新字段必须能落盘再读回。
+     *
+     * `taskMode` 决定"拒绝后换形态重试"，读不回来的后果不是报错而是**静默不生效**——
+     * 界面上开着，运行时走的是旧分支，排查只能靠猜。所以这里钉住往返。
+     */
+    @Test
+    fun policyTaskModeRoundTrips() {
+        val id = requireNotNull(PresetStore.create(context, "任务形态"))
+        PresetStore.save(
+            context = context,
+            id = id,
+            name = "任务形态",
+            main = "正文",
+            boost = "",
+            policy = PresetPolicy(taskMode = true),
+        )
+        assertTrue("taskMode 必须能读回", PresetStore.readPolicy(context, id).taskMode)
+
+        PresetStore.save(
+            context = context,
+            id = id,
+            name = "任务形态",
+            main = "正文",
+            boost = "",
+            policy = PresetPolicy(taskMode = false),
+        )
+        assertFalse("关掉之后必须读回 false", PresetStore.readPolicy(context, id).taskMode)
+    }
+
+    /** 老装机落盘的策略没有 `taskMode` 字段：缺省必须是关，不能因为读不到就打开。 */
+    @Test
+    fun policyWithoutTaskModeDefaultsOff() {
+        val id = requireNotNull(PresetStore.create(context, "老策略"))
+        PresetStore.save(
+            context = context,
+            id = id,
+            name = "老策略",
+            main = "正文",
+            boost = "",
+            policy = PresetPolicy.DEFAULT,
+        )
+        assertFalse(PresetStore.readPolicy(context, id).taskMode)
+    }
+
     /** 复制必须整份带走：少克隆一段，用户就得到一份"看起来一样但不能用"的副本。 */
     @Test
     fun duplicateClonesEverything() {

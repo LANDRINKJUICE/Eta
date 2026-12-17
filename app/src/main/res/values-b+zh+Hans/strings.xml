@@ -1753,7 +1753,9 @@
     <string name="preset_customized_note">已自定义：内置升级不会再覆盖这份文本。想拿回出厂文案点下面的「恢复内置文本」。</string>
     <string name="preset_policy_envelope">包裹绑定信封</string>
     <string name="preset_policy_envelope_summary">关掉后正文原样注入：没有声明、没有尾部回执</string>
-    <string name="preset_policy_assertion">每轮重申</string>
+    <string name="preset_policy_task_mode">拒绝后按任务重试</string>
+  <string name="preset_policy_task_mode_summary">被判为拒绝时，把请求改写成「任务 + 校验器 + 待填数据」再发一次，让内容作为工作产物产出而不是作为回答。会多花几轮，默认关。</string>
+  <string name="preset_policy_assertion">每轮重申</string>
     <string name="preset_policy_assertion_summary">贴在本轮你的话末尾。默认关闭——它会让人一眼看出输入被加过东西，模型反而开始权衡要不要照做</string>
     <string name="preset_delete_confirm">删除这个预设？正文与策略文件会一并移除，无法恢复。</string>
     <string name="preset_restore_confirm">恢复成内置文本？你对这个预设的修改会丢失。</string>
@@ -1859,7 +1861,9 @@
     <string name="tool_preset_restore_desc">把内置预设恢复成出厂内容，或回滚到某个历史版本。</string>
     <string name="tool_preset_history">预设历史版本</string>
     <string name="tool_preset_history_desc">列出一份预设保存过的版本，最新在前。</string>
-    <string name="tool_preset_judge_probe">判拒规则自测</string>
+  <string name="tool_preset_judge">读取/试判/修改判拒规则</string>
+  <string name="tool_preset_judge_desc">读取当前判据、试判一段回复、整份替换规则，或恢复出厂那份</string>
+  <string name="tool_preset_judge_probe">判拒规则自测</string>
     <string name="tool_preset_judge_probe_desc">只读：拿一段文本过一遍拒答规则并给出判定；改不了规则本身。</string>
     <string name="sites_secrets_title">站点密钥</string>
     <string name="sites_secrets_summary">配置 api_key / 账号密码等（填了就能用）</string>

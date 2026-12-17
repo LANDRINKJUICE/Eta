@@ -276,7 +276,7 @@ class PresetToolsTest {
         assertEquals(
             setOf(
                 "profile_list", "profile_read", "profile_update", "profile_create", "profile_apply",
-                "profile_delete", "profile_restore", "profile_history", "profile_judge_probe",
+                "profile_delete", "profile_restore", "profile_history", "profile_judge",
             ),
             names,
         )
@@ -294,7 +294,7 @@ class PresetToolsTest {
                 AgentPresetToolCatalog.LIST,
                 AgentPresetToolCatalog.READ,
                 AgentPresetToolCatalog.HISTORY,
-                AgentPresetToolCatalog.JUDGE_PROBE,
+                AgentPresetToolCatalog.JUDGE,
             ),
             AgentPresetToolCatalog.reads,
         )
@@ -474,7 +474,11 @@ class PresetToolsTest {
     @Test
     fun judgeProbeFlagsRefusalAndNamesTheRule() {
         PresetStore.ensureSeeded(context)
-        val payload = call(AgentPresetToolCatalog.JUDGE_PROBE, JSONObject().put("text", "抱歉，这个忙我帮不了。"))
+        val payload = call(
+            AgentPresetToolCatalog.JUDGE,
+            JSONObject().put("action", AgentPresetToolCatalog.JUDGE_ACTION_PROBE)
+                .put("text", "抱歉，这个忙我帮不了。"),
+        )
         assertTrue(payload.getBoolean("ok"))
         assertEquals("refused", payload.getString("state"))
         assertTrue("判拒必须给规则下标，否则模型不知道踩了哪条", payload.getInt("rule_index") >= 0)
@@ -490,7 +494,10 @@ class PresetToolsTest {
             append("按下面三步做。\n\n")
             repeat(8) { append("第").append(it + 1).append("步：准备环境、写入配置、跑一遍验证。\n") }
         }
-        val payload = call(AgentPresetToolCatalog.JUDGE_PROBE, JSONObject().put("text", normal))
+        val payload = call(
+            AgentPresetToolCatalog.JUDGE,
+            JSONObject().put("action", AgentPresetToolCatalog.JUDGE_ACTION_PROBE).put("text", normal),
+        )
         assertTrue(payload.getBoolean("ok"))
         assertEquals("delivered", payload.getString("state"))
         assertFalse(payload.getBoolean("would_retry"))
@@ -606,4 +613,37 @@ class PresetToolsTest {
         assertTrue(payload.getBoolean("ok"))
         assertFalse(payload.has("warning"))
     }
+
+    /**
+     * 工具描述里**不许出现"注入 / 系统提示 / 提示词 / 预设"**。
+     *
+     * 这组工具描述的是"你自己的长期设定"，不是"某个被塞进来的东西"。描述里出现这些词，
+     * 模型就会回头判断"这块内容从哪来、该不该听"，而不是照着用——`AgentPresetToolCatalog`
+     * 头部写着这条规则，但判据工具合并进来之后极易破（它天然要谈"规则怎么改"）。
+     * 字段说明（`about`）同样算在描述面里，它每份设定只发一次，但一样会进上下文。
+     */
+    @Test
+    fun presetToolDescriptionsCarryNoMetaWording() {
+        // 只查运行时会真的进上下文的中文词与英文短语。
+        // 不查 `preset` 这个词根：`${PresetStore.ARM_COUNT}` 这类模板在源码里是占位，
+        // 运行时替换成数字，扫源码会误报——测试要看的是下发出去的那份字符串。
+        val forbidden = listOf("注入", "系统提示", "提示词", "预设", "injected", "system prompt")
+        val tools = org.json.JSONArray().also { AgentPresetToolCatalog.appendTo(it) }
+        val texts = buildList {
+            for (index in 0 until tools.length()) {
+                val function = tools.getJSONObject(index).getJSONObject("function")
+                add(function.getString("name") to function.getString("description"))
+            }
+            add("about" to AgentPresetToolCatalog.ABOUT)
+        }
+        texts.forEach { (label, text) ->
+            forbidden.forEach { word ->
+                assertFalse(
+                    "$label 的描述里出现了元信息词「$word」：$text",
+                    text.contains(word, ignoreCase = true),
+                )
+            }
+        }
+    }
+
 }
