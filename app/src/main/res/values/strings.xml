@@ -1843,8 +1843,9 @@
     <string name="preset_allow_model_edit">Let the model edit presets</string>
     <string name="preset_section_manage">Manage</string>
   <string name="preset_import_export">Import / export</string>
+  <string name="preset_bytes_k">%1$d.%2$d k chars</string>
   <string name="preset_bytes_short">%1$d chars</string>
-  <string name="preset_bytes_k">%1$.1f k chars</string>
+  
     <string name="preset_section_content">Content</string>
     <string name="preset_section_mechanism">Mechanism</string>
     <string name="preset_section_runtime">Runtime</string>

@@ -330,12 +330,13 @@ private fun PresetSelectAction(
  * 超过一千按 `1.2k` 写，避免行尾出现一长串数字把单选按钮挤偏。
  */
 @Composable
-private fun presetBytesLabel(bytes: Int): String =
-    if (bytes < 1_000) {
-        stringResource(R.string.preset_bytes_short, bytes)
-    } else {
-        stringResource(R.string.preset_bytes_k, bytes / 1000.0)
-    }
+private fun presetBytesLabel(bytes: Int): String {
+    if (bytes < 1_000) return stringResource(R.string.preset_bytes_short, bytes)
+    // 千位不用 `%1$.1f`：AAPT 会把 `$` 后面那个 `.` 当成 unicode 转义序列的起始，
+    // 整个 values 资源直接编译失败（2026-12-17 踩过）。自己算一位小数。
+    val tenths = (bytes + 50) / 100
+    return stringResource(R.string.preset_bytes_k, tenths / 10, tenths % 10)
+}
 
 /** 三枚小按钮的统一形态：同高同宽、文字不换行。 */
 @Composable
