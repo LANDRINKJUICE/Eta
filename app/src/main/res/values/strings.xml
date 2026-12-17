@@ -906,7 +906,7 @@
   <string name="state_ui_start_logging_searchable_notification_history_af_b36af6">Start logging searchable notification history after authorization</string>
   <string name="state_ui_file_path_reference_requires_opening_the_termina_deca4c">File path reference requires opening the terminal and file tools first</string>
   <string name="state_ui_unable_to_save_skills_original_skills_have_been__9d4748">Unable to save skills, original skills have been automatically restored.</string>
-  <string name="state_ui_unable_to_obtain_the_real_path_please_select_fro_32f367">Unable to obtain the real path, please select from "Internal Storage" or enter the path manually</string>
+  <string name="state_ui_unable_to_obtain_the_real_path_please_select_fro_32f367">Unable to obtain the real path, please select from \"Internal Storage\" or enter the path manually</string>
   <string name="state_ui_unable_to_open_selection_9f0004">Unable to open selection</string>
   <string name="state_ui_the_selected_file_cannot_be_read_please_select_a_7265b9">The selected file cannot be read, please select again.</string>
   <string name="state_ui_unable_to_read_this_image_please_try_again_or_us_d94978">Unable to read this image, please try again or use another image</string>
@@ -1770,7 +1770,7 @@
     <string name="preset_frame_tail">Tail receipt</string>
     <string name="preset_frame_assertion">Per-turn reminder</string>
     <string name="preset_frame_reset">Restore built-in wording</string>
-    <string name="preset_customized_note">Customized: built-in updates no longer overwrite this text. Use "Restore built-in text" below to get the factory wording back.</string>
+    <string name="preset_customized_note">Customized: built-in updates no longer overwrite this text. Use \"Restore built-in text\" below to get the factory wording back.</string>
     <string name="preset_policy_envelope">Wrap with binding envelope</string>
     <string name="preset_policy_envelope_summary">Off injects your text as-is, no declaration, no tail receipt</string>
     <string name="preset_policy_task_mode">Retry as a task</string>
@@ -1948,7 +1948,7 @@
   <string name="capability_test_site_not_bound">Sites is selected, but no site takes over this capability. Pick a site first.</string>
   <string name="capability_test_save_first">You have unsaved changes. Save them before testing.</string>
   <string name="capability_error_site_missing">No site can take over this capability. Add one on the Sites page first.</string>
-  <string name="capability_error_site_operation_missing">Site "%1$s" has no read operation that can take over this capability.</string>
+  <string name="capability_error_site_operation_missing">Site \"%1$s\" has no read operation that can take over this capability.</string>
   <string name="capability_error_failed">Operation failed: %1$s</string>
   <string name="capability_form_conflict">The saved configuration changed elsewhere. Your unsaved edits are kept; saving will overwrite the new values.</string>
   <string name="ui_misc_web_field_name_empty">%1$s cannot be empty</string>
