@@ -18,6 +18,7 @@ import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.SettingsTextField
 import io.github.mangi.eta.ui.model.PresetEditorUi
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
@@ -37,7 +38,7 @@ internal fun LazyListScope.presetMechanismTab(
     onPolicyChange: (PresetPolicy) -> Unit,
 ) {
     item(key = "preset_mechanism_arms") {
-        PresetSectionHeader(title = stringResource(R.string.preset_editor_arms))
+        SmallTitle(stringResource(R.string.preset_editor_arms))
         PresetCard {
             PresetFieldColumn {
                 PresetInlineHint(stringResource(R.string.preset_editor_arms_summary))
@@ -65,7 +66,7 @@ internal fun LazyListScope.presetMechanismTab(
     }
 
     item(key = "preset_mechanism_frame") {
-        PresetSectionHeader(title = stringResource(R.string.preset_frame_title))
+        SmallTitle(stringResource(R.string.preset_frame_title))
         PresetCard {
             PresetFieldColumn {
                 PresetInlineHint(stringResource(R.string.preset_frame_summary))
@@ -127,7 +128,7 @@ internal fun LazyListScope.presetMechanismTab(
     }
 
     item(key = "preset_mechanism_policy") {
-        PresetSectionHeader(title = stringResource(R.string.preset_section_runtime))
+        SmallTitle(stringResource(R.string.preset_section_runtime))
         PresetCard {
             PresetFieldColumn {
                 PresetInlineHint(stringResource(R.string.preset_policy_tools))
@@ -148,11 +149,6 @@ internal fun LazyListScope.presetMechanismTab(
             }
             SwitchPreference(
                 title = stringResource(R.string.preset_policy_refusal),
-                // 光看标题不知道重试几次、怎么重试；次数写在这里，用户不用去下面数。
-                summary = stringResource(
-                    R.string.preset_policy_refusal_summary,
-                    editor.policy.maxAttempts,
-                ),
                 checked = editor.policy.refusalRetry,
                 onCheckedChange = { checked ->
                     onPolicyChange(editor.policy.copy(refusalRetry = checked))
@@ -160,7 +156,6 @@ internal fun LazyListScope.presetMechanismTab(
             )
             SwitchPreference(
                 title = stringResource(R.string.preset_policy_continue),
-                summary = stringResource(R.string.preset_policy_continue_summary),
                 checked = editor.policy.continueOnTruncation,
                 onCheckedChange = { checked ->
                     onPolicyChange(editor.policy.copy(continueOnTruncation = checked))

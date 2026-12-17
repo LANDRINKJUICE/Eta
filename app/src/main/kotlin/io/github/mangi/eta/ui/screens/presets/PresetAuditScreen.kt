@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -53,7 +54,7 @@ internal fun PresetAuditScreen(
         onBack = onBack,
     ) {
         item(key = "preset_audit_section") {
-            PresetSectionHeader(title = stringResource(R.string.preset_audit_section))
+            SmallTitle(stringResource(R.string.preset_audit_section))
             if (state.audit.isEmpty()) {
                 ListEmptyState(
                     title = stringResource(R.string.preset_audit_empty),

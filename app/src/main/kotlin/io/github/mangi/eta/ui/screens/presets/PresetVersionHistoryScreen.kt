@@ -22,6 +22,7 @@ import io.github.mangi.eta.ui.model.PresetEditorUi
 import io.github.mangi.eta.ui.model.PresetUiState
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.glass.GlassDialog
 
 /**
@@ -88,7 +89,7 @@ internal fun PresetVersionHistoryScreen(
                 PresetNoticeLine(text = noticeText)
             }
         }
-        item(key = "preset_history_title") { PresetSectionHeader(title = sectionTitle) }
+        item(key = "preset_history_title") { SmallTitle(sectionTitle) }
         if (versions.isEmpty()) {
             if (!state.isLoadingDetail) item(key = "preset_history_empty") {
                 // 与列表页统一：空态是卡片里的一行说明，而不是另一套整块插画。

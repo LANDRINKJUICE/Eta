@@ -2428,3 +2428,28 @@ Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen
 - 分组标题恢复 `SmallTitle`（Miuix 蓝色小标题）。上一版擅自改成暗灰正文色，
   和设置页、备份页、角色页不是一套视觉——**预设页不能自成一套**。
   `PresetSectionHeader` 保留，用于"标题说不清这块写什么"的地方（如「它是谁」下面那句）。
+
+**UI 重构回退（2026-12-17 晚）**
+
+用户决定「重做 Eta 全部 UI、换掉现有组件」，先把上一轮未完成的 UI 改造整体回退，
+回到重构前的状态，避免一边新一边旧。
+
+**回退了**（`git checkout 225729d0 -- <UI 文件>`，非 revert 提交）：
+- 预设列表页 / 编辑页 / 内容 Tab / 机制 Tab / 分组标题 / 视觉辅助：`PresetScreen.kt`、
+  `PresetEditorScreen.kt`、`PresetEditorContentTab.kt`、`PresetEditorMechanismTab.kt`、
+  `PresetSections.kt`、`PresetVisuals.kt`、`PresetAuditScreen.kt`、`PresetTemplatesScreen.kt`、
+  `PresetVersionHistoryScreen.kt`
+- 判据页拆分：删 `PresetJudgeScreen.kt` / `PresetJudgeVerdict.kt`，
+  恢复 `PresetEditorDiagnosticsTab.kt`（诊断回到编辑页第三 Tab）
+- 路由与入口：`AppRoute.PresetJudge`、`AgentAppRoot` 的 judge 入口、`AgentAppShell` 的标题分支
+- `strings.xml`（简中 + 英文）：恢复 225729d0 时的文案
+
+**保留的功能改动**（未回退）：
+- 判据去镜像 + 用户覆盖（`PresetJudge.writeUserJudge` 等）+ `profile_judge` 合并工具
+- `taskMode` 任务形态重试、`PresetTaskTemplate` 数据驱动模板
+- `sizeOf` 按**字符**计数、`PresetMeta.chars`、`profile_list` 的 `chars` 字段
+- 判据测试改读真实资产（225729d0 本身）
+
+**文档保留**：`docs/界面文案规范.md`（文案与排版规范 + AAPT 三个坑）、
+`docs/UI重做方案.md`（调研与方向）。上一轮「预设界面重构」的变更段落仍留在本文件，
+但对应代码已回退——以本段为准。

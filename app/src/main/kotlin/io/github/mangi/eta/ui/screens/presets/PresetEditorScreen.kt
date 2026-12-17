@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetFrame
+import io.github.mangi.eta.agent.preset.PresetJudge
 import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.ui.components.DialogActions
@@ -128,6 +130,8 @@ internal fun PresetEditorScreen(
     // true = 放弃后离开页面；false = 放弃后留在编辑器
     var discardThenLeave by rememberSaveable { mutableStateOf(false) }
     // 自测输入跟着页面走：切 Tab 不丢，返回重进才重来。
+    var probe by rememberSaveable { mutableStateOf("") }
+    var verdict by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {
@@ -168,13 +172,16 @@ internal fun PresetEditorScreen(
         ?.takeIf { it.isNotBlank() }
         ?.let(::presetTopBarTitle)
         ?: stringResource(R.string.route_preset_editor)
+    // 判定结果要拼本地化文案，而 onCheck 是普通回调：先把两个标签取好，回调里只做纯计算。
+    val hitLabel = stringResource(R.string.preset_diag_hit)
+    // 自测要读的是运行时那份词表（assets），见下面 onCheck 的说明。
+    val judgeContext = LocalContext.current
+    val missLabel = stringResource(R.string.preset_diag_miss)
     val moreAnchor = rememberGlassPopupAnchor()
-    // 两个 Tab，不是三个：判据是全局的、不属于某一份预设，已经从编辑页拆成独立页面
-    // （入口在预设页的「管理 → 判据」）。"编辑一份预设"和"验证判据"是两件事，
-    // 并排放会让人以为判据是这份预设的一部分。
     val tabLabels = listOf(
         stringResource(R.string.preset_section_content),
         stringResource(R.string.preset_section_mechanism),
+        stringResource(R.string.preset_tab_diagnostics),
     )
 
     // 有未保存改动时，返回必须先确认：正文动辄几千字，误触返回等于白改。
@@ -478,6 +485,32 @@ internal fun PresetEditorScreen(
                             onPolicyChange = onPolicyChange,
                         )
 
+                        else -> item(key = "preset_editor_diagnostics") {
+                            PresetDiagnosticsTab(
+                                editor = editor,
+                                probe = probe,
+                                verdict = verdict,
+                                onProbeChange = {
+                                    probe = it
+                                    verdict = ""
+                                },
+                                onLoadSample = {
+                                    probe = PRESET_JUDGE_SAMPLE
+                                    verdict = ""
+                                },
+                                // 自测与运行时必须是同一份词表：这里读 assets 建实例，
+                                // 与 `profile_judge`（action=probe）同一个入口，面板说命中 #12，
+                                // 运行时也得命中 #12。
+                                onCheck = {
+                                    verdict = judgeVerdictText(
+                                        judge = PresetJudge.default(judgeContext),
+                                        probe = probe,
+                                        hitLabel = hitLabel,
+                                        missLabel = missLabel,
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
                 item(key = "preset_editor_bottom_spacer") { PageBottomSpacer() }

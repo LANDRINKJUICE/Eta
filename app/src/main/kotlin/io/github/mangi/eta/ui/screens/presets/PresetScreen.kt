@@ -8,27 +8,27 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.FileUpload
-import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Rule
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,37 +38,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetMeta
+import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.model.PresetNotice
 import io.github.mangi.eta.ui.model.PresetUiState
 import kotlinx.coroutines.delay
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 会话预设首页：**无卡片列表**，与画布上的设计一致。
+ * 会话预设首页。
  *
- * 从上到下：
- * 1. 「使用预设」一行开关（+ 未生效时的一行原因）——开关开着就是当前选中的那份，
- *    所以这里不再重复预设名；
- * 2. 「全部预设」列表：图标 · 名称 · 字数 · 单选，**单行**，行间一条线；
- *    点行进编辑，行尾单选才是切换；
- * 3. 「新建预设」「模板」两个等宽按钮；
- * 4. 「管理」：导入导出（展开三行）· 判据 · 最近记录 · 允许模型修改；
- * 5. 列表三态：正在读（转圈）/ 读失败 / 真的没有，首帧不判空。
+ * 一屏按"用户此刻的问题"从上到下排：
+ * 1. 顶部大卡回答"现在用的是哪个"——生效中那份**不再是列表里的一项**，
+ *    列表用 `filterNot` 把它摘掉，否则同一份预设会出现两次、同一句 tagline 念两遍；
+ * 2. 开关放在这张卡右上角："不用预设"是语义动作，不该占掉列表的一行；
+ * 3. 列表回答"还有哪些可选"，点行进编辑、行尾单选按钮才是切换；
+ * 4. 新建是一行主操作 + 三枚同轴小按钮（模板 / 导入整包 / 导出整包），
+ *    低频的单份导入、模型自改与活动记录收进"更多"；
+ * 5. 列表三态：正在读（转圈）/ 读失败（说出来）/ 真的没有（空态），首帧不判空。
  *
- * 每一行都自己带 16dp 左右内边距，不用 `PresetCard`——卡片一包，
- * 每块之间就有了"框"，视觉上分成好几坨，而画布上是一整页连续的列表。
- * 行间靠 [PresetRowDivider] 分隔，分组靠 [PresetSectionHeader]。
- *
- * 字数是**字符**数（`PresetStore.sizeOf`：正文 + 补充合计），不是字节数。
+ * 以前列表里每行显示"内置 · 3297 字节"，字节数对用户没有任何决策价值；
+ * 现在每行第二行是这份预设**做什么**的一句话（见 [PresetVisuals]）。
  */
 @Composable
 internal fun PresetScreen(
@@ -80,7 +82,6 @@ internal fun PresetScreen(
     onCreate: () -> Unit,
     onImport: (Uri) -> Unit,
     onOpenAudit: () -> Unit,
-    onOpenJudge: () -> Unit,
     onOpenTemplates: () -> Unit,
     onExportAll: (Uri) -> Unit,
     onImportAll: (Uri) -> Unit,
@@ -128,44 +129,38 @@ internal fun PresetScreen(
             item(key = "preset_notice") { PresetNoticeLine(text = noticeText) }
         }
 
-        // ── 使用预设：一行开关，不解释 ────────────────────────────
-        //
-        // 原来这里是一张"当前生效"大卡，写着预设名 + tagline + 开关。
-        // 三处都在说同一件事：开关开着 = 在用，行尾单选 = 用哪份，名字在列表里就有。
-        // 现在只留开关本身；预设名不再重复（列表里选中的那个就是它）。
-        item(key = "preset_enable") {
-            PresetEnableRow(
-                checked = !presetOff,
-                onCheckedChange = { onSelect(if (presetOff) enableTargetId(state) else null) },
-                // 绑定指向的预设没了 / 内容空了：这两种"开了却没生效"必须说出来，
-                // 否则用户只看到开关是开的、行为却回到默认。
-                notice = when {
-                    bindingMissing -> stringResource(R.string.preset_binding_missing)
-                    bindingEmpty -> stringResource(R.string.preset_empty_body)
-                    conversationId == null -> stringResource(R.string.preset_no_conversation)
-                    else -> null
-                },
-                onResetBinding = if (bindingMissing) {
-                    {
-                        val fallback = if (conversationId == null) {
-                            null
-                        } else {
-                            state.defaultId?.takeIf { id -> state.presets.any { it.id == id } }
-                        }
-                        onSelect(fallback)
+        // ── 当前生效 ────────────────────────────────────────────
+        item(key = "preset_active") {
+            PresetHeroCard(
+                meta = activePreset,
+                enabled = !presetOff,
+                conversationId = conversationId,
+                bindingMissing = bindingMissing,
+                bindingEmpty = bindingEmpty,
+                onToggle = { onSelect(if (presetOff) enableTargetId(state) else null) },
+                onResetBinding = {
+                    // 有会话时回到"新会话默认"那一份；没有会话时默认就是当前这个槽位，直接清空。
+                    val fallback = if (conversationId == null) {
+                        null
+                    } else {
+                        state.defaultId?.takeIf { id -> state.presets.any { it.id == id } }
                     }
-                } else {
-                    null
+                    onSelect(fallback)
                 },
+                onEdit = { activePreset?.let { onEdit(it.id) } },
             )
+            if (conversationId == null) {
+                FooterHint(text = stringResource(R.string.preset_no_conversation))
+            }
         }
-
-        item(key = "preset_enable_gap") { Spacer(Modifier.height(14.dp)) }
 
         // ── 预设列表 ────────────────────────────────────────────
         item(key = "preset_list") {
-            PresetSectionHeader(title = stringResource(R.string.preset_section_list))
-            Column(modifier = Modifier.fillMaxWidth()) {
+            SmallTitle(stringResource(R.string.preset_section_list))
+            PresetCard {
+                // 生效项已经在大卡上，列表里不能再来一份：同一份预设两处出现、
+                // 同一句 tagline 念两遍，正是"重复、杂乱"本身。
+                val others = state.presets.filterNot { !presetOff && it.id == boundId }
                 when {
                     // 还没试过 / 正在读：既不是空也不是有内容，画转圈。
                     // 只有"列表是空的时候"才让位给转圈：已经有内容时读盘不该把列表换掉。
@@ -174,24 +169,30 @@ internal fun PresetScreen(
                     }
                     // 读失败 ≠ 没有预设，两者不能共用一句文案
                     state.presetsLoadFailed -> {
-                        PresetEmptyLine(text = stringResource(R.string.preset_list_load_failed))
+                        BasicComponent(title = stringResource(R.string.preset_list_load_failed))
                     }
                     state.presets.isEmpty() -> {
-                        PresetEmptyLine(text = stringResource(R.string.preset_list_empty))
+                        BasicComponent(title = stringResource(R.string.preset_list_empty))
+                    }
+                    // 只剩生效那一份：给一行静态说明，而不是让整块列表凭空消失
+                    others.isEmpty() -> {
+                        BasicComponent(title = stringResource(R.string.preset_list_others_empty))
                     }
                     else -> {
-                        // 生效项不再从列表里剔掉：开关一开，行尾单选就指着它，
-                        // "列表里没有当前用的那份"反而更让人困惑。
-                        state.presets.forEachIndexed { index, preset ->
-                            if (index > 0) PresetRowDivider()
-                            PresetListRow(
-                                preset = preset,
-                                chars = presetCharsLabel(preset.chars),
-                                selected = preset.id == boundId && !presetOff,
+                        others.forEach { preset ->
+                            BasicComponent(
+                                title = preset.name,
+                                summary = PresetVisuals.taglineOf(preset),
+                                startAction = { PresetIcon(PresetVisuals.iconOf(preset)) },
+                                endActions = {
+                                    PresetSelectAction(
+                                        selected = preset.id == boundId && !presetOff,
+                                        onClick = { onSelect(preset.id) },
+                                    )
+                                },
                                 // 点一行 = 进入这一行的详情，和系统里所有列表一致；
                                 // 切换是"从一组里选一个"，必须由明确的行尾单选按钮发起。
                                 onClick = { onEdit(preset.id) },
-                                onSelect = { onSelect(preset.id) },
                             )
                         }
                     }
@@ -199,41 +200,70 @@ internal fun PresetScreen(
             }
         }
 
-        item(key = "preset_list_gap") { Spacer(Modifier.height(14.dp)) }
-
-        // ── 新建 / 模板：两个等宽动作 ────────────────────────────
+        // ── 新建：主操作 + 三枚小按钮 ────────────────────────────
         item(key = "preset_create") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PresetSmallButton(
-                    text = stringResource(R.string.preset_new),
+            SmallTitle(stringResource(R.string.preset_section_create))
+            PresetCard {
+                BasicComponent(
+                    title = stringResource(R.string.preset_new),
+                    summary = stringResource(R.string.preset_new_summary),
+                    startAction = { PresetIcon(Icons.Rounded.Add) },
+                    endActions = {
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = secondary,
+                        )
+                    },
                     onClick = onCreate,
-                    modifier = Modifier.weight(1f),
                 )
-                PresetSmallButton(
-                    text = stringResource(R.string.preset_templates_open),
-                    onClick = onOpenTemplates,
-                    modifier = Modifier.weight(1f),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PresetSmallButton(
+                        text = stringResource(R.string.preset_templates_open),
+                        onClick = onOpenTemplates,
+                        modifier = Modifier.weight(1f),
+                    )
+                    // 三枚按钮必须同轴：模板（导航）/ 导入整包 / 导出整包。
+                    // 以前中间那枚是"单份导入"、右边是"整包导出"，用户会把它们当成一对逆操作。
+                    PresetSmallButton(
+                        text = stringResource(R.string.preset_import_all),
+                        onClick = { bulkImporter.launch(jsonTypes) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    PresetSmallButton(
+                        text = stringResource(R.string.preset_export_all),
+                        onClick = { bulkExporter.launch("eta-presets.json") },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
 
-        item(key = "preset_create_gap") { Spacer(Modifier.height(14.dp)) }
-
-        // ── 管理：四项摊平，不折叠 ──────────────────────────────
-        //
-        // 原来它们藏在一个"更多"折叠项里，收起时还用一行字交代里面有什么。
-        // 四项低频操作摊平只占四行，比"点开才知道有什么"更省事，也不用写那句摘要。
-        item(key = "preset_manage") {
-            PresetSectionHeader(title = stringResource(R.string.preset_section_manage))
-            Column(modifier = Modifier.fillMaxWidth()) {
-                PresetNavRow(
-                    title = stringResource(R.string.preset_import_export),
-                    icon = Icons.Rounded.SwapVert,
+        // ── 更多：低频操作收进来，默认折叠 ──────────────────────
+        item(key = "preset_more") {
+            PresetCard {
+                BasicComponent(
+                    title = stringResource(R.string.preset_more),
+                    summary = stringResource(R.string.preset_more_summary),
+                    endActions = {
+                        Icon(
+                            imageVector = if (moreExpanded) {
+                                Icons.Rounded.ExpandLess
+                            } else {
+                                Icons.Rounded.ExpandMore
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                            tint = secondary,
+                        )
+                    },
                     onClick = { moreExpanded = !moreExpanded },
                 )
                 AnimatedVisibility(
@@ -242,94 +272,101 @@ internal fun PresetScreen(
                     exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top),
                 ) {
                     Column {
-                        PresetRowDivider()
-                        PresetNavRow(
+                        // 单份导入挪到这里：它和"导出整包"不是一对，和零散的低频操作放一起才对
+                        ArrowPreference(
                             title = stringResource(R.string.preset_import_one),
-                            icon = Icons.Rounded.FileDownload,
+                            summary = stringResource(R.string.preset_import_one_summary),
+                            startAction = { PresetIcon(Icons.Rounded.FileDownload) },
                             onClick = { importer.launch(jsonTypes) },
                         )
-                        PresetRowDivider()
-                        PresetNavRow(
-                            title = stringResource(R.string.preset_import_all),
-                            icon = Icons.Rounded.FileDownload,
-                            onClick = { bulkImporter.launch(jsonTypes) },
+                        SwitchPreference(
+                            title = stringResource(R.string.preset_allow_model_edit),
+                            summary = stringResource(R.string.preset_allow_model_edit_summary),
+                            checked = state.allowModelEdit,
+                            onCheckedChange = onAllowModelEditChange,
                         )
-                        PresetRowDivider()
-                        PresetNavRow(
-                            title = stringResource(R.string.preset_export_all),
-                            icon = Icons.Rounded.FileUpload,
-                            onClick = { bulkExporter.launch("eta-presets.json") },
+                        ArrowPreference(
+                            title = stringResource(R.string.preset_audit_open),
+                            startAction = { PresetIcon(Icons.Rounded.History) },
+                            onClick = onOpenAudit,
                         )
                     }
                 }
-                PresetRowDivider()
-                PresetNavRow(
-                    title = stringResource(R.string.preset_section_judge),
-                    icon = Icons.Rounded.Rule,
-                    onClick = onOpenJudge,
-                )
-                PresetRowDivider()
-                PresetNavRow(
-                    title = stringResource(R.string.preset_audit_open),
-                    icon = Icons.Rounded.History,
-                    onClick = onOpenAudit,
-                )
-                PresetRowDivider()
-                PresetSwitchRow(
-                    title = stringResource(R.string.preset_allow_model_edit),
-                    checked = state.allowModelEdit,
-                    onCheckedChange = onAllowModelEditChange,
-                )
             }
+            FooterHint(text = stringResource(R.string.preset_page_note))
         }
     }
 }
 
 /**
- * 预设列表的一行：图标 · 名称 · 字数 · 单选，**一行**。
+ * 顶部大卡：当前生效的那一份。
  *
- * 原来用 `BasicComponent(title, summary)`，名称与字数上下两行——
- * 一屏三份预设就占掉六行文字，看着松散也乱。字数是一个数字，塞进右侧一行就够；
- * 名称为主、字数与单选靠右对齐，视线扫过去是一条直线。
+ * 生效项从列表里搬出来单独占一张卡，是因为"现在用的是哪个"是进页面第一眼要答的问题，
+ * 而它在列表里时和候选长得一样，还得靠一个小勾去认。
  */
 @Composable
-private fun PresetListRow(
-    preset: PresetMeta,
-    chars: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onSelect: () -> Unit,
+private fun PresetHeroCard(
+    meta: PresetMeta?,
+    enabled: Boolean,
+    conversationId: String?,
+    bindingMissing: Boolean,
+    bindingEmpty: Boolean,
+    onToggle: () -> Unit,
+    onResetBinding: () -> Unit,
+    onEdit: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            // 左右与分组标题对齐（16dp）；行高靠上下 18dp 撑到约 58dp，与画布一致。
-            .padding(start = 16.dp, end = 4.dp, top = 18.dp, bottom = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = PresetVisuals.iconOf(preset),
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MiuixTheme.colorScheme.onBackground,
+    val active = meta?.takeIf { enabled }
+    val title = when {
+        bindingMissing -> stringResource(R.string.preset_binding_missing)
+        bindingEmpty -> stringResource(R.string.preset_empty_body)
+        conversationId == null -> stringResource(
+            R.string.preset_default_title,
+            active?.name ?: stringResource(R.string.preset_none),
         )
-        Spacer(Modifier.width(14.dp))
-        Text(
-            text = preset.name,
-            style = MiuixTheme.textStyles.body1,
-            color = MiuixTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+        else -> active?.name ?: stringResource(R.string.preset_none)
+    }
+    val tagline = when {
+        bindingMissing -> stringResource(R.string.preset_binding_missing_summary)
+        bindingEmpty -> stringResource(R.string.preset_empty_body_summary)
+        active != null -> PresetVisuals.taglineOf(active)
+        else -> stringResource(R.string.preset_none_summary)
+    }
+    val switchLabel = stringResource(
+        if (conversationId == null) R.string.preset_default_switch else R.string.preset_enable_switch,
+    )
+    PresetCard {
+        BasicComponent(
+            title = title,
+            summary = tagline,
+            startAction = {
+                PresetIcon(
+                    icon = active?.let(PresetVisuals::iconOf) ?: Icons.Rounded.Tune,
+                    size = 28.dp,
+                )
+            },
+            endActions = {
+                if (bindingMissing) {
+                    TextButton(
+                        text = stringResource(R.string.preset_binding_reset_default),
+                        onClick = onResetBinding,
+                        minWidth = 0.dp,
+                        minHeight = 32.dp,
+                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = switchLabel,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Switch(checked = enabled, onCheckedChange = { onToggle() })
+                    }
+                }
+            },
+            onClick = if (active != null && !bindingMissing) onEdit else null,
         )
-        Text(
-            text = chars,
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            maxLines = 1,
-        )
-        PresetSelectAction(selected = selected, onClick = onSelect)
     }
 }
 
@@ -369,22 +406,6 @@ private fun PresetSelectAction(
             },
         )
     }
-}
-
-/**
- * 列表行右侧的字数。
- *
- * 列表里只放"这份有多大"这一个数字：名字已经说明它是谁，用途点进去就看见。
- * 超过一千按 `1.2k` 写，避免行尾出现一长串数字把单选按钮挤偏。
- * 数字来自 `PresetStore.sizeOf`——正文 + 补充的**字符**数，不是字节数。
- */
-@Composable
-private fun presetCharsLabel(chars: Int): String {
-    if (chars < 1_000) return stringResource(R.string.preset_bytes_short, chars)
-    // 千位不用 `%1$.1f`：AAPT 会把 `$` 后面那个 `.` 当成 unicode 转义序列的起始，
-    // 整个 values 资源直接编译失败（2026-12-17 踩过）。自己算一位小数。
-    val tenths = (chars + 50) / 100
-    return stringResource(R.string.preset_bytes_k, tenths / 10, tenths % 10)
 }
 
 /** 三枚小按钮的统一形态：同高同宽、文字不换行。 */
