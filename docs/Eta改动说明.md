@@ -2416,3 +2416,15 @@ Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen
 - `PresetEditorDiagnosticsTab.kt` 只剩 `judgeVerdictText`，重命名为 `PresetJudgeVerdict.kt`。
 
 **已知缺口**：判据页只能试判与恢复内置，**还不能逐条编辑规则**（见交接记录「半成品清单」）。
+
+**预设列表：字数改成字符数 + 列表行单行化（2026-12-17）**
+
+- `PresetStore.sizeOf` 原来是 `File.length()`，那是 UTF-8 **字节**数：873 字的破甲显示成
+  「2.5k 字」（中文一字 3 字节）。改成读全文数**字符**，正文 + 补充合计 918 字。
+  `PresetMeta.bytes` 一并改名 `chars`（`profile_list` 的 JSON 字段同步改），
+  字段名与语义必须一致。
+- 列表行原来用 `BasicComponent(title, summary)`：名称一行、字数又一行，一屏三份就占六行。
+  换成自写的单行 `PresetListRow`：图标 · 名称 · 字数 · 单选，字数靠右对齐。
+- 分组标题恢复 `SmallTitle`（Miuix 蓝色小标题）。上一版擅自改成暗灰正文色，
+  和设置页、备份页、角色页不是一套视觉——**预设页不能自成一套**。
+  `PresetSectionHeader` 保留，用于"标题说不清这块写什么"的地方（如「它是谁」下面那句）。

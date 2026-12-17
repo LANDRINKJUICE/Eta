@@ -8,6 +8,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,9 +35,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.preset.PresetMeta
 import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.model.PresetNotice
 import io.github.mangi.eta.ui.model.PresetUiState
@@ -186,21 +189,14 @@ internal fun PresetScreen(
                         // 生效项不再从列表里剔掉：开关一开，行尾单选就指着它，
                         // "列表里没有当前用的那份"反而更让人困惑。
                         state.presets.forEach { preset ->
-                            BasicComponent(
-                                title = preset.name,
-                                // 只给字数。tagline 是"这个预设是干什么的"，点进去就看见了，
-                                // 放在列表里等于同一屏把同一件事说两遍。
-                                summary = presetBytesLabel(preset.bytes),
-                                startAction = { PresetIcon(PresetVisuals.iconOf(preset)) },
-                                endActions = {
-                                    PresetSelectAction(
-                                        selected = preset.id == boundId && !presetOff,
-                                        onClick = { onSelect(preset.id) },
-                                    )
-                                },
+                            PresetListRow(
+                                preset = preset,
+                                chars = presetCharsLabel(preset.chars),
+                                selected = preset.id == boundId && !presetOff,
                                 // 点一行 = 进入这一行的详情，和系统里所有列表一致；
                                 // 切换是"从一组里选一个"，必须由明确的行尾单选按钮发起。
                                 onClick = { onEdit(preset.id) },
+                                onSelect = { onSelect(preset.id) },
                             )
                         }
                     }
@@ -285,6 +281,47 @@ internal fun PresetScreen(
 }
 
 /**
+ * 预设列表的一行：图标 · 名称 · 字数 · 单选，**一行**。
+ *
+ * 原来用 `BasicComponent(title, summary)`，名称与字数上下两行——
+ * 一屏三份预设就占掉六行文字，看着松散也乱。字数是一个数字，塞进右侧一行就够；
+ * 名称为主、字数与单选靠右对齐，视线扫过去是一条直线。
+ */
+@Composable
+private fun PresetListRow(
+    preset: PresetMeta,
+    chars: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onSelect: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 8.dp, top = 13.dp, bottom = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PresetIcon(PresetVisuals.iconOf(preset))
+        Text(
+            text = preset.name,
+            style = MiuixTheme.textStyles.body1,
+            color = MiuixTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = chars,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 1,
+        )
+        PresetSelectAction(selected = selected, onClick = onSelect)
+    }
+}
+
+/**
  * 行尾单选按钮：Material 单选语义，点它才是切换绑定。
  *
  * 图标只是视觉，`selectable` 的 `role = Role.RadioButton` 让读屏也念成单选，
@@ -327,13 +364,14 @@ private fun PresetSelectAction(
  *
  * 列表里只放"这份有多大"这一个数字：名字已经说明它是谁，用途点进去就看见。
  * 超过一千按 `1.2k` 写，避免行尾出现一长串数字把单选按钮挤偏。
+ * 数字来自 `PresetStore.sizeOf`——正文 + 补充的**字符**数，不是字节数。
  */
 @Composable
-private fun presetBytesLabel(bytes: Int): String {
-    if (bytes < 1_000) return stringResource(R.string.preset_bytes_short, bytes)
+private fun presetCharsLabel(chars: Int): String {
+    if (chars < 1_000) return stringResource(R.string.preset_bytes_short, chars)
     // 千位不用 `%1$.1f`：AAPT 会把 `$` 后面那个 `.` 当成 unicode 转义序列的起始，
     // 整个 values 资源直接编译失败（2026-12-17 踩过）。自己算一位小数。
-    val tenths = (bytes + 50) / 100
+    val tenths = (chars + 50) / 100
     return stringResource(R.string.preset_bytes_k, tenths / 10, tenths % 10)
 }
 

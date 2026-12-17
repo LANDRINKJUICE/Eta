@@ -316,13 +316,28 @@ internal object PresetStore {
     private fun presetIcon(id: String): String =
         PresetTemplateBuilder.builtinOrNull(id)?.icon.orEmpty()
 
-    /** 列表与编辑器统一口径：正文 + 强化段的字节数。 */
+    /**
+     * 这份预设有多少**字**（不是字节）。
+     *
+     * 曾经这里用 `File.length()`，那是 UTF-8 字节数：一个中文字 3 字节，
+     * 873 字的破甲会显示成「2.5k」——比真实字数大三倍，用户会以为预设比实际长得多。
+     * 字数要按字符算，所以必须读全文；文件都在几 KB 量级，一次读全文的代价可以接受。
+     */
     fun sizeOf(context: Context, id: String): Int = runCatching {
-        textFile(context, id).length().toInt() + boostFile(context, id).length().toInt()
+        charCount(textFile(context, id)) + charCount(boostFile(context, id))
     }.getOrElse { throwable ->
         // 显示 0 字会让用户以为内容丢了、照着重新填一遍：这条必须能被排查到。
         warnReadFailed(EVENT_TEXT_UNREADABLE, "op=size id=$id reason=io type=${throwable.safeLogType()}")
         0
+    }
+
+    /** 文件的字符数；文件不存在记 0（正常状态），读失败留痕后也记 0。 */
+    private fun charCount(file: File): Int {
+        if (!file.isFile) return 0
+        return runCatching { file.readText().length }.getOrElse { throwable ->
+            warnReadFailed(EVENT_TEXT_UNREADABLE, "op=charcount file=${file.name} type=${throwable.safeLogType()}")
+            0
+        }
     }
 
     fun policyFile(context: Context, id: String): File = File(root(context), id + POLICY_SUFFIX)
@@ -663,7 +678,7 @@ internal object PresetStore {
                     // 内置会以 builtin=false 回归，随后就能被改名、被删除，
                     // 模型拿到的 id 也会从 builtin-1 退回内部名（armor）。
                     builtin = PresetTexts.isBuiltinId(id),
-                    bytes = sizeOf(context, id),
+                    chars = sizeOf(context, id),
                     customized = PresetTexts.isBuiltinId(id) && customFile(context, id).isFile,
                     // 副标题与图标只有出厂那份有（`<id>/meta.json`）：自定义预设回落空串，
                     // 界面据此换成通用说明与通用图标。放在这里派生而不是写进索引，
@@ -1011,16 +1026,16 @@ internal object PresetStore {
             writeText(policyFile(context, id), policyToJson(policy.normalized()).toString())
             writeArms(context, id, arms)
             writeFrame(context, id, frame)
-            val bytes = sizeOf(context, id)
+            val chars = sizeOf(context, id)
             if (existing >= 0) {
-                metas[existing] = metas[existing].copy(name = cleanName, bytes = bytes)
+                metas[existing] = metas[existing].copy(name = cleanName, chars = chars)
             } else {
                 metas.add(
                     PresetMeta(
                         id = id,
                         name = cleanName,
                         builtin = PresetTexts.isBuiltinId(id),
-                        bytes = bytes,
+                        chars = chars,
                     ),
                 )
             }

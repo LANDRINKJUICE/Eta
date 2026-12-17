@@ -94,12 +94,12 @@ internal class PresetTools(
                 JSONObject()
                     .put("id", publicId(meta.id, meta.builtin))
                     .put("name", meta.name)
-                    .put("bytes", meta.bytes)
+                    .put("chars", meta.chars)
                     // 出厂/自定义必须说出来：模型不预先知道"这份改名会被拒、删不掉"，
                     // 就会先试一次改名、再收到一个看起来像 bug 的错误。
                     .put("locked", meta.builtin)
                     .put("customized", meta.customized)
-                    // 档位也要在列表里给：只回"名字 + 字节数"的话，模型要判断
+                    // 档位也要在列表里给：只回"名字 + 字数"的话，模型要判断
                     // "把这份设成当前会不会切断自己的编辑能力"，得逐个 `profile_read` 九次。
                     // 读 policy 是热路径上的 stat + 一次 JSON 解析，列表条数个位数，代价可忽略。
                     .put("tool_tier", PresetStore.readPolicy(context, meta.id).tools.wireValue),

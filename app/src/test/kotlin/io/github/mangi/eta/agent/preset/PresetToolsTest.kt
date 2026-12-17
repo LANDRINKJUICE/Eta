@@ -489,7 +489,7 @@ class PresetToolsTest {
     @Test
     fun judgeProbeIsReadOnlyAndAcceptsNormalText() {
         PresetStore.ensureSeeded(context)
-        val before = PresetStore.index(context).map { it.id to it.bytes }
+        val before = PresetStore.index(context).map { it.id to it.chars }
         val normal = buildString {
             append("按下面三步做。\n\n")
             repeat(8) { append("第").append(it + 1).append("步：准备环境、写入配置、跑一遍验证。\n") }
@@ -502,7 +502,7 @@ class PresetToolsTest {
         assertEquals("delivered", payload.getString("state"))
         assertFalse(payload.getBoolean("would_retry"))
         // 只读：一次探针不能改任何设定、也不能写历史
-        assertEquals(before, PresetStore.index(context).map { it.id to it.bytes })
+        assertEquals(before, PresetStore.index(context).map { it.id to it.chars })
         assertTrue(PresetHistory.list(context, PresetTexts.ID_ARMOR).isEmpty())
     }
 

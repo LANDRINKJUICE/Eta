@@ -123,7 +123,8 @@ internal data class PresetMeta(
     val id: String,
     val name: String,
     val builtin: Boolean,
-    val bytes: Int,
+    /** 正文字符数（正文 + 补充合计）。不是字节数：一个中文字 3 字节，按字节显示会大三倍。 */
+    val chars: Int,
     /**
      * 内置预设是否被改过（存在 `.custom` 标记）。
      *

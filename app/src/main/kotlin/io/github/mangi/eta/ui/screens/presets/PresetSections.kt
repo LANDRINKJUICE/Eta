@@ -20,6 +20,7 @@ import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.ui.model.PresetEditorUi
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -68,14 +69,12 @@ internal fun PresetMetaLine(
 /**
  * 分组标题 + 一句说明。
  *
- * 与 Miuix 的 `SmallTitle` 的区别：那个是蓝色小标题、只有标题一行，用在这里会有两个问题——
- * ① 蓝色在深色底上太跳，一屏出现四五个分组时满眼都是强调色，反而看不出主次；
- * ② 用户看到「正文」「补充说明」并不知道该往里写什么，标题本身没交代清楚。
+ * 标题沿用 `SmallTitle`（Miuix 的蓝色小标题）——那是全 App 统一的分组样式，
+ * 设置页、备份页、角色页都用它。**预设页不能自成一套视觉**：用户刚在设置页看过
+ * 蓝色小标题，到这里突然变成暗灰正文色，会以为是没加载完或者样式坏了。
  *
- * 所以这里统一成：**正文字号 + 常规色**的标题，下面跟一行暗灰说明（可空）。
- * 分组靠字号和留白区分层级，不靠颜色——与画布上的设计一致。
- *
- * [description] 为空时只画标题，用于"名字已经说明一切"的分组（如「运行」「能用哪些工具」）。
+ * [description] 是给"标题说不清这块该写什么"的地方补的一句话（如「它是谁」下面那句）；
+ * 为空时只画标题，与普通 `SmallTitle` 完全一致。
  */
 @Composable
 internal fun PresetSectionHeader(
@@ -83,23 +82,14 @@ internal fun PresetSectionHeader(
     description: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
-    ) {
-        Text(
-            text = title,
-            style = MiuixTheme.textStyles.body1,
-            // 用正文色而不是 primary：分组标题是结构标记，不是可操作项。
-            color = MiuixTheme.colorScheme.onBackground,
-        )
+    Column(modifier = modifier.fillMaxWidth()) {
+        SmallTitle(text = title)
         if (!description.isNullOrBlank()) {
             Text(
                 text = description,
                 style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
             )
         }
     }
