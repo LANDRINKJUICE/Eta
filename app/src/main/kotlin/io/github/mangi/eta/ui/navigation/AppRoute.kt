@@ -121,6 +121,9 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object PresetAudit : AppRoute
 
+    /** 判据页：哪些回复算拒绝。全局一份，不属于某份预设。 */
+    data object PresetJudge : AppRoute
+
     /** 预设模板库：从内置模板克隆一份可编辑预设。 */
     @Serializable
     data object PresetTemplates : AppRoute

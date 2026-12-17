@@ -9,11 +9,7 @@ import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.stringResource
-import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetMeta
 import io.github.mangi.eta.agent.preset.PresetTemplate
 
@@ -56,24 +52,4 @@ internal object PresetVisuals {
 
     private fun icon(key: String?): ImageVector =
         key?.trim()?.lowercase()?.let(ICONS::get) ?: ICONS.getValue(FALLBACK_KEY)
-
-    /**
-     * 一句话描述：`meta.json` 里写了就用它，没写（自定义预设）才回落到固定文案。
-     *
-     * 回落文案走字符串资源而不是写死中文，是因为它是界面文案；`tagline` 本身是用户/资产
-     * 里的数据，原样显示。
-     */
-    @Composable
-    fun taglineOf(meta: PresetMeta): String {
-        // 资产里的 tagline 是中文原文；英文界面需要另一份同义文案，否则一行中文夹在英文列表里。
-        val simplifiedChinese = LocalConfiguration.current.locales[0].language == "zh"
-        val preferred = if (simplifiedChinese) meta.tagline else meta.taglineEn
-        val fallback = if (simplifiedChinese) meta.taglineEn else meta.tagline
-        val candidate = preferred.ifBlank { fallback }
-        return if (candidate.isBlank()) {
-            stringResource(R.string.preset_tagline_custom)
-        } else {
-            candidate
-        }
-    }
 }

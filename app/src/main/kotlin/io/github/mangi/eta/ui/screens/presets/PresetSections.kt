@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.screens.presets
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,6 +63,42 @@ internal fun PresetMetaLine(
         color = if (isError) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary,
         modifier = modifier.fillMaxWidth(),
     )
+}
+
+/**
+ * 分组标题 + 一句说明。
+ *
+ * 为什么不用 `SmallTitle`：那一版只有标题，用户看到「正文」「补充说明」并不知道该往里写什么。
+ * 加上一句"这块是干嘛的、和旁边那块什么区别"，比在输入框下面再挂一行 hint 更早生效——
+ * 用户是先看标题决定读不读，而不是先看输入框。
+ *
+ * [description] 为空时只画标题，用于"名字已经说明一切"的分组。
+ */
+@Composable
+internal fun PresetSectionHeader(
+    title: String,
+    description: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+    ) {
+        Text(
+            text = title,
+            style = MiuixTheme.textStyles.body1,
+            color = MiuixTheme.colorScheme.onBackground,
+        )
+        if (!description.isNullOrBlank()) {
+            Text(
+                text = description,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
 }
 
 /** 卡片内的小字说明：比 FooterHint 少一层外边距，用于一组字段上方的解释。 */

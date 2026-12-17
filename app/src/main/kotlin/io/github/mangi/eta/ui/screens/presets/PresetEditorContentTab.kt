@@ -73,7 +73,12 @@ internal fun LazyListScope.presetContentTab(
     }
 
     item(key = "preset_content_body") {
-        SmallTitle(stringResource(R.string.preset_field_main))
+        // 标题就是答案："它是谁" 比 "正文" 更能说明这块该写什么；
+        // 下面这句交代时间维度（写一次、长期有效），那是它与「每次都要照做的」的唯一区别。
+        PresetSectionHeader(
+            title = stringResource(R.string.preset_field_main),
+            description = stringResource(R.string.preset_field_main_hint),
+        )
         PresetCard {
             PresetFieldColumn {
                 SettingsTextField(
@@ -92,7 +97,12 @@ internal fun LazyListScope.presetContentTab(
     }
 
     item(key = "preset_content_boost") {
-        SmallTitle(stringResource(R.string.preset_field_boost))
+        // 这一块原来叫「补充说明（可选）」，用户不知道它和正文什么关系。
+        // 现在标题写清"每轮都要照做"，说明里给三个能照抄的例子。
+        PresetSectionHeader(
+            title = stringResource(R.string.preset_field_boost),
+            description = stringResource(R.string.preset_field_boost_hint),
+        )
         PresetCard {
             PresetFieldColumn {
                 SettingsTextField(
@@ -105,7 +115,6 @@ internal fun LazyListScope.presetContentTab(
                     text = stringResource(R.string.preset_chars_only, editor.boost.length),
                     isError = editor.boost.length > PresetStore.MAX_TEXT_CHARS,
                 )
-                PresetInlineHint(stringResource(R.string.preset_field_boost_hint))
             }
         }
     }

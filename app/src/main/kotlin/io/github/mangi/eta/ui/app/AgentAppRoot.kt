@@ -106,6 +106,7 @@ import io.github.mangi.eta.ui.screens.presets.PresetAuditScreen
 import io.github.mangi.eta.ui.screens.presets.PresetTemplatesScreen
 import io.github.mangi.eta.ui.screens.presets.PresetVersionHistoryScreen
 import io.github.mangi.eta.ui.screens.presets.PresetEditorScreen
+import io.github.mangi.eta.ui.screens.presets.PresetJudgeScreen
 import io.github.mangi.eta.ui.screens.presets.PresetScreen
 import io.github.mangi.eta.ui.screens.permissions.PermissionHealthScreen
 import io.github.mangi.eta.ui.screens.settings.AssistantOverlaySettingsScreen
@@ -1231,6 +1232,7 @@ fun AgentAppRoot(
                             },
                             onAllowModelEditChange = { presets.setAllowModelEdit(it) },
                             onOpenAudit = { pushRoute(AppRoute.PresetAudit) },
+                            onOpenJudge = { pushRoute(AppRoute.PresetJudge) },
                             onOpenTemplates = { pushRoute(AppRoute.PresetTemplates) },
                             onExportAll = { uri -> presets.exportAllToUri(uri) },
                             onImportAll = { uri -> presets.importAllFromUri(uri) },
@@ -1258,6 +1260,9 @@ fun AgentAppRoot(
                             onBack = ::popRoute,
                             onNoticeShown = presets::clearNotice,
                         )
+                    }
+                    entry<AppRoute.PresetJudge>(swipeDismiss = activeSwipeDismiss) {
+                        PresetJudgeScreen(onBack = ::popRoute)
                     }
                     entry<AppRoute.PresetAudit>(swipeDismiss = activeSwipeDismiss) {
                         PresetAuditScreen(

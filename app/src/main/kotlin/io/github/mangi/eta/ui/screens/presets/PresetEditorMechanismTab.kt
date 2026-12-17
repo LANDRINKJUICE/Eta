@@ -149,6 +149,11 @@ internal fun LazyListScope.presetMechanismTab(
             }
             SwitchPreference(
                 title = stringResource(R.string.preset_policy_refusal),
+                // 光看标题不知道重试几次、怎么重试；次数写在这里，用户不用去下面数。
+                summary = stringResource(
+                    R.string.preset_policy_refusal_summary,
+                    editor.policy.maxAttempts,
+                ),
                 checked = editor.policy.refusalRetry,
                 onCheckedChange = { checked ->
                     onPolicyChange(editor.policy.copy(refusalRetry = checked))
@@ -156,6 +161,7 @@ internal fun LazyListScope.presetMechanismTab(
             )
             SwitchPreference(
                 title = stringResource(R.string.preset_policy_continue),
+                summary = stringResource(R.string.preset_policy_continue_summary),
                 checked = editor.policy.continueOnTruncation,
                 onCheckedChange = { checked ->
                     onPolicyChange(editor.policy.copy(continueOnTruncation = checked))
