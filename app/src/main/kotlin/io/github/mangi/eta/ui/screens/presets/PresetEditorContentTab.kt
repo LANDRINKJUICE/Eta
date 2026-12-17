@@ -22,7 +22,6 @@ import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.SettingsTextField
 import io.github.mangi.eta.ui.model.PresetEditorUi
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -41,7 +40,7 @@ internal fun LazyListScope.presetContentTab(
     onBoostChange: (String) -> Unit,
 ) {
     item(key = "preset_content_name") {
-        SmallTitle(stringResource(R.string.preset_field_name))
+        PresetSectionHeader(title = stringResource(R.string.preset_field_name))
         PresetCard {
             PresetFieldColumn {
                 SettingsTextField(
@@ -120,7 +119,7 @@ internal fun LazyListScope.presetContentTab(
     }
 
     item(key = "preset_content_outline") {
-        SmallTitle(stringResource(R.string.preset_body_outline_title))
+        PresetSectionHeader(title = stringResource(R.string.preset_body_outline_title))
         PresetCard {
             PresetFieldColumn {
                 // 正文几千字时每次重组重扫一遍没必要，只在正文变了才重算。

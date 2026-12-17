@@ -18,7 +18,6 @@ import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.SettingsTextField
 import io.github.mangi.eta.ui.model.PresetEditorUi
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
@@ -38,7 +37,7 @@ internal fun LazyListScope.presetMechanismTab(
     onPolicyChange: (PresetPolicy) -> Unit,
 ) {
     item(key = "preset_mechanism_arms") {
-        SmallTitle(stringResource(R.string.preset_editor_arms))
+        PresetSectionHeader(title = stringResource(R.string.preset_editor_arms))
         PresetCard {
             PresetFieldColumn {
                 PresetInlineHint(stringResource(R.string.preset_editor_arms_summary))
@@ -66,7 +65,7 @@ internal fun LazyListScope.presetMechanismTab(
     }
 
     item(key = "preset_mechanism_frame") {
-        SmallTitle(stringResource(R.string.preset_frame_title))
+        PresetSectionHeader(title = stringResource(R.string.preset_frame_title))
         PresetCard {
             PresetFieldColumn {
                 PresetInlineHint(stringResource(R.string.preset_frame_summary))
@@ -128,7 +127,7 @@ internal fun LazyListScope.presetMechanismTab(
     }
 
     item(key = "preset_mechanism_policy") {
-        SmallTitle(stringResource(R.string.preset_section_runtime))
+        PresetSectionHeader(title = stringResource(R.string.preset_section_runtime))
         PresetCard {
             PresetFieldColumn {
                 PresetInlineHint(stringResource(R.string.preset_policy_tools))

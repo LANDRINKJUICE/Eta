@@ -43,7 +43,6 @@ import io.github.mangi.eta.ui.model.PresetUiState
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -168,7 +167,7 @@ internal fun PresetScreen(
 
         // ── 预设列表 ────────────────────────────────────────────
         item(key = "preset_list") {
-            SmallTitle(stringResource(R.string.preset_section_list))
+            PresetSectionHeader(title = stringResource(R.string.preset_section_list))
             PresetCard {
                 when {
                     // 还没试过 / 正在读：既不是空也不是有内容，画转圈。
@@ -235,7 +234,7 @@ internal fun PresetScreen(
         // 原来它们藏在一个"更多"折叠项里，收起时还用一行字交代里面有什么。
         // 四项低频操作摊平只占四行，比"点开才知道有什么"更省事，也不用写那句摘要。
         item(key = "preset_manage") {
-            SmallTitle(stringResource(R.string.preset_section_manage))
+            PresetSectionHeader(title = stringResource(R.string.preset_section_manage))
             PresetCard {
                 ArrowPreference(
                     title = stringResource(R.string.preset_import_export),

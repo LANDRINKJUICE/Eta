@@ -12,7 +12,6 @@ import io.github.mangi.eta.ui.components.FooterHint
 import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.model.PresetUiState
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TextButton
 
 /**
@@ -50,7 +49,7 @@ internal fun PresetTemplatesScreen(
             }
         }
         item(key = "preset_templates") {
-            SmallTitle(sectionTitle)
+            PresetSectionHeader(title = sectionTitle)
             PresetCard {
                 PresetTemplates.ALL.forEach { template ->
                     BasicComponent(

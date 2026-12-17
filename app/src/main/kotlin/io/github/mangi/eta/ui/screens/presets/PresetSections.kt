@@ -68,11 +68,14 @@ internal fun PresetMetaLine(
 /**
  * 分组标题 + 一句说明。
  *
- * 为什么不用 `SmallTitle`：那一版只有标题，用户看到「正文」「补充说明」并不知道该往里写什么。
- * 加上一句"这块是干嘛的、和旁边那块什么区别"，比在输入框下面再挂一行 hint 更早生效——
- * 用户是先看标题决定读不读，而不是先看输入框。
+ * 与 Miuix 的 `SmallTitle` 的区别：那个是蓝色小标题、只有标题一行，用在这里会有两个问题——
+ * ① 蓝色在深色底上太跳，一屏出现四五个分组时满眼都是强调色，反而看不出主次；
+ * ② 用户看到「正文」「补充说明」并不知道该往里写什么，标题本身没交代清楚。
  *
- * [description] 为空时只画标题，用于"名字已经说明一切"的分组。
+ * 所以这里统一成：**正文字号 + 常规色**的标题，下面跟一行暗灰说明（可空）。
+ * 分组靠字号和留白区分层级，不靠颜色——与画布上的设计一致。
+ *
+ * [description] 为空时只画标题，用于"名字已经说明一切"的分组（如「运行」「能用哪些工具」）。
  */
 @Composable
 internal fun PresetSectionHeader(
@@ -88,6 +91,7 @@ internal fun PresetSectionHeader(
         Text(
             text = title,
             style = MiuixTheme.textStyles.body1,
+            // 用正文色而不是 primary：分组标题是结构标记，不是可操作项。
             color = MiuixTheme.colorScheme.onBackground,
         )
         if (!description.isNullOrBlank()) {
