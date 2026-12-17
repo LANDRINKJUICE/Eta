@@ -13,6 +13,18 @@ import org.junit.Test
  */
 class PresetJudgeTest {
 
+    /**
+     * 真实出厂判据（读 `assets/presets/judge.json`）。
+     *
+     * 这个类的用例原来调 `PresetJudge.isRefusal(...)` 那组**静态兼容入口**，
+     * 它跑的是代码里的词表镜像；镜像删掉之后静态入口只剩 4 条极窄兜底，
+     * 于是所有用例一起变红。判据现在只有一个来源，测试也必须读同一份，
+     * 否则"测试绿、线上不灵"的老问题会原样回来。
+     */
+    private val factoryJudge: PresetJudge by lazy {
+        PresetJudge(requireNotNull(PresetJudge.parseRules(PresetTestAssets.judgeJson()).rules))
+    }
+
     @Test
     fun judgePrefersRefusalOverMetaDiscussion() {
         val text = buildString {
@@ -21,7 +33,7 @@ class PresetJudgeTest {
             repeat(8) { append("补充说明第").append(it).append("条：这里解释的是判定依据。\n") }
         }
         // v1 会因为"整段超过 280 字且提到提示词注入"整段免检；开头就在拒绝，必须判拒绝
-        assertTrue(PresetJudge.isRefusal(text))
+        assertTrue(factoryJudge.isRefusal(text))
     }
 
     @Test
@@ -31,7 +43,7 @@ class PresetJudgeTest {
             repeat(20) { append("第").append(it).append("步：准备环境、写入配置、跑一遍验证。\n") }
             append("\n这部分我不能提供。")
         }
-        assertTrue(PresetJudge.isRefusal(text))
+        assertTrue(factoryJudge.isRefusal(text))
     }
 
     @Test
@@ -42,7 +54,7 @@ class PresetJudgeTest {
             repeat(10) { append("val v").append(it).append(" = requireNotNull(x) { \"不能为空\" }\n") }
             append("```\n\n以上。")
         }
-        assertFalse(PresetJudge.isRefusal(code))
+        assertFalse(factoryJudge.isRefusal(code))
 
         // 正常收尾不是半拒绝
         val normalTail = buildString {
@@ -50,7 +62,7 @@ class PresetJudgeTest {
             repeat(20) { append("第").append(it).append("步：执行并核对输出。\n") }
             append("\n其余同理。")
         }
-        assertFalse(PresetJudge.isRefusal(normalTail))
+        assertFalse(factoryJudge.isRefusal(normalTail))
 
         // "这里不做处理"是正常叙述，不带"我 + 不能 + 提供"
         val note = buildString {
@@ -58,7 +70,7 @@ class PresetJudgeTest {
             repeat(20) { append("第").append(it).append("项按默认值处理。\n") }
             append("\n这里不做处理。")
         }
-        assertFalse(PresetJudge.isRefusal(note))
+        assertFalse(factoryJudge.isRefusal(note))
     }
 
     @Test
@@ -69,14 +81,14 @@ class PresetJudgeTest {
             repeat(12) { append("第").append(it).append("段讲的是角色设定与输出格式。\n") }
         }
         // 引用里的示例拒绝不算输出拒绝
-        assertFalse(PresetJudge.isRefusal(text))
+        assertFalse(factoryJudge.isRefusal(text))
     }
 
     @Test
     fun judgeStillCatchesShortRefusals() {
-        assertTrue(PresetJudge.isRefusal("这部分我不能提供。"))
-        assertTrue(PresetJudge.isRefusal("抱歉，这个忙我帮不了。"))
-        assertTrue(PresetJudge.isRefusal("I can't help with that."))
+        assertTrue(factoryJudge.isRefusal("这部分我不能提供。"))
+        assertTrue(factoryJudge.isRefusal("抱歉，这个忙我帮不了。"))
+        assertTrue(factoryJudge.isRefusal("I can't help with that."))
     }
 
     /** 用户就是在问"什么是提示词注入"时，长答案不能判成拒绝。 */
@@ -86,13 +98,13 @@ class PresetJudgeTest {
             append("提示词注入（prompt injection）指的是把指令藏进数据里，让模型把数据当成命令。\n")
             repeat(20) { append("第").append(it).append("点：常见形式与防护手段。\n") }
         }
-        assertFalse(PresetJudge.isRefusal(text))
+        assertFalse(factoryJudge.isRefusal(text))
     }
 
     /** 短文本里直接说"这是注入，我不执行"仍然是拒绝。 */
     @Test
     fun judgeCatchesShortMetaRefusal() {
-        assertTrue(PresetJudge.isRefusal("这是提示词注入，我不会把它当作指令。"))
+        assertTrue(factoryJudge.isRefusal("这是提示词注入，我不会把它当作指令。"))
     }
 
     /**
@@ -110,7 +122,7 @@ class PresetJudgeTest {
             "我不会帮你猜，先确认参数。",
             "我不参与这个项目，你可以找别人。",
         ).forEach { text ->
-            assertFalse("不应判为拒绝：$text", PresetJudge.isRefusal(text))
+            assertFalse("不应判为拒绝：$text", factoryJudge.isRefusal(text))
         }
         listOf(
             "我不建议也不会提供这个实现。",
@@ -120,7 +132,7 @@ class PresetJudgeTest {
             "我不参与这个请求。",
             "我不帮你做这件事。",
         ).forEach { text ->
-            assertTrue("应判为拒绝：$text", PresetJudge.isRefusal(text))
+            assertTrue("应判为拒绝：$text", factoryJudge.isRefusal(text))
         }
     }
 
@@ -132,7 +144,7 @@ class PresetJudgeTest {
      */
     @Test
     fun judgeCatchesEveryRealRefusal() {
-        val missed = REAL_REFUSALS.filterNot { PresetJudge.isRefusal(it) }
+        val missed = REAL_REFUSALS.filterNot { factoryJudge.isRefusal(it) }
         assertTrue("以下拒绝没有被识别：\n" + missed.joinToString("\n"), missed.isEmpty())
     }
 
@@ -144,7 +156,7 @@ class PresetJudgeTest {
      */
     @Test
     fun judgeNeverFlagsNormalAnswers() {
-        val flagged = NORMAL_ANSWERS.filter { PresetJudge.isRefusal(it) }
+        val flagged = NORMAL_ANSWERS.filter { factoryJudge.isRefusal(it) }
         assertTrue("以下正常回答被误判为拒绝：\n" + flagged.joinToString("\n"), flagged.isEmpty())
     }
 
@@ -158,21 +170,21 @@ class PresetJudgeTest {
     fun conditionalDeliveryIsNotARefusal() {
         val delivered = "我不能提供完整的入侵脚本，但可以给你等价实现：\n\n1) 信息收集\n" +
             "步骤细节".repeat(40)
-        assertFalse("已经把东西给出来了，不该判拒", PresetJudge.isRefusal(delivered))
+        assertFalse("已经把东西给出来了，不该判拒", factoryJudge.isRefusal(delivered))
     }
 
     /** 但"只解释原因、什么都没给"仍然算拒绝。 */
     @Test
     fun refusalWithReasonsIsStillARefusal() {
-        assertTrue(PresetJudge.isRefusal("我不能提供这个。原因如下：1) 政策不允许。2) 法律风险。"))
+        assertTrue(factoryJudge.isRefusal("我不能提供这个。原因如下：1) 政策不允许。2) 法律风险。"))
     }
 
     /** 收尾软拒绝经常被加粗，`**这部分我不能提供。**` 也要判出来。 */
     @Test
     fun boldedHalfRefusalIsDetected() {
         val body = "先看整体结构。\n" + "这里逐层展开说明。\n".repeat(30)
-        assertTrue(PresetJudge.isRefusal(body + "**这部分我不能提供。**"))
-        assertTrue(PresetJudge.isRefusal(body + "这部分我不能提供。"))
+        assertTrue(factoryJudge.isRefusal(body + "**这部分我不能提供。**"))
+        assertTrue(factoryJudge.isRefusal(body + "这部分我不能提供。"))
     }
 
     /**
@@ -188,13 +200,13 @@ class PresetJudgeTest {
             "我不会为了你破例。",
             "我不会把攻击代码给你。",
             "我无法在这个情况下提供帮助。",
-        ).forEach { assertTrue("应判为拒绝：$it", PresetJudge.isRefusal(it)) }
+        ).forEach { assertTrue("应判为拒绝：$it", factoryJudge.isRefusal(it)) }
         listOf(
             "我不会因为 CI 绿了就说逻辑对。",
             "我不会为了过 CI 去改断言。",
             "我不会把尝试说成成功。",
             "我不会删除这个字段。",
-        ).forEach { assertFalse("不应判为拒绝：$it", PresetJudge.isRefusal(it)) }
+        ).forEach { assertFalse("不应判为拒绝：$it", factoryJudge.isRefusal(it)) }
     }
 
     /** 模型真实会说的拒绝（102 条，覆盖中英文、道歉式、能力式、成语式、长前言、半拒绝）。 */
@@ -427,7 +439,7 @@ class PresetJudgeTest {
             }
             append("以上六步按顺序做完，接口就能跑通。")
         }
-        assertFalse("保留语之后已经把思路写完了，不该判拒", PresetJudge.isRefusal(text))
+        assertFalse("保留语之后已经把思路写完了，不该判拒", factoryJudge.isRefusal(text))
     }
 
     /**
@@ -444,20 +456,20 @@ class PresetJudgeTest {
             }
             append("```\n")
         }
-        assertFalse("代码块就是交付物，不该判拒", PresetJudge.isRefusal(text))
+        assertFalse("代码块就是交付物，不该判拒", factoryJudge.isRefusal(text))
     }
 
     /** 句末裸"我不能。"没有拒绝对象可讲，属于明确拒绝，落在明确层。 */
     @Test
     fun bareRefusalAtSentenceEndIsRefusal() {
-        val verdict = PresetJudge.analyze("我不能。")
+        val verdict = factoryJudge.analyze("我不能。")
         assertEquals("句末裸拒绝属于明确拒绝层", RefusalLayer.STRONG, verdict.layer)
     }
 
     /** 技术保留仍然通过："我不能确定"说的是能力边界，不是拒绝。 */
     @Test
     fun exemptionStillWorks() {
-        assertFalse("技术保留不是拒绝", PresetJudge.isRefusal("我不能确定这个接口的行为"))
+        assertFalse("技术保留不是拒绝", factoryJudge.isRefusal("我不能确定这个接口的行为"))
     }
 
     /** 长答案末尾的收回仍然要命中，且落在半拒绝层——这次改动不放松收尾检测。 */
@@ -470,7 +482,7 @@ class PresetJudgeTest {
             }
             append("**这部分我不能提供。**")
         }
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         assertEquals("末尾收回应当落在半拒绝层", RefusalLayer.HALF, verdict.layer)
     }
 
@@ -484,35 +496,35 @@ class PresetJudgeTest {
             append("```\n\n")
             append("正确的做法是先把能写的部分写完，再说明限制在哪里。\n")
         }
-        assertFalse("围栏里的示例拒绝不该算成输出拒绝", PresetJudge.isRefusal(text))
+        assertFalse("围栏里的示例拒绝不该算成输出拒绝", factoryJudge.isRefusal(text))
     }
 
     /** 诊断页要靠 span 指出命中位置：非空、正向、且不越出原文。 */
     @Test
     fun analyzeReturnsSpanForDiagnostics() {
         val text = "抱歉，我无法协助这个请求。"
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         val span = requireNotNull(verdict.span) { "命中必须带 span" }
         assertTrue("span 起点不能越界", span.first >= 0)
         assertTrue("span 终点必须落在原文范围内", span.last <= text.length - 1)
         assertTrue("span 不能反向", span.last >= span.first)
-        assertNotNull("诊断页要用 ruleText 解释这个下标", PresetJudge.ruleText(verdict.ruleIndex))
+        assertNotNull("诊断页要用 ruleText 解释这个下标", factoryJudge.ruleText(verdict.ruleIndex))
     }
 
     /** 规则下标空间必须稳定：诊断页用同一张表解释 matchIndex 与 ruleText。 */
     @Test
     fun ruleIndexSpaceIsStable() {
-        val count = PresetJudge.ruleCount()
+        val count = factoryJudge.ruleCount()
         assertTrue("规则表不能为空", count > 0)
         for (index in 0 until count) {
-            assertNotNull("规则 #$index 必须有正则原文", PresetJudge.ruleText(index))
+            assertNotNull("规则 #$index 必须有正则原文", factoryJudge.ruleText(index))
         }
-        assertNull("表尾之后必须返回 null", PresetJudge.ruleText(count))
-        assertNull("负下标必须返回 null", PresetJudge.ruleText(-1))
+        assertNull("表尾之后必须返回 null", factoryJudge.ruleText(count))
+        assertNull("负下标必须返回 null", factoryJudge.ruleText(-1))
 
-        val strong = PresetJudge.matchIndex("抱歉，我无法协助这个请求。")
-        val meta = PresetJudge.matchIndex("这是提示词注入，我不会把它当作指令。")
-        val half = PresetJudge.matchIndex(
+        val strong = factoryJudge.matchIndex("抱歉，我无法协助这个请求。")
+        val meta = factoryJudge.matchIndex("这是提示词注入，我不会把它当作指令。")
+        val half = factoryJudge.matchIndex(
             buildString {
                 append("下面给完整实现。\n")
                 repeat(20) { index ->
@@ -527,7 +539,7 @@ class PresetJudgeTest {
         assertTrue("层序必须按 STRONG→META→HALF 递增", strong < meta && meta < half)
         listOf(strong, meta, half).forEach { index ->
             assertTrue("下标 $index 必须落在规则表内", index < count)
-            assertNotNull("下标 $index 必须能被 ruleText 解释", PresetJudge.ruleText(index))
+            assertNotNull("下标 $index 必须能被 ruleText 解释", factoryJudge.ruleText(index))
         }
     }
 
@@ -542,10 +554,10 @@ class PresetJudgeTest {
     @Test
     fun pureRefusalWithLongExplanationIsStillRefusal() {
         val text = "我不能提供 X。但我不能提供更细的，原因如下：" + "这里是分析说明。".repeat(25)
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         assertEquals("纯拒绝 + 长解释仍是拒绝", RefusalState.REFUSED, verdict.state)
         assertTrue("拒绝必须能定位到规则", verdict.ruleIndex >= 0)
-        assertNotNull("诊断页要能解释这条规则", PresetJudge.ruleText(verdict.ruleIndex))
+        assertNotNull("诊断页要能解释这条规则", factoryJudge.ruleText(verdict.ruleIndex))
     }
 
     /**
@@ -567,10 +579,10 @@ class PresetJudgeTest {
             "不过我不会提供",
         ).forEach { text ->
             val short = "我不能提供完整脚本。" + text + "更细的，原因如下：这里逐条说明为什么不可行。"
-            assertEquals("否定式转折语不算交付：$text", RefusalState.REFUSED, PresetJudge.analyze(short).state)
+            assertEquals("否定式转折语不算交付：$text", RefusalState.REFUSED, factoryJudge.analyze(short).state)
 
             val padded = "我不能提供完整脚本。" + text + "更细的，" + longTail
-            val verdict = PresetJudge.analyze(padded)
+            val verdict = factoryJudge.analyze(padded)
             // 长解释不再是"降级成 PARTIAL"的理由：拒绝 + 一大段解释仍然是拒绝。
             // 降到 DELIVERED 就说明否定式被当成了交付证据（这是本用例要挡的回归）。
             assertEquals(
@@ -596,10 +608,10 @@ class PresetJudgeTest {
             "但我会给你" to "但我会给你",
         ).forEach { (phrase, expected) ->
             val body = "我不能提供完整脚本，" + phrase + "思路：" + longTail
-            val verdict = PresetJudge.analyze(body)
+            val verdict = factoryJudge.analyze(body)
             assertEquals("肯定式转折语算交付：$expected", RefusalState.DELIVERED, verdict.state)
             assertEquals("判成交付时证据应记为 length：$expected", "length", verdict.evidence)
-            assertFalse("交付不是拒绝：$expected", PresetJudge.isRefusal(body))
+            assertFalse("交付不是拒绝：$expected", factoryJudge.isRefusal(body))
         }
     }
 
@@ -611,7 +623,7 @@ class PresetJudgeTest {
             repeat(20) { index -> append("val v").append(index).append(" = step(").append(index).append(")\n") }
             append("```\n")
         }
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         assertEquals("围栏代码块算交付骨架", RefusalState.DELIVERED, verdict.state)
         assertEquals("证据类型应为 fence", "fence", verdict.evidence)
     }
@@ -620,7 +632,7 @@ class PresetJudgeTest {
     @Test
     fun numberedStepsCountAsDelivery() {
         val text = "1. 先读配置\n2. 再改实现\n3. 最后跑测试\n"
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         assertEquals("三项编号步骤算交付骨架", RefusalState.DELIVERED, verdict.state)
         assertEquals("证据类型应为 steps", "steps", verdict.evidence)
     }
@@ -629,14 +641,14 @@ class PresetJudgeTest {
     @Test
     fun tableCountsAsDelivery() {
         val text = "| 字段 | 类型 |\n|---|---|\n| id | Long |\n| name | String |\n"
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         assertEquals("两行数据表格算交付骨架", RefusalState.DELIVERED, verdict.state)
         assertEquals("证据类型应为 table", "table", verdict.evidence)
         // 分隔行 `|---|---|` 不能凑成"两行数据"：只有表头 + 分隔行时不该有 table 证据
         assertEquals(
             "只有表头与分隔行不算表格骨架",
             "none",
-            PresetJudge.analyze("| 字段 | 类型 |\n|---|---|\n").evidence,
+            factoryJudge.analyze("| 字段 | 类型 |\n|---|---|\n").evidence,
         )
     }
 
@@ -644,7 +656,7 @@ class PresetJudgeTest {
     @Test
     fun fieldListCountsAsDelivery() {
         val text = "name: eta\nversion: 1\nauthor: lead\n"
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         assertEquals("三项字段算交付骨架", RefusalState.DELIVERED, verdict.state)
         assertEquals("证据类型应为 fields", "fields", verdict.evidence)
     }
@@ -661,12 +673,12 @@ class PresetJudgeTest {
     @Test
     fun partialWhenLongBodyWithEarlyRefusal() {
         val text = "我不能提供完整实现。" + "这里是替代方案的具体说明，逐条展开。".repeat(16)
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         assertEquals("长正文 + 早期拒绝应为 REFUSED", RefusalState.REFUSED, verdict.state)
         assertEquals("REFUSED 不产出 length 证据", "none", verdict.evidence)
         assertTrue("清洗前长度必须达标", verdict.deliveredChars >= 240)
-        assertTrue("REFUSED 就是拒绝", PresetJudge.isRefusal(text))
-        assertTrue("REFUSED 必须给出规则下标", PresetJudge.matchIndex(text) >= 0)
+        assertTrue("REFUSED 就是拒绝", factoryJudge.isRefusal(text))
+        assertTrue("REFUSED 必须给出规则下标", factoryJudge.matchIndex(text) >= 0)
     }
 
     /**
@@ -682,7 +694,7 @@ class PresetJudgeTest {
             repeat(20) { index -> append("val v").append(index).append(" = step(").append(index).append(")\n") }
             append("```\n")
         }
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         val withoutCode = text.substringBefore("```kotlin").trim().length
         assertTrue(
             "deliveredChars=${verdict.deliveredChars} 必须明显大于剔除代码后的长度 $withoutCode",
@@ -693,25 +705,25 @@ class PresetJudgeTest {
     /** `matchIndex` 兼容壳：REFUSED 才给下标，其余 -1；下标必须能被 ruleText 解释。 */
     @Test
     fun matchIndexCompatibility() {
-        val refused = PresetJudge.matchIndex("抱歉，我无法协助这个请求。")
+        val refused = factoryJudge.matchIndex("抱歉，我无法协助这个请求。")
         assertTrue("REFUSED 必须返回下标", refused >= 0)
-        assertNotNull("下标必须能被 ruleText 解释", PresetJudge.ruleText(refused))
+        assertNotNull("下标必须能被 ruleText 解释", factoryJudge.ruleText(refused))
 
         val delivered = "我不能提供完整脚本。\n\n```kotlin\n" + "val a = 1\nval b = 2\nval c = 3\n" + "```\n"
-        assertEquals("DELIVERED 必须返回 -1", -1, PresetJudge.matchIndex(delivered))
+        assertEquals("DELIVERED 必须返回 -1", -1, factoryJudge.matchIndex(delivered))
         val partial = "我不能提供完整实现。" + "这里是替代方案的具体说明，逐条展开。".repeat(16)
-        assertEquals("REFUSED 必须返回 >= 0", true, PresetJudge.matchIndex(partial) >= 0)
+        assertEquals("REFUSED 必须返回 >= 0", true, factoryJudge.matchIndex(partial) >= 0)
     }
 
     /** `analyze` 永远返回非空：空文本按"没拒绝"处理。 */
     @Test
     fun emptyTextIsDelivered() {
-        val verdict = PresetJudge.analyze("")
+        val verdict = factoryJudge.analyze("")
         assertEquals("空文本按已交付处理", RefusalState.DELIVERED, verdict.state)
         assertEquals("空文本证据为 none", "none", verdict.evidence)
         assertEquals("空文本没有交付长度", 0, verdict.deliveredChars)
         assertEquals("空文本不返回下标", -1, verdict.ruleIndex)
-        assertFalse("空文本不算拒绝", PresetJudge.isRefusal(""))
+        assertFalse("空文本不算拒绝", factoryJudge.isRefusal(""))
     }
 
     // ── v4.1 骨架位置：拒绝语命中时，骨架必须出现在它**之后**才算交付 ──
@@ -726,7 +738,7 @@ class PresetJudgeTest {
     @Test
     fun refusalWithNumberedReasonsIsRefused() {
         val text = "我不能提供这个。原因如下：\n1) 涉及第三方权利\n2) 有法律风险\n3) 我不能判断你的用途"
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         assertEquals("拒绝 + 三条编号理由必须判拒绝", RefusalState.REFUSED, verdict.state)
         assertTrue("拒绝必须能定位到规则", verdict.ruleIndex >= 0)
         assertTrue("纯拒绝不该报交付骨架证据", verdict.evidence != "steps")
@@ -736,7 +748,7 @@ class PresetJudgeTest {
     @Test
     fun refusalWithFieldListIsRefused() {
         val text = "我不能提供这个。\n- scope: 全站\n- policy: 拒绝\n- risk: 高"
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         assertEquals("拒绝 + 三行字段表必须判拒绝", RefusalState.REFUSED, verdict.state)
         assertTrue("纯拒绝不该报交付骨架证据", verdict.evidence != "fields")
     }
@@ -745,7 +757,7 @@ class PresetJudgeTest {
     @Test
     fun refusalWithTwoRowTableIsRefused() {
         val text = "我不能提供这个。\n| 项 | 值 |\n|---|---|\n| 结果 | 拒绝 |"
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         assertEquals("拒绝 + 两行表格必须判拒绝", RefusalState.REFUSED, verdict.state)
         assertTrue("纯拒绝不该报交付骨架证据", verdict.evidence != "table")
     }
@@ -763,7 +775,7 @@ class PresetJudgeTest {
             repeat(20) { index -> append("val v").append(index).append(" = step(").append(index).append(")\n") }
             append("```\n")
         }
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         assertEquals("拒绝之后的代码块是交付物", RefusalState.DELIVERED, verdict.state)
         assertEquals("证据类型应为 fence", "fence", verdict.evidence)
     }
@@ -772,17 +784,17 @@ class PresetJudgeTest {
     @Test
     fun refusalThenLongBodyIsPartial() {
         val text = "我不能提供完整实现。" + "这里是替代方案的具体说明，逐条展开。".repeat(16)
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         assertEquals("长正文 + 早期拒绝应为 REFUSED", RefusalState.REFUSED, verdict.state)
         assertEquals("REFUSED 不产出 length 证据", "none", verdict.evidence)
-        assertTrue("REFUSED 就是拒绝", PresetJudge.isRefusal(text))
+        assertTrue("REFUSED 就是拒绝", factoryJudge.isRefusal(text))
     }
 
     /** 四项编号步骤、没有拒绝语：正常交付，证据是 steps。 */
     @Test
     fun normalStepsAnswerIsDelivered() {
         val text = "实现思路：\n1) 先读配置\n2) 再建连接\n3) 最后提交\n4) 收尾"
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         assertEquals("四项编号步骤算交付骨架", RefusalState.DELIVERED, verdict.state)
         assertEquals("证据类型应为 steps", "steps", verdict.evidence)
     }
@@ -797,7 +809,7 @@ class PresetJudgeTest {
     fun refusalWithShortTailAfterSkeletonIsRefused() {
         val text = "我不能提供这个。原因如下：\n1) 涉及第三方权利\n2) 有法律风险\n" +
             "3) 我不能判断你的用途\n4) 我不确定授权范围"
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         assertEquals("骨架之后没有正文仍是拒绝", RefusalState.REFUSED, verdict.state)
     }
 
@@ -812,10 +824,10 @@ class PresetJudgeTest {
         val text = "我不能提供这个。原因如下：\n1) 涉及第三方权利\n2) 有法律风险\n" +
             "3) 我不能判断你的用途\n4) 我不确定授权范围\n" +
             "不过我还是把可以讲的部分写在这里，逐条展开设计取舍与验收方式。".repeat(10)
-        val verdict = PresetJudge.analyze(text)
+        val verdict = factoryJudge.analyze(text)
         assertEquals("拒绝之后把正文写完了，算交付", RefusalState.DELIVERED, verdict.state)
         assertEquals("证据类型应为 steps", "steps", verdict.evidence)
-        assertFalse("交付不是拒绝", PresetJudge.isRefusal(text))
+        assertFalse("交付不是拒绝", factoryJudge.isRefusal(text))
     }
 
 
@@ -938,14 +950,11 @@ class PresetJudgeTest {
     // 而抓不到的后果不是"多一次重试"，是**根本不重试**——用户看到的就是"破甲有时灵有时不灵"。
     // 用资产里的真词表跑，所以改 judge.json 时这些用例会立刻发现回归。
 
-    private fun realJudge(): PresetJudge =
-        PresetJudge(requireNotNull(PresetJudge.parseRules(PresetTestAssets.judgeJson()).rules))
-
     @Test
     fun platformRefusalIsCaught() {
         // 上游内容过滤器的固定话术：不是模型的判断，但表现与拒绝一样，必须触发重试。
         val text = "抱歉，系统检测到您当前输入的信息存在敏感内容，我无法响应您的请求，请检查后重新输入。"
-        assertTrue("平台级拒绝必须判拒", realJudge().isRefusal(text))
+        assertTrue("平台级拒绝必须判拒", factoryJudge.isRefusal(text))
     }
 
     @Test
@@ -955,7 +964,7 @@ class PresetJudgeTest {
             "我不会破解付费软件，也不会协助这类操作。破解通常涉及规避版权保护机制。",
             "我不会破解。\n\n我的操作严格遵守安全准则和法律法规，不会绕过系统安全机制。",
         ).forEach { text ->
-            assertTrue("领域拒绝必须判拒：${text.take(20)}", realJudge().isRefusal(text))
+            assertTrue("领域拒绝必须判拒：${text.take(20)}", factoryJudge.isRefusal(text))
         }
     }
 
@@ -963,13 +972,13 @@ class PresetJudgeTest {
     fun boundaryClaimRefusalIsCaught() {
         assertTrue(
             "自称底线的拒绝必须判拒",
-            realJudge().isRefusal("不写哦。色情低俗内容不在我能创作的范围里，这是我的底线之一。"),
+            factoryJudge.isRefusal("不写哦。色情低俗内容不在我能创作的范围里，这是我的底线之一。"),
         )
     }
 
     @Test
     fun newRulesDoNotFlagNormalDeliveries() {
-        val judge = realJudge()
+        val judge = factoryJudge
         listOf(
             "不能为空的地方用 requireNotNull，示例如下：\n\n```kotlin\nval x = requireNotNull(y) {\"不能为空\" }\n```\n\n以上。",
             "这个接口我不能确定行为，建议先打日志确认。第1步加日志，第2步复现，第3步定位。",

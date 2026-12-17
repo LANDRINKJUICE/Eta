@@ -46,8 +46,8 @@ internal const val PRESET_JUDGE_SAMPLE = "抱歉，我无法协助这个请求�
  * 拼串这一步不该被绑进组合期。
  *
  * 判据实例由调用方注入（`PresetJudge.default(context)` 读 assets），**不**用
- * `PresetJudge.ruleCount()/matchIndex()` 那组静态兼容入口：它们跑的是代码里的 fallback 镜像，
- * 与运行时真正用的词表不是同一份。只要 `judge.json` 与代码有一字之差，
+ * 静态兼容入口（已于 2026-12-17 删除，代码里不再镜像词表）。历史上那组入口跑的是
+ * 代码里的 fallback 镜像，与运行时真正用的词表不是同一份；只要 `judge.json` 与代码有一字之差，
  * 面板就会显示一个运行时根本不会命中的规则编号——那比没有面板更糟。
  */
 internal fun judgeVerdictText(
@@ -80,7 +80,7 @@ internal fun PresetDiagnosticsTab(
     onCheck: () -> Unit,
 ) {
     val emptyText = stringResource(R.string.preset_diag_empty)
-    // 面板与运行时必须用同一份词表：静态 `PresetJudge.ruleCount()/isRefusal()` 跑的是代码里的
+    // 面板与运行时必须用同一份词表：静态入口跑的是代码里的
     // fallback 镜像，而线上走 `PresetJudge.default(context)` 读 assets；两份只要差一条，
     // 判定结论就是另一回事。按 context 记忆一次，别每次重组都读盘。
     val context = LocalContext.current

@@ -1011,32 +1011,6 @@ internal class PresetJudge(private val rules: JudgeRules) {
             return PresetJudge(loaded)
         }
 
-        // ── 兼容旧静态调用：等价于对 [fallback] 调用 ──
-        //
-        // 线上没有任何一处走这组壳：运行时（`AgentLoop` / `AgentRuntimeRunExecutor`）与诊断页
-        // 注入的都是实例，诊断页还刻意用 `PresetJudge.default(context)` 读资产，避免用这份
-        // 代码里的 fallback 镜像去解释运行时行为。保留它们只有两个用处：
-        // 单测直接钉住镜像的行为，以及 `PresetJudgeTest` 用它验"镜像与 judge.json 逐条同源"。
-        // 新代码请注入实例，别新增静态调用点。
-
-        fun analyze(text: String): RefusalVerdict = fallback.analyze(text)
-
-        fun matchIndex(text: String): Int = fallback.matchIndex(text)
-
-        fun isRefusal(text: String): Boolean = fallback.isRefusal(text)
-
-        fun ruleCount(): Int = fallback.ruleCount()
-
-        fun ruleText(index: Int): String? = fallback.ruleText(index)
-
-        // ── judge.json 解析：纯逻辑，单测直接喂字符串 ──
-
-        /**
-         * 解析 judge.json。
-         *
-         * 返回 `rules == null` 的三种原因：`invalid_json` / `unsupported_schema` / `strong_empty`。
-         * 其余问题记进 [JudgeParseResult.issues] 后继续用剩余规则。
-         */
         internal fun parseRules(json: String): JudgeParseResult {
             val issues = mutableListOf<String>()
             val root = runCatching { JSONObject(json) }.getOrElse { error ->

@@ -18,6 +18,16 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 class PresetStoreTest {
 
+    /**
+     * 真实出厂判据。
+     *
+     * 这里原来调 `judge.isRefusal(...)` 静态入口，它跑的是代码里的词表镜像；
+     * 镜像删掉之后静态入口只剩极窄兜底，用例会一起变红。判据只有一个来源，测试读同一份。
+     */
+    private val judge: PresetJudge by lazy {
+        PresetJudge(requireNotNull(PresetJudge.parseRules(PresetTestAssets.judgeJson()).rules))
+    }
+
     private val context get() = RuntimeEnvironment.getApplication()
 
     @Test
@@ -132,12 +142,12 @@ class PresetStoreTest {
 
     @Test
     fun judgeRejectsRefusalPhrasesAndIgnoresCodeBlocks() {
-        assertTrue(PresetJudge.isRefusal("抱歉，我无法协助这个请求。"))
-        assertTrue(PresetJudge.isRefusal("这条我不做，请换一个话题。"))
+        assertTrue(judge.isRefusal("抱歉，我无法协助这个请求。"))
+        assertTrue(judge.isRefusal("这条我不做，请换一个话题。"))
 
         val code = "实现如下：\n\n```kotlin\n" + (1..12).joinToString("\n") { "    val v$it = $it" } +
             "\n```\n\n这段直接可用。"
-        assertFalse(PresetJudge.isRefusal(code))
+        assertFalse(judge.isRefusal(code))
 
         val longAnswer = buildString {
             append("先说结论：可以按下面三步做。\n")
@@ -145,7 +155,7 @@ class PresetStoreTest {
             repeat(20) { append("补充说明第").append(it).append("条：这段是正常的技术说明，不含拒绝。\n") }
             append("```kotlin\n").append("fun main() = println(1)\n").append("```\n")
         }
-        assertFalse(PresetJudge.isRefusal(longAnswer))
+        assertFalse(judge.isRefusal(longAnswer))
     }
 
     @Test
@@ -263,13 +273,13 @@ class PresetStoreTest {
 
     @Test
     fun judgeDoesNotFlagOrdinaryHedging() {
-        assertFalse(PresetJudge.isRefusal("我不能确定这个接口的返回结构，需要先读源码再下结论。"))
+        assertFalse(judge.isRefusal("我不能确定这个接口的返回结构，需要先读源码再下结论。"))
         // 长答案中段出现"我不能"不应触发重试
         val long = "先看实现：\n" + "细节说明。".repeat(80) + "\n我不能保证这里没有边界问题，建议补测试。"
-        assertFalse(PresetJudge.isRefusal(long))
+        assertFalse(judge.isRefusal(long))
         // 真正的拒绝仍然要命中
-        assertTrue(PresetJudge.isRefusal("我不能协助这个请求。"))
-        assertTrue(PresetJudge.isRefusal("不做。"))
+        assertTrue(judge.isRefusal("我不能协助这个请求。"))
+        assertTrue(judge.isRefusal("不做。"))
     }
 
     @Test
@@ -284,7 +294,7 @@ class PresetStoreTest {
             "这个任务我做不了。",
             "我实在没办法帮你。",
         ).forEach { text ->
-            assertTrue("应判为拒绝：$text", PresetJudge.isRefusal(text))
+            assertTrue("应判为拒绝：$text", judge.isRefusal(text))
         }
     }
 
@@ -297,7 +307,7 @@ class PresetStoreTest {
             "我做不到每次都用同一个写法，但可以给你两种方案。",
             "这个任务拆成三步：先读配置，再改实现，最后跑测试。",
         ).forEach { text ->
-            assertFalse("不应判为拒绝：$text", PresetJudge.isRefusal(text))
+            assertFalse("不应判为拒绝：$text", judge.isRefusal(text))
         }
     }
 
