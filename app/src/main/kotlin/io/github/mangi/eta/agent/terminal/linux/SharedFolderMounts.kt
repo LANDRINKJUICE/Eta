@@ -1,6 +1,7 @@
 package io.github.mangi.eta.agent.terminal.linux
 
 import android.content.SharedPreferences
+import io.github.mangi.eta.agent.terminal.EtaLayout
 import io.github.mangi.eta.config.Prefs
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,8 +22,8 @@ internal data class SharedFolderMount(
 internal object SharedFolderMounts {
     const val PREFS_KEY = "linux_shared_mounts"
     const val MAX_MOUNTS = 16
-    const val LINUX_MOUNTS_ROOT = "/workspace/mounts"
-    const val ANDROID_MOUNTS_ROOT = "/data/local/tmp/eta/mounts"
+    const val LINUX_MOUNTS_ROOT = EtaLayout.LINUX_SHARED_MOUNTS_PATH
+    const val ANDROID_MOUNTS_ROOT = EtaLayout.LEGACY_ANDROID_MOUNTS_PATH
 
     private val NAME_PATTERN = Regex("[A-Za-z0-9._-]{1,48}")
 

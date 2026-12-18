@@ -26,7 +26,8 @@ internal class ShellProcessSupervisor(
         const val DEFAULT_PTY_COLS = 120
         const val DEFAULT_PTY_ROWS = 40
         const val PTY_TERM_TYPE = "xterm-256color"
-        const val BUSYBOX_APPLET_DIR = "${TerminalRuntime.ROOT_WORKSPACE_PATH}/.busybox"
+
+        fun busyboxAppletDir(): String = "${TerminalRuntime.runtimePath}/.busybox"
 
         fun isAndroidRuntime(): Boolean =
             System.getProperty("java.vm.name").orEmpty().equals("Dalvik", ignoreCase = true) ||
@@ -265,7 +266,7 @@ internal class ShellProcessSupervisor(
         val discovery = AndroidBusyBox.discoveryScript()
         val ash = "export ASH_STANDALONE=1; \"${'$'}eta_busybox\" ash $shellArgument"
         val busyBoxShell = if (interactivePty) {
-            val applets = shellQuote(BUSYBOX_APPLET_DIR)
+            val applets = shellQuote(busyboxAppletDir())
             "case \"${'$'}(\"${'$'}eta_busybox\" 2>&1 | head -n 1)\" in " +
                 "*' v1.35.'*|*' v1.36.'*) " +
                 "mkdir -p $applets 2>/dev/null && \"${'$'}eta_busybox\" --install -s $applets 2>/dev/null; " +
@@ -297,6 +298,7 @@ internal class ShellProcessSupervisor(
             return ProotCommandBuilder.payload(rootfsPath, command, sharedMounts, termType)
         }
         val rootfs = shellQuote(rootfsPath)
+        val workspace = shellQuote(TerminalRuntime.workspace("root"))
         val mode = if (command == null) "session" else "command"
         val payload = shellQuote(command.orEmpty())
         // 容器 /etc/localtime 是 UTC，不注入就会让日志时间戳比手机差几个小时。
@@ -334,8 +336,8 @@ internal class ShellProcessSupervisor(
             fi
             [ -d /data/local/tmp ] || exit 125
             eta_mount_required /data/local/tmp "${'$'}eta_rootfs/data/local/tmp" bind
-            "${'$'}eta_busybox" mkdir -p /data/local/tmp/eta || exit 125
-            eta_mount_required /data/local/tmp/eta "${'$'}eta_rootfs/workspace" bind
+            "${'$'}eta_busybox" mkdir -p $workspace || exit 125
+            eta_mount_required $workspace "${'$'}eta_rootfs/workspace" bind
         """.trimIndent()
         val innerScriptTail = """
             if [ "${'$'}eta_mode" = command ]; then

@@ -35,8 +35,8 @@ internal class DetachedTaskSupervisor(
     private val releaseUserLease: (String) -> Unit = TerminalRuntime::releaseUserTask,
 ) {
     companion object {
-        const val DEFAULT_DAEMON_DIR = "/data/local/tmp/eta/daemon"
-        const val LINUX_DAEMON_DIR = "/workspace/daemon"
+        const val DEFAULT_DAEMON_DIR = EtaLayout.LEGACY_ANDROID_DAEMON_PATH
+        const val LINUX_DAEMON_DIR = EtaLayout.LEGACY_LINUX_DAEMON_PATH
         const val MAX_TASKS = 8
         const val MAX_RETAINED_RECORDS = 32
         const val MAX_LOG_READ_BYTES = 64 * 1024
@@ -215,7 +215,7 @@ internal class DetachedTaskSupervisor(
 
     private fun startCommand(id: String, command: String, cwd: String, identity: String,
         environment: TerminalEnvironment, description: String, timeoutMs: Long): DaemonStartResult {
-        val workspace = if (identity == "user") TerminalRuntime.userWorkspacePath else TerminalRuntime.ROOT_WORKSPACE_PATH
+        val workspace = TerminalRuntime.workspace(identity)
         val wireDir = when {
             environment.isLinux -> LINUX_DAEMON_DIR
             identity == "user" && daemonDir == DEFAULT_DAEMON_DIR -> "$workspace/daemon"

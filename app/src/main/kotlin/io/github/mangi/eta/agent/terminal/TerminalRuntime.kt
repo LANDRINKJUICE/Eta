@@ -15,8 +15,8 @@ internal enum class LinuxExecutionBackend(val wireName: String) {
 
 /** App 进程的终端运行条件；读取能力不会触发 su 授权。 */
 internal object TerminalRuntime {
-    const val ROOT_WORKSPACE_PATH = "/data/local/tmp/eta"
-    const val LINUX_WORKSPACE_PATH = "/workspace"
+    const val ROOT_WORKSPACE_PATH = EtaLayout.LEGACY_ROOT_WORKSPACE_PATH
+    const val LINUX_WORKSPACE_PATH = EtaLayout.LINUX_WORKSPACE_PATH
 
     @Volatile private var appContext: Context? = null
     private var backgroundJobs: BackgroundTerminalJobs? = null
@@ -44,14 +44,27 @@ internal object TerminalRuntime {
     fun initialize(context: Context) {
         appContext = context.applicationContext
         File(userWorkspacePath).mkdirs()
+        if (layoutMode == EtaLayoutMode.V2) {
+            EtaLayout.runtimeHost(context.filesDir).mkdirs()
+        }
     }
 
     val rootAvailable: Boolean get() = RootAccess.isGranted
     val publicStorageGranted: Boolean get() = appContext != null && android.os.Environment.isExternalStorageManager()
     val nativeLibraryDir: File? get() = appContext?.applicationInfo?.nativeLibraryDir?.let(::File)
+    val layoutMode: EtaLayoutMode get() = appContext?.let { EtaLayout.mode(it.filesDir) } ?: EtaLayoutMode.LEGACY
+
     val userWorkspacePath: String get() = appContext?.let {
-        TerminalPrivateStorage.workspace(it.filesDir).absolutePath
+        EtaLayout.workspaceHost(it.filesDir, EtaLayout.mode(it.filesDir)).absolutePath
     } ?: File(System.getProperty("java.io.tmpdir"), "eta-terminal-workspace").absolutePath
+
+    val runtimePath: String get() = appContext?.let {
+        when (EtaLayout.mode(it.filesDir)) {
+            EtaLayoutMode.V2 -> EtaLayout.runtimeHost(it.filesDir).absolutePath
+            EtaLayoutMode.LEGACY -> ROOT_WORKSPACE_PATH
+        }
+    } ?: ROOT_WORKSPACE_PATH
+
     val temporaryDirectory: File get() = appContext?.let { File(it.cacheDir, "terminal/proot") }
         ?: File(System.getProperty("java.io.tmpdir"), "eta-proot")
 
@@ -61,8 +74,11 @@ internal object TerminalRuntime {
         else -> "user"
     }
 
-    fun workspace(identity: String): String =
-        if (identity == "root") ROOT_WORKSPACE_PATH else userWorkspacePath
+    fun workspace(identity: String): String = when {
+        layoutMode == EtaLayoutMode.V2 -> userWorkspacePath
+        identity == "root" -> ROOT_WORKSPACE_PATH
+        else -> userWorkspacePath
+    }
 
     /** 合法时区名的字符集；用于挡住会把 shell 命令改坏的输入。 */
     private val TIME_ZONE_PATTERN = Regex("""[A-Za-z0-9/_+-]{1,64}""")

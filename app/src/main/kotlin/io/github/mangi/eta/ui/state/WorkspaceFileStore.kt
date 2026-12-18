@@ -9,7 +9,7 @@ import io.github.mangi.eta.agent.terminal.files.FileToolKind
 import io.github.mangi.eta.agent.terminal.files.LocalFileToolBackend
 import io.github.mangi.eta.agent.terminal.files.ShellFileToolBackend
 import io.github.mangi.eta.agent.terminal.ShellProcessSupervisor
-import io.github.mangi.eta.agent.terminal.TerminalPrivateStorage
+import io.github.mangi.eta.agent.terminal.EtaLayout
 import io.github.mangi.eta.agent.terminal.runOneShotShell
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +23,7 @@ internal class WorkspaceFileStore(
     private val backendFor: (File) -> FileToolBackend = ::workspaceBackend,
 ) {
     private val appContext = context.applicationContext
-    private val root: File get() = TerminalPrivateStorage.workspace(appContext.filesDir).canonicalFile
+    private val root: File get() = EtaLayout.workspaceHost(appContext.filesDir, EtaLayout.mode(appContext.filesDir)).canonicalFile
 
     suspend fun list(path: String): List<WorkspaceEntry> = withContext(Dispatchers.IO) {
         if (!root.mkdirs() && !root.isDirectory) throw java.io.IOException("WORKSPACE_DIRECTORY_UNAVAILABLE")

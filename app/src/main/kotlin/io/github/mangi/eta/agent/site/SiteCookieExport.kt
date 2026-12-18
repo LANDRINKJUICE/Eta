@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.site
 
+import io.github.mangi.eta.agent.terminal.EtaLayout
 import io.github.mangi.eta.core.AndroidAgentLogger
 
 /**
@@ -14,10 +15,10 @@ import io.github.mangi.eta.core.AndroidAgentLogger
  * 写入由调用方提供（App 进程没有该目录写权限，走 root 通道），写失败只记日志，不假装成功。
  */
 internal object SiteCookieExport {
-    const val ANDROID_DIR = "/data/local/tmp/eta/.eta-cookies"
+    const val ANDROID_DIR = EtaLayout.LEGACY_ANDROID_COOKIE_PATH
 
     /** 终端内的约定目录（供工具描述与提示引用）。 */
-    const val LINUX_DIR = "/root/.eta/cookies"
+    const val LINUX_DIR = EtaLayout.LEGACY_LINUX_COOKIE_PATH
 
     data class CookieFile(val siteId: String, val content: ByteArray)
 
