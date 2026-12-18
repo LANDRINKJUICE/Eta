@@ -6,8 +6,6 @@ import io.github.mangi.eta.agent.terminal.DetachedTask
 import io.github.mangi.eta.agent.terminal.DetachedTaskStatus
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
 import io.github.mangi.eta.agent.terminal.EtaLayout
-import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
-import io.github.mangi.eta.agent.terminal.EtaLayoutMode
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.LinuxExecutionBackend
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
@@ -66,38 +64,18 @@ internal class MagpieGatewayManager(
         LinuxDistribution.DEBIAN -> TerminalEnvironment.DEBIAN
     }
 
-    private fun toolLayoutReady(): Boolean = EtaLayout.toolLayoutReady(appContext.filesDir)
-    private fun homeLayoutReady(): Boolean = EtaLayout.homeLayoutReady(appContext.filesDir)
-
-    /** rootfs 内可执行的 magpie 路径；chroot 与 PRoot 的落点不同。 */
+    /** 工具根里的 magpie 程序路径。 */
     private fun magpiePath(): String? {
         val rootfs = File(rootfsPath())
         if (!LinuxEnvironmentPaths.rootfsReady(rootfs.absolutePath)) return null
-        if (toolLayoutReady()) {
-            return if (EtaLayout.toolHostPath(appContext.filesDir, distribution, "magpie").isFile) {
-                "/opt/eta/magpie"
-            } else {
-                null
-            }
+        return if (EtaLayout.toolHostPath(appContext.filesDir, distribution, "magpie").isFile) {
+            "/opt/eta/magpie"
+        } else {
+            null
         }
-        val local = File(rootfs, "usr/local/bin/magpie")
-        if (local.canExecute()) return "/usr/local/bin/magpie"
-        if (LinuxEnvironmentPaths.backendOf(rootfs.absolutePath) == LinuxExecutionBackend.PROOT) {
-            val opt = File(rootfs, "opt/eta/magpie")
-            if (opt.canExecute()) return "/opt/eta/magpie"
-        }
-        return null
     }
 
-    private fun xdgEnv(): String =
-        if (toolLayoutReady() && !homeLayoutReady()) {
-            "XDG_CONFIG_HOME=${shellQuote(EtaLayout.linuxDataPath("magpie/config"))} " +
-                "XDG_DATA_HOME=${shellQuote(EtaLayout.linuxDataPath("magpie/data"))} " +
-                "XDG_CACHE_HOME=${shellQuote(EtaLayout.linuxDataPath("magpie/cache"))} " +
-                "XDG_STATE_HOME=${shellQuote(EtaLayout.linuxDataPath("magpie/state"))} "
-        } else {
-            "XDG_CONFIG_HOME=/root/.config "
-        }
+    private fun xdgEnv(): String = "XDG_CONFIG_HOME=/root/.config "
 
     /** 网关是否已安装。 */
     suspend fun installed(): Boolean = withContext(Dispatchers.IO) { magpiePath() != null }
@@ -183,16 +161,7 @@ internal class MagpieGatewayManager(
     suspend fun panelUrl(): String = "$PANEL_URL/?k=${panelKey()}"
 
     /** 启动网关；已可用时直接返回 true。就绪等待失败会回收残留任务。 */
-    suspend fun start(): Boolean {
-        EtaLayoutMigration.ensure(appContext)
-        EtaLayoutMigration.ensureToolLayout(appContext)
-        EtaLayoutMigration.ensureHomeLayout(appContext)
-        val v2 = TerminalRuntime.layoutMode == EtaLayoutMode.V2
-        val first = mutex.withLock { startLocked() }
-        if (first || !v2) return first
-        EtaLayoutMigration.fallbackToLegacy(appContext, "magpie_start_failed")
-        return mutex.withLock { startLocked() }
-    }
+    suspend fun start(): Boolean = mutex.withLock { startLocked() }
 
     private suspend fun startLocked(): Boolean {
         // supervisor.start 内部用 ProcessBuilder + waitFor，最长阻塞 10 秒，必须离开主线程。
@@ -412,7 +381,7 @@ internal class MagpieGatewayManager(
             ).output.lineSequence().map { it.trim() }.filter { it.startsWith("/") }.toList()
         }
         val removed = result.exitCode == 0 && leftovers.isEmpty()
-        val hostCleanup = if (removed && toolLayoutReady()) {
+        val hostCleanup = if (removed) {
             LinuxToolHostCleanup.remove(
                 rootfsPath(),
                 listOf("opt/eta/magpie", "opt/eta/magpie.installing"),

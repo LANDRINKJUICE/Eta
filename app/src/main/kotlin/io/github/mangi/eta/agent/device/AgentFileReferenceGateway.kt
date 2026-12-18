@@ -195,7 +195,7 @@ internal class AgentFileReferenceGateway(
         )
 
         internal fun importDocumentUri(context: Context, uri: Uri): Resolution {
-            val workspace = EtaLayout.workspaceHost(context.filesDir, EtaLayout.mode(context.filesDir))
+            val workspace = EtaLayout.workspaceHost(context.filesDir)
             val importDirectory = File(workspace, "imports/${UUID.randomUUID()}")
             var completed = false
             return try {

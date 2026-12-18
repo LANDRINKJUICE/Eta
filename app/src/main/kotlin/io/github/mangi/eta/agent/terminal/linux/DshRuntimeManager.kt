@@ -6,8 +6,6 @@ import io.github.mangi.eta.agent.terminal.DetachedTask
 import io.github.mangi.eta.agent.terminal.DetachedTaskStatus
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
 import io.github.mangi.eta.agent.terminal.EtaLayout
-import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
-import io.github.mangi.eta.agent.terminal.EtaLayoutMode
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
 import io.github.mangi.eta.agent.terminal.TerminalRuntime
@@ -58,35 +56,14 @@ internal class DshRuntimeManager(
     /** 本次启动使用的实例标记，供 stop 扫尾时按环境变量找回漏网进程。 */
     private var instanceTag: String? = null
 
-    private fun toolLayoutReady(): Boolean = EtaLayout.toolLayoutReady(appContext.filesDir)
-
-    private fun homeLayoutReady(): Boolean = EtaLayout.homeLayoutReady(appContext.filesDir)
-
     private fun dshPackageHost(): File =
-        if (toolLayoutReady()) {
-            EtaLayout.toolHostPath(appContext.filesDir, distribution, "lib/node_modules/@deepseek-ai/dsh")
-        } else {
-            File(rootfsPath(), "usr/local/lib/node_modules/@deepseek-ai/dsh")
-        }
+        EtaLayout.toolHostPath(appContext.filesDir, distribution, "lib/node_modules/@deepseek-ai/dsh")
 
     private fun dshHomePath(): String = "/root/.dsh"
 
-    private fun dshExecutablePath(): String =
-        if (toolLayoutReady()) EtaLayout.linuxToolPath(distribution, "bin/dsh") else "/usr/local/bin/dsh"
+    private fun dshExecutablePath(): String = EtaLayout.linuxToolPath(distribution, "bin/dsh")
 
-    private fun npmPrefixEnv(): String =
-        if (toolLayoutReady()) "NPM_CONFIG_PREFIX=/opt/eta " else ""
-
-    private fun xdgEnv(): String =
-        if (toolLayoutReady() && !homeLayoutReady()) {
-            "XDG_CONFIG_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/config"))} " +
-                "XDG_CACHE_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/cache"))} " +
-                "XDG_DATA_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/data"))} " +
-                "XDG_STATE_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/state"))} " +
-                "NPM_CONFIG_USERCONFIG=${shellQuote(EtaLayout.linuxDataPath("dsh/npmrc"))} "
-        } else {
-            ""
-        }
+    private fun npmPrefixEnv(): String = "NPM_CONFIG_PREFIX=/opt/eta "
 
     /**
      * 启动、停止、卸载互斥。
@@ -200,16 +177,7 @@ internal class DshRuntimeManager(
      * 只有确实没在跑（或日志里拿不到地址）才重新拉起；端口默认固定 4097（被占用时才退回随机），
      * 地址仍从日志里取。
      */
-    suspend fun start(): String? {
-        EtaLayoutMigration.ensure(appContext)
-        EtaLayoutMigration.ensureToolLayout(appContext)
-        EtaLayoutMigration.ensureHomeLayout(appContext)
-        val v2 = TerminalRuntime.layoutMode == EtaLayoutMode.V2
-        val first = mutex.withLock { startLocked() }
-        if (first != null || !v2) return first
-        EtaLayoutMigration.fallbackToLegacy(appContext, "dsh_start_failed")
-        return mutex.withLock { startLocked() }
-    }
+    suspend fun start(): String? = mutex.withLock { startLocked() }
 
     private suspend fun startLocked(): String? {
         // supervisor.list() 要读记录文件，不能在主线程上做。
@@ -284,7 +252,7 @@ internal class DshRuntimeManager(
             supervisor.start(
                 // 两个发行版的容器内路径完全相同，多注入一个 rootfs 标记，
                 // 停止时据此把记录与进程限定在本发行版。
-                command = "HOME=/root ${xdgEnv()}${npmPrefixEnv()}DSH_HOME=${shellQuote(dshHomePath())} ETA_DSH_INSTANCE=$tag " +
+                command = "HOME=/root ${npmPrefixEnv()}DSH_HOME=${shellQuote(dshHomePath())} ETA_DSH_INSTANCE=$tag " +
                     "ETA_DSH_ROOTFS=${shellQuote(rootfsPath())} " +
                     "exec ${shellQuote(dshExecutablePath())} web --no-open --port $port",
                 cwd = "/root",

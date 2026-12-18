@@ -2541,3 +2541,18 @@ data/magpie 分工具目录 + 多条旧路径 bind”是过渡实现，将改为
   home 迁移的失败记忆为 `homeAttemptFailed`，下次进程启动再试。界面上的「重试迁移」会清掉记忆重来。
 - Linux 环境页新增「布局迁移」卡片：成没成、差哪一步、最近一次 marker，未完成时给「重试迁移」按钮。
 - 新增 `EtaLayoutMigrationState` / `EtaLayoutMigrationStateReader` 与单测。
+
+## 2026-12-18：删掉布局迁移与 legacy 双轨
+
+统一布局真机确认（三个标记 2、/root→home、/tmp→eta/tmp、/opt/eta→tools）后，把一次性迁移机制整套删掉：
+
+- 删 `EtaLayoutMigration.kt`、`EtaLayoutMigrationState.kt` 及单测、Linux 环境页「布局迁移」卡片与 13 条文案。
+- `EtaLayout` 只留固定路径（`workspaceHost`/`etaRootHost`/`homeHost`/`toolsHost`/`toolHostPath`/`tmpHost`/`runtimeHost`/
+  `linuxToolPath`），新增 `ensureDirectories` 给首装建目录（原 `createFreshLayout` 的活）。
+- 删 `EtaLayoutMode`、三个版本标记、`*LayoutReady`、legacy 路径常量与所有 legacy 分支：
+  manager 里的 ensure/fallback、`TerminalRuntime.layoutMode`、`DetachedTaskSupervisor` 的 daemon 目录分支、
+  `ShellProcessSupervisor`/`ProotCommandBuilder` 的 per-tool bind、`LinuxToolVersions` 的三分支、
+  `PinnedLinuxToolInstaller`/`LinuxApkAnalysisInstaller`/`LinuxPackageProfiles` 的 `toolLayoutReady()` 分支。
+- cookie 导出只剩统一 home 一处目录；共享文件夹去掉对旧 Android 挂载目录的 rmdir；无人用的 Android cwd 常量删除。
+- `cleanupTmp` 挪到 `EtaTmpCleanup`；App 启动改为 `ensureDirectories()` + tmp 清理。
+- 测试：`EtaLayoutTest` 改路径与建目录断言；`LinuxApkAnalysisInstallerTest` 改单参数。

@@ -23,7 +23,7 @@ internal class WorkspaceFileStore(
     private val backendFor: (File) -> FileToolBackend = ::workspaceBackend,
 ) {
     private val appContext = context.applicationContext
-    private val root: File get() = EtaLayout.workspaceHost(appContext.filesDir, EtaLayout.mode(appContext.filesDir)).canonicalFile
+    private val root: File get() = EtaLayout.workspaceHost(appContext.filesDir).canonicalFile
 
     suspend fun list(path: String): List<WorkspaceEntry> = withContext(Dispatchers.IO) {
         if (!root.mkdirs() && !root.isDirectory) throw java.io.IOException("WORKSPACE_DIRECTORY_UNAVAILABLE")

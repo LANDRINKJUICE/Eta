@@ -19,21 +19,12 @@ internal object LinuxToolVersions {
         magpieConfig = File(rootfs, "root/.config/magpie"),
     )
 
-    fun read(rootfs: File, filesDir: File, distribution: LinuxDistribution): Map<String, String> {
-        val toolReady = EtaLayout.toolLayoutReady(filesDir)
-        return read(
-            rootfs = rootfs,
-            toolRoot = if (toolReady) EtaLayout.toolsHost(filesDir, distribution) else File(rootfs, "opt/eta"),
-            dshPrefix = if (toolReady) EtaLayout.toolsHost(filesDir, distribution) else File(rootfs, "usr/local"),
-            magpieConfig = if (EtaLayout.homeLayoutReady(filesDir)) {
-                File(EtaLayout.homeHost(filesDir), ".config/magpie")
-            } else if (toolReady) {
-                File(EtaLayout.toolDataHost(filesDir), "magpie/config/magpie")
-            } else {
-                File(rootfs, "root/.config/magpie")
-            },
-        )
-    }
+    fun read(rootfs: File, filesDir: File, distribution: LinuxDistribution): Map<String, String> = read(
+        rootfs = rootfs,
+        toolRoot = EtaLayout.toolsHost(filesDir, distribution),
+        dshPrefix = EtaLayout.toolsHost(filesDir, distribution),
+        magpieConfig = File(EtaLayout.homeHost(filesDir), ".config/magpie"),
+    )
 
     private fun read(
         rootfs: File,

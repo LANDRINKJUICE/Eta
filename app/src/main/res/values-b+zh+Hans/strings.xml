@@ -2006,17 +2006,4 @@
   <string name="capability_field_content_raw">留空＝取原文</string>
   <string name="capability_deepseek_uses_provider_key">留空会使用「模型提供商」里配置的 DeepSeek 密钥；清空这里，那把仍然生效。</string>
   <string name="capability_deepseek_key_missing_note">还没有可用的密钥：在这里填一把，或到「模型提供商」里配置 DeepSeek，否则这个后端用不了。</string>
-  <string name="linux_layout_migration_title">Linux 布局迁移</string>
-  <string name="linux_layout_migration_done">统一布局已启用。</string>
-  <string name="linux_layout_migration_pending">待做：%1$s</string>
-  <string name="linux_layout_migration_hint">先停止 Dsh、Magpie、OpenCode 和开着的终端，再点重试。</string>
-  <string name="linux_layout_migration_last">最近结果：%1$s</string>
-  <string name="linux_layout_migration_retry">重试迁移</string>
-  <string name="linux_layout_migration_running">迁移中…</string>
-  <string name="linux_layout_migration_step_workspace">统一工作区</string>
-  <string name="linux_layout_migration_step_toolroot">工具根</string>
-  <string name="linux_layout_migration_step_home">统一 home</string>
-  <string name="linux_layout_migration_success">完成：统一布局已启用。</string>
-  <string name="linux_layout_migration_blocked">仍被占用：先停掉上面那些服务再重试。</string>
-  <string name="linux_layout_migration_failed">迁移失败：%1$s</string>
 </resources>

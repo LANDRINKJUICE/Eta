@@ -10,56 +10,36 @@ import org.junit.rules.TemporaryFolder
 class EtaLayoutTest {
     @get:Rule val temporary = TemporaryFolder()
 
-    @Test fun missingVersionFileKeepsLegacyWorkspace() {
-        val files = temporary.newFolder("legacy")
-        val expected = TerminalPrivateStorage.workspace(files)
+    @Test fun workspaceAndManagementRootsLiveUnderAppFiles() {
+        val files = temporary.newFolder("files")
 
-        assertEquals(EtaLayoutMode.LEGACY, EtaLayout.mode(files))
-        assertEquals(expected, EtaLayout.workspaceHost(files))
-    }
-
-    @Test fun v2VersionFileSwitchesWorkspaceAndManagementRoots() {
-        val files = temporary.newFolder("v2")
-        File(files, "linux/workspace").mkdirs()
-        EtaLayout.versionFile(files).writeText(EtaLayout.VERSION_V2)
-
-        assertEquals(EtaLayoutMode.V2, EtaLayout.mode(files))
         assertEquals(File(files, "linux/workspace"), EtaLayout.workspaceHost(files))
         assertEquals(File(files, "linux/workspace/eta"), EtaLayout.etaRootHost(files))
         assertEquals(File(files, "linux/workspace/eta/tools/debian"), EtaLayout.toolsHost(files, LinuxDistribution.DEBIAN))
-        assertEquals(File(files, "linux/workspace/eta/data"), EtaLayout.toolDataHost(files))
-        assertEquals(File(files, "linux/workspace/eta/manifests"), EtaLayout.manifestsHost(files))
-        assertEquals(File(files, "linux/workspace/eta/staging"), EtaLayout.stagingHost(files))
+        assertEquals(File(files, "linux/workspace/eta/data/home"), EtaLayout.homeHost(files))
         assertEquals(File(files, "linux/workspace/eta/tmp"), EtaLayout.tmpHost(files))
-        assertEquals(File(files, "linux/workspace/eta/logs"), EtaLayout.logsHost(files))
         assertEquals("/android", EtaLayout.LINUX_ANDROID_SHARE_PATH)
         assertEquals(File(files, "eta-runtime"), EtaLayout.runtimeHost(files))
     }
 
-    @Test fun unknownVersionFileFallsBackToLegacy() {
-        val files = temporary.newFolder("unknown")
-        EtaLayout.versionFile(files).writeText("99")
+    @Test fun ensureDirectoriesCreatesEveryBindTarget() {
+        val files = temporary.newFolder("fresh")
 
-        assertEquals(EtaLayoutMode.LEGACY, EtaLayout.mode(files))
-        assertEquals(TerminalPrivateStorage.workspace(files), EtaLayout.workspaceHost(files))
+        assertTrue(EtaLayout.ensureDirectories(files))
+        listOf(
+            "linux/workspace",
+            "linux/workspace/eta/tools",
+            "linux/workspace/eta/data/home",
+            "linux/workspace/eta/manifests",
+            "linux/workspace/eta/staging",
+            "linux/workspace/eta/tmp",
+            "linux/workspace/eta/logs",
+            "eta-runtime",
+        ).forEach { relative -> assertTrue("missing $relative", File(files, relative).isDirectory) }
     }
 
-    @Test fun homeLayoutRequiresV2ToolAndHomeMarker() {
-        val files = temporary.newFolder("home")
-        File(files, "linux/workspace/eta/tools").mkdirs()
-        File(files, "linux/workspace/eta/data/home").mkdirs()
-        EtaLayout.versionFile(files).writeText(EtaLayout.VERSION_V2)
-        EtaLayout.toolLayoutVersionFile(files).writeText(EtaLayout.VERSION_TOOL_V2)
-        EtaLayout.homeLayoutVersionFile(files).writeText(EtaLayout.VERSION_HOME_V2)
-
-        assertTrue(EtaLayout.homeLayoutReady(files))
-        assertEquals(File(files, "linux/workspace/eta/data/home"), EtaLayout.homeHost(files))
-    }
-
-    @Test fun linuxToolPathsMatchV2Root() {
-        assertEquals("/opt/eta/bin", EtaLayout.linuxToolBinPath(LinuxDistribution.DEBIAN))
+    @Test fun linuxToolPathsMatchToolRoot() {
         assertEquals("/opt/eta/opencode/1.0", EtaLayout.linuxToolPath(LinuxDistribution.ALPINE, "opencode/1.0"))
-        assertEquals("/workspace/eta/data/dsh", EtaLayout.linuxDataPath("dsh"))
         assertEquals("/workspace/eta/logs/daemon", EtaLayout.V2_LINUX_DAEMON_PATH)
     }
 }

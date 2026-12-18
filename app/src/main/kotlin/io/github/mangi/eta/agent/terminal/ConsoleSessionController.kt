@@ -22,7 +22,6 @@ internal class ConsoleSessionController(
 ) : AutoCloseable {
 
     private companion object {
-        const val DEFAULT_ANDROID_CWD = EtaLayout.LEGACY_ROOT_WORKSPACE_PATH
         const val MAX_SESSIONS = 6
     }
 

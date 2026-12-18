@@ -27,7 +27,6 @@ import io.github.mangi.eta.agent.skill.SkillLoader
 import io.github.mangi.eta.agent.skill.SkillPackageInstaller
 import io.github.mangi.eta.agent.skill.SkillResourceReader
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
-import io.github.mangi.eta.agent.terminal.EtaLayout
 import io.github.mangi.eta.agent.terminal.RootShellTerminalController
 import io.github.mangi.eta.agent.terminal.TerminalExecutionContext
 import io.github.mangi.eta.agent.terminal.TerminalRuntime
@@ -245,13 +244,7 @@ internal class AgentLocalTools(
         val files = SiteCookieExport.files(fresh)
         if (files.isEmpty()) return
         val writtenSites = mutableListOf<String>()
-        val toolLayoutReady = EtaLayout.toolLayoutReady(context.filesDir)
-        val homeLayoutReady = EtaLayout.homeLayoutReady(context.filesDir)
-        val androidDir = if (toolLayoutReady || homeLayoutReady) {
-            SiteCookieExport.androidDirV2(context.filesDir)
-        } else {
-            SiteCookieExport.ANDROID_DIR
-        }
+        val androidDir = SiteCookieExport.androidDir(context.filesDir)
         files.forEach { file ->
             val path = SiteCookieExport.androidPath(file.siteId, androidDir)
             val ok = rootCommandExecutor.execute(
@@ -267,36 +260,6 @@ internal class AgentLocalTools(
             if (ok) writtenSites += file.siteId
         }
         SiteCookieExport.warnIfNothingWritten(files.size, writtenSites.size)
-        if (writtenSites.isEmpty()) return
-
-        // 工具根或统一 home 就绪时，Linux /root/.eta/cookies 已 bind 到 androidDir，不再复制旧副本。
-        if (toolLayoutReady || homeLayoutReady) return
-        // legacy：把同一份文件放进 Linux rootfs 的 /root/.eta/cookies。
-        val rootfsDir = if (terminalExecutionContext.linuxReady) {
-            SiteCookieExport.rootfsCookieDir(terminalExecutionContext.linuxRootfsPath)
-        } else {
-            null
-        }
-        if (rootfsDir == null) {
-            io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_cookie_rootfs_skipped") {
-                "Linux 环境未就绪，/root/.eta/cookies 未写入（可用 /storage/emulated/0 或共享文件夹）"
-            }
-            return
-        }
-        val copies = writtenSites.joinToString(" && ") { siteId ->
-            "cp -f '${SiteCookieExport.androidPath(siteId, androidDir)}' '$rootfsDir/$siteId.txt'"
-        }
-        val command = "mkdir -p '$rootfsDir' && $copies && chmod 600 '$rootfsDir'/*.txt"
-        val ok = rootCommandExecutor.execute(
-            command = command,
-            timeoutMillis = SITE_COOKIE_EXPORT_TIMEOUT_MS,
-            maxOutputBytes = 4 * 1024,
-        ).ok
-        if (!ok) {
-            io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_cookie_rootfs_failed") {
-                "写入 $rootfsDir 失败；仍可用共享存储中的 cookie 文件"
-            }
-        }
     }
 
     /**

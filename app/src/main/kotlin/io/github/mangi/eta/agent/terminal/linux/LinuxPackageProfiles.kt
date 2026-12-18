@@ -8,8 +8,6 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
-import io.github.mangi.eta.agent.terminal.EtaLayout
-import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.terminalEnvironment
 
@@ -209,8 +207,6 @@ internal class LinuxPackageProfileInstaller(
     private suspend fun installLocked(
         onProgress: suspend (PackageProfileInstallProgress) -> Unit,
     ): PackageProfileInstallResult = withContext(Dispatchers.IO) {
-        EtaLayoutMigration.ensureToolLayout(context)
-        EtaLayoutMigration.ensureHomeLayout(context)
         if (isReady()) return@withContext PackageProfileInstallResult.AlreadyReady
         onProgress(PackageProfileInstallProgress(PackageProfileInstallStage.CHECKING))
         if (!LinuxEnvironmentPaths.rootfsReady(rootfs.absolutePath) ||
@@ -246,10 +242,9 @@ internal class LinuxPackageProfileInstaller(
             }
         }
 
-        val toolLayoutReady = EtaLayout.toolLayoutReady(context.filesDir)
         val packageHelper = when (distribution) {
-            LinuxDistribution.ALPINE -> if (toolLayoutReady) "/opt/eta/bin/eta-apk" else "/usr/local/bin/eta-apk"
-            LinuxDistribution.DEBIAN -> if (toolLayoutReady) "/opt/eta/bin/eta-apt" else "/usr/local/bin/eta-apt"
+            LinuxDistribution.ALPINE -> "/opt/eta/bin/eta-apk"
+            LinuxDistribution.DEBIAN -> "/opt/eta/bin/eta-apt"
         }
         onProgress(
             PackageProfileInstallProgress(
@@ -274,20 +269,9 @@ internal class LinuxPackageProfileInstaller(
         val activateCommand = buildString {
             append("set -e\n")
             spec.setupScript?.let { script ->
-                val toolReady = EtaLayout.toolLayoutReady(context.filesDir)
-                val homeReady = EtaLayout.homeLayoutReady(context.filesDir)
-                val adjusted = if (toolReady) {
-                    when (profile.id) {
-                        "dsh" -> script.replace("--prefix /usr/local", "--prefix /opt/eta")
-                        "magpie" -> if (homeReady) {
-                            script
-                        } else {
-                            script.replace("/root/.config/magpie", "/workspace/eta/data/magpie/config/magpie")
-                        }
-                        else -> script
-                    }
-                } else {
-                    script
+                val adjusted = when (profile.id) {
+                    "dsh" -> script.replace("--prefix /usr/local", "--prefix /opt/eta")
+                    else -> script
                 }
                 append(adjusted).append('\n')
             }
@@ -295,12 +279,10 @@ internal class LinuxPackageProfileInstaller(
             append("profile=").append(profile.revision).append('\n')
             append("ETA_PROFILE_EOF\n")
             append("chmod 0644 /").append(profile.markerName).append(" || exit 71")
-            if (toolLayoutReady) {
-                append("\nmkdir -p /workspace/eta/manifests/").append(distribution.wireName).append(" || exit 72")
-                append("\ncp /").append(profile.markerName)
-                    .append(" /workspace/eta/manifests/").append(distribution.wireName)
-                    .append("/").append(profile.markerName).append(" || exit 72")
-            }
+            append("\nmkdir -p /workspace/eta/manifests/").append(distribution.wireName).append(" || exit 72")
+            append("\ncp /").append(profile.markerName)
+                .append(" /workspace/eta/manifests/").append(distribution.wireName)
+                .append("/").append(profile.markerName).append(" || exit 72")
         }
         val result = InstallerShellRunner.run(
             command = activateCommand,

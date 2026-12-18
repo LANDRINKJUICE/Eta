@@ -35,28 +35,8 @@ internal object ProotCommandBuilder {
         if (toolRootHost != null) bind(toolRootHost, "/opt/eta")
         val homeRoot = TerminalRuntime.homeHostPath
         if (homeRoot != null) bind(homeRoot, "/root")
-        if (toolRootHost != null && homeRoot == null) {
-            val dataRoot = "$workspace/eta/data"
-            listOf(
-                "dsh" to "/root/.dsh",
-                "dsh/xdg/config" to "/root/.config",
-                "dsh/xdg/cache" to "/root/.cache",
-                "dsh/xdg/data" to "/root/.local/share",
-                "dsh/xdg/state" to "/root/.local/state",
-                "dsh/npm" to "/root/.npm",
-                "dsh/bun" to "/root/.bun",
-                "eta/cookies" to "/root/.eta/cookies",
-            ).forEach { (relative, target) ->
-                val source = "$dataRoot/$relative"
-                if (File(source).isDirectory && File(rootfsPath, target.trimStart('/')).exists()) {
-                    bind(source, target)
-                }
-            }
-        }
-        if (toolRootHost != null || homeRoot != null) {
-            val tmpRoot = TerminalRuntime.tmpHostPath
-            if (tmpRoot != null && File(tmpRoot).isDirectory) bind(tmpRoot, "/tmp")
-        }
+        val tmpRoot = TerminalRuntime.tmpHostPath
+        if (tmpRoot != null && File(tmpRoot).isDirectory) bind(tmpRoot, "/tmp")
         bind(tempDirectory.absolutePath, "/dev/shm")
         if (publicStorageGranted && File("/storage/emulated/0").canRead()) {
             bind("/storage/emulated/0")

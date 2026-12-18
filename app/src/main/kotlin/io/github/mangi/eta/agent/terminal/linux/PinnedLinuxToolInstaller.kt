@@ -24,23 +24,13 @@ internal class PinnedLinuxToolInstaller(
 ) {
     private val downloader = VerifiedArtifactDownloader()
 
-    private fun toolLayoutReady(): Boolean = EtaLayout.toolLayoutReady(context.filesDir)
+    private fun installationRoot(distribution: LinuxDistribution): File =
+        EtaLayout.toolsHost(context.filesDir, distribution)
 
-    private fun installationRoot(distribution: LinuxDistribution, rootfs: File): File =
-        if (toolLayoutReady()) {
-            EtaLayout.toolsHost(context.filesDir, distribution)
-        } else {
-            File(rootfs, "opt/eta")
-        }
+    private fun binRoot(distribution: LinuxDistribution): File =
+        File(EtaLayout.toolsHost(context.filesDir, distribution), "bin")
 
-    private fun binRoot(distribution: LinuxDistribution, rootfs: File): File =
-        if (toolLayoutReady()) {
-            File(EtaLayout.toolsHost(context.filesDir, distribution), "bin")
-        } else {
-            File(rootfs, "usr/local/bin")
-        }
-
-    private fun containerBinDir(): String = if (toolLayoutReady()) "/opt/eta/bin" else "/usr/local/bin"
+    private fun containerBinDir(): String = "/opt/eta/bin"
 
     suspend fun install(
         tool: ManagedLinuxTool,
@@ -78,8 +68,8 @@ internal class PinnedLinuxToolInstaller(
         if (LinuxEnvironmentPaths.backendOf(rootfs.absolutePath) == LinuxExecutionBackend.PROOT) {
             return activateRootless(tool, artifact, archive, rootfs, distribution)
         }
-        val toolDir = installationRoot(distribution, rootfs)
-        val binDir = binRoot(distribution, rootfs)
+        val toolDir = installationRoot(distribution)
+        val binDir = binRoot(distribution)
         val command = when (tool) {
             ManagedLinuxTool.UV -> uvActivationCommand(artifact, archive, toolDir, binDir)
             ManagedLinuxTool.NODE -> nodeActivationCommand(artifact, archive, toolDir, binDir)
@@ -107,8 +97,8 @@ internal class PinnedLinuxToolInstaller(
         distribution: LinuxDistribution,
     ): Boolean {
         val name = tool.name.lowercase()
-        val toolDir = installationRoot(distribution, rootfs)
-        val binDir = binRoot(distribution, rootfs)
+        val toolDir = installationRoot(distribution)
+        val binDir = binRoot(distribution)
         if (tool == ManagedLinuxTool.MAGPIE) {
             return activateRootlessMagpie(archive, toolDir, binDir)
         }
@@ -176,16 +166,12 @@ internal class PinnedLinuxToolInstaller(
     }
 
     private fun magpieActivationCommand(archive: File, toolRoot: File, binRoot: File): String {
-        val toolLayout = toolLayoutReady()
-        val target = if (toolLayout) File(toolRoot, "magpie") else File(binRoot, "magpie")
+        val target = File(toolRoot, "magpie")
         val entry = File(binRoot, "magpie")
         val magpieWrapper = "#!/bin/sh\nexec /opt/eta/magpie \"${'$'}@\"\n"
-        val wrapperCommand = if (toolLayout) {
+        val wrapperCommand =
             "printf %s ${shellQuote(magpieWrapper)} > ${shellQuote(entry.absolutePath)} || exit 71; " +
                 "\"${'$'}eta_busybox\" chmod 0755 ${shellQuote(entry.absolutePath)} || exit 71"
-        } else {
-            ""
-        }
         return """
             ${AndroidBusyBox.discoveryScript()}
             [ -n "${'$'}eta_busybox" ] || exit 127

@@ -12,7 +12,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import io.github.mangi.eta.agent.terminal.EtaLayout
-import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.LinuxExecutionBackend
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
@@ -52,8 +51,8 @@ internal fun linuxApkAnalysisReady(rootfs: File): Boolean {
     }
 }
 
-internal fun linuxApkJavaInstallCommand(distribution: LinuxDistribution, toolLayoutReady: Boolean): String {
-    val helper = if (toolLayoutReady) "/opt/eta/bin" else "/usr/local/bin"
+internal fun linuxApkJavaInstallCommand(distribution: LinuxDistribution): String {
+    val helper = "/opt/eta/bin"
     return when (distribution) {
         LinuxDistribution.ALPINE -> "$helper/eta-apk install openjdk25-jdk"
         LinuxDistribution.DEBIAN -> "$helper/eta-apt install openjdk-25-jdk-headless"
@@ -68,21 +67,11 @@ internal class LinuxApkAnalysisInstaller(
 ) {
     private val rootfs = LinuxEnvironmentPaths.rootfsDir(context, distribution)
 
-    private fun toolLayoutReady(): Boolean = EtaLayout.toolLayoutReady(context.filesDir)
-
     private fun apkProfileRoot(): File =
-        if (toolLayoutReady()) {
-            EtaLayout.toolHostPath(context.filesDir, distribution, "apk-analysis")
-        } else {
-            File(rootfs, "opt/eta/apk-analysis")
-        }
+        EtaLayout.toolHostPath(context.filesDir, distribution, "apk-analysis")
 
     private fun apkBinRoot(): File =
-        if (toolLayoutReady()) {
-            EtaLayout.toolHostPath(context.filesDir, distribution, "bin")
-        } else {
-            File(rootfs, "usr/local/bin")
-        }
+        EtaLayout.toolHostPath(context.filesDir, distribution, "bin")
 
     fun isReady(): Boolean = linuxApkAnalysisReady(rootfs)
 
@@ -235,7 +224,7 @@ internal class LinuxApkAnalysisInstaller(
 
     private suspend fun installJava(rootfs: File): Boolean {
         val result = InstallerShellRunner.run(
-            command = linuxApkJavaInstallCommand(distribution, toolLayoutReady()),
+            command = linuxApkJavaInstallCommand(distribution),
             timeoutSeconds = 900,
             environment = distribution.terminalEnvironment,
             linuxRootfsPath = rootfs.absolutePath,
@@ -315,13 +304,10 @@ internal class LinuxApkAnalysisInstaller(
     }
 
     private suspend fun verifyAndMark(rootfs: File): Boolean {
-        val manifestCommand = if (toolLayoutReady()) {
+        val manifestCommand =
             "mkdir -p /workspace/eta/manifests/${distribution.wireName} && " +
                 "cp /${AlpineEnvironmentPaths.APK_ANALYSIS_MARKER} " +
                 "/workspace/eta/manifests/${distribution.wireName}/${AlpineEnvironmentPaths.APK_ANALYSIS_MARKER}"
-        } else {
-            ""
-        }
         val command = """
             rm -f /${AlpineEnvironmentPaths.APK_ANALYSIS_MARKER}
             java -version >/dev/null 2>&1 || exit 81

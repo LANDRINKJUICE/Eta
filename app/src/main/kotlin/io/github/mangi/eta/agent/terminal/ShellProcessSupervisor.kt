@@ -57,7 +57,6 @@ internal class ShellProcessSupervisor(
         ptyRows: Int = DEFAULT_PTY_ROWS,
     ): Process? {
         if (isClosing) return null
-        if (EtaLayoutMigration.homeMigrationRunning) return null
         require(identity == "root" || identity == "user") { "identity 仅支持 root/user" }
         require(!environment.isLinux || identity == "root" || LinuxEnvironmentPaths.backendOf(linuxRootfsPath) == LinuxExecutionBackend.PROOT) {
             "Linux 工具环境仅支持 root identity"
@@ -302,10 +301,8 @@ internal class ShellProcessSupervisor(
         val workspace = shellQuote(TerminalRuntime.workspace("root"))
         val distribution = LinuxEnvironmentPaths.distributionOf(rootfsPath)
         val toolRootHost = distribution?.let { TerminalRuntime.toolDistroRoot(it) }
-        val toolLayout = toolRootHost != null
         val homeHost = TerminalRuntime.homeHostPath
-        val homeLayout = homeHost != null
-        val loginPrefix = if (toolLayout) "export PATH=/opt/eta/bin:\$PATH; " else ""
+        val loginPrefix = if (toolRootHost != null) "export PATH=/opt/eta/bin:\$PATH; " else ""
         val pathValue = if (toolRootHost != null) {
             "/opt/eta/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
         } else {
@@ -316,31 +313,14 @@ internal class ShellProcessSupervisor(
         } else {
             ""
         }
-        val dataRoot = "${TerminalRuntime.workspace("root")}/eta/data"
         val homeMountBlock = if (homeHost != null) {
             "eta_mount_required ${shellQuote(homeHost)} \"${'$'}eta_rootfs/root\" bind"
         } else {
             ""
         }
         val tmpHost = TerminalRuntime.tmpHostPath
-        val tmpMountBlock = if (tmpHost != null && (toolLayout || homeLayout)) {
+        val tmpMountBlock = if (tmpHost != null) {
             "eta_mount_required ${shellQuote(tmpHost)} \"${'$'}eta_rootfs/tmp\" bind"
-        } else {
-            ""
-        }
-        val dataMountBlock = if (toolLayout && !homeLayout) {
-            listOf(
-                "dsh" to "/root/.dsh",
-                "dsh/xdg/config" to "/root/.config",
-                "dsh/xdg/cache" to "/root/.cache",
-                "dsh/xdg/data" to "/root/.local/share",
-                "dsh/xdg/state" to "/root/.local/state",
-                "dsh/npm" to "/root/.npm",
-                "dsh/bun" to "/root/.bun",
-                "eta/cookies" to "/root/.eta/cookies",
-            ).joinToString("\n") { (relative, target) ->
-                "eta_mount_required ${shellQuote("$dataRoot/$relative")} \"${'$'}eta_rootfs$target\" bind"
-            }
         } else {
             ""
         }
@@ -388,7 +368,6 @@ internal class ShellProcessSupervisor(
             $toolMountBlock
             $homeMountBlock
             $tmpMountBlock
-            $dataMountBlock
         """.trimIndent()
         val innerScriptTail = """
             eta_login_payload="${'$'}eta_login_prefix${'$'}eta_payload"

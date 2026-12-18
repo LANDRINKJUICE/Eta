@@ -94,7 +94,7 @@ dsh、opencode、magpie、SSH、uv、Node、APK 分析以及以后新增的 agen
 | Phase 3：工具根迁移 | 已完成并真机验证 | `/opt/eta`、PATH、dsh/magpie/opencode 启动与数据 |
 | Phase 3.5：统一 home + tmp | 已真机验证（合并脚本修复后） | 合并分工具数据、bind `/root`；bind `/tmp` 到 `eta/tmp`、设置 `TMPDIR`；`eta-home-layout.version`；home 独立于 v2/工具根标记；`.eta-home-ready` 完成标记 + tryLock 启动不阻塞 + 超时上限 600s |
 | Phase 4：默认 Linux + `/android` | 已实现，待 CI/真机验证 | 默认环境改为 Linux；Linux 内 `/android` 绑定共享存储；显式 `environment=android` 仍可用 |
-| Phase 5：清理与升级验证 | 未开始 | 清旧副本、删迁移代码、升级/卸载验证 |
+| Phase 5：清理与升级验证 | 迁移代码已删；旧数据待清 | 已删 `EtaLayoutMigration`、版本标记、legacy 分支与布局迁移卡片；旧 data、/data/local/tmp/eta、rootfs 旧副本待清；升级/卸载验证待做 |
 
 中间提交 `33d1ce60` 的“按工具 data 目录 + 多条旧路径 bind”是过渡实现，最终由统一 home 取代；
 在 `eta-home-layout.version=2` 写入并验证前，保留旧路径作为回退。
@@ -103,8 +103,8 @@ dsh、opencode、magpie、SSH、uv、Node、APK 分析以及以后新增的 agen
 
 - [x] Phase 2：工作区挂载、dsh/magpie 启动。
 - [x] Phase 3：工具程序在 `/opt/eta`，PATH 生效，三个服务从新路径启动。
-- [ ] 统一 home：`/workspace/eta/data/home` bind `/root`，dsh/opencode/magpie 插件数据都在 home。
-- [ ] 统一 tmp：`/tmp` bind `workspace/eta/tmp`，工具临时文件不落 rootfs。
+- [x] 统一 home：`/workspace/eta/data/home` bind `/root`，dsh/opencode/magpie 插件数据都在 home。
+- [x] 统一 tmp：`/tmp` bind `workspace/eta/tmp`，工具临时文件不落 rootfs。
 - [ ] 默认 Linux：不再默认 Android；显式 `environment=android` 仍可用。
 - [ ] `/android`：Linux 内可读写 Android 共享存储，按需使用。
 - [ ] 升级验证：App 升级、工具升级、自更新路径、卸载按工具清理。

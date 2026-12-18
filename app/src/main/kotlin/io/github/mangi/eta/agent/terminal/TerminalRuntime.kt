@@ -15,7 +15,6 @@ internal enum class LinuxExecutionBackend(val wireName: String) {
 
 /** App 进程的终端运行条件；读取能力不会触发 su 授权。 */
 internal object TerminalRuntime {
-    const val ROOT_WORKSPACE_PATH = EtaLayout.LEGACY_ROOT_WORKSPACE_PATH
     const val LINUX_WORKSPACE_PATH = EtaLayout.LINUX_WORKSPACE_PATH
 
     @Volatile private var appContext: Context? = null
@@ -43,48 +42,26 @@ internal object TerminalRuntime {
 
     fun initialize(context: Context) {
         appContext = context.applicationContext
+        EtaLayout.ensureDirectories(context.filesDir)
         File(userWorkspacePath).mkdirs()
-        if (layoutMode == EtaLayoutMode.V2) {
-            EtaLayout.runtimeHost(context.filesDir).mkdirs()
-        }
     }
 
     val rootAvailable: Boolean get() = RootAccess.isGranted
     val publicStorageGranted: Boolean get() = appContext != null && android.os.Environment.isExternalStorageManager()
     val nativeLibraryDir: File? get() = appContext?.applicationInfo?.nativeLibraryDir?.let(::File)
-    val layoutMode: EtaLayoutMode get() = appContext?.let { EtaLayout.mode(it.filesDir) } ?: EtaLayoutMode.LEGACY
-
-    val toolLayoutReady: Boolean get() = appContext?.let { EtaLayout.toolLayoutReady(it.filesDir) } ?: false
-
-    val homeLayoutReady: Boolean get() = appContext?.let { EtaLayout.homeLayoutReady(it.filesDir) } ?: false
-
-    val homeHostPath: String? get() = appContext?.let {
-        val filesDir = it.filesDir
-        if (EtaLayout.homeLayoutReady(filesDir)) EtaLayout.homeHost(filesDir).absolutePath else null
-    }
+    val homeHostPath: String? get() = appContext?.let { EtaLayout.homeHost(it.filesDir).absolutePath }
 
     val tmpHostPath: String? get() = appContext?.let { EtaLayout.tmpHost(it.filesDir).absolutePath }
 
     fun toolDistroRoot(distribution: LinuxDistribution): String? =
-        appContext?.let { context ->
-            val filesDir = context.filesDir
-            if (EtaLayout.toolLayoutReady(filesDir)) {
-                EtaLayout.toolsHost(filesDir, distribution).absolutePath
-            } else {
-                null
-            }
-        }
+        appContext?.let { EtaLayout.toolsHost(it.filesDir, distribution).absolutePath }
 
     val userWorkspacePath: String get() = appContext?.let {
-        EtaLayout.workspaceHost(it.filesDir, EtaLayout.mode(it.filesDir)).absolutePath
+        EtaLayout.workspaceHost(it.filesDir).absolutePath
     } ?: File(System.getProperty("java.io.tmpdir"), "eta-terminal-workspace").absolutePath
 
-    val runtimePath: String get() = appContext?.let {
-        when (EtaLayout.mode(it.filesDir)) {
-            EtaLayoutMode.V2 -> EtaLayout.runtimeHost(it.filesDir).absolutePath
-            EtaLayoutMode.LEGACY -> ROOT_WORKSPACE_PATH
-        }
-    } ?: ROOT_WORKSPACE_PATH
+    val runtimePath: String get() = appContext?.let { EtaLayout.runtimeHost(it.filesDir).absolutePath }
+        ?: File(System.getProperty("java.io.tmpdir"), "eta-runtime").absolutePath
 
     val temporaryDirectory: File get() = appContext?.let { File(it.cacheDir, "terminal/proot") }
         ?: File(System.getProperty("java.io.tmpdir"), "eta-proot")
@@ -95,11 +72,7 @@ internal object TerminalRuntime {
         else -> "user"
     }
 
-    fun workspace(identity: String): String = when {
-        layoutMode == EtaLayoutMode.V2 -> userWorkspacePath
-        identity == "root" -> ROOT_WORKSPACE_PATH
-        else -> userWorkspacePath
-    }
+    fun workspace(identity: String): String = userWorkspacePath
 
     /** 合法时区名的字符集；用于挡住会把 shell 命令改坏的输入。 */
     private val TIME_ZONE_PATTERN = Regex("""[A-Za-z0-9/_+-]{1,64}""")

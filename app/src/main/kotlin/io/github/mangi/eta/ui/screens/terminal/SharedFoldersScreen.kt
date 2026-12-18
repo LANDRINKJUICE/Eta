@@ -158,16 +158,6 @@ internal fun SharedFoldersScreen(
             mounts = updated
             removeTarget = null
             refreshSources(updated)
-            coroutineScope.launch(Dispatchers.IO) {
-                runOneShotShell(
-                    processSupervisor = shellSupervisor,
-                    identity = TerminalRuntime.defaultIdentity(TerminalEnvironment.ANDROID),
-                    command = "rmdir " +
-                        shellQuote("${SharedFolderMounts.ANDROID_MOUNTS_ROOT}/${target.name}") +
-                        " 2>/dev/null",
-                    timeoutSeconds = 10,
-                )
-            }
         } else {
             notice = context.getString(R.string.shared_folders_error_save)
             removeTarget = null

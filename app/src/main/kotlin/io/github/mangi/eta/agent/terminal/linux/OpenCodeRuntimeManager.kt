@@ -6,8 +6,6 @@ import io.github.mangi.eta.agent.terminal.DetachedTask
 import io.github.mangi.eta.agent.terminal.DetachedTaskStatus
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
 import io.github.mangi.eta.agent.terminal.EtaLayout
-import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
-import io.github.mangi.eta.agent.terminal.EtaLayoutMode
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
 import io.github.mangi.eta.agent.terminal.TerminalRuntime
@@ -72,28 +70,12 @@ internal class OpenCodeRuntimeManager(
     /** 本次启动使用的实例标记，供 stop 扫尾时按环境变量找回漏网进程。 */
     private var instanceTag: String? = null
 
-    private fun toolLayoutReady(): Boolean = EtaLayout.toolLayoutReady(appContext.filesDir)
-    private fun homeLayoutReady(): Boolean = EtaLayout.homeLayoutReady(appContext.filesDir)
-
     private fun programRootHost(): File =
-        if (toolLayoutReady()) {
-            EtaLayout.toolHostPath(appContext.filesDir, distribution, "opencode")
-        } else {
-            File(rootfsPath(), "opt/eta/opencode")
-        }
+        EtaLayout.toolHostPath(appContext.filesDir, distribution, "opencode")
 
-    private fun executablePath(): String =
-        if (toolLayoutReady()) EtaLayout.linuxToolPath(distribution, "bin/opencode") else "/usr/local/bin/opencode"
+    private fun executablePath(): String = EtaLayout.linuxToolPath(distribution, "bin/opencode")
 
-    private fun xdgEnv(): String =
-        if (toolLayoutReady() && !homeLayoutReady()) {
-            "XDG_CONFIG_HOME=${shellQuote(EtaLayout.linuxDataPath("opencode/config"))} " +
-                "XDG_DATA_HOME=${shellQuote(EtaLayout.linuxDataPath("opencode/data"))} " +
-                "XDG_CACHE_HOME=${shellQuote(EtaLayout.linuxDataPath("opencode/cache"))} " +
-                "XDG_STATE_HOME=${shellQuote(EtaLayout.linuxDataPath("opencode/state"))} "
-        } else {
-            ""
-        }
+    private fun xdgEnv(): String = ""
 
     /**
      * 启动、停止、卸载互斥。
@@ -188,16 +170,7 @@ internal class OpenCodeRuntimeManager(
      *
      * 拿不到服务密码时退回到裸地址：让用户手动输入当前服务密码，不猜、不写死。
      */
-    suspend fun openPanel(): String? {
-        EtaLayoutMigration.ensure(appContext)
-        EtaLayoutMigration.ensureToolLayout(appContext)
-        EtaLayoutMigration.ensureHomeLayout(appContext)
-        val v2 = TerminalRuntime.layoutMode == EtaLayoutMode.V2
-        val first = mutex.withLock { openPanelLocked() }
-        if (first != null || !v2) return first
-        EtaLayoutMigration.fallbackToLegacy(appContext, "opencode_start_failed")
-        return mutex.withLock { openPanelLocked() }
-    }
+    suspend fun openPanel(): String? = mutex.withLock { openPanelLocked() }
 
     private suspend fun openPanelLocked(): String? {
         val active = withContext(Dispatchers.IO) { runningTask() }
@@ -571,7 +544,7 @@ internal class OpenCodeRuntimeManager(
             ).output.lineSequence().map { it.trim() }.filter { it.startsWith("/") }.toList()
         }
         val removed = result.exitCode == 0 && leftovers.isEmpty()
-        val hostCleanup = if (removed && toolLayoutReady()) {
+        val hostCleanup = if (removed) {
             LinuxToolHostCleanup.remove(
                 rootfsPath(),
                 listOf("opt/eta/opencode", "opt/eta/opencode.installing"),
