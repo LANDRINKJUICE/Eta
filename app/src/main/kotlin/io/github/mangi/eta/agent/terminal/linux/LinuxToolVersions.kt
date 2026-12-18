@@ -1,5 +1,7 @@
 package io.github.mangi.eta.agent.terminal.linux
 
+import io.github.mangi.eta.agent.terminal.EtaLayout
+import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import java.io.File
 
 /**
@@ -10,20 +12,46 @@ import java.io.File
  * 全部是读文件，不跑子进程。
  */
 internal object LinuxToolVersions {
-    fun read(rootfs: File): Map<String, String> = buildMap {
-        uv(rootfs)?.let { put("uv", it) }
-        python(rootfs)?.let { put("python", it) }
-        node(rootfs)?.let { put("node", it) }
-        openCode(rootfs)?.let { put("opencode", it) }
-        dsh(rootfs)?.let { put("dsh", it) }
-        pnpm(rootfs)?.let { put("pnpm", it) }
-        magpie(rootfs)?.let { put("magpie", it) }
-        ssh(rootfs)?.let { put("ssh", it) }
-        apk(rootfs)?.let { put("apk", it) }
+    fun read(rootfs: File): Map<String, String> = read(
+        rootfs = rootfs,
+        toolRoot = File(rootfs, "opt/eta"),
+        dshPrefix = File(rootfs, "usr/local"),
+        magpieConfig = File(rootfs, "root/.config/magpie"),
+    )
+
+    fun read(rootfs: File, filesDir: File, distribution: LinuxDistribution): Map<String, String> {
+        val toolReady = EtaLayout.toolLayoutReady(filesDir)
+        return read(
+            rootfs = rootfs,
+            toolRoot = if (toolReady) EtaLayout.toolsHost(filesDir, distribution) else File(rootfs, "opt/eta"),
+            dshPrefix = if (toolReady) EtaLayout.toolsHost(filesDir, distribution) else File(rootfs, "usr/local"),
+            magpieConfig = if (toolReady) {
+                File(EtaLayout.toolDataHost(filesDir), "magpie/config/magpie")
+            } else {
+                File(rootfs, "root/.config/magpie")
+            },
+        )
     }
 
-    private fun dirs(rootfs: File, relative: String): List<String> =
-        File(rootfs, relative).listFiles()?.filter { it.isDirectory }?.map { it.name }.orEmpty()
+    private fun read(
+        rootfs: File,
+        toolRoot: File,
+        dshPrefix: File,
+        magpieConfig: File,
+    ): Map<String, String> = buildMap {
+        uv(toolRoot)?.let { put("uv", it) }
+        python(toolRoot)?.let { put("python", it) }
+        node(toolRoot)?.let { put("node", it) }
+        openCode(toolRoot)?.let { put("opencode", it) }
+        dsh(dshPrefix)?.let { put("dsh", it) }
+        pnpm(dshPrefix)?.let { put("pnpm", it) }
+        magpie(magpieConfig)?.let { put("magpie", it) }
+        ssh(rootfs)?.let { put("ssh", it) }
+        apk(toolRoot)?.let { put("apk", it) }
+    }
+
+    private fun dirs(root: File, relative: String): List<String> =
+        File(root, relative).listFiles()?.filter { it.isDirectory }?.map { it.name }.orEmpty()
 
     /** 只认形如 1.2.3 的目录名，按数字段比较取最大者（3.15 > 3.14.7）。 */
     private fun highestVersion(names: List<String>): String? = names
@@ -40,33 +68,33 @@ internal object LinuxToolVersions {
         return 0
     }
 
-    private fun uv(rootfs: File): String? = highestVersion(dirs(rootfs, "opt/eta/uv"))
+    private fun uv(root: File): String? = highestVersion(dirs(root, "uv"))
 
-    private fun node(rootfs: File): String? = highestVersion(dirs(rootfs, "opt/eta/node"))
+    private fun node(root: File): String? = highestVersion(dirs(root, "node"))
 
-    private fun openCode(rootfs: File): String? = highestVersion(dirs(rootfs, "opt/eta/opencode"))
+    private fun openCode(root: File): String? = highestVersion(dirs(root, "opencode"))
 
-    private fun python(rootfs: File): String? = dirs(rootfs, "opt/eta/python")
+    private fun python(root: File): String? = dirs(root, "python")
         .mapNotNull { Regex("^cpython-(.+)-linux.*").find(it)?.groupValues?.get(1) }
         // 跳过 cpython-3.14-linux-… 这种指向补丁版的短名软链，只认 cpython-3.14.7-…。
         .filter { it.count { ch -> ch == '.' } >= 2 }
         .maxWithOrNull { a, b -> compareVersion(a, b) }
 
     /** dsh 是 npm 全局包：读它的 package.json 的 version 字段。 */
-    private fun dsh(rootfs: File): String? = runCatching {
-        val file = File(rootfs, "usr/local/lib/node_modules/@deepseek-ai/dsh/package.json")
+    private fun dsh(prefix: File): String? = runCatching {
+        val file = File(prefix, "lib/node_modules/@deepseek-ai/dsh/package.json")
         Regex("\"version\"\\s*:\\s*\"([^\"]+)\"").find(file.readText())?.groupValues?.get(1)
     }.getOrNull()
 
     /** pnpm 与 dsh 同一批装在 /usr/local 的 node_modules 下（npm 全局包）。 */
-    private fun pnpm(rootfs: File): String? = runCatching {
-        val file = File(rootfs, "usr/local/lib/node_modules/pnpm/package.json")
+    private fun pnpm(prefix: File): String? = runCatching {
+        val file = File(prefix, "lib/node_modules/pnpm/package.json")
         Regex("\"version\"\\s*:\\s*\"([^\"]+)\"").find(file.readText())?.groupValues?.get(1)
     }.getOrNull()
 
     /** Magpie 自更新后会写自己的版本文件；别读安装时 pin 的版本。 */
-    private fun magpie(rootfs: File): String? = runCatching {
-        File(rootfs, "root/.config/magpie/last-version").readText().trim().takeIf { it.isNotEmpty() }
+    private fun magpie(config: File): String? = runCatching {
+        File(config, "last-version").readText().trim().takeIf { it.isNotEmpty() }
     }.getOrNull()
 
     private fun ssh(rootfs: File): String? = runCatching {
@@ -91,8 +119,8 @@ internal object LinuxToolVersions {
     }.getOrNull()
 
     /** APK 分析：版本在 jadx 的 jar 文件名里（jadx-1.5.6-all.jar）。 */
-    private fun apk(rootfs: File): String? = runCatching {
-        File(rootfs, "opt/eta/apk-analysis/current/jadx/lib").listFiles()
+    private fun apk(root: File): String? = runCatching {
+        File(root, "apk-analysis/current/jadx/lib").listFiles()
             ?.firstNotNullOfOrNull { Regex("^jadx-([0-9.]+)-all\\.jar$").find(it.name)?.groupValues?.get(1) }
     }.getOrNull()
 }

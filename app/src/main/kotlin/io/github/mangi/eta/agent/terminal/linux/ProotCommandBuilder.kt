@@ -29,6 +29,9 @@ internal object ProotCommandBuilder {
         }
         listOf("/dev", "/proc", "/sys").filter { File(it).isDirectory }.forEach { bind(it) }
         bind(workspace, "/workspace")
+        val distribution = LinuxEnvironmentPaths.distributionOf(rootfsPath)
+        val toolRootHost = distribution?.let { TerminalRuntime.toolDistroRoot(it) }
+        if (toolRootHost != null) bind(toolRootHost, "/opt/eta")
         bind(tempDirectory.absolutePath, "/dev/shm")
         if (publicStorageGranted && File("/storage/emulated/0").canRead()) bind("/storage/emulated/0")
         sharedMounts.filter {
@@ -39,7 +42,12 @@ internal object ProotCommandBuilder {
             bind(it.sourcePath, "${SharedFolderMounts.LINUX_MOUNTS_ROOT}/${it.name}")
         }
         args += listOf("/usr/bin/env", "-i", "HOME=/root", "USER=root", "LOGNAME=root", "SHELL=/bin/sh", "TERM=$termType",
-            "LANG=C.UTF-8", "LC_ALL=C.UTF-8", "TMPDIR=/tmp", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+            "LANG=C.UTF-8", "LC_ALL=C.UTF-8", "TMPDIR=/tmp",
+            "PATH=" + (if (toolRootHost != null) {
+                "/opt/eta/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            } else {
+                "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            }))
         // 容器 /etc/localtime 是 UTC，不注入就会让日志时间戳比手机差几个小时。
         TerminalRuntime.containerTimeZone()?.let { args += "TZ=$it" }
         if (command != null) args += "NO_COLOR=1"

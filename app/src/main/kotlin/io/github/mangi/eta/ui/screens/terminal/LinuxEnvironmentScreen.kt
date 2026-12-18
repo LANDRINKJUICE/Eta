@@ -230,7 +230,7 @@ internal fun LinuxEnvironmentScreen(
     var toolVersions by remember(selectedDistribution, backend) { mutableStateOf<Map<String, String>>(emptyMap()) }
     LaunchedEffect(selectedDistribution, backend, profileReady, apkAnalysisReady) {
         val rootfs = LinuxEnvironmentPaths.rootfsDir(appContext, selectedDistribution, backend)
-        var versions = withContext(Dispatchers.IO) { LinuxToolVersions.read(rootfs) }
+        var versions = withContext(Dispatchers.IO) { LinuxToolVersions.read(rootfs, appContext.filesDir, selectedDistribution) }
         if (versions["magpie"] == null) {
             // /root 是 700，App 进程读不到 last-version；退回 chroot 里跑 magpie --version（root 身份）。
             val result = withContext(Dispatchers.IO) {

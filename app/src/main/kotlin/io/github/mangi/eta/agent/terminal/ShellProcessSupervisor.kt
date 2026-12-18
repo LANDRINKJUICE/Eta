@@ -299,6 +299,18 @@ internal class ShellProcessSupervisor(
         }
         val rootfs = shellQuote(rootfsPath)
         val workspace = shellQuote(TerminalRuntime.workspace("root"))
+        val distribution = LinuxEnvironmentPaths.distributionOf(rootfsPath)
+        val toolRootHost = distribution?.let { TerminalRuntime.toolDistroRoot(it) }
+        val pathValue = if (toolRootHost != null) {
+            "/opt/eta/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        } else {
+            "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        }
+        val toolMountBlock = if (toolRootHost != null) {
+            "eta_mount_required ${shellQuote(toolRootHost)} \"${'$'}eta_rootfs/opt/eta\" bind"
+        } else {
+            ""
+        }
         val mode = if (command == null) "session" else "command"
         val payload = shellQuote(command.orEmpty())
         // 容器 /etc/localtime 是 UTC，不注入就会让日志时间戳比手机差几个小时。
@@ -338,6 +350,7 @@ internal class ShellProcessSupervisor(
             eta_mount_required /data/local/tmp "${'$'}eta_rootfs/data/local/tmp" bind
             "${'$'}eta_busybox" mkdir -p $workspace || exit 125
             eta_mount_required $workspace "${'$'}eta_rootfs/workspace" bind
+            $toolMountBlock
         """.trimIndent()
         val innerScriptTail = """
             if [ "${'$'}eta_mode" = command ]; then
@@ -345,26 +358,26 @@ internal class ShellProcessSupervisor(
                 exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /usr/bin/env -i \
                   HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType NO_COLOR=1 \
                   ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
-                  PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+                  PATH=$pathValue \
                   /bin/sh -lc "${'$'}eta_payload"
               fi
               exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /bin/busybox env -i \
                 HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType NO_COLOR=1 \
                 ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
-                PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+                PATH=$pathValue \
                 /bin/sh -lc "${'$'}eta_payload"
             fi
             if [ -x "${'$'}eta_rootfs/usr/bin/env" ]; then
               exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /usr/bin/env -i \
                 HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType \
                 ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
-                PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+                PATH=$pathValue \
                 /bin/sh
             fi
             exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /bin/busybox env -i \
               HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType \
               ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
-              PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+              PATH=$pathValue \
               /bin/sh
         """.trimIndent()
         val innerScript = if (mountsBlock.isEmpty()) {

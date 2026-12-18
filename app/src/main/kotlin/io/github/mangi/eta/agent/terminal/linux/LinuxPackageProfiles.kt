@@ -8,6 +8,8 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import io.github.mangi.eta.agent.terminal.EtaLayout
+import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.terminalEnvironment
 
@@ -207,6 +209,7 @@ internal class LinuxPackageProfileInstaller(
     private suspend fun installLocked(
         onProgress: suspend (PackageProfileInstallProgress) -> Unit,
     ): PackageProfileInstallResult = withContext(Dispatchers.IO) {
+        EtaLayoutMigration.ensureToolLayout(context)
         if (isReady()) return@withContext PackageProfileInstallResult.AlreadyReady
         onProgress(PackageProfileInstallProgress(PackageProfileInstallStage.CHECKING))
         if (!LinuxEnvironmentPaths.rootfsReady(rootfs.absolutePath) ||
@@ -242,9 +245,10 @@ internal class LinuxPackageProfileInstaller(
             }
         }
 
+        val toolLayoutReady = EtaLayout.toolLayoutReady(context.filesDir)
         val packageHelper = when (distribution) {
-            LinuxDistribution.ALPINE -> "/usr/local/bin/eta-apk"
-            LinuxDistribution.DEBIAN -> "/usr/local/bin/eta-apt"
+            LinuxDistribution.ALPINE -> if (toolLayoutReady) "/opt/eta/bin/eta-apk" else "/usr/local/bin/eta-apk"
+            LinuxDistribution.DEBIAN -> if (toolLayoutReady) "/opt/eta/bin/eta-apt" else "/usr/local/bin/eta-apt"
         }
         onProgress(
             PackageProfileInstallProgress(
@@ -268,7 +272,18 @@ internal class LinuxPackageProfileInstaller(
 
         val activateCommand = buildString {
             append("set -e\n")
-            spec.setupScript?.let { script -> append(script).append('\n') }
+            spec.setupScript?.let { script ->
+                val adjusted = if (EtaLayout.toolLayoutReady(context.filesDir)) {
+                    when (profile.id) {
+                        "dsh" -> script.replace("--prefix /usr/local", "--prefix /opt/eta")
+                        "magpie" -> script.replace("/root/.config/magpie", "/workspace/eta/data/magpie/config/magpie")
+                        else -> script
+                    }
+                } else {
+                    script
+                }
+                append(adjusted).append('\n')
+            }
             append("cat > /").append(profile.markerName).append(" <<'ETA_PROFILE_EOF'\n")
             append("profile=").append(profile.revision).append('\n')
             append("ETA_PROFILE_EOF\n")

@@ -5,6 +5,7 @@ import io.github.mangi.eta.agent.terminal.DaemonStartResult
 import io.github.mangi.eta.agent.terminal.DetachedTask
 import io.github.mangi.eta.agent.terminal.DetachedTaskStatus
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
+import io.github.mangi.eta.agent.terminal.EtaLayout
 import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
 import io.github.mangi.eta.agent.terminal.EtaLayoutMode
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
@@ -57,6 +58,21 @@ internal class DshRuntimeManager(
     /** 本次启动使用的实例标记，供 stop 扫尾时按环境变量找回漏网进程。 */
     private var instanceTag: String? = null
 
+    private fun toolLayoutReady(): Boolean = EtaLayout.toolLayoutReady(appContext.filesDir)
+
+    private fun dshPackageHost(): File =
+        if (toolLayoutReady()) {
+            EtaLayout.toolHostPath(appContext.filesDir, distribution, "lib/node_modules/@deepseek-ai/dsh")
+        } else {
+            File(rootfsPath(), "usr/local/lib/node_modules/@deepseek-ai/dsh")
+        }
+
+    private fun dshHomePath(): String =
+        if (toolLayoutReady()) EtaLayout.linuxDataPath("dsh") else "/root/.dsh"
+
+    private fun dshExecutablePath(): String =
+        if (toolLayoutReady()) EtaLayout.linuxToolPath(distribution, "bin/dsh") else "/usr/local/bin/dsh"
+
     /**
      * 启动、停止、卸载互斥。
      *
@@ -96,7 +112,7 @@ internal class DshRuntimeManager(
         val rootfs = File(rootfsPath())
         if (!LinuxEnvironmentPaths.rootfsReady(rootfs.absolutePath)) return@withContext false
         val marked = File(rootfs, LinuxPackageProfiles.DSH.markerName).isFile
-        marked && File(rootfs, "usr/local/lib/node_modules/@deepseek-ai/dsh").isDirectory
+        marked && dshPackageHost().isDirectory
     }
 
     /**
@@ -109,11 +125,12 @@ internal class DshRuntimeManager(
         val rootfs = File(rootfsPath())
         if (!LinuxEnvironmentPaths.rootfsReady(rootfs.absolutePath)) return@withContext false
         listOf(
-            "usr/local/lib/node_modules/@deepseek-ai/dsh",
-            "usr/local/bin/dsh",
-            LinuxPackageProfiles.DSH.markerName,
-        ).any { relative ->
-            val file = File(rootfs, relative)
+            File(rootfs, "usr/local/lib/node_modules/@deepseek-ai/dsh"),
+            File(rootfs, "usr/local/bin/dsh"),
+            dshPackageHost(),
+            EtaLayout.toolHostPath(appContext.filesDir, distribution, "bin/dsh"),
+            File(rootfs, LinuxPackageProfiles.DSH.markerName),
+        ).any { file ->
             // 断链也算残留：程序目录被删后，bin 下的软链还在。
             file.exists() || file.isDirectory ||
                 runCatching { java.nio.file.Files.isSymbolicLink(file.toPath()) }.getOrDefault(false)
@@ -170,6 +187,7 @@ internal class DshRuntimeManager(
      */
     suspend fun start(): String? {
         EtaLayoutMigration.ensure(appContext)
+        EtaLayoutMigration.ensureToolLayout(appContext)
         val v2 = TerminalRuntime.layoutMode == EtaLayoutMode.V2
         val first = mutex.withLock { startLocked() }
         if (first != null || !v2) return first
@@ -250,9 +268,9 @@ internal class DshRuntimeManager(
             supervisor.start(
                 // 两个发行版的容器内路径完全相同，多注入一个 rootfs 标记，
                 // 停止时据此把记录与进程限定在本发行版。
-                command = "HOME=/root DSH_HOME=/root/.dsh ETA_DSH_INSTANCE=$tag " +
+                command = "HOME=/root DSH_HOME=${shellQuote(dshHomePath())} ETA_DSH_INSTANCE=$tag " +
                     "ETA_DSH_ROOTFS=${shellQuote(rootfsPath())} " +
-                    "exec /usr/local/bin/dsh web --no-open --port $port",
+                    "exec ${shellQuote(dshExecutablePath())} web --no-open --port $port",
                 cwd = "/root",
                 identity = identity,
                 environment = environment,
@@ -359,7 +377,7 @@ internal class DshRuntimeManager(
               case "${'$'}cmd" in *ETA_DSH_SWEEP*) continue ;; esac
               second=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 2p)
               case "${'$'}second" in
-                /usr/local/bin/dsh|*/@deepseek-ai/dsh/bin/*)
+                /usr/local/bin/dsh|/opt/eta/bin/dsh|/opt/eta/lib/node_modules/@deepseek-ai/dsh/*|*/@deepseek-ai/dsh/bin/*)
                   pid=${'$'}{p#/proc/}
                   [ "${'$'}pid" = "${'$'}${'$'}" ] && continue
                   [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
@@ -398,7 +416,7 @@ internal class DshRuntimeManager(
               case "${'$'}cmd" in *ETA_DSH_SWEEP*) continue ;; esac
               second=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 2p)
               case "${'$'}second" in
-                /usr/local/bin/dsh|*/@deepseek-ai/dsh/bin/*)
+                /usr/local/bin/dsh|/opt/eta/bin/dsh|/opt/eta/lib/node_modules/@deepseek-ai/dsh/*|*/@deepseek-ai/dsh/bin/*)
                   [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
                   echo "ETA_DSH_LEFT:${'$'}{p#/proc/}"
                   ;;
@@ -451,6 +469,15 @@ internal class DshRuntimeManager(
         // 软链要逐个写全：npm 给 pnpm 的四个 bin（pnpm、pnpx、pn、pnx）都建了链，
         // 漏掉哪个，卸载后都会留下一条指向已删目录的断链。
         val paths = listOf(
+            "/opt/eta/lib/node_modules/@deepseek-ai/dsh",
+            "/opt/eta/lib/node_modules/dsh-eta-panel",
+            "/opt/eta/lib/node_modules/pnpm",
+            "/opt/eta/bin/dsh",
+            "/opt/eta/bin/pnpm",
+            "/opt/eta/bin/pnpx",
+            "/opt/eta/bin/pn",
+            "/opt/eta/bin/pnx",
+            "/workspace/eta/data/dsh",
             "/usr/local/lib/node_modules/@deepseek-ai/dsh",
             // 旧版 Eta 装过的面板入口插件目录；现已不再安装，卸载时顺手清掉残留。
             "/usr/local/lib/node_modules/dsh-eta-panel",
@@ -476,13 +503,14 @@ internal class DshRuntimeManager(
             "/${LinuxPackageProfiles.DSH.markerName}",
         )
         // 读插件名要在删 .dsh 之前：删完就没人知道装过什么了。
+        val profileManifest = "${dshHomePath()}/profiles/web/package.json"
         val command = buildString {
             append("set -e\n")
             append("plugins=''\n")
-            append("if [ -f ").append(shellQuote(PROFILE_MANIFEST)).append(" ]; then\n")
+            append("if [ -f ").append(shellQuote(profileManifest)).append(" ]; then\n")
             // 注意：$(...) 不能整体加单引号，否则就成了字面量、根本不执行。
             append("  plugins=${'$'}(node -e ")
-                .append(shellQuote(PLUGIN_NAMES_SCRIPT))
+                .append(shellQuote(pluginNamesScript(profileManifest)))
                 .append(" 2>/dev/null) || { plugins=''; echo ETA_DSH_PLUGIN_READ_FAIL; }\n")
             append("fi\n")
             append("rm -rf ").append(paths.joinToString(" ") { shellQuote(it) }).append('\n')
@@ -572,16 +600,13 @@ internal class DshRuntimeManager(
         /** 启动命令里的实例标记，stop 扫尾与 App 重启后的恢复都靠它。 */
         private val INSTANCE_TAG_REGEX = Regex("""ETA_DSH_INSTANCE=([0-9a-fA-F-]{36})""")
 
-        /** dsh 的 profile 清单；装过哪些插件记录在这里，卸载前先读它。 */
-        private const val PROFILE_MANIFEST = "/root/.dsh/profiles/web/package.json"
-
         /**
          * 打印 profile 里装过的插件短名，空格分隔，供卸载时清理它们在 HOME 下自建的缓存。
          * 用户以后装任何插件都不用改代码：名字是从清单里现读的。
          */
-        private val PLUGIN_NAMES_SCRIPT =
+        private fun pluginNamesScript(manifest: String): String =
             """const fs=require("fs");""" +
-                """const d=JSON.parse(fs.readFileSync(""" + '"' + PROFILE_MANIFEST + '"' + ""","utf8"));""" +
+                """const d=JSON.parse(fs.readFileSync(""" + '"' + manifest + '"' + ""","utf8"));""" +
                 """process.stdout.write(Object.keys(d.dependencies||{}).map(n=>String(n).split("/").pop()).join(" "))"""
     }
 }

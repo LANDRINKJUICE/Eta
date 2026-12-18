@@ -6,6 +6,7 @@ import io.github.mangi.eta.core.AndroidAgentLogger
 import java.io.File
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.ensureActive
+import io.github.mangi.eta.agent.terminal.EtaLayout
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.LinuxExecutionBackend
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
@@ -23,6 +24,24 @@ internal class PinnedLinuxToolInstaller(
 ) {
     private val downloader = VerifiedArtifactDownloader()
 
+    private fun toolLayoutReady(): Boolean = EtaLayout.toolLayoutReady(context.filesDir)
+
+    private fun installationRoot(distribution: LinuxDistribution, rootfs: File): File =
+        if (toolLayoutReady()) {
+            EtaLayout.toolsHost(context.filesDir, distribution)
+        } else {
+            File(rootfs, "opt/eta")
+        }
+
+    private fun binRoot(distribution: LinuxDistribution, rootfs: File): File =
+        if (toolLayoutReady()) {
+            File(EtaLayout.toolsHost(context.filesDir, distribution), "bin")
+        } else {
+            File(rootfs, "usr/local/bin")
+        }
+
+    private fun containerBinDir(): String = if (toolLayoutReady()) "/opt/eta/bin" else "/usr/local/bin"
+
     suspend fun install(
         tool: ManagedLinuxTool,
         distribution: LinuxDistribution,
@@ -39,7 +58,7 @@ internal class PinnedLinuxToolInstaller(
             onProgress(0, artifact.sizeBytes)
             if (!downloader.download(artifact, archive, onProgress)) return false
             coroutineContext.ensureActive()
-            activate(tool, artifact, archive, rootfs)
+            activate(tool, artifact, archive, rootfs, distribution)
         } catch (_: java.io.IOException) {
             false
         } catch (_: IllegalArgumentException) {
@@ -54,15 +73,18 @@ internal class PinnedLinuxToolInstaller(
         artifact: VerifiedArtifact,
         archive: File,
         rootfs: File,
+        distribution: LinuxDistribution,
     ): Boolean {
         if (LinuxEnvironmentPaths.backendOf(rootfs.absolutePath) == LinuxExecutionBackend.PROOT) {
-            return activateRootless(tool, artifact, archive, rootfs)
+            return activateRootless(tool, artifact, archive, rootfs, distribution)
         }
+        val toolDir = installationRoot(distribution, rootfs)
+        val binDir = binRoot(distribution, rootfs)
         val command = when (tool) {
-            ManagedLinuxTool.UV -> uvActivationCommand(artifact, archive, rootfs)
-            ManagedLinuxTool.NODE -> nodeActivationCommand(artifact, archive, rootfs)
-            ManagedLinuxTool.MAGPIE -> magpieActivationCommand(archive, rootfs)
-            ManagedLinuxTool.OPENCODE -> opencodeActivationCommand(artifact, archive, rootfs)
+            ManagedLinuxTool.UV -> uvActivationCommand(artifact, archive, toolDir, binDir)
+            ManagedLinuxTool.NODE -> nodeActivationCommand(artifact, archive, toolDir, binDir)
+            ManagedLinuxTool.MAGPIE -> magpieActivationCommand(archive, toolDir, binDir)
+            ManagedLinuxTool.OPENCODE -> opencodeActivationCommand(artifact, archive, toolDir, binDir)
         }
         val result = InstallerShellRunner.run(
             command = command,
@@ -77,32 +99,40 @@ internal class PinnedLinuxToolInstaller(
         return result.exitCode == 0
     }
 
-    private suspend fun activateRootless(tool: ManagedLinuxTool, artifact: VerifiedArtifact, archive: File, rootfs: File): Boolean {
+    private suspend fun activateRootless(
+        tool: ManagedLinuxTool,
+        artifact: VerifiedArtifact,
+        archive: File,
+        rootfs: File,
+        distribution: LinuxDistribution,
+    ): Boolean {
         val name = tool.name.lowercase()
+        val toolDir = installationRoot(distribution, rootfs)
+        val binDir = binRoot(distribution, rootfs)
         if (tool == ManagedLinuxTool.MAGPIE) {
-            return activateRootlessMagpie(archive, rootfs)
+            return activateRootlessMagpie(archive, toolDir, binDir)
         }
         if (tool == ManagedLinuxTool.OPENCODE) {
-            return activateRootlessOpenCode(artifact, archive, rootfs)
+            return activateRootlessOpenCode(artifact, archive, toolDir, binDir)
         }
-        val versions = File(rootfs, "opt/eta/$name")
+        val versions = File(toolDir, name)
         val target = File(versions, artifact.version)
-        val staging = File(rootfs, "opt/eta/$name.installing")
+        val staging = File(toolDir, "$name.installing")
         try {
             if (staging.exists() && !staging.deleteRecursively()) return false
             RootlessLinuxInstaller.extract(archive, staging, xz = tool == ManagedLinuxTool.NODE, stripComponents = 1)
             require(versions.mkdirs() || versions.isDirectory)
             if (target.exists() && !target.deleteRecursively()) return false
             if (!staging.renameTo(target)) return false
-            val localBin = File(rootfs, "usr/local/bin").apply { mkdirs() }
+            val localBin = binDir.apply { mkdirs() }
             when (tool) {
                 ManagedLinuxTool.UV -> listOf("uv", "uvx").forEach { command ->
-                    File(localBin, command).apply { writeText(uvWrapper(artifact.version, command)); require(setExecutable(true, false)) }
+                    File(localBin, command).apply { writeText(uvWrapper(artifact.version, command, containerBinDir())); require(setExecutable(true, false)) }
                 }
                 ManagedLinuxTool.NODE -> listOf("node", "npm", "npx").forEach { command ->
                     val link = File(localBin, command).toPath()
                     java.nio.file.Files.deleteIfExists(link)
-                    java.nio.file.Files.createSymbolicLink(link, java.nio.file.Paths.get("../../../opt/eta/node/${artifact.version}/bin/$command"))
+                    java.nio.file.Files.createSymbolicLink(link, java.nio.file.Paths.get("/opt/eta/node/${artifact.version}/bin/$command"))
                 }
                 ManagedLinuxTool.MAGPIE -> Unit
                 // 走 activateRootlessOpenCode 的分支，不会落到这里。
@@ -118,9 +148,9 @@ internal class PinnedLinuxToolInstaller(
      * Magpie 是单文件静态二进制，不打包也不解压：免 Root 路径直接放到 rootfs 的
      * `opt/eta/magpie`，再在 `usr/local/bin` 建同名可执行入口。
      */
-    private fun activateRootlessMagpie(archive: File, rootfs: File): Boolean {
-        val target = File(rootfs, "opt/eta/magpie")
-        val staging = File(rootfs, "opt/eta/magpie.installing")
+    private fun activateRootlessMagpie(archive: File, toolRoot: File, binRoot: File): Boolean {
+        val target = File(toolRoot, "magpie")
+        val staging = File(toolRoot, "magpie.installing")
         try {
             target.parentFile?.mkdirs()
             staging.delete()
@@ -129,7 +159,7 @@ internal class PinnedLinuxToolInstaller(
             require(staging.setExecutable(true, false))
             if (target.exists() && !target.delete()) return false
             if (!staging.renameTo(target)) return false
-            val localBin = File(rootfs, "usr/local/bin").apply { mkdirs() }
+            val localBin = binRoot.apply { mkdirs() }
             val entry = File(localBin, "magpie")
             entry.delete()
             entry.writeText(
@@ -145,18 +175,27 @@ internal class PinnedLinuxToolInstaller(
         }
     }
 
-    private fun magpieActivationCommand(archive: File, rootfs: File): String {
-        val localBin = File(rootfs, "usr/local/bin")
-        val target = File(localBin, "magpie")
+    private fun magpieActivationCommand(archive: File, toolRoot: File, binRoot: File): String {
+        val toolLayout = toolLayoutReady()
+        val target = if (toolLayout) File(toolRoot, "magpie") else File(binRoot, "magpie")
+        val entry = File(binRoot, "magpie")
+        val magpieWrapper = "#!/bin/sh\nexec /opt/eta/magpie \"${'$'}@\"\n"
+        val wrapperCommand = if (toolLayout) {
+            "printf %s ${shellQuote(magpieWrapper)} > ${shellQuote(entry.absolutePath)} || exit 71; " +
+                "\"${'$'}eta_busybox\" chmod 0755 ${shellQuote(entry.absolutePath)} || exit 71"
+        } else {
+            ""
+        }
         return """
             ${AndroidBusyBox.discoveryScript()}
             [ -n "${'$'}eta_busybox" ] || exit 127
             eta_archive=${shellQuote(archive.absolutePath)}
             eta_target=${shellQuote(target.absolutePath)}
-            "${'$'}eta_busybox" mkdir -p ${shellQuote(localBin.absolutePath)} || exit 66
+            "${'$'}eta_busybox" mkdir -p ${shellQuote(binRoot.absolutePath)} || exit 66
             "${'$'}eta_busybox" rm -f "${'$'}eta_target" || exit 68
             "${'$'}eta_busybox" cp "${'$'}eta_archive" "${'$'}eta_target" || exit 69
             "${'$'}eta_busybox" chmod 0755 "${'$'}eta_target" || exit 70
+            $wrapperCommand
         """.trimIndent()
     }
 
@@ -167,13 +206,13 @@ internal class PinnedLinuxToolInstaller(
     private fun opencodeActivationCommand(
         artifact: VerifiedArtifact,
         archive: File,
-        rootfs: File,
+        toolRoot: File,
+        binRoot: File,
     ): String {
-        val versionsRoot = File(rootfs, "opt/eta/opencode")
+        val versionsRoot = File(toolRoot, "opencode")
         val target = File(versionsRoot, artifact.version)
-        val staging = File(rootfs, "opt/eta/opencode.installing")
-        val localBin = File(rootfs, "usr/local/bin")
-        val entry = File(localBin, "opencode")
+        val staging = File(toolRoot, "opencode.installing")
+        val entry = File(binRoot, "opencode")
         return """
             ${AndroidBusyBox.discoveryScript()}
             [ -n "${'$'}eta_busybox" ] || exit 127
@@ -183,7 +222,7 @@ internal class PinnedLinuxToolInstaller(
             "${'$'}eta_busybox" rm -rf "${'$'}eta_staging"
             "${'$'}eta_busybox" mkdir -p "${'$'}eta_staging" || exit 66
             "${'$'}eta_busybox" tar -xzf "${'$'}eta_archive" -C "${'$'}eta_staging" package/bin/opencode || exit 67
-            "${'$'}eta_busybox" mkdir -p ${shellQuote(versionsRoot.absolutePath)} ${shellQuote(localBin.absolutePath)} || exit 66
+            "${'$'}eta_busybox" mkdir -p ${shellQuote(versionsRoot.absolutePath)} ${shellQuote(binRoot.absolutePath)} || exit 66
             "${'$'}eta_busybox" rm -rf "${'$'}eta_target"
             "${'$'}eta_busybox" mkdir -p "${'$'}eta_target" || exit 66
             "${'$'}eta_busybox" mv "${'$'}eta_staging/package/bin/opencode" "${'$'}eta_target/opencode" || exit 69
@@ -198,11 +237,12 @@ internal class PinnedLinuxToolInstaller(
     private suspend fun activateRootlessOpenCode(
         artifact: VerifiedArtifact,
         archive: File,
-        rootfs: File,
+        toolRoot: File,
+        binRoot: File,
     ): Boolean {
-        val versions = File(rootfs, "opt/eta/opencode")
+        val versions = File(toolRoot, "opencode")
         val target = File(versions, artifact.version)
-        val staging = File(rootfs, "opt/eta/opencode.installing")
+        val staging = File(toolRoot, "opencode.installing")
         try {
             if (staging.exists() && !staging.deleteRecursively()) return false
             RootlessLinuxInstaller.extract(archive, staging, xz = false)
@@ -212,7 +252,7 @@ internal class PinnedLinuxToolInstaller(
             val binary = File(staging, "package/bin/opencode")
             require(binary.isFile)
             require(binary.copyTo(File(target, "opencode"), overwrite = true).setExecutable(true, false))
-            val localBin = File(rootfs, "usr/local/bin").apply { mkdirs() }
+            val localBin = binRoot.apply { mkdirs() }
             val entry = File(localBin, "opencode")
             entry.delete()
             entry.writeText(opencodeWrapper(artifact.version))
@@ -231,15 +271,16 @@ internal class PinnedLinuxToolInstaller(
     private fun uvActivationCommand(
         artifact: VerifiedArtifact,
         archive: File,
-        rootfs: File,
+        toolRoot: File,
+        binRoot: File,
     ): String {
-        val target = File(rootfs, "opt/eta/uv/${artifact.version}")
-        val staging = File(rootfs, "opt/eta/uv.installing")
+        val target = File(toolRoot, "uv/${artifact.version}")
+        val staging = File(toolRoot, "uv.installing")
         val versionsRoot = target.parentFile!!
-        val uvWrapper = uvWrapper(artifact.version, "uv")
-        val uvxWrapper = uvWrapper(artifact.version, "uvx")
-        val uvPath = File(rootfs, "usr/local/bin/uv")
-        val uvxPath = File(rootfs, "usr/local/bin/uvx")
+        val uvWrapper = uvWrapper(artifact.version, "uv", containerBinDir())
+        val uvxWrapper = uvWrapper(artifact.version, "uvx", containerBinDir())
+        val uvPath = File(binRoot, "uv")
+        val uvxPath = File(binRoot, "uvx")
         return """
             ${AndroidBusyBox.discoveryScript()}
             [ -n "${'$'}eta_busybox" ] || exit 127
@@ -249,7 +290,7 @@ internal class PinnedLinuxToolInstaller(
             "${'$'}eta_busybox" rm -rf "${'$'}eta_staging"
             "${'$'}eta_busybox" mkdir -p "${'$'}eta_staging" || exit 66
             "${'$'}eta_busybox" tar -xzf "${'$'}eta_archive" -C "${'$'}eta_staging" --strip-components=1 || exit 67
-            "${'$'}eta_busybox" mkdir -p ${shellQuote(versionsRoot.parentFile!!.absolutePath)} ${shellQuote(File(rootfs, "usr/local/bin").absolutePath)} || exit 66
+            "${'$'}eta_busybox" mkdir -p ${shellQuote(versionsRoot.parentFile!!.absolutePath)} ${shellQuote(binRoot.absolutePath)} || exit 66
             "${'$'}eta_busybox" rm -rf ${shellQuote(versionsRoot.absolutePath)}
             "${'$'}eta_busybox" mkdir -p ${shellQuote(versionsRoot.absolutePath)} || exit 66
             "${'$'}eta_busybox" mv "${'$'}eta_staging" "${'$'}eta_target" || exit 69
@@ -260,25 +301,26 @@ internal class PinnedLinuxToolInstaller(
         """.trimIndent()
     }
 
-    private fun uvWrapper(version: String, command: String): String = """
+    private fun uvWrapper(version: String, command: String, binDir: String): String = """
         #!/bin/sh
         export UV_PYTHON_INSTALL_DIR=/opt/eta/python
-        export UV_PYTHON_BIN_DIR=/usr/local/bin
+        export UV_PYTHON_BIN_DIR=$binDir
         export UV_PYTHON_INSTALL_BIN=1
         export UV_TOOL_DIR=/opt/eta/uv-tools
-        export UV_TOOL_BIN_DIR=/usr/local/bin
+        export UV_TOOL_BIN_DIR=$binDir
         exec /opt/eta/uv/$version/$command "${'$'}@"
     """.trimIndent() + "\n"
 
     private fun nodeActivationCommand(
         artifact: VerifiedArtifact,
         archive: File,
-        rootfs: File,
+        toolRoot: File,
+        binRoot: File,
     ): String {
-        val target = File(rootfs, "opt/eta/node/${artifact.version}")
-        val staging = File(rootfs, "opt/eta/node.installing")
+        val target = File(toolRoot, "node/${artifact.version}")
+        val staging = File(toolRoot, "node.installing")
         val versionsRoot = target.parentFile!!
-        val localBin = File(rootfs, "usr/local/bin")
+        val localBin = binRoot
         return """
             ${AndroidBusyBox.discoveryScript()}
             [ -n "${'$'}eta_busybox" ] || exit 127

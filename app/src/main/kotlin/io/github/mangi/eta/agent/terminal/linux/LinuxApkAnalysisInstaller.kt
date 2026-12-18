@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import io.github.mangi.eta.agent.terminal.EtaLayout
+import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.LinuxExecutionBackend
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
@@ -50,11 +52,13 @@ internal fun linuxApkAnalysisReady(rootfs: File): Boolean {
     }
 }
 
-internal fun linuxApkJavaInstallCommand(distribution: LinuxDistribution): String =
-    when (distribution) {
-        LinuxDistribution.ALPINE -> "/usr/local/bin/eta-apk install openjdk25-jdk"
-        LinuxDistribution.DEBIAN -> "/usr/local/bin/eta-apt install openjdk-25-jdk-headless"
+internal fun linuxApkJavaInstallCommand(distribution: LinuxDistribution, toolLayoutReady: Boolean): String {
+    val helper = if (toolLayoutReady) "/opt/eta/bin" else "/usr/local/bin"
+    return when (distribution) {
+        LinuxDistribution.ALPINE -> "$helper/eta-apk install openjdk25-jdk"
+        LinuxDistribution.DEBIAN -> "$helper/eta-apt install openjdk-25-jdk-headless"
     }
+}
 
 /** 为当前 Linux 发行版安装 Java 分析工具；APK 资源回编译仍需 ARM64 AAPT2 支持。 */
 internal class LinuxApkAnalysisInstaller(
@@ -63,6 +67,22 @@ internal class LinuxApkAnalysisInstaller(
     private val artifactDownloader: VerifiedArtifactDownloader = VerifiedArtifactDownloader(),
 ) {
     private val rootfs = LinuxEnvironmentPaths.rootfsDir(context, distribution)
+
+    private fun toolLayoutReady(): Boolean = EtaLayout.toolLayoutReady(context.filesDir)
+
+    private fun apkProfileRoot(): File =
+        if (toolLayoutReady()) {
+            EtaLayout.toolHostPath(context.filesDir, distribution, "apk-analysis")
+        } else {
+            File(rootfs, "opt/eta/apk-analysis")
+        }
+
+    private fun apkBinRoot(): File =
+        if (toolLayoutReady()) {
+            EtaLayout.toolHostPath(context.filesDir, distribution, "bin")
+        } else {
+            File(rootfs, "usr/local/bin")
+        }
 
     fun isReady(): Boolean = linuxApkAnalysisReady(rootfs)
 
@@ -215,7 +235,7 @@ internal class LinuxApkAnalysisInstaller(
 
     private suspend fun installJava(rootfs: File): Boolean {
         val result = InstallerShellRunner.run(
-            command = linuxApkJavaInstallCommand(distribution),
+            command = linuxApkJavaInstallCommand(distribution, toolLayoutReady()),
             timeoutSeconds = 900,
             environment = distribution.terminalEnvironment,
             linuxRootfsPath = rootfs.absolutePath,
@@ -232,7 +252,7 @@ internal class LinuxApkAnalysisInstaller(
         if (LinuxEnvironmentPaths.backendOf(rootfs.absolutePath) == LinuxExecutionBackend.PROOT) {
             return activateRootless(rootfs, staging)
         }
-        val profileRoot = File(rootfs, "opt/eta/apk-analysis")
+        val profileRoot = apkProfileRoot()
         val current = File(profileRoot, "current")
         val installing = File(profileRoot, "current.installing")
         val previous = File(profileRoot, "previous")
@@ -249,17 +269,17 @@ internal class LinuxApkAnalysisInstaller(
               ${shellQuote(File(installing, "bin/smali").absolutePath)} \
               ${shellQuote(File(installing, "bin/baksmali").absolutePath)} || exit 72
             eta_link_commands() {
-              "${'$'}eta_busybox" mkdir -p ${shellQuote(File(rootfs, "usr/local/bin").absolutePath)} || return 1
+              "${'$'}eta_busybox" mkdir -p ${shellQuote(apkBinRoot().absolutePath)} || return 1
               for eta_command in java jadx apktool smali baksmali; do
-                "${'$'}eta_busybox" rm -f ${shellQuote(File(rootfs, "usr/local/bin").absolutePath)}/"${'$'}eta_command"
+                "${'$'}eta_busybox" rm -f ${shellQuote(apkBinRoot().absolutePath)}/"${'$'}eta_command"
               done
-              "${'$'}eta_busybox" ln -s ../../../opt/eta/apk-analysis/current/bin/java \
-                ${shellQuote(File(rootfs, "usr/local/bin/java").absolutePath)} || return 1
-              "${'$'}eta_busybox" ln -s ../../../opt/eta/apk-analysis/current/jadx/bin/jadx \
-                ${shellQuote(File(rootfs, "usr/local/bin/jadx").absolutePath)} || return 1
+              "${'$'}eta_busybox" ln -s /opt/eta/apk-analysis/current/bin/java \
+                ${shellQuote(File(apkBinRoot(), "java").absolutePath)} || return 1
+              "${'$'}eta_busybox" ln -s /opt/eta/apk-analysis/current/jadx/bin/jadx \
+                ${shellQuote(File(apkBinRoot(), "jadx").absolutePath)} || return 1
               for eta_command in apktool smali baksmali; do
-                "${'$'}eta_busybox" ln -s ../../../opt/eta/apk-analysis/current/bin/"${'$'}eta_command" \
-                  ${shellQuote(File(rootfs, "usr/local/bin").absolutePath)}/"${'$'}eta_command" || return 1
+                "${'$'}eta_busybox" ln -s /opt/eta/apk-analysis/current/bin/"${'$'}eta_command" \
+                  ${shellQuote(apkBinRoot().absolutePath)}/"${'$'}eta_command" || return 1
               done
             }
             eta_restore_previous() {
@@ -325,7 +345,7 @@ internal class LinuxApkAnalysisInstaller(
     }
 
     private suspend fun rollback(rootfs: File) {
-        val profileRoot = File(rootfs, "opt/eta/apk-analysis")
+        val profileRoot = apkProfileRoot()
         val current = File(profileRoot, "current")
         val previous = File(profileRoot, "previous")
         if (LinuxEnvironmentPaths.backendOf(rootfs.absolutePath) == LinuxExecutionBackend.PROOT) {
@@ -348,7 +368,7 @@ internal class LinuxApkAnalysisInstaller(
 
     private suspend fun cleanupAfterSuccess(rootfs: File, artifacts: Collection<File>) {
         artifacts.forEach(File::delete)
-        val previous = File(rootfs, "opt/eta/apk-analysis/previous")
+        val previous = File(apkProfileRoot(), "previous")
         if (LinuxEnvironmentPaths.backendOf(rootfs.absolutePath) == LinuxExecutionBackend.PROOT) {
             previous.deleteRecursively()
             return
@@ -362,7 +382,7 @@ internal class LinuxApkAnalysisInstaller(
     }
 
     private fun activateRootless(rootfs: File, staging: File): Boolean {
-        val profileRoot = File(rootfs, "opt/eta/apk-analysis").apply { mkdirs() }
+        val profileRoot = apkProfileRoot().apply { mkdirs() }
         val current = File(profileRoot, "current")
         val previous = File(profileRoot, "previous")
         if (previous.exists() && !previous.deleteRecursively()) return false
@@ -372,12 +392,12 @@ internal class LinuxApkAnalysisInstaller(
             listOf("jadx/bin/jadx", "bin/java", "bin/apktool", "bin/smali", "bin/baksmali").forEach {
                 if (!File(current, it).setExecutable(true, false)) throw java.io.IOException("无法设置工具权限")
             }
-            val localBin = File(rootfs, "usr/local/bin").apply { mkdirs() }
+            val localBin = apkBinRoot().apply { mkdirs() }
             listOf("java", "jadx", "apktool", "smali", "baksmali").forEach { name ->
                 val path = File(localBin, name).toPath()
                 java.nio.file.Files.deleteIfExists(path)
                 val relative = if (name == "jadx") "jadx/bin/jadx" else "bin/$name"
-                java.nio.file.Files.createSymbolicLink(path, java.nio.file.Paths.get("../../../opt/eta/apk-analysis/current/$relative"))
+                java.nio.file.Files.createSymbolicLink(path, java.nio.file.Paths.get("/opt/eta/apk-analysis/current/$relative"))
             }
             File(rootfs, AlpineEnvironmentPaths.APK_ANALYSIS_MARKER).delete()
             return true

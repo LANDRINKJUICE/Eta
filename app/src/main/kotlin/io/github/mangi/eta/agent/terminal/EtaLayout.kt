@@ -20,15 +20,17 @@ internal enum class EtaLayoutMode(val wireName: String) {
 internal object EtaLayout {
     const val VERSION_FILE_NAME = "eta-layout.version"
     const val VERSION_V2 = "2"
+    const val TOOL_LAYOUT_VERSION_FILE_NAME = "eta-tool-layout.version"
+    const val VERSION_TOOL_V2 = "2"
 
     const val LINUX_WORKSPACE_PATH = "/workspace"
     const val LINUX_TOOL_ROOT_PATH = "/opt/eta"
-    const val LINUX_TOOL_DATA_PATH = "/opt/eta/data"
-    const val LINUX_TOOL_MANIFESTS_PATH = "/opt/eta/manifests"
-    const val LINUX_TOOL_STAGING_PATH = "/opt/eta/staging"
-    const val LINUX_TOOL_TMP_PATH = "/opt/eta/tmp"
-    const val LINUX_TOOL_LOGS_PATH = "/opt/eta/logs"
-    const val LINUX_ANDROID_SHARE_PATH = "/opt/eta/android"
+    const val LINUX_TOOL_DATA_PATH = "/workspace/eta/data"
+    const val LINUX_TOOL_MANIFESTS_PATH = "/workspace/eta/manifests"
+    const val LINUX_TOOL_STAGING_PATH = "/workspace/eta/staging"
+    const val LINUX_TOOL_TMP_PATH = "/workspace/eta/tmp"
+    const val LINUX_TOOL_LOGS_PATH = "/workspace/eta/logs"
+    const val LINUX_ANDROID_SHARE_PATH = "/workspace/eta/android"
     const val LINUX_SHARED_MOUNTS_PATH = "/workspace/mounts"
 
     const val LEGACY_ROOT_WORKSPACE_PATH = "/data/local/tmp/eta"
@@ -44,6 +46,22 @@ internal object EtaLayout {
     private const val V2_ETA_RELATIVE = "linux/workspace/eta"
 
     fun versionFile(filesDir: File): File = File(filesDir, VERSION_FILE_NAME)
+
+    fun toolLayoutVersionFile(filesDir: File): File = File(filesDir, TOOL_LAYOUT_VERSION_FILE_NAME)
+
+    fun toolLayoutReady(filesDir: File): Boolean {
+        if (mode(filesDir) != EtaLayoutMode.V2) return false
+        val file = toolLayoutVersionFile(filesDir)
+        if (!file.isFile) return false
+        val value = try {
+            file.readText().trim()
+        } catch (failure: Exception) {
+            AndroidAgentLogger.warn("Eta tool layout version read failed: ${failure.javaClass.simpleName}")
+            return false
+        }
+        if (value != VERSION_TOOL_V2) return false
+        return File(etaRootHost(filesDir), "tools").isDirectory
+    }
 
     fun mode(filesDir: File): EtaLayoutMode {
         val file = versionFile(filesDir)
@@ -73,6 +91,9 @@ internal object EtaLayout {
     fun toolsHost(filesDir: File, distribution: LinuxDistribution): File =
         File(etaRootHost(filesDir), "tools/${distribution.wireName}")
 
+    fun toolHostPath(filesDir: File, distribution: LinuxDistribution, relative: String): File =
+        File(toolsHost(filesDir, distribution), relative)
+
     fun toolDataHost(filesDir: File): File = File(etaRootHost(filesDir), "data")
 
     fun manifestsHost(filesDir: File): File = File(etaRootHost(filesDir), "manifests")
@@ -88,10 +109,10 @@ internal object EtaLayout {
     fun runtimeHost(filesDir: File): File = File(filesDir, V2_RUNTIME_RELATIVE)
 
     fun linuxToolBinPath(distribution: LinuxDistribution): String =
-        "$LINUX_TOOL_ROOT_PATH/tools/${distribution.wireName}/bin"
+        "$LINUX_TOOL_ROOT_PATH/bin"
 
     fun linuxToolPath(distribution: LinuxDistribution, relative: String): String =
-        "$LINUX_TOOL_ROOT_PATH/tools/${distribution.wireName}/$relative"
+        "$LINUX_TOOL_ROOT_PATH/$relative"
 
     fun linuxDataPath(relative: String): String = "$LINUX_TOOL_DATA_PATH/$relative"
 }

@@ -3,6 +3,7 @@ package io.github.mangi.eta.agent.terminal
 import android.content.Context
 import io.github.mangi.eta.agent.device.BoundedRootCommandExecutor
 import io.github.mangi.eta.agent.device.RootAccess
+import io.github.mangi.eta.agent.terminal.linux.LinuxEnvironmentPaths
 import io.github.mangi.eta.core.AndroidAgentLogger
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -11,15 +12,17 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * 一次性工作区布局迁移：把 legacy 工作区和运行时收进 v2 布局。
+ * 一次性布局迁移：工作区/运行时收进 v2 布局，随后把工具程序/数据收进 `eta` 工具根。
  *
- * 工具程序/数据迁移在后续阶段完成，本阶段不移动 rootfs 内工具。
  * 只在没有 Eta Shell/工具进程占用旧工作区时执行；失败或占用时不写版本标记，
  * 旧布局保持可用，dsh/opencode/magpie 仍能按 legacy 路径启动。
+ * 工作区版本与工具根版本分开提交，工具根迁移失败时工作区仍可继续用 legacy 工具路径。
  */
 internal object EtaLayoutMigration {
     private const val MIGRATION_TIMEOUT_MILLIS = 120_000L
+    private const val TOOL_MIGRATION_TIMEOUT_MILLIS = 180_000L
     private const val RESULT_PREFIX = "ETA_MIGRATION="
+    private const val TOOL_RESULT_PREFIX = "ETA_TOOL_MIGRATION="
 
     private val mutex = Mutex()
 
@@ -38,6 +41,22 @@ internal object EtaLayoutMigration {
         mutex.withLock {
             if (EtaLayout.mode(filesDir) == EtaLayoutMode.V2) return@withLock true
             migrateLocked(appContext)
+        }
+    }
+
+    suspend fun ensureToolLayout(context: Context): Boolean = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val filesDir = appContext.filesDir
+        if (EtaLayout.toolLayoutReady(filesDir)) return@withContext true
+        if (EtaLayout.mode(filesDir) != EtaLayoutMode.V2) return@withContext false
+        if (fallbackThisProcess) return@withContext false
+        if (!RootAccess.isGranted) {
+            AndroidAgentLogger.warn("Eta tool layout migration skipped: root unavailable")
+            return@withContext false
+        }
+        mutex.withLock {
+            if (EtaLayout.toolLayoutReady(filesDir)) return@withLock true
+            migrateToolLayoutLocked(appContext)
         }
     }
 
@@ -96,6 +115,250 @@ internal object EtaLayoutMigration {
         }
     }
 
+    private fun installedRootfsTargets(context: Context): List<Pair<LinuxDistribution, File>> =
+        LinuxDistribution.entries.mapNotNull { distribution ->
+            val chroot = LinuxEnvironmentPaths.rootfsDir(context, distribution, LinuxExecutionBackend.CHROOT)
+            val proot = LinuxEnvironmentPaths.rootfsDir(context, distribution, LinuxExecutionBackend.PROOT)
+            val rootfs = when {
+                File(chroot, LinuxEnvironmentPaths.READY_MARKER).isFile -> chroot
+                File(proot, LinuxEnvironmentPaths.READY_MARKER).isFile -> proot
+                else -> null
+            }
+            rootfs?.let { distribution to it }
+        }
+
+    private suspend fun migrateToolLayoutLocked(context: Context): Boolean {
+        val filesDir = context.filesDir
+        val targets = installedRootfsTargets(context)
+        if (targets.isEmpty()) {
+            createEmptyToolLayout(filesDir)
+            return false
+        }
+        val script = toolMigrationScript(filesDir, targets, android.os.Process.myUid())
+        val result = BoundedRootCommandExecutor(AndroidAgentLogger).use { executor ->
+            executor.execute(
+                command = script,
+                timeoutMillis = TOOL_MIGRATION_TIMEOUT_MILLIS,
+                maxOutputBytes = 8192,
+            )
+        }
+        val marker = result.stdout.lineSequence()
+            .map { it.trim() }
+            .lastOrNull { it.startsWith(TOOL_RESULT_PREFIX) }
+            ?.substringAfter(TOOL_RESULT_PREFIX)
+            .orEmpty()
+        writeMigrationLog(filesDir, result.exitCode, "TOOL:$marker", result.errorCode, result.stderr)
+        if (marker == "IN_USE") {
+            AndroidAgentLogger.info("Eta tool layout migration deferred: Eta process still running")
+            return false
+        }
+        if (result.exitCode != 0 || marker != "COPIED") {
+            AndroidAgentLogger.warn(
+                "Eta tool layout migration failed: exit=${result.exitCode} marker=${marker.ifEmpty { "none" }} " +
+                    "error=${result.errorCode.ifBlank { "none" }} stderr=${result.stderr.take(160)}",
+            )
+            return false
+        }
+        if (!writeToolLayoutMarker(filesDir)) {
+            AndroidAgentLogger.warn("Eta tool layout migration failed: cannot write marker")
+            return false
+        }
+        return true
+    }
+
+    private fun createEmptyToolLayout(filesDir: File): Boolean {
+        val eta = EtaLayout.etaRootHost(filesDir)
+        val directories = listOf(
+            eta,
+            File(eta, "tools"),
+            File(eta, "data"),
+            File(eta, "manifests"),
+            File(eta, "staging"),
+            File(eta, "tmp"),
+            File(eta, "logs"),
+        )
+        return directories.all { it.mkdirs() || it.isDirectory }
+    }
+
+    private fun writeToolLayoutMarker(filesDir: File): Boolean = try {
+        val target = EtaLayout.toolLayoutVersionFile(filesDir)
+        val temporary = File(filesDir, "${EtaLayout.TOOL_LAYOUT_VERSION_FILE_NAME}.tmp")
+        temporary.writeText(EtaLayout.VERSION_TOOL_V2)
+        if (!temporary.renameTo(target)) {
+            target.writeText(EtaLayout.VERSION_TOOL_V2)
+            temporary.delete()
+        }
+        true
+    } catch (failure: Exception) {
+        AndroidAgentLogger.warn("Eta tool layout marker write failed: ${failure.javaClass.simpleName}")
+        false
+    }
+
+    private fun toolMigrationScript(
+        filesDir: File,
+        targets: List<Pair<LinuxDistribution, File>>,
+        uid: Int,
+    ): String {
+        val etaPath = EtaLayout.etaRootHost(filesDir).absolutePath
+        val dataPath = EtaLayout.toolDataHost(filesDir).absolutePath
+        val manifestsPath = EtaLayout.manifestsHost(filesDir).absolutePath
+        val stagingPath = EtaLayout.stagingHost(filesDir).absolutePath
+        val builder = StringBuilder()
+        builder.appendLine("eta=${shellQuote(etaPath)}")
+        builder.appendLine(
+            """
+            in_use=0
+            for p in /proc/[0-9]*; do
+              [ -r "${'$'}p/environ" ] || continue
+              if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -E '^ETA_PROCESS_OWNER=|^ETA_(DSH|OPENCODE|MAGPIE)_' >/dev/null 2>&1; then
+                in_use=1
+                break
+              fi
+            done
+            if [ "${'$'}in_use" = 1 ]; then
+              echo ETA_TOOL_MIGRATION=IN_USE
+              exit 0
+            fi
+            mkdir -p "${'$'}eta/tools" "${'$'}eta/data" "${'$'}eta/manifests" "${'$'}eta/staging" "${'$'}eta/tmp" "${'$'}eta/logs" || { echo ETA_TOOL_MIGRATION=FAILED_MKDIR; exit 1; }
+            """.trimIndent(),
+        )
+        builder.appendLine(
+            """
+            copy_item() {
+              eta_src=${'$'}1
+              eta_dst=${'$'}2
+              if [ ! -e "${'$'}eta_src" ] && [ ! -L "${'$'}eta_src" ]; then return 0; fi
+              rm -rf "${'$'}eta_dst" || return 1
+              mkdir -p "${'$'}(dirname "${'$'}eta_dst")" || return 1
+              cp -al "${'$'}eta_src" "${'$'}eta_dst" 2>/dev/null || cp -a "${'$'}eta_src" "${'$'}eta_dst" || return 1
+            }
+            copy_file() {
+              eta_src=${'$'}1
+              eta_dst=${'$'}2
+              [ -f "${'$'}eta_src" ] || return 0
+              mkdir -p "${'$'}(dirname "${'$'}eta_dst")" || return 1
+              cp -a "${'$'}eta_src" "${'$'}eta_dst" || return 1
+            }
+            """.trimIndent(),
+        )
+        targets.forEachIndexed { index, (distribution, rootfs) ->
+            val root = rootfs.absolutePath
+            val tools = EtaLayout.toolsHost(filesDir, distribution).absolutePath
+            val distro = distribution.wireName
+            builder.appendLine("mkdir -p ${shellQuote("$tools/bin")} || { echo ETA_TOOL_MIGRATION=FAILED_MKDIR; exit 1; }")
+            listOf("node", "opencode", "python", "uv", "uv-tools", "apk-analysis").forEach { name ->
+                builder.appendLine(
+                    "copy_item ${shellQuote("$root/opt/eta/$name")} ${shellQuote("$tools/$name")} || " +
+                        "{ echo ETA_TOOL_MIGRATION=FAILED_${name.uppercase()}; exit 1; }",
+                )
+            }
+            val magpieFromOpt = shellQuote("$root/opt/eta/magpie")
+            val magpieFromBin = shellQuote("$root/usr/local/bin/magpie")
+            builder.appendLine(
+                "if [ -f $magpieFromOpt ]; then copy_item $magpieFromOpt ${shellQuote("$tools/magpie")} || " +
+                    "{ echo ETA_TOOL_MIGRATION=FAILED_MAGPIE; exit 1; }; " +
+                    "elif [ -f $magpieFromBin ]; then copy_item $magpieFromBin ${shellQuote("$tools/magpie")} || " +
+                    "{ echo ETA_TOOL_MIGRATION=FAILED_MAGPIE; exit 1; }; fi",
+            )
+            val dshSource = shellQuote("$root/usr/local/lib/node_modules/@deepseek-ai/dsh")
+            val dshTarget = shellQuote("$tools/lib/node_modules/@deepseek-ai/dsh")
+            builder.appendLine(
+                "if [ -d $dshSource ]; then copy_item $dshSource $dshTarget || " +
+                    "{ echo ETA_TOOL_MIGRATION=FAILED_DSH; exit 1; }; " +
+                    "ln -sfn ../lib/node_modules/@deepseek-ai/dsh/lib/bin.js ${shellQuote("$tools/bin/dsh")} || exit 1; fi",
+            )
+            val panelSource = shellQuote("$root/usr/local/lib/node_modules/dsh-eta-panel")
+            val panelTarget = shellQuote("$tools/lib/node_modules/dsh-eta-panel")
+            builder.appendLine("if [ -d $panelSource ]; then copy_item $panelSource $panelTarget || exit 1; fi")
+            val pnpmSource = shellQuote("$root/usr/local/lib/node_modules/pnpm")
+            val pnpmTarget = shellQuote("$tools/lib/node_modules/pnpm")
+            builder.appendLine(
+                "if [ -d $pnpmSource ]; then copy_item $pnpmSource $pnpmTarget || " +
+                    "{ echo ETA_TOOL_MIGRATION=FAILED_PNPM; exit 1; }; " +
+                    "ln -sfn ../lib/node_modules/pnpm/bin/pnpm.mjs ${shellQuote("$tools/bin/pnpm")} || exit 1; " +
+                    "ln -sfn ../lib/node_modules/pnpm/bin/pnpx.mjs ${shellQuote("$tools/bin/pnpx")} || exit 1; " +
+                    "ln -sfn ../lib/node_modules/pnpm/bin/pnpm.mjs ${shellQuote("$tools/bin/pn")} || exit 1; " +
+                    "ln -sfn ../lib/node_modules/pnpm/bin/pnpx.mjs ${shellQuote("$tools/bin/pnx")} || exit 1; fi",
+            )
+            builder.appendLine(
+                "copy_file ${shellQuote("$root/usr/local/bin/opencode")} ${shellQuote("$tools/bin/opencode")} || exit 1",
+            )
+            for (helperName in listOf("eta-apt", "eta-apk")) {
+                builder.appendLine(
+                    "copy_file ${shellQuote("$root/usr/local/bin/$helperName")} ${shellQuote("$tools/bin/$helperName")} || exit 1",
+                )
+                builder.appendLine(
+                    "chmod 0755 ${shellQuote("$tools/bin/$helperName")} 2>/dev/null || true",
+                )
+            }
+            builder.appendLine(
+                "chmod 0755 ${shellQuote("$tools/bin/opencode")} 2>/dev/null || true",
+            )
+            builder.appendLine(
+                """
+                for name in uv uvx; do
+                  eta_src=${shellQuote("$root/usr/local/bin/")}${'$'}name
+                  if [ -f "${'$'}eta_src" ]; then
+                    sed -e "s#/usr/local/bin#/opt/eta/bin#g" "${'$'}eta_src" > ${shellQuote("$tools/bin/")}${'$'}name || exit 1
+                    chmod 0755 ${shellQuote("$tools/bin/")}${'$'}name || exit 1
+                  fi
+                done
+                """.trimIndent(),
+            )
+            val magpieWrapper = "#!/bin/sh\nexec /opt/eta/magpie \"${'$'}@\"\n"
+            builder.appendLine(
+                "printf %s ${shellQuote(magpieWrapper)} > ${shellQuote("$tools/bin/magpie")} && " +
+                    "chmod 0755 ${shellQuote("$tools/bin/magpie")} || exit 1",
+            )
+            builder.appendLine(
+                """
+                for link in ${shellQuote("$root/usr/local/bin/")}*; do
+                  [ -L "${'$'}link" ] || continue
+                  eta_name=${'$'}(basename "${'$'}link")
+                  eta_target=${'$'}(readlink "${'$'}link") || continue
+                  case "${'$'}eta_target" in
+                    /opt/eta/*) ln -sfn "${'$'}eta_target" ${shellQuote("$tools/bin/")}${'$'}eta_name ;;
+                    ../../../opt/eta/*) ln -sfn "/opt/eta/${'$'}{eta_target#../../../opt/eta/}" ${shellQuote("$tools/bin/")}${'$'}eta_name ;;
+                  esac
+                done
+                """.trimIndent(),
+            )
+            if (index == 0) {
+                val rootPrefix = root
+                listOf(
+                    "$rootPrefix/root/.dsh" to "$dataPath/dsh",
+                    "$rootPrefix/root/.config/opencode" to "$dataPath/opencode/config/opencode",
+                    "$rootPrefix/root/.local/share/opencode" to "$dataPath/opencode/data/opencode",
+                    "$rootPrefix/root/.cache/opencode" to "$dataPath/opencode/cache/opencode",
+                    "$rootPrefix/root/.local/state/opencode" to "$dataPath/opencode/state/opencode",
+                    "$rootPrefix/root/.config/magpie" to "$dataPath/magpie/config/magpie",
+                    "$rootPrefix/root/.local/share/magpie" to "$dataPath/magpie/data/magpie",
+                    "$rootPrefix/root/.cache/magpie" to "$dataPath/magpie/cache/magpie",
+                    "$rootPrefix/root/.local/state/magpie" to "$dataPath/magpie/state/magpie",
+                    "$rootPrefix/root/.eta/cookies" to "$dataPath/eta/cookies",
+                ).forEach { (source, target) ->
+                    builder.appendLine(
+                        "copy_item ${shellQuote(source)} ${shellQuote(target)} || " +
+                            "{ echo ETA_TOOL_MIGRATION=FAILED_DATA; exit 1; }",
+                    )
+                }
+            }
+            builder.appendLine("mkdir -p ${shellQuote("$manifestsPath/$distro")} || exit 1")
+            builder.appendLine(
+                "for marker in ${shellQuote("$root/")}.eta-*-ready; do " +
+                    "[ -f "${'$'}marker" ] || continue; cp -a "${'$'}marker" ${shellQuote("$manifestsPath/$distro/")} || exit 1; done",
+            )
+            builder.appendLine("mkdir -p ${shellQuote("$stagingPath/$distro")} || exit 1")
+            builder.appendLine(
+                "for item in ${shellQuote("$root/opt/eta/")}*.installing; do " +
+                    "[ -e "${'$'}item" ] || continue; cp -a "${'$'}item" ${shellQuote("$stagingPath/$distro/")} || exit 1; done",
+            )
+        }
+        builder.appendLine("chown -R $uid:$uid ${shellQuote(EtaLayout.etaRootHost(filesDir).absolutePath)} 2>/dev/null || true")
+        builder.appendLine("echo ETA_TOOL_MIGRATION=COPIED")
+        return builder.toString()
+    }
+
     /**
      * 新布局启动失败时回到 legacy：只删除版本标记，不删除 v2 目录和旧布局，
      * 下一次进程启动仍可重试；本次进程内不再自动迁移，避免反复卡住 dsh/magpie。
@@ -103,10 +366,13 @@ internal object EtaLayoutMigration {
     fun fallbackToLegacy(context: Context, reason: String): Boolean {
         val filesDir = context.applicationContext.filesDir
         fallbackThisProcess = true
-        val marker = EtaLayout.versionFile(filesDir)
-        val removed = !marker.exists() || marker.delete()
+        val markers = listOf(
+            EtaLayout.versionFile(filesDir),
+            EtaLayout.toolLayoutVersionFile(filesDir),
+        )
+        val removed = markers.all { marker -> !marker.exists() || marker.delete() }
         writeMigrationLog(filesDir, -1, "FALLBACK:$reason", "", "")
-        AndroidAgentLogger.warn("Eta layout fallback to legacy: reason=$reason markerRemoved=$removed")
+        AndroidAgentLogger.warn("Eta layout fallback to legacy: reason=$reason markersRemoved=$removed")
         return removed
     }
 

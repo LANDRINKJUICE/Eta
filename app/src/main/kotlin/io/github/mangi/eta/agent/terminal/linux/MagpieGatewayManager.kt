@@ -5,6 +5,7 @@ import io.github.mangi.eta.agent.terminal.DaemonStartResult
 import io.github.mangi.eta.agent.terminal.DetachedTask
 import io.github.mangi.eta.agent.terminal.DetachedTaskStatus
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
+import io.github.mangi.eta.agent.terminal.EtaLayout
 import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
 import io.github.mangi.eta.agent.terminal.EtaLayoutMode
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
@@ -65,10 +66,19 @@ internal class MagpieGatewayManager(
         LinuxDistribution.DEBIAN -> TerminalEnvironment.DEBIAN
     }
 
+    private fun toolLayoutReady(): Boolean = EtaLayout.toolLayoutReady(appContext.filesDir)
+
     /** rootfs 内可执行的 magpie 路径；chroot 与 PRoot 的落点不同。 */
     private fun magpiePath(): String? {
         val rootfs = File(rootfsPath())
         if (!LinuxEnvironmentPaths.rootfsReady(rootfs.absolutePath)) return null
+        if (toolLayoutReady()) {
+            return if (EtaLayout.toolHostPath(appContext.filesDir, distribution, "magpie").isFile) {
+                "/opt/eta/magpie"
+            } else {
+                null
+            }
+        }
         val local = File(rootfs, "usr/local/bin/magpie")
         if (local.canExecute()) return "/usr/local/bin/magpie"
         if (LinuxEnvironmentPaths.backendOf(rootfs.absolutePath) == LinuxExecutionBackend.PROOT) {
@@ -77,6 +87,16 @@ internal class MagpieGatewayManager(
         }
         return null
     }
+
+    private fun xdgEnv(): String =
+        if (toolLayoutReady()) {
+            "XDG_CONFIG_HOME=${shellQuote(EtaLayout.linuxDataPath("magpie/config"))} " +
+                "XDG_DATA_HOME=${shellQuote(EtaLayout.linuxDataPath("magpie/data"))} " +
+                "XDG_CACHE_HOME=${shellQuote(EtaLayout.linuxDataPath("magpie/cache"))} " +
+                "XDG_STATE_HOME=${shellQuote(EtaLayout.linuxDataPath("magpie/state"))} "
+        } else {
+            "XDG_CONFIG_HOME=/root/.config "
+        }
 
     /** 网关是否已安装。 */
     suspend fun installed(): Boolean = withContext(Dispatchers.IO) { magpiePath() != null }
@@ -89,12 +109,13 @@ internal class MagpieGatewayManager(
         val rootfs = File(rootfsPath())
         if (!LinuxEnvironmentPaths.rootfsReady(rootfs.absolutePath)) return@withContext false
         listOf(
-            "usr/local/bin/magpie",
-            "opt/eta/magpie",
-            "opt/eta/magpie.installing",
-            LinuxPackageProfiles.MAGPIE.markerName,
-        ).any { relative ->
-            val file = File(rootfs, relative)
+            File(rootfs, "usr/local/bin/magpie"),
+            File(rootfs, "opt/eta/magpie"),
+            File(rootfs, "opt/eta/magpie.installing"),
+            EtaLayout.toolHostPath(appContext.filesDir, distribution, "magpie"),
+            EtaLayout.toolHostPath(appContext.filesDir, distribution, "bin/magpie"),
+            File(rootfs, LinuxPackageProfiles.MAGPIE.markerName),
+        ).any { file ->
             // 断链也算残留：程序目录被删后，bin 下的软链还在。
             file.exists() || file.isDirectory ||
                 runCatching { java.nio.file.Files.isSymbolicLink(file.toPath()) }.getOrDefault(false)
@@ -163,6 +184,7 @@ internal class MagpieGatewayManager(
     /** 启动网关；已可用时直接返回 true。就绪等待失败会回收残留任务。 */
     suspend fun start(): Boolean {
         EtaLayoutMigration.ensure(appContext)
+        EtaLayoutMigration.ensureToolLayout(appContext)
         val v2 = TerminalRuntime.layoutMode == EtaLayoutMode.V2
         val first = mutex.withLock { startLocked() }
         if (first || !v2) return first
@@ -183,9 +205,9 @@ internal class MagpieGatewayManager(
             supervisor.start(
                 // 面板密钥是全局唯一值，两个发行版会撞同一个 key；再注入一个 rootfs 标记，
                 // 停止时要求两个条件同时成立，避免误杀另一个发行版的网关。
-                command = "HOME=/root XDG_CONFIG_HOME=/root/.config MAGPIE_WEB_KEY=$webKey " +
+                command = "HOME=/root ${xdgEnv()}MAGPIE_WEB_KEY=$webKey " +
                     "ETA_MAGPIE_ROOTFS=${shellQuote(rootfsPath())} " +
-                    "exec $executable serve --web=$PANEL_ADDR",
+                    "exec ${shellQuote(executable)} serve --web=$PANEL_ADDR",
                 cwd = "/root",
                 identity = identity,
                 environment = environment,
@@ -273,7 +295,7 @@ internal class MagpieGatewayManager(
               [ -r "${'$'}p/cmdline" ] || continue
               first=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 1p)
               case "${'$'}first" in
-                /usr/local/bin/magpie|/opt/eta/magpie|magpie)
+                /usr/local/bin/magpie|/opt/eta/bin/magpie|/opt/eta/magpie|magpie)
                   pid=${'$'}{p#/proc/}
                   [ "${'$'}pid" = "${'$'}${'$'}" ] && continue
                   [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
@@ -312,7 +334,7 @@ internal class MagpieGatewayManager(
               [ -r "${'$'}p/cmdline" ] || continue
               first=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 1p)
               case "${'$'}first" in
-                /usr/local/bin/magpie|/opt/eta/magpie|magpie)
+                /usr/local/bin/magpie|/opt/eta/bin/magpie|/opt/eta/magpie|magpie)
                   [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
                   echo "ETA_MAGPIE_LEFT:${'$'}{p#/proc/}"
                   ;;
@@ -342,9 +364,8 @@ internal class MagpieGatewayManager(
     }
 
     /**
-     * 卸载网关：先停进程，再删二进制、安装暂存目录与完成标记，删完回读确认，
-     * 最后清掉首次运行授权。**配置目录 `/root/.config/magpie` 保留**——
-     * 内置 Provider 读的就是它，删了重装还要用户重配一遍。
+     * 卸载网关：先停进程，再删二进制、数据、安装暂存目录与完成标记，删完回读确认，
+     * 最后清掉首次运行授权。数据目录一并删除，避免重装后残留旧 Provider/授权。
      */
     suspend fun uninstall(): Boolean = mutex.withLock {
         uninstallLocked()
@@ -358,9 +379,15 @@ internal class MagpieGatewayManager(
         // 二进制与 marker 都在 rootfs 内、属主是 root，App 进程的 File.delete() 删不动。
         // 与安装时写 marker 同一套路径；用 -r 兜住安装失败留下的 .installing 暂存目录。
         val paths = listOf(
-            "/usr/local/bin/magpie",
+            "/opt/eta/bin/magpie",
             "/opt/eta/magpie",
             "/opt/eta/magpie.installing",
+            "/workspace/eta/data/magpie",
+            "/usr/local/bin/magpie",
+            "/root/.config/magpie",
+            "/root/.local/share/magpie",
+            "/root/.cache/magpie",
+            "/root/.local/state/magpie",
             "/${LinuxPackageProfiles.MAGPIE.markerName}",
         )
         val command = "rm -rf " + paths.joinToString(" ") { shellQuote(it) }

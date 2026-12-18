@@ -54,6 +54,18 @@ internal object TerminalRuntime {
     val nativeLibraryDir: File? get() = appContext?.applicationInfo?.nativeLibraryDir?.let(::File)
     val layoutMode: EtaLayoutMode get() = appContext?.let { EtaLayout.mode(it.filesDir) } ?: EtaLayoutMode.LEGACY
 
+    val toolLayoutReady: Boolean get() = appContext?.let { EtaLayout.toolLayoutReady(it.filesDir) } ?: false
+
+    fun toolDistroRoot(distribution: LinuxDistribution): String? =
+        appContext?.let { context ->
+            val filesDir = context.filesDir
+            if (EtaLayout.toolLayoutReady(filesDir)) {
+                EtaLayout.toolsHost(filesDir, distribution).absolutePath
+            } else {
+                null
+            }
+        }
+
     val userWorkspacePath: String get() = appContext?.let {
         EtaLayout.workspaceHost(it.filesDir, EtaLayout.mode(it.filesDir)).absolutePath
     } ?: File(System.getProperty("java.io.tmpdir"), "eta-terminal-workspace").absolutePath

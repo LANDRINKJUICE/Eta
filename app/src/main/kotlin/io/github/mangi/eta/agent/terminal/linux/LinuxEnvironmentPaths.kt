@@ -33,6 +33,12 @@ internal object LinuxEnvironmentPaths {
     fun backendOf(rootfsPath: String?): LinuxExecutionBackend =
         if (TerminalPrivateStorage.isProotPath(rootfsPath)) LinuxExecutionBackend.PROOT else LinuxExecutionBackend.CHROOT
 
+    /** 从 rootfs 路径识别发行版；chroot 与 PRoot 的路径都带 `/<发行版>/` 段。 */
+    fun distributionOf(rootfsPath: String?): LinuxDistribution? {
+        if (rootfsPath.isNullOrBlank()) return null
+        return LinuxDistribution.entries.firstOrNull { "/${it.wireName}/" in rootfsPath }
+    }
+
     fun rootfsReady(rootfsPath: String?): Boolean {
         if (rootfsPath.isNullOrBlank()) return false
         return File(rootfsPath, READY_MARKER).isFile

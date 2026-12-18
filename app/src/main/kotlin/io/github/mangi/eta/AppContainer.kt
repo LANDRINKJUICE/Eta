@@ -66,7 +66,9 @@ internal class AppContainer(
     private fun scheduleBackgroundWarmup() {
         applicationScope.launch {
             RootAccess.awaitOrRetryIfPreviouslyGranted(appContext)
-            EtaLayoutMigration.ensure(appContext)
+            if (EtaLayoutMigration.ensure(appContext)) {
+                EtaLayoutMigration.ensureToolLayout(appContext)
+            }
         }
         applicationScope.launch {
             TerminalRuntime.backgroundJobs(appContext).resume()

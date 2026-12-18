@@ -5,6 +5,7 @@ import io.github.mangi.eta.agent.terminal.DaemonStartResult
 import io.github.mangi.eta.agent.terminal.DetachedTask
 import io.github.mangi.eta.agent.terminal.DetachedTaskStatus
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
+import io.github.mangi.eta.agent.terminal.EtaLayout
 import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
 import io.github.mangi.eta.agent.terminal.EtaLayoutMode
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
@@ -71,6 +72,28 @@ internal class OpenCodeRuntimeManager(
     /** 本次启动使用的实例标记，供 stop 扫尾时按环境变量找回漏网进程。 */
     private var instanceTag: String? = null
 
+    private fun toolLayoutReady(): Boolean = EtaLayout.toolLayoutReady(appContext.filesDir)
+
+    private fun programRootHost(): File =
+        if (toolLayoutReady()) {
+            EtaLayout.toolHostPath(appContext.filesDir, distribution, "opencode")
+        } else {
+            File(rootfsPath(), "opt/eta/opencode")
+        }
+
+    private fun executablePath(): String =
+        if (toolLayoutReady()) EtaLayout.linuxToolPath(distribution, "bin/opencode") else "/usr/local/bin/opencode"
+
+    private fun xdgEnv(): String =
+        if (toolLayoutReady()) {
+            "XDG_CONFIG_HOME=${shellQuote(EtaLayout.linuxDataPath("opencode/config"))} " +
+                "XDG_DATA_HOME=${shellQuote(EtaLayout.linuxDataPath("opencode/data"))} " +
+                "XDG_CACHE_HOME=${shellQuote(EtaLayout.linuxDataPath("opencode/cache"))} " +
+                "XDG_STATE_HOME=${shellQuote(EtaLayout.linuxDataPath("opencode/state"))} "
+        } else {
+            ""
+        }
+
     /**
      * 启动、停止、卸载互斥。
      *
@@ -95,7 +118,7 @@ internal class OpenCodeRuntimeManager(
         val rootfs = File(rootfsPath())
         if (!LinuxEnvironmentPaths.rootfsReady(rootfs.absolutePath)) return@withContext false
         val marked = File(rootfs, LinuxPackageProfiles.OPENCODE.markerName).isFile
-        marked && File(rootfs, PROGRAM_ROOT).isDirectory
+        marked && programRootHost().isDirectory
     }
 
     /**
@@ -108,12 +131,13 @@ internal class OpenCodeRuntimeManager(
         val rootfs = File(rootfsPath())
         if (!LinuxEnvironmentPaths.rootfsReady(rootfs.absolutePath)) return@withContext false
         listOf(
-            "usr/local/bin/opencode",
-            "opt/eta/opencode",
-            "opt/eta/opencode.installing",
-            LinuxPackageProfiles.OPENCODE.markerName,
-        ).any { relative ->
-            val file = File(rootfs, relative)
+            File(rootfs, "usr/local/bin/opencode"),
+            File(rootfs, "opt/eta/opencode"),
+            File(rootfs, "opt/eta/opencode.installing"),
+            programRootHost(),
+            EtaLayout.toolHostPath(appContext.filesDir, distribution, "bin/opencode"),
+            File(rootfs, LinuxPackageProfiles.OPENCODE.markerName),
+        ).any { file ->
             // 断链也算残留：程序目录被删后，bin 下的软链还在。
             file.exists() || file.isDirectory ||
                 runCatching { java.nio.file.Files.isSymbolicLink(file.toPath()) }.getOrDefault(false)
@@ -165,6 +189,7 @@ internal class OpenCodeRuntimeManager(
      */
     suspend fun openPanel(): String? {
         EtaLayoutMigration.ensure(appContext)
+        EtaLayoutMigration.ensureToolLayout(appContext)
         val v2 = TerminalRuntime.layoutMode == EtaLayoutMode.V2
         val first = mutex.withLock { openPanelLocked() }
         if (first != null || !v2) return first
@@ -245,10 +270,10 @@ internal class OpenCodeRuntimeManager(
             supervisor.start(
                 // 两个发行版的 rootfs 会给出完全相同的容器内路径，所以启动时多注入一个
                 // rootfs 身份标记：停止时据此把记录与进程限定在本发行版。
-                command = "HOME=/root ETA_OPENCODE_INSTANCE=$tag " +
+                command = "HOME=/root ${xdgEnv()}ETA_OPENCODE_INSTANCE=$tag " +
                     "ETA_OPENCODE_ROOTFS=${shellQuote(rootfsPath())} " +
                     "OPENCODE_SERVER_PASSWORD=$password " +
-                    "exec /usr/local/bin/opencode serve --hostname $HOST --port $port",
+                    "exec ${shellQuote(executablePath())} serve --hostname $HOST --port $port",
                 cwd = "/root",
                 identity = identity,
                 environment = environment,
@@ -411,7 +436,7 @@ internal class OpenCodeRuntimeManager(
               [ -r "${'$'}p/cmdline" ] || continue
               first=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 1p)
               case "${'$'}first" in
-                /usr/local/bin/opencode|$PROGRAM_ROOT/*/opencode|/root/.cache/opencode/bin/*|opencode)
+                /usr/local/bin/opencode|/opt/eta/bin/opencode|$PROGRAM_ROOT/*/opencode|/root/.cache/opencode/bin/*|/workspace/eta/data/opencode/cache/opencode/bin/*|opencode)
                   pid=${'$'}{p#/proc/}
                   [ "${'$'}pid" = "${'$'}${'$'}" ] && continue
                   [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
@@ -449,7 +474,7 @@ internal class OpenCodeRuntimeManager(
               [ -r "${'$'}p/cmdline" ] || continue
               first=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 1p)
               case "${'$'}first" in
-                /usr/local/bin/opencode|$PROGRAM_ROOT/*/opencode|/root/.cache/opencode/bin/*|opencode)
+                /usr/local/bin/opencode|/opt/eta/bin/opencode|$PROGRAM_ROOT/*/opencode|/root/.cache/opencode/bin/*|/workspace/eta/data/opencode/cache/opencode/bin/*|opencode)
                   [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
                   echo "ETA_OPENCODE_LEFT:${'$'}{p#/proc/}"
                   ;;
@@ -503,6 +528,8 @@ internal class OpenCodeRuntimeManager(
         // 与安装时写 marker 一样在 Linux 环境内以默认身份执行。
         val paths = listOf(
             // 包装脚本与程序目录（含自更新换过的版本目录）。
+            "/opt/eta/bin/opencode",
+            "/workspace/eta/data/opencode",
             "/usr/local/bin/opencode",
             "/usr/local/bin/opencode2",
             PROGRAM_ROOT,
