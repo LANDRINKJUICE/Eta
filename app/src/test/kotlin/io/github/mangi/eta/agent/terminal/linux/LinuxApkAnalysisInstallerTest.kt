@@ -85,11 +85,15 @@ class LinuxApkAnalysisInstallerTest {
     fun javaRuntimeUsesSelectedDistributionStablePackage() {
         assertEquals(
             "/usr/local/bin/eta-apk install openjdk25-jdk",
-            linuxApkJavaInstallCommand(LinuxDistribution.ALPINE),
+            linuxApkJavaInstallCommand(LinuxDistribution.ALPINE, false),
         )
         assertEquals(
             "/usr/local/bin/eta-apt install openjdk-25-jdk-headless",
-            linuxApkJavaInstallCommand(LinuxDistribution.DEBIAN),
+            linuxApkJavaInstallCommand(LinuxDistribution.DEBIAN, false),
+        )
+        assertEquals(
+            "/opt/eta/bin/eta-apt install openjdk-25-jdk-headless",
+            linuxApkJavaInstallCommand(LinuxDistribution.DEBIAN, true),
         )
     }
 
