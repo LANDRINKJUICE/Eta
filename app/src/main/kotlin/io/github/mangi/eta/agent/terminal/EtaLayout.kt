@@ -13,8 +13,9 @@ internal enum class EtaLayoutMode(val wireName: String) {
  *
  * Linux 侧路径保持稳定：工作区始终是 `/workspace`，工具根始终是 `/opt/eta`。
  * 宿主侧保留 legacy 与 v2 两套：legacy 维持旧工作区与 rootfs 内工具路径，
- * v2 把工作区、工具程序、数据、清单、暂存和运行时收进 App 私有目录。
- * 迁移完成前始终使用 legacy，保证旧安装和 dsh 可以正常启动。
+ * v2 的目标是把工作区、工具程序、数据、清单、暂存和运行时收进 App 私有目录；
+ * 当前阶段先迁移工作区与运行时，工具程序/数据随后迁移。迁移完成前始终使用 legacy，
+ * 保证旧安装和 dsh 可以正常启动。
  */
 internal object EtaLayout {
     const val VERSION_FILE_NAME = "eta-layout.version"
@@ -36,6 +37,7 @@ internal object EtaLayout {
     const val LEGACY_ANDROID_COOKIE_PATH = "/data/local/tmp/eta/.eta-cookies"
     const val LEGACY_LINUX_COOKIE_PATH = "/root/.eta/cookies"
     const val LEGACY_ANDROID_MOUNTS_PATH = "/data/local/tmp/eta/mounts"
+    const val V2_LINUX_DAEMON_PATH = "/workspace/eta/logs/daemon"
 
     private const val V2_WORKSPACE_RELATIVE = "linux/workspace"
     private const val V2_RUNTIME_RELATIVE = "eta-runtime"

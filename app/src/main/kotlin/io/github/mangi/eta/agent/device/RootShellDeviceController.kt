@@ -4,6 +4,8 @@ import io.github.mangi.eta.agent.accessibility.AgentAccessibilityService
 import io.github.mangi.eta.agent.media.AgentImageCodec
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.agent.terminal.ShellProcessSupervisor
+import io.github.mangi.eta.agent.terminal.TerminalRuntime
+import io.github.mangi.eta.agent.terminal.shellQuote
 import io.github.mangi.eta.agent.virtualdisplay.CanvasRoutingPolicy
 import io.github.mangi.eta.agent.virtualdisplay.VirtualDisplayController
 import io.github.mangi.eta.core.AgentLogger
@@ -999,9 +1001,10 @@ internal class RootShellDeviceController(
             return UiNodeDump(emptyList(), ShellActionOutcomePolicy.Outcome.FAILED)
         }
         if (!rootAvailable()) return UiNodeDump(emptyList(), ShellActionOutcomePolicy.Outcome.FAILED)
+        val dumpPath = shellQuote("${TerminalRuntime.runtimePath}/eta_window.xml")
         val result = runSuText(
-            "uiautomator dump --compressed /data/local/tmp/eta_window.xml >/dev/null && " +
-                "cat /data/local/tmp/eta_window.xml && rm -f /data/local/tmp/eta_window.xml",
+            "uiautomator dump --compressed $dumpPath >/dev/null && " +
+                "cat $dumpPath && rm -f $dumpPath",
             timeoutSeconds = 10
         )
         if (result.exitCode != 0 || result.output.isBlank()) {

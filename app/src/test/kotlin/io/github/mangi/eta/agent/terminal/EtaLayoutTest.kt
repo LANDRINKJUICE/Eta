@@ -47,5 +47,6 @@ class EtaLayoutTest {
         assertEquals("/opt/eta/tools/debian/bin", EtaLayout.linuxToolBinPath(LinuxDistribution.DEBIAN))
         assertEquals("/opt/eta/tools/alpine/opencode/1.0", EtaLayout.linuxToolPath(LinuxDistribution.ALPINE, "opencode/1.0"))
         assertEquals("/opt/eta/data/dsh", EtaLayout.linuxDataPath("dsh"))
+        assertEquals("/workspace/eta/logs/daemon", EtaLayout.V2_LINUX_DAEMON_PATH)
     }
 }

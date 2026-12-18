@@ -5,6 +5,8 @@ import io.github.mangi.eta.agent.terminal.DaemonStartResult
 import io.github.mangi.eta.agent.terminal.DetachedTask
 import io.github.mangi.eta.agent.terminal.DetachedTaskStatus
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
+import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
+import io.github.mangi.eta.agent.terminal.EtaLayoutMode
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.LinuxExecutionBackend
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
@@ -159,7 +161,14 @@ internal class MagpieGatewayManager(
     suspend fun panelUrl(): String = "$PANEL_URL/?k=${panelKey()}"
 
     /** 启动网关；已可用时直接返回 true。就绪等待失败会回收残留任务。 */
-    suspend fun start(): Boolean = mutex.withLock { startLocked() }
+    suspend fun start(): Boolean {
+        EtaLayoutMigration.ensure(appContext)
+        val v2 = TerminalRuntime.layoutMode == EtaLayoutMode.V2
+        val first = mutex.withLock { startLocked() }
+        if (first || !v2) return first
+        EtaLayoutMigration.fallbackToLegacy(appContext, "magpie_start_failed")
+        return mutex.withLock { startLocked() }
+    }
 
     private suspend fun startLocked(): Boolean {
         // supervisor.start 内部用 ProcessBuilder + waitFor，最长阻塞 10 秒，必须离开主线程。

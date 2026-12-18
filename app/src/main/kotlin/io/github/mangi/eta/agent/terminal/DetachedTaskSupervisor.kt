@@ -217,7 +217,8 @@ internal class DetachedTaskSupervisor(
         environment: TerminalEnvironment, description: String, timeoutMs: Long): DaemonStartResult {
         val workspace = TerminalRuntime.workspace(identity)
         val wireDir = when {
-            environment.isLinux -> LINUX_DAEMON_DIR
+            environment.isLinux -> linuxDaemonDir()
+            daemonDir == DEFAULT_DAEMON_DIR && TerminalRuntime.layoutMode == EtaLayoutMode.V2 -> androidDaemonDir()
             identity == "user" && daemonDir == DEFAULT_DAEMON_DIR -> "$workspace/daemon"
             else -> daemonDir
         }
@@ -388,8 +389,15 @@ internal class DetachedTaskSupervisor(
 
     /** 普通守护任务保留完整宿主壳和 tracer；guest 内不能再次脱离 PRoot 的生命周期。 */
     private fun startUserDaemon(id: String, token: String, command: String, cwd: String, environment: TerminalEnvironment): DaemonStartResult {
-        val workspace = if (environment.isLinux || daemonDir == DEFAULT_DAEMON_DIR) TerminalRuntime.userWorkspacePath else File(daemonDir).parent!!
-        val hostDir = if (environment.isLinux || daemonDir == DEFAULT_DAEMON_DIR) File(workspace, "daemon") else File(daemonDir)
+        val defaultDir = daemonDir == DEFAULT_DAEMON_DIR
+        val workspace = if (environment.isLinux || defaultDir) TerminalRuntime.userWorkspacePath else File(daemonDir).parent!!
+        val hostDir = when {
+            environment.isLinux && TerminalRuntime.layoutMode == EtaLayoutMode.V2 -> File(workspace, "eta/logs/daemon")
+            environment.isLinux -> File(workspace, "daemon")
+            defaultDir && TerminalRuntime.layoutMode == EtaLayoutMode.V2 -> File(TerminalRuntime.runtimePath, "daemon")
+            defaultDir -> File(workspace, "daemon")
+            else -> File(daemonDir)
+        }
         if (!hostDir.mkdirs() && !hostDir.isDirectory) return DaemonStartResult.Failed("WORKSPACE_UNAVAILABLE", "工作目录不可访问")
         val pidFile = File(hostDir, "$id.pid")
         val logFile = File(hostDir, "$id.log")
@@ -436,7 +444,7 @@ internal class DetachedTaskSupervisor(
                 return@synchronized DaemonStartResult.Failed("PROCESS_START_FAILED", "后台任务未完成启动")
             }
             val task = DetachedTask(id, pid, token, command, cwd, "user", environment,
-                if (environment.isLinux) "$LINUX_DAEMON_DIR/$id.log" else logFile.absolutePath,
+                if (environment.isLinux) "${linuxDaemonDir()}/$id.log" else logFile.absolutePath,
                 System.currentTimeMillis(), if (environment.isLinux) LinuxExecutionBackend.PROOT else LinuxExecutionBackend.CHROOT, workspace)
             USER_WAITERS.add(id)
             if (!synchronized(RECORDS_LOCK) { saveTasksLocked(loadTasksLocked() + task) }) {
@@ -529,19 +537,41 @@ internal class DetachedTaskSupervisor(
         return OneShotShellResult(process.exitValue(), output.bytes(), ByteArray(0))
     }
 
+    private fun androidDaemonDir(): String =
+        if (daemonDir == DEFAULT_DAEMON_DIR && TerminalRuntime.layoutMode == EtaLayoutMode.V2) {
+            "${TerminalRuntime.runtimePath}/daemon"
+        } else {
+            daemonDir
+        }
+
+    private fun linuxDaemonDir(): String =
+        if (TerminalRuntime.layoutMode == EtaLayoutMode.V2) {
+            EtaLayout.V2_LINUX_DAEMON_PATH
+        } else {
+            LINUX_DAEMON_DIR
+        }
+
     private fun wireDaemonDir(environment: TerminalEnvironment): String =
-        if (environment.isLinux) LINUX_DAEMON_DIR else daemonDir
+        if (environment.isLinux) linuxDaemonDir() else androidDaemonDir()
 
     /**
      * Linux 任务的 /workspace 是宿主工作目录的 bind 视图，日志与 pid 文件的物理位置仍在宿主。
      * 读写一律走宿主路径，避免为读日志专门进入 chroot。
      */
-    internal fun hostDaemonPath(task: DetachedTask, wirePath: String): String =
-        if (task.environment.isLinux && wirePath.startsWith(LINUX_DAEMON_DIR)) {
-            (task.hostWorkspace?.let { "$it/daemon" } ?: DEFAULT_DAEMON_DIR) + wirePath.removePrefix(LINUX_DAEMON_DIR)
-        } else {
-            wirePath
+    internal fun hostDaemonPath(task: DetachedTask, wirePath: String): String {
+        if (!task.environment.isLinux) return wirePath
+        val v2Dir = EtaLayout.V2_LINUX_DAEMON_PATH
+        if (wirePath.startsWith(v2Dir)) {
+            val hostRoot = task.hostWorkspace?.let { "$it/eta/logs/daemon" }
+                ?: "${TerminalRuntime.userWorkspacePath}/eta/logs/daemon"
+            return hostRoot + wirePath.removePrefix(v2Dir)
         }
+        if (wirePath.startsWith(LINUX_DAEMON_DIR)) {
+            val hostRoot = task.hostWorkspace?.let { "$it/daemon" } ?: DEFAULT_DAEMON_DIR
+            return hostRoot + wirePath.removePrefix(LINUX_DAEMON_DIR)
+        }
+        return wirePath
+    }
 
     private fun rootfsPath(environment: TerminalEnvironment): String? =
         linuxRootfsPathProvider?.invoke(environment) ?: linuxRootfsPath

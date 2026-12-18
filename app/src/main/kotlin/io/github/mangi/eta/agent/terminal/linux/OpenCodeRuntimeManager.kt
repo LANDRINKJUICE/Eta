@@ -5,6 +5,8 @@ import io.github.mangi.eta.agent.terminal.DaemonStartResult
 import io.github.mangi.eta.agent.terminal.DetachedTask
 import io.github.mangi.eta.agent.terminal.DetachedTaskStatus
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
+import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
+import io.github.mangi.eta.agent.terminal.EtaLayoutMode
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
 import io.github.mangi.eta.agent.terminal.TerminalRuntime
@@ -161,7 +163,16 @@ internal class OpenCodeRuntimeManager(
      *
      * 拿不到服务密码时退回到裸地址：让用户手动输入当前服务密码，不猜、不写死。
      */
-    suspend fun openPanel(): String? = mutex.withLock {
+    suspend fun openPanel(): String? {
+        EtaLayoutMigration.ensure(appContext)
+        val v2 = TerminalRuntime.layoutMode == EtaLayoutMode.V2
+        val first = mutex.withLock { openPanelLocked() }
+        if (first != null || !v2) return first
+        EtaLayoutMigration.fallbackToLegacy(appContext, "opencode_start_failed")
+        return mutex.withLock { openPanelLocked() }
+    }
+
+    private suspend fun openPanelLocked(): String? {
         val active = withContext(Dispatchers.IO) { runningTask() }
         if (active != null) {
             val panel = readPanel(active)
@@ -171,7 +182,7 @@ internal class OpenCodeRuntimeManager(
             if (!stopLocked() && running()) return null
         }
         val panel = launchOnce() ?: return null
-        pairingEntry(panel)
+        return pairingEntry(panel)
     }
 
     /**

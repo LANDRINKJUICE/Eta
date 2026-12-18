@@ -3,6 +3,7 @@ package io.github.mangi.eta
 import android.content.Context
 import io.github.mangi.eta.agent.device.RootAccess
 import io.github.mangi.eta.agent.skill.SkillRuntime
+import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
 import io.github.mangi.eta.agent.terminal.TerminalRuntime
 import io.github.mangi.eta.agent.voice.asr.SpeechOssUpload
 import io.github.mangi.eta.core.AndroidAgentLogger
@@ -63,6 +64,10 @@ internal class AppContainer(
     }
 
     private fun scheduleBackgroundWarmup() {
+        applicationScope.launch {
+            RootAccess.awaitOrRetryIfPreviouslyGranted(appContext)
+            EtaLayoutMigration.ensure(appContext)
+        }
         applicationScope.launch {
             TerminalRuntime.backgroundJobs(appContext).resume()
         }

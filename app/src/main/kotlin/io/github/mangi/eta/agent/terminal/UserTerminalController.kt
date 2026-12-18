@@ -27,7 +27,6 @@ internal class UserTerminalController(
 ) : AutoCloseable {
 
     private companion object {
-        const val DEFAULT_CWD = EtaLayout.LEGACY_ROOT_WORKSPACE_PATH
         const val LINUX_DEFAULT_CWD = "/workspace"
         const val MAX_SESSIONS = 6
         const val STREAM_MAX_BYTES = 1024 * 1024
@@ -177,7 +176,7 @@ internal class UserTerminalController(
         val current = synchronized(sessionLock) { sessions[sessionId] }
             ?: return ExecResult(
                 exitCode = null,
-                cwd = DEFAULT_CWD,
+                cwd = TerminalRuntime.workspace("root"),
                 sessionClosed = true,
                 interrupted = false,
             )
@@ -265,7 +264,7 @@ internal class UserTerminalController(
     }
 
     private fun defaultCwd(environment: TerminalEnvironment): String =
-        if (environment.isLinux) LINUX_DEFAULT_CWD else DEFAULT_CWD
+        if (environment.isLinux) LINUX_DEFAULT_CWD else TerminalRuntime.workspace("root")
 
     private fun rootfsPath(environment: TerminalEnvironment): String? =
         linuxRootfsPathProvider?.invoke(environment) ?: linuxRootfsPath

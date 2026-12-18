@@ -5,6 +5,8 @@ import io.github.mangi.eta.agent.terminal.DaemonStartResult
 import io.github.mangi.eta.agent.terminal.DetachedTask
 import io.github.mangi.eta.agent.terminal.DetachedTaskStatus
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
+import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
+import io.github.mangi.eta.agent.terminal.EtaLayoutMode
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
 import io.github.mangi.eta.agent.terminal.TerminalRuntime
@@ -166,7 +168,14 @@ internal class DshRuntimeManager(
      * 只有确实没在跑（或日志里拿不到地址）才重新拉起；端口默认固定 4097（被占用时才退回随机），
      * 地址仍从日志里取。
      */
-    suspend fun start(): String? = mutex.withLock { startLocked() }
+    suspend fun start(): String? {
+        EtaLayoutMigration.ensure(appContext)
+        val v2 = TerminalRuntime.layoutMode == EtaLayoutMode.V2
+        val first = mutex.withLock { startLocked() }
+        if (first != null || !v2) return first
+        EtaLayoutMigration.fallbackToLegacy(appContext, "dsh_start_failed")
+        return mutex.withLock { startLocked() }
+    }
 
     private suspend fun startLocked(): String? {
         // supervisor.list() 要读记录文件，不能在主线程上做。
