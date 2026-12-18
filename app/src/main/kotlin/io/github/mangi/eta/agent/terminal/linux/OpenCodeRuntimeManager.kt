@@ -73,6 +73,7 @@ internal class OpenCodeRuntimeManager(
     private var instanceTag: String? = null
 
     private fun toolLayoutReady(): Boolean = EtaLayout.toolLayoutReady(appContext.filesDir)
+    private fun homeLayoutReady(): Boolean = EtaLayout.homeLayoutReady(appContext.filesDir)
 
     private fun programRootHost(): File =
         if (toolLayoutReady()) {
@@ -85,7 +86,7 @@ internal class OpenCodeRuntimeManager(
         if (toolLayoutReady()) EtaLayout.linuxToolPath(distribution, "bin/opencode") else "/usr/local/bin/opencode"
 
     private fun xdgEnv(): String =
-        if (toolLayoutReady()) {
+        if (toolLayoutReady() && !homeLayoutReady()) {
             "XDG_CONFIG_HOME=${shellQuote(EtaLayout.linuxDataPath("opencode/config"))} " +
                 "XDG_DATA_HOME=${shellQuote(EtaLayout.linuxDataPath("opencode/data"))} " +
                 "XDG_CACHE_HOME=${shellQuote(EtaLayout.linuxDataPath("opencode/cache"))} " +
@@ -190,6 +191,7 @@ internal class OpenCodeRuntimeManager(
     suspend fun openPanel(): String? {
         EtaLayoutMigration.ensure(appContext)
         EtaLayoutMigration.ensureToolLayout(appContext)
+        EtaLayoutMigration.ensureHomeLayout(appContext)
         val v2 = TerminalRuntime.layoutMode == EtaLayoutMode.V2
         val first = mutex.withLock { openPanelLocked() }
         if (first != null || !v2) return first

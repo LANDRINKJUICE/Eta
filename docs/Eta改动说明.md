@@ -2494,3 +2494,18 @@ Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen
 - 命令模式 shell 的 `/bin/sh -lc` 会执行 `/etc/profile` 并重置 PATH；在 profile 之后追加
   `export PATH=/opt/eta/bin:$PATH`，覆盖 ShellProcessSupervisor 与 ProotCommandBuilder。
 - 当前缺口（记入交接记录）：manifests 读取切换与旧路径清理属 Phase 5。
+
+## 2026-12-18：统一 home / tmp / 默认 Linux 方案调整
+
+用户确认最终目标：Eta 作为宿主，所有 agent 共用同一个工作区、一个 home、一个临时目录、一个工具根；
+新增 agent 自然接入；Android 只作为按需读写通道。当前 Phase 3 的“data/dsh、data/opencode、
+data/magpie 分工具目录 + 多条旧路径 bind”是过渡实现，将改为：
+
+- 程序仍按发行版放 `eta/tools/<distro>`，Linux 固定 `/opt/eta`；
+- 所有工具/插件/用户数据合并到 `eta/data/home`，Linux 固定 `/root`；
+- `eta/tmp` 绑定 `/tmp`，统一 `TMPDIR` 与清理；
+- 默认环境从 Android 改为 Linux，Linux 内 `/android` 作为按需读写通道；
+- 新增 `eta-home-layout.version`，迁移时合并已有的分工具数据，不丢迁移后新数据；
+- 保留 legacy 回退；升级只认版本标记，不重复迁移；回退时保留 home 标记与 home 数据。
+
+实现现状：Phase 1/2/3 工具根迁移已验证；统一 home 与 tmp 绑定已实现（待 CI/真机验证）；默认 Linux、`/android` 尚未完成。

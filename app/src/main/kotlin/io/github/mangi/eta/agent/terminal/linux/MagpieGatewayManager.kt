@@ -67,6 +67,7 @@ internal class MagpieGatewayManager(
     }
 
     private fun toolLayoutReady(): Boolean = EtaLayout.toolLayoutReady(appContext.filesDir)
+    private fun homeLayoutReady(): Boolean = EtaLayout.homeLayoutReady(appContext.filesDir)
 
     /** rootfs 内可执行的 magpie 路径；chroot 与 PRoot 的落点不同。 */
     private fun magpiePath(): String? {
@@ -89,7 +90,7 @@ internal class MagpieGatewayManager(
     }
 
     private fun xdgEnv(): String =
-        if (toolLayoutReady()) {
+        if (toolLayoutReady() && !homeLayoutReady()) {
             "XDG_CONFIG_HOME=${shellQuote(EtaLayout.linuxDataPath("magpie/config"))} " +
                 "XDG_DATA_HOME=${shellQuote(EtaLayout.linuxDataPath("magpie/data"))} " +
                 "XDG_CACHE_HOME=${shellQuote(EtaLayout.linuxDataPath("magpie/cache"))} " +
@@ -185,6 +186,7 @@ internal class MagpieGatewayManager(
     suspend fun start(): Boolean {
         EtaLayoutMigration.ensure(appContext)
         EtaLayoutMigration.ensureToolLayout(appContext)
+        EtaLayoutMigration.ensureHomeLayout(appContext)
         val v2 = TerminalRuntime.layoutMode == EtaLayoutMode.V2
         val first = mutex.withLock { startLocked() }
         if (first || !v2) return first

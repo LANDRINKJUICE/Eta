@@ -60,6 +60,8 @@ internal class DshRuntimeManager(
 
     private fun toolLayoutReady(): Boolean = EtaLayout.toolLayoutReady(appContext.filesDir)
 
+    private fun homeLayoutReady(): Boolean = EtaLayout.homeLayoutReady(appContext.filesDir)
+
     private fun dshPackageHost(): File =
         if (toolLayoutReady()) {
             EtaLayout.toolHostPath(appContext.filesDir, distribution, "lib/node_modules/@deepseek-ai/dsh")
@@ -67,14 +69,13 @@ internal class DshRuntimeManager(
             File(rootfsPath(), "usr/local/lib/node_modules/@deepseek-ai/dsh")
         }
 
-    private fun dshHomePath(): String =
-        if (toolLayoutReady()) EtaLayout.linuxDataPath("dsh") else "/root/.dsh"
+    private fun dshHomePath(): String = "/root/.dsh"
 
     private fun dshExecutablePath(): String =
         if (toolLayoutReady()) EtaLayout.linuxToolPath(distribution, "bin/dsh") else "/usr/local/bin/dsh"
 
     private fun xdgEnv(): String =
-        if (toolLayoutReady()) {
+        if (toolLayoutReady() && !homeLayoutReady()) {
             "XDG_CONFIG_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/config"))} " +
                 "XDG_CACHE_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/cache"))} " +
                 "XDG_DATA_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/data"))} " +
@@ -199,6 +200,7 @@ internal class DshRuntimeManager(
     suspend fun start(): String? {
         EtaLayoutMigration.ensure(appContext)
         EtaLayoutMigration.ensureToolLayout(appContext)
+        EtaLayoutMigration.ensureHomeLayout(appContext)
         val v2 = TerminalRuntime.layoutMode == EtaLayoutMode.V2
         val first = mutex.withLock { startLocked() }
         if (first != null || !v2) return first

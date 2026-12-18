@@ -302,6 +302,7 @@ internal class ShellProcessSupervisor(
         val distribution = LinuxEnvironmentPaths.distributionOf(rootfsPath)
         val toolRootHost = distribution?.let { TerminalRuntime.toolDistroRoot(it) }
         val toolLayout = toolRootHost != null
+        val homeLayout = TerminalRuntime.homeLayoutReady
         val loginPrefix = if (toolLayout) "export PATH=/opt/eta/bin:\$PATH; " else ""
         val pathValue = if (toolRootHost != null) {
             "/opt/eta/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -314,7 +315,17 @@ internal class ShellProcessSupervisor(
             ""
         }
         val dataRoot = "${TerminalRuntime.workspace("root")}/eta/data"
-        val dataMountBlock = if (toolLayout) {
+        val homeMountBlock = if (homeLayout) {
+            "eta_mount_required ${shellQuote("$dataRoot/home")} \"${'$'}eta_rootfs/root\" bind"
+        } else {
+            ""
+        }
+        val tmpMountBlock = if (toolLayout) {
+            "eta_mount_required ${shellQuote("${TerminalRuntime.workspace("root")}/eta/tmp")} \"${'$'}eta_rootfs/tmp\" bind"
+        } else {
+            ""
+        }
+        val dataMountBlock = if (toolLayout && !homeLayout) {
             listOf(
                 "dsh" to "/root/.dsh",
                 "dsh/xdg/config" to "/root/.config",
@@ -371,6 +382,8 @@ internal class ShellProcessSupervisor(
             "${'$'}eta_busybox" mkdir -p $workspace || exit 125
             eta_mount_required $workspace "${'$'}eta_rootfs/workspace" bind
             $toolMountBlock
+            $homeMountBlock
+            $tmpMountBlock
             $dataMountBlock
         """.trimIndent()
         val innerScriptTail = """
@@ -379,26 +392,26 @@ internal class ShellProcessSupervisor(
               if [ -x "${'$'}eta_rootfs/usr/bin/env" ]; then
                 exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /usr/bin/env -i \
                   HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType NO_COLOR=1 \
-                  ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+                  TMPDIR=/tmp ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
                   PATH=$pathValue \
                   /bin/sh -lc "${'$'}eta_login_payload"
               fi
               exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /bin/busybox env -i \
                 HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType NO_COLOR=1 \
-                ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+                TMPDIR=/tmp ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
                 PATH=$pathValue \
                 /bin/sh -lc "${'$'}eta_login_payload"
             fi
             if [ -x "${'$'}eta_rootfs/usr/bin/env" ]; then
               exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /usr/bin/env -i \
                 HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType \
-                ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+                TMPDIR=/tmp ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
                 PATH=$pathValue \
                 /bin/sh
             fi
             exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /bin/busybox env -i \
               HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType \
-              ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+              TMPDIR=/tmp ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
               PATH=$pathValue \
               /bin/sh
         """.trimIndent()

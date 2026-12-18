@@ -22,6 +22,8 @@ internal object EtaLayout {
     const val VERSION_V2 = "2"
     const val TOOL_LAYOUT_VERSION_FILE_NAME = "eta-tool-layout.version"
     const val VERSION_TOOL_V2 = "2"
+    const val HOME_LAYOUT_VERSION_FILE_NAME = "eta-home-layout.version"
+    const val VERSION_HOME_V2 = "2"
 
     const val LINUX_WORKSPACE_PATH = "/workspace"
     const val LINUX_TOOL_ROOT_PATH = "/opt/eta"
@@ -49,6 +51,24 @@ internal object EtaLayout {
     fun versionFile(filesDir: File): File = File(filesDir, VERSION_FILE_NAME)
 
     fun toolLayoutVersionFile(filesDir: File): File = File(filesDir, TOOL_LAYOUT_VERSION_FILE_NAME)
+
+    fun homeLayoutVersionFile(filesDir: File): File = File(filesDir, HOME_LAYOUT_VERSION_FILE_NAME)
+
+    fun homeHost(filesDir: File): File = File(etaRootHost(filesDir), "data/home")
+
+    fun homeLayoutReady(filesDir: File): Boolean {
+        if (mode(filesDir) != EtaLayoutMode.V2) return false
+        if (!toolLayoutReady(filesDir)) return false
+        val file = homeLayoutVersionFile(filesDir)
+        if (!file.isFile) return false
+        val value = try {
+            file.readText().trim()
+        } catch (failure: Exception) {
+            AndroidAgentLogger.warn("Eta home layout version read failed: ${failure.javaClass.simpleName}")
+            return false
+        }
+        return value == VERSION_HOME_V2 && homeHost(filesDir).isDirectory
+    }
 
     fun toolLayoutReady(filesDir: File): Boolean {
         if (mode(filesDir) != EtaLayoutMode.V2) return false

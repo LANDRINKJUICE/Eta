@@ -210,6 +210,7 @@ internal class LinuxPackageProfileInstaller(
         onProgress: suspend (PackageProfileInstallProgress) -> Unit,
     ): PackageProfileInstallResult = withContext(Dispatchers.IO) {
         EtaLayoutMigration.ensureToolLayout(context)
+        EtaLayoutMigration.ensureHomeLayout(context)
         if (isReady()) return@withContext PackageProfileInstallResult.AlreadyReady
         onProgress(PackageProfileInstallProgress(PackageProfileInstallStage.CHECKING))
         if (!LinuxEnvironmentPaths.rootfsReady(rootfs.absolutePath) ||
@@ -273,10 +274,16 @@ internal class LinuxPackageProfileInstaller(
         val activateCommand = buildString {
             append("set -e\n")
             spec.setupScript?.let { script ->
-                val adjusted = if (EtaLayout.toolLayoutReady(context.filesDir)) {
+                val toolReady = EtaLayout.toolLayoutReady(context.filesDir)
+                val homeReady = EtaLayout.homeLayoutReady(context.filesDir)
+                val adjusted = if (toolReady) {
                     when (profile.id) {
                         "dsh" -> script.replace("--prefix /usr/local", "--prefix /opt/eta")
-                        "magpie" -> script.replace("/root/.config/magpie", "/workspace/eta/data/magpie/config/magpie")
+                        "magpie" -> if (homeReady) {
+                            script
+                        } else {
+                            script.replace("/root/.config/magpie", "/workspace/eta/data/magpie/config/magpie")
+                        }
                         else -> script
                     }
                 } else {

@@ -25,7 +25,9 @@ internal object LinuxToolVersions {
             rootfs = rootfs,
             toolRoot = if (toolReady) EtaLayout.toolsHost(filesDir, distribution) else File(rootfs, "opt/eta"),
             dshPrefix = if (toolReady) EtaLayout.toolsHost(filesDir, distribution) else File(rootfs, "usr/local"),
-            magpieConfig = if (toolReady) {
+            magpieConfig = if (EtaLayout.homeLayoutReady(filesDir)) {
+                File(EtaLayout.homeHost(filesDir), ".config/magpie")
+            } else if (toolReady) {
                 File(EtaLayout.toolDataHost(filesDir), "magpie/config/magpie")
             } else {
                 File(rootfs, "root/.config/magpie")

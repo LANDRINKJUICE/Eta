@@ -32,7 +32,11 @@ internal object ProotCommandBuilder {
         val distribution = LinuxEnvironmentPaths.distributionOf(rootfsPath)
         val toolRootHost = distribution?.let { TerminalRuntime.toolDistroRoot(it) }
         if (toolRootHost != null) bind(toolRootHost, "/opt/eta")
-        if (toolRootHost != null) {
+        if (toolRootHost != null && TerminalRuntime.homeLayoutReady) {
+            val homeRoot = "$workspace/eta/data/home"
+            if (File(homeRoot).isDirectory) bind(homeRoot, "/root")
+        }
+        if (toolRootHost != null && !TerminalRuntime.homeLayoutReady) {
             val dataRoot = "$workspace/eta/data"
             listOf(
                 "dsh" to "/root/.dsh",
@@ -49,6 +53,10 @@ internal object ProotCommandBuilder {
                     bind(source, target)
                 }
             }
+        }
+        if (toolRootHost != null) {
+            val tmpRoot = "$workspace/eta/tmp"
+            if (File(tmpRoot).isDirectory) bind(tmpRoot, "/tmp")
         }
         bind(tempDirectory.absolutePath, "/dev/shm")
         if (publicStorageGranted && File("/storage/emulated/0").canRead()) bind("/storage/emulated/0")

@@ -39,7 +39,11 @@ internal object SiteCookieExport {
 
     /** v2 工具根下的宿主 cookie 目录；Linux 里同一路径是 `/workspace/eta/data/eta/cookies`。 */
     fun androidDirV2(filesDir: java.io.File): String =
-        java.io.File(EtaLayout.toolDataHost(filesDir), "eta/cookies").absolutePath
+        if (EtaLayout.homeLayoutReady(filesDir)) {
+            java.io.File(EtaLayout.homeHost(filesDir), ".eta/cookies").absolutePath
+        } else {
+            java.io.File(EtaLayout.toolDataHost(filesDir), "eta/cookies").absolutePath
+        }
 
     /** Linux 终端 `/root/.eta/cookies` 对应的宿主路径；rootfs 未知时返回 null。 */
     fun rootfsCookieDir(rootfsPath: String?): String? {

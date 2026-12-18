@@ -67,7 +67,9 @@ internal class AppContainer(
         applicationScope.launch {
             RootAccess.awaitOrRetryIfPreviouslyGranted(appContext)
             if (EtaLayoutMigration.ensure(appContext)) {
-                EtaLayoutMigration.ensureToolLayout(appContext)
+                if (EtaLayoutMigration.ensureToolLayout(appContext)) {
+                    EtaLayoutMigration.ensureHomeLayout(appContext)
+                }
             }
         }
         applicationScope.launch {

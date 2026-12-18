@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.terminal
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -41,6 +42,18 @@ class EtaLayoutTest {
 
         assertEquals(EtaLayoutMode.LEGACY, EtaLayout.mode(files))
         assertEquals(TerminalPrivateStorage.workspace(files), EtaLayout.workspaceHost(files))
+    }
+
+    @Test fun homeLayoutRequiresV2ToolAndHomeMarker() {
+        val files = temporary.newFolder("home")
+        File(files, "linux/workspace/eta/tools").mkdirs()
+        File(files, "linux/workspace/eta/data/home").mkdirs()
+        EtaLayout.versionFile(files).writeText(EtaLayout.VERSION_V2)
+        EtaLayout.toolLayoutVersionFile(files).writeText(EtaLayout.VERSION_TOOL_V2)
+        EtaLayout.homeLayoutVersionFile(files).writeText(EtaLayout.VERSION_HOME_V2)
+
+        assertTrue(EtaLayout.homeLayoutReady(files))
+        assertEquals(File(files, "linux/workspace/eta/data/home"), EtaLayout.homeHost(files))
     }
 
     @Test fun linuxToolPathsMatchV2Root() {

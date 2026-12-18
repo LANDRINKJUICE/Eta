@@ -21,8 +21,10 @@ import kotlinx.coroutines.withContext
 internal object EtaLayoutMigration {
     private const val MIGRATION_TIMEOUT_MILLIS = 120_000L
     private const val TOOL_MIGRATION_TIMEOUT_MILLIS = 180_000L
+    private const val HOME_MIGRATION_TIMEOUT_MILLIS = 300_000L
     private const val RESULT_PREFIX = "ETA_MIGRATION="
     private const val TOOL_RESULT_PREFIX = "ETA_TOOL_MIGRATION="
+    private const val HOME_RESULT_PREFIX = "ETA_HOME_MIGRATION="
 
     private val mutex = Mutex()
 
@@ -57,6 +59,22 @@ internal object EtaLayoutMigration {
         mutex.withLock {
             if (EtaLayout.toolLayoutReady(filesDir)) return@withLock true
             migrateToolLayoutLocked(appContext)
+        }
+    }
+
+    suspend fun ensureHomeLayout(context: Context): Boolean = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val filesDir = appContext.filesDir
+        if (EtaLayout.homeLayoutReady(filesDir)) return@withContext true
+        if (!EtaLayout.toolLayoutReady(filesDir)) return@withContext false
+        if (fallbackThisProcess) return@withContext false
+        if (!RootAccess.isGranted) {
+            AndroidAgentLogger.warn("Eta home layout migration skipped: root unavailable")
+            return@withContext false
+        }
+        mutex.withLock {
+            if (EtaLayout.homeLayoutReady(filesDir)) return@withLock true
+            migrateHomeLayoutLocked(appContext)
         }
     }
 
@@ -378,6 +396,161 @@ internal object EtaLayoutMigration {
         return builder.toString()
     }
 
+    private suspend fun migrateHomeLayoutLocked(context: Context): Boolean {
+        val filesDir = context.filesDir
+        val rootfs = installedRootfsTargets(context).firstOrNull()?.second
+        if (rootfs == null) {
+            AndroidAgentLogger.warn("Eta home layout migration skipped: no ready rootfs")
+            return false
+        }
+        val script = homeMigrationScript(filesDir, rootfs)
+        val result = BoundedRootCommandExecutor(AndroidAgentLogger).use { executor ->
+            executor.execute(
+                command = script,
+                timeoutMillis = HOME_MIGRATION_TIMEOUT_MILLIS,
+                maxOutputBytes = 8192,
+            )
+        }
+        val marker = result.stdout.lineSequence()
+            .map { it.trim() }
+            .lastOrNull { it.startsWith(HOME_RESULT_PREFIX) }
+            ?.substringAfter(HOME_RESULT_PREFIX)
+            .orEmpty()
+        writeMigrationLog(filesDir, result.exitCode, "HOME:$marker", result.errorCode, result.stderr)
+        if (marker == "IN_USE") {
+            AndroidAgentLogger.info("Eta home layout migration deferred: Eta process still running")
+            return false
+        }
+        if (result.exitCode != 0 || marker != "COPIED") {
+            AndroidAgentLogger.warn(
+                "Eta home layout migration failed: exit=${result.exitCode} marker=${marker.ifEmpty { "none" }} " +
+                    "error=${result.errorCode.ifBlank { "none" }} stderr=${result.stderr.take(160)}",
+            )
+            return false
+        }
+        if (!writeHomeLayoutMarker(filesDir)) {
+            AndroidAgentLogger.warn("Eta home layout migration failed: cannot write marker")
+            return false
+        }
+        return true
+    }
+
+    private fun writeHomeLayoutMarker(filesDir: File): Boolean = try {
+        val target = EtaLayout.homeLayoutVersionFile(filesDir)
+        val temporary = File(filesDir, "${EtaLayout.HOME_LAYOUT_VERSION_FILE_NAME}.tmp")
+        temporary.writeText(EtaLayout.VERSION_HOME_V2)
+        if (!temporary.renameTo(target)) {
+            target.writeText(EtaLayout.VERSION_HOME_V2)
+            temporary.delete()
+        }
+        true
+    } catch (failure: Exception) {
+        AndroidAgentLogger.warn("Eta home layout marker write failed: ${failure.javaClass.simpleName}")
+        false
+    }
+
+    private fun homeMigrationScript(filesDir: File, rootfs: File): String {
+        val home = EtaLayout.homeHost(filesDir).absolutePath
+        val stage = "$home.staging"
+        val data = EtaLayout.toolDataHost(filesDir).absolutePath
+        val tmp = "${EtaLayout.workspaceHost(filesDir).absolutePath}/eta/tmp"
+        val rootHome = "${rootfs.absolutePath.trimEnd('/')}/root"
+        val builder = StringBuilder()
+        builder.appendLine("home=${shellQuote(home)}")
+        builder.appendLine("stage=${shellQuote(stage)}")
+        builder.appendLine("data=${shellQuote(data)}")
+        builder.appendLine("tmp=${shellQuote(tmp)}")
+        builder.appendLine("root_home=${shellQuote(rootHome)}")
+        builder.appendLine(
+            """
+            in_use=0
+            for p in /proc/[0-9]*; do
+              [ -r "${'$'}p/environ" ] || continue
+              if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -E '^ETA_PROCESS_OWNER=|^ETA_(DSH|OPENCODE|MAGPIE)_' >/dev/null 2>&1; then
+                in_use=1
+                break
+              fi
+            done
+            if [ "${'$'}in_use" = 1 ]; then
+              echo ETA_HOME_MIGRATION=IN_USE
+              exit 0
+            fi
+            rm -rf "${'$'}stage" || { echo ETA_HOME_MIGRATION=FAILED_CLEAN_STAGE; exit 1; }
+            mkdir -p "${'$'}stage" || { echo ETA_HOME_MIGRATION=FAILED_MKDIR_STAGE; exit 1; }
+            cp -al "${'$'}root_home/." "${'$'}stage/" 2>/dev/null || cp -a "${'$'}root_home/." "${'$'}stage/" || {
+              echo ETA_HOME_MIGRATION=FAILED_ROOT_COPY
+              exit 1
+            }
+            copy_one() {
+              eta_src=${'$'}1
+              eta_dst=${'$'}2
+              if [ -e "${'$'}eta_dst" ] || [ -L "${'$'}eta_dst" ]; then
+                if [ -f "${'$'}eta_src" ] && [ -f "${'$'}eta_dst" ]; then
+                  eta_s=${'$'}(stat -L -c '%d:%i' "${'$'}eta_src" 2>/dev/null || true)
+                  eta_d=${'$'}(stat -L -c '%d:%i' "${'$'}eta_dst" 2>/dev/null || true)
+                  if [ -n "${'$'}eta_s" ] && [ "${'$'}eta_s" = "${'$'}eta_d" ]; then return 0; fi
+                fi
+                rm -rf "${'$'}eta_dst" || return 1
+              fi
+              mkdir -p "${'$'}(dirname "${'$'}eta_dst")" || return 1
+              cp -al "${'$'}eta_src" "${'$'}eta_dst" 2>/dev/null || cp -a "${'$'}eta_src" "${'$'}eta_dst" || return 1
+            }
+            merge_dir() {
+              eta_src=${'$'}1
+              eta_dst=${'$'}2
+              [ -d "${'$'}eta_src" ] || return 0
+              mkdir -p "${'$'}eta_dst" || return 1
+              for eta_entry in "${'$'}eta_src"/.[!.]* "${'$'}eta_src"/..?* "${'$'}eta_src"/*; do
+                [ -e "${'$'}eta_entry" ] || [ -L "${'$'}eta_entry" ] || continue
+                eta_name=${'$'}(basename "${'$'}eta_entry")
+                if [ -d "${'$'}eta_entry" ] && [ ! -L "${'$'}eta_entry" ]; then
+                  merge_dir "${'$'}eta_entry" "${'$'}eta_dst/${'$'}eta_name" || return 1
+                else
+                  copy_one "${'$'}eta_entry" "${'$'}eta_dst/${'$'}eta_name" || return 1
+                fi
+              done
+            }
+            if [ -d "${'$'}data/dsh" ]; then
+              mkdir -p "${'$'}stage/.dsh" || exit 1
+              for eta_entry in "${'$'}data/dsh"/.[!.]* "${'$'}data/dsh"/..?* "${'$'}data/dsh"/*; do
+                [ -e "${'$'}eta_entry" ] || [ -L "${'$'}eta_entry" ] || continue
+                eta_name=${'$'}(basename "${'$'}eta_entry")
+                case "${'$'}eta_name" in xdg|npm|bun|npmrc) continue;; esac
+                if [ -d "${'$'}eta_entry" ] && [ ! -L "${'$'}eta_entry" ]; then
+                  merge_dir "${'$'}eta_entry" "${'$'}stage/.dsh/${'$'}eta_name" || { echo ETA_HOME_MIGRATION=FAILED_DSH; exit 1; }
+                else
+                  copy_one "${'$'}eta_entry" "${'$'}stage/.dsh/${'$'}eta_name" || { echo ETA_HOME_MIGRATION=FAILED_DSH; exit 1; }
+                fi
+              done
+            fi
+            merge_dir "${'$'}data/dsh/xdg/config" "${'$'}stage/.config" || { echo ETA_HOME_MIGRATION=FAILED_DSH_XDG; exit 1; }
+            merge_dir "${'$'}data/dsh/xdg/cache" "${'$'}stage/.cache" || { echo ETA_HOME_MIGRATION=FAILED_DSH_XDG; exit 1; }
+            merge_dir "${'$'}data/dsh/xdg/data" "${'$'}stage/.local/share" || { echo ETA_HOME_MIGRATION=FAILED_DSH_XDG; exit 1; }
+            merge_dir "${'$'}data/dsh/xdg/state" "${'$'}stage/.local/state" || { echo ETA_HOME_MIGRATION=FAILED_DSH_XDG; exit 1; }
+            merge_dir "${'$'}data/dsh/npm" "${'$'}stage/.npm" || { echo ETA_HOME_MIGRATION=FAILED_DSH_NPM; exit 1; }
+            merge_dir "${'$'}data/dsh/bun" "${'$'}stage/.bun" || { echo ETA_HOME_MIGRATION=FAILED_DSH_BUN; exit 1; }
+            if [ -f "${'$'}data/dsh/npmrc" ]; then
+              copy_one "${'$'}data/dsh/npmrc" "${'$'}stage/.npmrc" || { echo ETA_HOME_MIGRATION=FAILED_NPMRC; exit 1; }
+            fi
+            merge_dir "${'$'}data/opencode/config" "${'$'}stage/.config" || { echo ETA_HOME_MIGRATION=FAILED_OPENCODE; exit 1; }
+            merge_dir "${'$'}data/opencode/data" "${'$'}stage/.local/share" || { echo ETA_HOME_MIGRATION=FAILED_OPENCODE; exit 1; }
+            merge_dir "${'$'}data/opencode/cache" "${'$'}stage/.cache" || { echo ETA_HOME_MIGRATION=FAILED_OPENCODE; exit 1; }
+            merge_dir "${'$'}data/opencode/state" "${'$'}stage/.local/state" || { echo ETA_HOME_MIGRATION=FAILED_OPENCODE; exit 1; }
+            merge_dir "${'$'}data/magpie/config" "${'$'}stage/.config" || { echo ETA_HOME_MIGRATION=FAILED_MAGPIE; exit 1; }
+            merge_dir "${'$'}data/magpie/data" "${'$'}stage/.local/share" || { echo ETA_HOME_MIGRATION=FAILED_MAGPIE; exit 1; }
+            merge_dir "${'$'}data/magpie/cache" "${'$'}stage/.cache" || { echo ETA_HOME_MIGRATION=FAILED_MAGPIE; exit 1; }
+            merge_dir "${'$'}data/magpie/state" "${'$'}stage/.local/state" || { echo ETA_HOME_MIGRATION=FAILED_MAGPIE; exit 1; }
+            merge_dir "${'$'}data/eta/cookies" "${'$'}stage/.eta/cookies" || { echo ETA_HOME_MIGRATION=FAILED_COOKIES; exit 1; }
+            chmod 700 "${'$'}stage" || true
+            chmod 1777 "${'$'}tmp" || true
+            rm -rf "${'$'}home" || { echo ETA_HOME_MIGRATION=FAILED_REPLACE; exit 1; }
+            mv "${'$'}stage" "${'$'}home" || { echo ETA_HOME_MIGRATION=FAILED_REPLACE; exit 1; }
+            echo ETA_HOME_MIGRATION=COPIED
+            """.trimIndent(),
+        )
+        return builder.toString()
+    }
+
     /**
      * 新布局启动失败时回到 legacy：只删除版本标记，不删除 v2 目录和旧布局，
      * 下一次进程启动仍可重试；本次进程内不再自动迁移，避免反复卡住 dsh/magpie。
@@ -385,6 +558,7 @@ internal object EtaLayoutMigration {
     fun fallbackToLegacy(context: Context, reason: String): Boolean {
         val filesDir = context.applicationContext.filesDir
         fallbackThisProcess = true
+        // 保留 home 标记：home 数据已经是统一数据，回退时只用 legacy 启动，不能丢 home 写入。
         val markers = listOf(
             EtaLayout.versionFile(filesDir),
             EtaLayout.toolLayoutVersionFile(filesDir),
