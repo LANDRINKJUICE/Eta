@@ -277,11 +277,12 @@ internal class AlpineEnvironmentInstaller(
     private suspend fun installCommonTools(rootfs: File): Boolean {
         val packages = AGENT_PACKAGES.joinToString(" ")
         val command = """
-            mkdir -p /usr/local/bin
-            printf '%s\n' '#!/bin/sh' > /usr/local/bin/eta-apk
-            printf %s ${shellQuote(apkMirrorScriptBody())} >> /usr/local/bin/eta-apk
-            chmod 0755 /usr/local/bin/eta-apk
-            /usr/local/bin/eta-apk install $packages || exit 70
+            mkdir -p /opt/eta/bin /usr/local/bin
+            printf '%s\n' '#!/bin/sh' > /opt/eta/bin/eta-apk
+            printf %s ${shellQuote(apkMirrorScriptBody())} >> /opt/eta/bin/eta-apk
+            chmod 0755 /opt/eta/bin/eta-apk
+            ln -sf /opt/eta/bin/eta-apk /usr/local/bin/eta-apk
+            /opt/eta/bin/eta-apk install $packages || exit 70
             cat > /${AlpineEnvironmentPaths.COMMON_TOOLS_MARKER} <<'ETA_TOOLSET_EOF'
             alpine=$ALPINE_VERSION
             toolset=${AlpineEnvironmentPaths.TOOLSET_REVISION}

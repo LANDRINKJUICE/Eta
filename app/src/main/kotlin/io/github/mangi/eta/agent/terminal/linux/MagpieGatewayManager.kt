@@ -295,6 +295,8 @@ internal class MagpieGatewayManager(
             "/root/.cache/magpie",
             "/root/.local/state/magpie",
             "/${LinuxPackageProfiles.MAGPIE.markerName}",
+            // 就绪标记的镜像副本（/workspace 是 Linux 视图）。
+            "/workspace/eta/manifests/${distribution.wireName}/${LinuxPackageProfiles.MAGPIE.markerName}",
         )
         val command = "rm -rf " + paths.joinToString(" ") { shellQuote(it) }
         val result = InstallerShellRunner.run(

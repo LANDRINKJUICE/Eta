@@ -451,6 +451,8 @@ internal class OpenCodeRuntimeManager(
             // 它把 os.tmpdir()/opencode 当临时根；里面是运行时 socket 与临时文件。
             "/tmp/opencode",
             "/${LinuxPackageProfiles.OPENCODE.markerName}",
+            // 就绪标记的镜像副本（/workspace 是 Linux 视图）。
+            "/workspace/eta/manifests/${distribution.wireName}/${LinuxPackageProfiles.OPENCODE.markerName}",
         )
         // `/tmp/opencode-pty-<n>` 按实例编号命名，写不死，单独用前缀清。
         val command = "rm -rf " + paths.joinToString(" ") { shellQuote(it) } +

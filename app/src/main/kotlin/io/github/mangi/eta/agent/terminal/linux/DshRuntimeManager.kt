@@ -409,6 +409,8 @@ internal class DshRuntimeManager(
             // npm 给全局目录写的锁文件；包都删了还留着它，外部工具会以为全局安装树完整。
             "/usr/local/lib/node_modules/.package-lock.json",
             "/${LinuxPackageProfiles.DSH.markerName}",
+            // 就绪标记的镜像副本（/workspace 是 Linux 视图）。
+            "/workspace/eta/manifests/${distribution.wireName}/${LinuxPackageProfiles.DSH.markerName}",
         )
         // 读插件名要在删 .dsh 之前：删完就没人知道装过什么了。
         val profileManifest = "${dshHomePath()}/profiles/web/package.json"

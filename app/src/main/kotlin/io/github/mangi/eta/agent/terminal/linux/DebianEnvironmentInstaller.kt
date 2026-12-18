@@ -263,10 +263,11 @@ internal class DebianEnvironmentInstaller(
         val packages = AGENT_PACKAGES.joinToString(" ")
         val command = """
             export DEBIAN_FRONTEND=noninteractive
-            mkdir -p /usr/local/bin
-            printf '%s\n' ${aptMirrorScriptLines()} > /usr/local/bin/eta-apt || exit 70
-            chmod 0755 /usr/local/bin/eta-apt || exit 70
-            /usr/local/bin/eta-apt install $packages || exit ${'$'}?
+            mkdir -p /opt/eta/bin /usr/local/bin
+            printf '%s\n' ${aptMirrorScriptLines()} > /opt/eta/bin/eta-apt || exit 70
+            chmod 0755 /opt/eta/bin/eta-apt || exit 70
+            ln -sf /opt/eta/bin/eta-apt /usr/local/bin/eta-apt
+            /opt/eta/bin/eta-apt install $packages || exit ${'$'}?
             if command -v fdfind >/dev/null 2>&1; then ln -sf /usr/bin/fdfind /usr/local/bin/fd; fi
             cat > /${COMMON_TOOLS_MARKER} <<'ETA_TOOLSET_EOF'
             debian=$DEBIAN_VERSION

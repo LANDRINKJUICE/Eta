@@ -314,6 +314,8 @@ internal class ShellProcessSupervisor(
         val workspace = shellQuote(TerminalRuntime.workspace("root"))
         val distribution = LinuxEnvironmentPaths.distributionOf(rootfsPath)
         val toolRootHost = distribution?.let { TerminalRuntime.toolDistroRoot(it) }
+        // 首装还没有任何工具时工具根目录不存在，bind 源会失败（exit 125）——先建出来。
+        if (toolRootHost != null) java.io.File(toolRootHost).mkdirs()
         val homeHost = TerminalRuntime.homeHostPath
         val loginPrefix = if (toolRootHost != null) "export PATH=/opt/eta/bin:\$PATH; " else ""
         val pathValue = if (toolRootHost != null) {

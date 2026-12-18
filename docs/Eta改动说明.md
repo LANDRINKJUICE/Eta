@@ -2598,3 +2598,19 @@ android am start -n com.android.settings/.Settings
 
 内部是 `chroot /proc/1/root /system/bin/sh -c "$*"`（`/proc/1/root` 是 Android 的根）。
 新增 `EtaAndroidBridge.ensure(filesDir)`，由 `TerminalRuntime.initialize` 调用；文件不存在或内容变了才重写。
+
+## 2026-12-19：新装路径补齐（卸载核验发现的问题）
+
+只做代码核对，没有真卸载。发现两处新装会出问题的地方，已修：
+
+1. **环境安装器把包管理器 helper 写错位置**：`DebianEnvironmentInstaller` / `AlpineEnvironmentInstaller`
+   的 `installCommonTools` 只把 `eta-apt` / `eta-apk` 写进 rootfs 的 `/usr/local/bin`，而
+   `LinuxPackageProfiles`、`LinuxApkAnalysisInstaller` 调的是 `/opt/eta/bin/eta-apt|eta-apk`。
+   本机有这份是因为迁移脚本拷过；新装设备没有 → profile 安装直接 127。
+   改成写 `/opt/eta/bin/eta-apt|eta-apk`（`mkdir -p /opt/eta/bin`），并在 `/usr/local/bin` 留同名软链。
+2. **首次起 Linux shell 时工具根目录可能还不存在**：`buildLinuxPayload` 对 `/opt/eta` 做 bind，
+   源目录缺失会 exit 125。改为在 `buildLinuxPayload` 里先 `mkdirs()` 工具根。
+3. **卸载路径清单补上 manifests 镜像副本**：`/workspace/eta/manifests/<distro>/<profile marker>`。
+
+卸载清单本身已对齐新布局（三个工具都是 `/opt/eta/...` 程序 + `/root/...` 数据 + rootfs marker），
+旧的 `/usr/local/...`、`/workspace/eta/data/...` 条目留着无害。
