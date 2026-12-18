@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
 internal object EtaLayoutMigration {
     private const val MIGRATION_TIMEOUT_MILLIS = 120_000L
     private const val TOOL_MIGRATION_TIMEOUT_MILLIS = 180_000L
-    private const val HOME_MIGRATION_TIMEOUT_MILLIS = 300_000L
+    private const val HOME_MIGRATION_TIMEOUT_MILLIS = 600_000L
     private const val RESULT_PREFIX = "ETA_MIGRATION="
     private const val TOOL_RESULT_PREFIX = "ETA_TOOL_MIGRATION="
     private const val HOME_RESULT_PREFIX = "ETA_HOME_MIGRATION="
@@ -507,27 +507,23 @@ internal object EtaLayoutMigration {
               exit 1
             }
             copy_one() {
-              eta_src=${'$'}1
-              eta_dst=${'$'}2
+              local eta_src=${'$'}1
+              local eta_dst=${'$'}2
               if [ -e "${'$'}eta_dst" ] || [ -L "${'$'}eta_dst" ]; then
-                if [ -f "${'$'}eta_src" ] && [ -f "${'$'}eta_dst" ]; then
-                  eta_s=${'$'}(stat -L -c '%d:%i' "${'$'}eta_src" 2>/dev/null || true)
-                  eta_d=${'$'}(stat -L -c '%d:%i' "${'$'}eta_dst" 2>/dev/null || true)
-                  if [ -n "${'$'}eta_s" ] && [ "${'$'}eta_s" = "${'$'}eta_d" ]; then return 0; fi
-                fi
+                if [ "${'$'}eta_src" -ef "${'$'}eta_dst" ] 2>/dev/null; then return 0; fi
                 rm -rf "${'$'}eta_dst" || return 1
               fi
-              mkdir -p "${'$'}(dirname "${'$'}eta_dst")" || return 1
               cp -al "${'$'}eta_src" "${'$'}eta_dst" 2>/dev/null || cp -a "${'$'}eta_src" "${'$'}eta_dst" || return 1
             }
             merge_dir() {
-              eta_src=${'$'}1
-              eta_dst=${'$'}2
+              local eta_src=${'$'}1
+              local eta_dst=${'$'}2
+              local eta_entry eta_name
               [ -d "${'$'}eta_src" ] || return 0
               mkdir -p "${'$'}eta_dst" || return 1
               for eta_entry in "${'$'}eta_src"/.[!.]* "${'$'}eta_src"/..?* "${'$'}eta_src"/*; do
                 [ -e "${'$'}eta_entry" ] || [ -L "${'$'}eta_entry" ] || continue
-                eta_name=${'$'}(basename "${'$'}eta_entry")
+                eta_name=${'$'}{eta_entry##*/}
                 if [ -d "${'$'}eta_entry" ] && [ ! -L "${'$'}eta_entry" ]; then
                   merge_dir "${'$'}eta_entry" "${'$'}eta_dst/${'$'}eta_name" || return 1
                 else

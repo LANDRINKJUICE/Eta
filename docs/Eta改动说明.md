@@ -2509,3 +2509,21 @@ data/magpie 分工具目录 + 多条旧路径 bind”是过渡实现，将改为
 - 保留 legacy 回退；升级只认版本标记，不重复迁移；回退时保留 home 标记与 home 数据。
 
 实现现状：Phase 1/2/3 工具根迁移已验证；统一 home、tmp 绑定、默认 Linux 与 `/android` 已实现（待 CI/真机验证）。
+
+## 2026-12-18：统一 home 迁移失败修复（Phase 3.5）
+
+安装统一 home 的构建后，真机上 `eta-home-layout.version` 两次迁移失败（`HOME:FAILED_DSH`），
+随后 magpie 启动失败，回退 legacy。根因与修复：
+
+- **函数变量互相覆盖**：`homeMigrationScript` 的 `copy_one` / `merge_dir` 把参数直接赋给
+  全局的 `eta_src` / `eta_dst`。POSIX shell 函数没有局部作用域，`copy_one` 返回后调用方循环里的
+  `eta_dst` 已经变成刚复制的文件路径，同目录下一个条目就把文件当目录 `mkdir -p`，报
+  `File exists`。两个函数补 `local`（Android mksh 支持），递归调用同理。
+- **合并过慢**：原实现每个文件都起两次 `stat`、一次 `basename`，再 `mkdir -p` 父目录。
+  数据量到 4 万文件级要跑十分钟以上，必然超过迁移超时。改为 `[ "$src" -ef "$dst" ]`
+  （mksh 内建）判断同一 inode、用参数展开取文件名、去掉逐文件 `mkdir -p`
+  （父目录已由 `merge_dir` 建好）。同一份数据实测：rootfs 硬链接 57s、dsh 合并 33s、
+  xdg 合并 30s、其余 18s，合计约 2 分 20 秒。
+- **超时**：`HOME_MIGRATION_TIMEOUT_MILLIS` 300s → 600s，给 chown 和慢盘留余量。
+- **提醒**：回退只删工作区/工具根标记，重试会用 legacy 覆盖 v2 工作区；回退期间如果 v2
+  工作区在 v2 生效期内被改过（这次就是），重试前要确认两边一致，否则会丢 v2 侧的新内容。
