@@ -63,7 +63,7 @@ internal object AgentTerminalToolCatalog {
     }
 
     private fun executionProperties(): JSONObject = JSONObject()
-        .put("environment", text("执行环境（默认 linux）：Git、写代码、运行 Python/Node 脚本、jq/rg/curl、包管理与 APK 分析默认在 Linux 执行；只有操作 Android 系统/应用/设备状态时才显式传 android。工作区、/android 与共享目录在两端映射同一物理文件夹。")
+        .put("environment", text("执行环境（已安装 Linux 时默认 linux，未安装时默认 android）：Git、写代码、运行 Python/Node 脚本、jq/rg/curl、包管理与 APK 分析默认在 Linux 执行；只有操作 Android 系统/应用/设备状态时才显式传 android。工作区、/android 与共享目录在两端映射同一物理文件夹。")
             .put("enum", JSONArray(listOf("android", "linux"))))
         .put("identity", text("可选的宿主执行身份；Android 已确认 Root 授权时默认 root，否则 user。已授权时无需先尝试 user 或重复检测；显式 user 使用 Eta App UID。Linux 内模拟 root 不提供 Android 特权。")
             .put("enum", JSONArray(listOf("user", "root"))))

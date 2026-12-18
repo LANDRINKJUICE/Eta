@@ -2578,3 +2578,10 @@ data/magpie 分工具目录 + 多条旧路径 bind”是过渡实现，将改为
 shell 继承 App 的 namespace。改法：`ShellProcessSupervisor` 起 Android root shell 时用
 `nsenter -t 1 -m` 进 init 的 mount namespace 再执行（没有 nsenter 时原样执行），root 的文件工具、
 终端、后台任务一并生效。
+
+## 2026-12-19：口径对齐（默认环境、工作区宿主观、老路径）
+
+- 提示词与工具描述里的「默认 linux」「/workspace 的 Android 宿主目录」「chroot 下含 /data/local/tmp」按新布局改写：
+  已安装 Linux 时默认 linux、未安装时默认 android；工作区宿主目录是 App 私有 `linux/workspace`。
+- `TerminalExecutionContext.description` 在 Linux 未安装时改为说明「默认 android」。
+- 共享文件夹禁止源列表去掉旧 `/data/local/tmp/eta`（迁移后不再是工作区）。

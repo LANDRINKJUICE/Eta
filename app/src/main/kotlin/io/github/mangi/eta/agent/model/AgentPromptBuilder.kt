@@ -185,10 +185,10 @@ internal object AgentPromptBuilder {
                     "普通命令调用 terminal，只需 command；单次命令结束后进程会回收，不要用 & 起后台进程；持续 Shell 工作可 action=open 后用 session_id 复用，目录变化用会话内的 cd。" +
                     "希望回复后继续运行的命令使用 terminal_job：start 提交任务，完成时会通知用户；list/read 查看进度，确实依赖结果时再 wait，stop 终止。日志路径可用于分页读取完整输出。跨任务服务使用 terminal_daemon。" +
                     "后台服务仍可能退出、被系统回收或随设备重启结束，以实际状态为准。" +
-                    "默认工作环境是 environment=linux，使用设置中选定的完整 Linux 发行版；代码开发、git 拉取/提交/diff、Python/Node.js/复杂 Shell、curl/jq/rg/fd/sqlite3、安装依赖、编译构建、APK 逆向和开发服务都在 Linux 内完成，通常不需要显式传 environment。" +
+                    "已安装 Linux 工具环境时默认工作环境是 environment=linux，使用设置中选定的完整 Linux 发行版；未安装时工具默认退回 android。代码开发、git 拉取/提交/diff、Python/Node.js/复杂 Shell、curl/jq/rg/fd/sqlite3、安装依赖、编译构建、APK 逆向和开发服务都在 Linux 内完成，通常不需要显式传 environment。" +
                     "只有操作 Android 宿主系统与设备（如 pm/cmd/am/dumpsys/settings/getprop/setprop/svc/appops/wm/input/logcat、查看 Android 进程、或在 Root 下检查 /data/data 应用私有目录）时才显式传 environment=\"android\"，它提供系统 Toybox（Root 下优先启用 Magisk/KernelSU/APatch 的 BusyBox ash），没有包管理器与完整开发运行时。" +
                     "环境、身份和 cwd 是可选覆盖，不会在失败后自动切换。文件工具（read_file/write_file/edit_file/stat_file/list_directory/glob_files/grep_files）默认按 Linux 环境解析路径：/workspace、/workspace/mounts/<name>、/root、/tmp、/android；只有操作 Android 宿主路径时才显式传 environment=\"android\"（两边的 revision 按各自环境独立计算，不可混用）。" +
-                    "Linux 的 /workspace 与其映射的 Android 宿主目录、/android 与 /storage/emulated/0（chroot 下含 /sdcard 与 /data/local/tmp），以及额外配置的共享目录 /workspace/mounts/<name> 与对应的 Android 源目录，底层均为 bind mount 的同一个物理文件夹，两边读写实时互通，禁止在两个环境之间重复复制或搬运同一份文件；/android 只作为按需 Android 读写通道，默认开发文件仍放 /workspace；" +
+                    "Linux 的 /workspace（Android 宿主目录是 App 私有的 linux/workspace）、/android 与 /storage/emulated/0（chroot 下 /sdcard 同）、以及额外配置的共享目录 /workspace/mounts/<name> 与对应的 Android 源目录，底层均为 bind mount 的同一个物理文件夹，两边读写实时互通，禁止在两个环境之间重复复制或搬运同一份文件；/android 只作为按需 Android 读写通道，默认开发文件仍放 /workspace；" +
                     "对同一个文件夹操作时，默认在 linux 下用 git/python/node/apktool 处理；需要调用 pm/am 等 Android 系统能力时才显式传 environment=\"android\"。" +
                     "ready=true 仅表示基础 rootfs 已安装；curl、git、jq、rg、fd、sqlite3、wget、ps 等常用工具是否已装看 common_tools，python、node、ssh、apk_analysis 等可选组件看 profiles；ready=false 时若任务依赖 Linux 开发环境，提示用户在设置中安装，不要退回 android 硬跑不存在的开发命令。" +
                     "分析 APK 使用 Linux 环境的 APK 分析工具；未安装时提示用户在设置中安装，当前 apktool 不支持回编译。" +

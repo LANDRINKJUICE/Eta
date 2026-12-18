@@ -58,7 +58,11 @@ internal data class TerminalExecutionContext(
         if (environment.isLinux) linuxIdentity else if (rootAvailable) "root" else "user"
 
     fun description(rootAvailable: Boolean): String = buildString {
-        append("本次运行的命令和文件工具共用默认执行上下文：environment=linux（")
+        if (linuxReady) {
+            append("本次运行的命令和文件工具共用默认执行上下文：environment=linux（")
+        } else {
+            append("Linux 工具环境尚未安装（ready=false），不传 environment 时默认为 environment=android；Linux 环境参数：")
+        }
         append(linuxEnvironment.wireName)
         append("，backend=")
         append(linuxBackend.wireName)

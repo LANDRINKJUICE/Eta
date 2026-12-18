@@ -36,7 +36,6 @@ internal object SharedFolderMounts {
         "/vendor",
         "/apex",
         "/product",
-        "/data/local/tmp/eta",
     )
 
     enum class SourceError {

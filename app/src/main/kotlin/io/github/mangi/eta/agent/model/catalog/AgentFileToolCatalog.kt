@@ -47,7 +47,7 @@ internal object AgentFileToolCatalog {
 
     private fun properties(): JSONObject = JSONObject()
         .put("environment", JSONObject().put("type", "string").put("enum", JSONArray(listOf("android", "linux")))
-            .put("description", "文件路径所属环境（默认 linux）：/workspace、/workspace/mounts/<name>、/root、/tmp、/android 按 Linux 环境解释；操作 Android 宿主路径时才显式传 android。不能使用宿主 rootfs 路径代替 guest 路径。"))
+            .put("description", "文件路径所属环境（已安装 Linux 时默认 linux，未安装时默认 android）：/workspace、/workspace/mounts/<name>、/root、/tmp、/android 按 Linux 环境解释；操作 Android 宿主路径时才显式传 android。不能使用宿主 rootfs 路径代替 guest 路径。"))
         .put("identity", JSONObject().put("type", "string").put("enum", JSONArray(listOf("user", "root")))
             .put("description", "可选的宿主执行身份；Android 已确认 Root 授权时默认 root，否则 user，与终端一致。Linux 按所选后端解析，PRoot 使用 user，chroot 使用 root。"))
         .put("cwd", text("可选的工作目录；省略时与终端共用当前环境的默认工作区，实际路径见本次执行上下文。", 4096))
