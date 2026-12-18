@@ -2469,3 +2469,17 @@ Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen
   迁移超时到 120 秒、去掉不必要的递归 chmod，并增加 `eta-layout-migration.log` 记录迁移/回退结果。
 - **Phase 3 未开始**：工具程序/数据/manifests/staging 收进 `/opt/eta`；dsh 从 `/usr/local` 迁到
   `/opt/eta/tools/<distro>/dsh`；三个 manager、安装器、版本读取、卸载和进程清扫一起迁移。
+
+## 2026-12-18：Linux 工具根迁移（Phase 3，CI 绿，待真机验证）
+
+- 工具程序收进 `files/linux/workspace/eta/tools/<distro>`，Linux 下 bind 为 `/opt/eta`；
+  dsh / pnpm 使用 npm 全局前缀布局 `/opt/eta/lib/node_modules` 和 `/opt/eta/bin`。
+- 工具数据收进 `files/linux/workspace/eta/data`（Linux 侧 `/workspace/eta/data`）：
+  dsh 的 `DSH_HOME`、opencode/magpie 的 XDG 目录、旧 cookie 目录的副本。
+- 新增 `eta-tool-layout.version` 工具根版本标记，与工作区版本分开；迁移前检测 Eta 进程占用，
+  占用时返回 `IN_USE`；失败不写标记，旧工具路径继续可用；v2 启动失败会同时删除两个标记回退 legacy。
+- dsh/opencode/magpie 的启动、安装完成检查、卸载、进程扫尾和版本读取都按工具根/旧路径切换；
+  `ShellProcessSupervisor` 与 `ProotCommandBuilder` 在工具根就绪时 bind `/opt/eta` 并把 `/opt/eta/bin` 放到 PATH 最前。
+- 安装器（Pinned 工具、dsh/pnpm、APK 分析）和 package helper 写入工具根；旧 rootfs 路径保留作回退。
+- 当前缺口（记入交接记录）：manifests 只复制不参与就绪读取；卸载尚未清理旧 rootfs 副本；
+  cookie 写入路径未切换；dsh 插件 XDG/缓存与 pnpm store 未迁移；Phase 4/5 未开始。
