@@ -52,7 +52,10 @@ internal object ProotCommandBuilder {
         TerminalRuntime.containerTimeZone()?.let { args += "TZ=$it" }
         if (command != null) args += "NO_COLOR=1"
         args += "/bin/sh"
-        if (command != null) args += listOf("-lc", command)
+        if (command != null) {
+            val effectiveCommand = if (toolRootHost != null) "export PATH=/opt/eta/bin:\$PATH; $command" else command
+            args += listOf("-lc", effectiveCommand)
+        }
         return "[ -x ${shellQuote(proot)} ] && [ -x ${shellQuote(loader)} ] || { echo ETA_PROOT_UNAVAILABLE >&2; exit 127; }; " +
             "mkdir -p ${shellQuote(workspace)} ${shellQuote(tempDirectory.absolutePath)} || exit 125; " +
             "export PROOT_LOADER=${shellQuote(loader)} PROOT_TMP_DIR=${shellQuote(tempDirectory.absolutePath)}; " +

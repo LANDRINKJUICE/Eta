@@ -301,6 +301,8 @@ internal class ShellProcessSupervisor(
         val workspace = shellQuote(TerminalRuntime.workspace("root"))
         val distribution = LinuxEnvironmentPaths.distributionOf(rootfsPath)
         val toolRootHost = distribution?.let { TerminalRuntime.toolDistroRoot(it) }
+        val toolLayout = toolRootHost != null
+        val loginPrefix = if (toolLayout) "export PATH=/opt/eta/bin:\$PATH; " else ""
         val pathValue = if (toolRootHost != null) {
             "/opt/eta/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
         } else {
@@ -326,6 +328,7 @@ internal class ShellProcessSupervisor(
             eta_busybox=${'$'}2
             eta_mode=${'$'}3
             eta_payload=${'$'}4
+            eta_login_prefix=${shellQuote(loginPrefix)}
             eta_mount_required() {
               eta_source=${'$'}1
               eta_target=${'$'}2
@@ -353,19 +356,20 @@ internal class ShellProcessSupervisor(
             $toolMountBlock
         """.trimIndent()
         val innerScriptTail = """
+            eta_login_payload="${'$'}eta_login_prefix${'$'}eta_payload"
             if [ "${'$'}eta_mode" = command ]; then
               if [ -x "${'$'}eta_rootfs/usr/bin/env" ]; then
                 exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /usr/bin/env -i \
                   HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType NO_COLOR=1 \
                   ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
                   PATH=$pathValue \
-                  /bin/sh -lc "${'$'}eta_payload"
+                  /bin/sh -lc "${'$'}eta_login_payload"
               fi
               exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /bin/busybox env -i \
                 HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType NO_COLOR=1 \
                 ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
                 PATH=$pathValue \
-                /bin/sh -lc "${'$'}eta_payload"
+                /bin/sh -lc "${'$'}eta_login_payload"
             fi
             if [ -x "${'$'}eta_rootfs/usr/bin/env" ]; then
               exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /usr/bin/env -i \

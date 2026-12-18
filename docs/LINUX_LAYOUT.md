@@ -68,6 +68,9 @@ Phase 3 新增 `eta-tool-layout.version`，与工作区版本分开提交：
 - cookie 在工具根就绪时写入 `/workspace/eta/data/eta/cookies`（Linux 同一路径可见），同时继续写 legacy
   `/root/.eta/cookies` 以兼容现有提示词和回退；
 - OpenCode/Magpie 卸载在工具根就绪后，会通过 Android root shell 清理 rootfs 里的旧 `/opt/eta` 程序副本；
+- 命令模式 shell 用 `/bin/sh -lc` 会读 `/etc/profile`，profile 会重置 PATH；因此在 profile 之后追加
+  `export PATH=/opt/eta/bin:$PATH`，确保 agent 命令、安装器和 dsh daemon 也优先命中新工具入口。
+  交互 session 模式本来就是非 login shell，PATH 直接使用工具根。
 - `/opt/eta` 仅在 `eta-tool-layout.version` 就绪后 bind；未迁移时仍是 rootfs 里的旧 `/opt/eta`。
 
 ## 3. 迁移策略
