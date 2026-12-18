@@ -2453,3 +2453,19 @@ Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen
 **文档保留**：`docs/界面文案规范.md`（文案与排版规范 + AAPT 三个坑）、
 `docs/UI重做方案.md`（调研与方向）。上一轮「预设界面重构」的变更段落仍留在本文件，
 但对应代码已回退——以本段为准。
+
+## 2026-12-18：Linux 布局统一（进行中）
+
+目标是把工作区、运行时和工具管理根收进 App 私有目录，详见 [`LINUX_LAYOUT.md`](LINUX_LAYOUT.md)。
+
+- **Phase 1**：新增 `EtaLayout`，统一定义 legacy/v2 宿主路径与 Linux 路径；`eta-layout.version` 控制是否切换。
+  工作区文件、终端、后台任务改用布局入口；未迁移时保持 legacy。
+- **Phase 2**：新增 `EtaLayoutMigration`。无 Eta 进程占用旧工作区时，把 legacy 工作区复制到
+  `filesDir/linux/workspace`，把 busybox/daemon 迁到 `filesDir/eta-runtime`，成功后才写版本标记。
+  dsh/opencode/magpie 启动前等待迁移；v2 下启动失败会删除标记并回退 legacy 重试。
+  旧 `/data/local/tmp/eta` 暂不删除。
+- **真机首验**：新包安装后工作区已复制，但版本标记未写入，dsh/magpie 以 legacy 启动。
+  旧实现的 root 命令上限为 30 秒，且迁移末尾还有递归 chmod；已放宽 root 命令上限到 180 秒、
+  迁移超时到 120 秒、去掉不必要的递归 chmod，并增加 `eta-layout-migration.log` 记录迁移/回退结果。
+- **Phase 3 未开始**：工具程序/数据/manifests/staging 收进 `/opt/eta`；dsh 从 `/usr/local` 迁到
+  `/opt/eta/tools/<distro>/dsh`；三个 manager、安装器、版本读取、卸载和进程清扫一起迁移。
