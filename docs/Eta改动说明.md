@@ -2556,3 +2556,16 @@ data/magpie 分工具目录 + 多条旧路径 bind”是过渡实现，将改为
 - cookie 导出只剩统一 home 一处目录；共享文件夹去掉对旧 Android 挂载目录的 rmdir；无人用的 Android cwd 常量删除。
 - `cleanupTmp` 挪到 `EtaTmpCleanup`；App 启动改为 `ensureDirectories()` + tmp 清理。
 - 测试：`EtaLayoutTest` 改路径与建目录断言；`LinuxApkAnalysisInstallerTest` 改单参数。
+
+## 2026-12-19：停止扫尾重写（/proc 扫描太慢导致停止失败）
+
+用户反馈迁移后打开/关闭变慢、停止经常失败。查到的直接原因：三个 manager 的停止扫尾对 `/proc` 做 4 遍全量扫描，
+每个 pid 起 `tr`/`sed` 子进程读 cmdline/environ —— 设备上约 950 个进程，实测一遍 30 秒级，而每步预算只有 15 秒，
+超时后 `clean=false` → 显示"停止失败"。而且按命令行第一个参数匹配会漏掉 `magpie-bun` 等子进程。
+
+- 新增 `LinuxProcessSweep`：用 `grep -a -l -e ... /proc/[0-9]*/environ`（一次扫完）找带本 rootfs 环境变量的进程
+  （子进程继承该变量，因此 `magpie-bun`、插件宿主、opencode 子进程都会被一起收）；
+  命令行仅作兜底，命中后再按 `/proc/<pid>/root` 的 dev:inode 过滤（不误杀另一个发行版）。
+- Dsh / Magpie / OpenCode 三个 `stopLocked()` 的 tagSweep/pathSweep/keySweep 四段全部换成
+  `LinuxProcessSweep.killScript` + `checkScript`，一遍扫描、一遍回读。
+- 「停止」即停干净该工具的一切：主进程、插件宿主、子进程都按环境变量归属一次性收掉。

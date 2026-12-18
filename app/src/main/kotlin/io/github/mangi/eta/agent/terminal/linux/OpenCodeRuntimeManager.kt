@@ -376,96 +376,27 @@ internal class OpenCodeRuntimeManager(
                 "OpenCode action=stop outcome=${if (ok) "succeeded" else "skipped"} id=${status.task.id}",
             )
         }
-        // 收集所有可能的实例标记：本进程内存里的 + 每条记录命令行里的。
-        val tags = buildList {
-            instanceTag?.let { add(it) }
-            for (status in tasks) taskTag(status.task)?.let { add(it) }
-        }.distinct()
-        val tagList = tags.joinToString(" ") { shellQuote(it) }
-        // supervisor 按进程组回收；再按标记与启动路径扫一遍 /proc，补掉脱离组漏网的进程。
-        //
-        // 标记只在「我们拉起过」时存在；路径匹配保证用户自己在终端里起的实例也能被停掉，
-        // 所以即便没有任何标记也要跑这一遍。只认命令行第一个参数，避免命中扫尾脚本自己。
-        val tagSweep = if (tags.isEmpty()) {
-            ""
-        } else {
-            """
-            for tag in $tagList; do
-              for p in /proc/[0-9]*; do
-                [ -r "${'$'}p/environ" ] || continue
-                if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "ETA_OPENCODE_INSTANCE=${'$'}tag"; then
-                  pid=${'$'}{p#/proc/}
-                  [ "${'$'}pid" = "${'$'}${'$'}" ] || kill -9 "${'$'}pid" 2>/dev/null
-                fi
-              done
-            done
-            """.trimIndent()
-        }
-        // 按可执行位置补收时还要认「进程根是不是本 rootfs」：两个发行版的容器内路径
-        // 完全相同，少了这一步会把另一个发行版里正在跑的实例一起打死。
-        // stat 拿不到（PRoot 下 /proc/pid/root 不可读）就整体跳过，宁可不杀也不误杀。
-        val pathSweep = """
-            self_root=${'$'}(stat -L -c '%d:%i' / 2>/dev/null || true)
-            for p in /proc/[0-9]*; do
-              [ -n "${'$'}self_root" ] || break
-              [ -r "${'$'}p/cmdline" ] || continue
-              first=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 1p)
-              case "${'$'}first" in
-                /usr/local/bin/opencode|/opt/eta/bin/opencode|$PROGRAM_ROOT/*/opencode|/root/.cache/opencode/bin/*|/workspace/eta/data/opencode/cache/opencode/bin/*|opencode)
-                  pid=${'$'}{p#/proc/}
-                  [ "${'$'}pid" = "${'$'}${'$'}" ] && continue
-                  [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
-                  kill -9 "${'$'}pid" 2>/dev/null
-                  ;;
-              esac
-            done
-        """.trimIndent()
-        val sweep = tagSweep + "\n" + pathSweep
+        val sweepEnv = listOf("ETA_OPENCODE_ROOTFS=${rootfsPath()}")
+        val sweepTokens = listOf(
+            "/opt/eta/bin/opencode",
+            "/usr/local/bin/opencode",
+            "$PROGRAM_ROOT/",
+            "/root/.cache/opencode/bin",
+            "/workspace/eta/data/opencode/cache/opencode/bin",
+        )
         val sweepResult = InstallerShellRunner.run(
-            command = sweep,
+            command = LinuxProcessSweep.killScript(sweepEnv, sweepTokens),
             timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
         // 同样条件再跑一遍，只打印剩余 pid；输出为空才算停干净。
-        val tagCheck = if (tags.isEmpty()) {
-            ""
-        } else {
-            """
-            for tag in $tagList; do
-              for p in /proc/[0-9]*; do
-                [ -r "${'$'}p/environ" ] || continue
-                if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "ETA_OPENCODE_INSTANCE=${'$'}tag"; then
-                  echo "ETA_OPENCODE_LEFT:${'$'}{p#/proc/}"
-                fi
-              done
-            done
-            """.trimIndent()
-        }
-        val pathCheck = """
-            self_root=${'$'}(stat -L -c '%d:%i' / 2>/dev/null || true)
-            for p in /proc/[0-9]*; do
-              [ -n "${'$'}self_root" ] || break
-              [ -r "${'$'}p/cmdline" ] || continue
-              first=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 1p)
-              case "${'$'}first" in
-                /usr/local/bin/opencode|/opt/eta/bin/opencode|$PROGRAM_ROOT/*/opencode|/root/.cache/opencode/bin/*|/workspace/eta/data/opencode/cache/opencode/bin/*|opencode)
-                  [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
-                  echo "ETA_OPENCODE_LEFT:${'$'}{p#/proc/}"
-                  ;;
-              esac
-            done
-        """.trimIndent()
-        val check = tagCheck + "\n" + pathCheck
         val verify = InstallerShellRunner.run(
-            command = check,
+            command = LinuxProcessSweep.checkScript(sweepEnv, sweepTokens, LEFT_PREFIX),
             timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
-        // 输出里可能混入 shell 提示或警告，只认纯数字行，避免把已停干净误判成有残留。
-        // 只认带前缀的行：登录 shell 的 /etc/profile 可能往 stdout 打裸数字，
-        // 按「整行是数字」判断会把已停干净误判成有残留。
         val leftoverPids = verify.output.lineSequence()
             .map { it.trim() }
             .filter { it.startsWith(LEFT_PREFIX) }
@@ -479,7 +410,7 @@ internal class OpenCodeRuntimeManager(
         // 扫尾与回读的退出码必须进日志：否则「扫尾壳没起来」和「确实有残留」长得一样。
         AndroidAgentLogger.info(
             "OpenCode action=stop-sweep outcome=${if (clean) "succeeded" else "failed"} " +
-                "tags=${tags.size} sweepExit=${sweepResult.exitCode} verifyExit=${verify.exitCode} " +
+                "sweepExit=${sweepResult.exitCode} verifyExit=${verify.exitCode} " +
                 "leftover=${leftoverPids.size}",
         )
         clean

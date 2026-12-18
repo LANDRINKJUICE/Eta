@@ -233,92 +233,27 @@ internal class MagpieGatewayManager(
                 "Magpie action=stop outcome=${if (ok) "succeeded" else "skipped"} id=${status.task.id}",
             )
         }
-        // 密钥可能来自持久化存储，也可能来自旧记录的命令行；两者都算。
-        // 空值必须滤掉：`MAGPIE_WEB_KEY=` 会匹配到所有「有该变量但值为空」的进程。
-        val keys = buildList {
-            SettingsDataStore.magpiePanelKey()?.let { add(it) }
-            for (status in tasks) taskKey(status.task)?.let { add(it) }
-        }.filter { it.isNotBlank() }.distinct()
-        val keyList = keys.joinToString(" ") { shellQuote(it) }
-        val keySweep = if (keys.isEmpty()) {
-            ""
-        } else {
-            """
-            rootfs_path=${shellQuote(rootfsPath())}
-            for key in $keyList; do
-              for p in /proc/[0-9]*; do
-                [ -r "${'$'}p/environ" ] || continue
-                env=${'$'}(tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null)
-                printf '%s\n' "${'$'}env" | grep -qx "MAGPIE_WEB_KEY=${'$'}key" || continue
-                printf '%s\n' "${'$'}env" | grep -qx "ETA_MAGPIE_ROOTFS=${'$'}rootfs_path" || continue
-                pid=${'$'}{p#/proc/}
-                [ "${'$'}pid" = "${'$'}${'$'}" ] || kill -9 "${'$'}pid" 2>/dev/null
-              done
-            done
-            """.trimIndent()
-        }
-        // 只认命令行第一个参数：包装脚本被 exec 后 argv[0] 就是这两个位置之一，
-        // 而扫尾脚本自己的 argv[0] 是 /bin/sh，不会被误杀。
-        val pathSweep = """
-            self_root=${'$'}(stat -L -c '%d:%i' / 2>/dev/null || true)
-            for p in /proc/[0-9]*; do
-              [ -n "${'$'}self_root" ] || break
-              [ -r "${'$'}p/cmdline" ] || continue
-              first=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 1p)
-              case "${'$'}first" in
-                /usr/local/bin/magpie|/opt/eta/bin/magpie|/opt/eta/magpie|magpie)
-                  pid=${'$'}{p#/proc/}
-                  [ "${'$'}pid" = "${'$'}${'$'}" ] && continue
-                  [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
-                  kill -9 "${'$'}pid" 2>/dev/null
-                  ;;
-              esac
-            done
-        """.trimIndent()
+        val sweepEnv = listOf("ETA_MAGPIE_ROOTFS=${rootfsPath()}")
+        val sweepTokens = listOf(
+            "/opt/eta/magpie",
+            "/usr/local/bin/magpie",
+            "/magpie/runtimes/",
+            "/.config/magpie/plugins",
+            "/.cache/magpie/plugin-host",
+        )
         val sweepResult = InstallerShellRunner.run(
-            command = keySweep + "\n" + pathSweep,
+            command = LinuxProcessSweep.killScript(sweepEnv, sweepTokens),
             timeoutSeconds = STOP_SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
         // 同样条件再跑一遍，只打印剩余 pid；输出为空才算停干净。
-        val keyCheck = if (keys.isEmpty()) {
-            ""
-        } else {
-            """
-            rootfs_path=${shellQuote(rootfsPath())}
-            for key in $keyList; do
-              for p in /proc/[0-9]*; do
-                [ -r "${'$'}p/environ" ] || continue
-                env=${'$'}(tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null)
-                printf '%s\n' "${'$'}env" | grep -qx "MAGPIE_WEB_KEY=${'$'}key" || continue
-                printf '%s\n' "${'$'}env" | grep -qx "ETA_MAGPIE_ROOTFS=${'$'}rootfs_path" || continue
-                echo "ETA_MAGPIE_LEFT:${'$'}{p#/proc/}"
-              done
-            done
-            """.trimIndent()
-        }
-        val pathCheck = """
-            self_root=${'$'}(stat -L -c '%d:%i' / 2>/dev/null || true)
-            for p in /proc/[0-9]*; do
-              [ -n "${'$'}self_root" ] || break
-              [ -r "${'$'}p/cmdline" ] || continue
-              first=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 1p)
-              case "${'$'}first" in
-                /usr/local/bin/magpie|/opt/eta/bin/magpie|/opt/eta/magpie|magpie)
-                  [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
-                  echo "ETA_MAGPIE_LEFT:${'$'}{p#/proc/}"
-                  ;;
-              esac
-            done
-        """.trimIndent()
         val verify = InstallerShellRunner.run(
-            command = keyCheck + "\n" + pathCheck,
+            command = LinuxProcessSweep.checkScript(sweepEnv, sweepTokens, LEFT_PREFIX),
             timeoutSeconds = STOP_SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
-        // 只认带前缀的行：登录 shell 的 /etc/profile 可能往 stdout 打裸数字。
         val leftoverPids = verify.output.lineSequence()
             .map { it.trim() }
             .filter { it.startsWith(LEFT_PREFIX) }
@@ -328,7 +263,7 @@ internal class MagpieGatewayManager(
         // 只记数量，不把密钥写进日志；扫尾/回读的退出码要留下，否则分不清「没起来」和「有残留」。
         AndroidAgentLogger.info(
             "Magpie action=stop-sweep outcome=${if (clean) "succeeded" else "failed"} " +
-                "keys=${keys.size} sweepExit=${sweepResult.exitCode} verifyExit=${verify.exitCode} " +
+                "sweepExit=${sweepResult.exitCode} verifyExit=${verify.exitCode} " +
                 "leftover=${leftoverPids.size}",
         )
         clean

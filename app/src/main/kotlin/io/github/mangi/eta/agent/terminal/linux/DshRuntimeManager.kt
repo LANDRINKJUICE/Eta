@@ -327,93 +327,22 @@ internal class DshRuntimeManager(
                 "Dsh action=stop outcome=${if (ok) "succeeded" else "skipped"} id=${status.task.id}",
             )
         }
-        // 收集所有可能的实例标记：本进程内存里的 + 每条记录命令行里的。
-        val tags = buildList {
-            instanceTag?.let { add(it) }
-            for (status in tasks) taskTag(status.task)?.let { add(it) }
-        }.distinct()
-        val tagList = tags.joinToString(" ") { shellQuote(it) }
-        // supervisor 按进程组回收；再按标记与启动路径扫一遍 /proc，补掉脱离组的进程。
-        //
-        // 路径那一段要避开扫尾脚本自己：本脚本的命令行里就写着 /usr/local/bin/dsh，
-        // 所以脚本正文里带一个 ETA_DSH_SWEEP 记号，扫到带这个记号的行就跳过。
-        val tagSweep = if (tags.isEmpty()) {
-            ""
-        } else {
-            """
-            for tag in $tagList; do
-              for p in /proc/[0-9]*; do
-                [ -r "${'$'}p/environ" ] || continue
-                if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "ETA_DSH_INSTANCE=${'$'}tag"; then
-                  pid=${'$'}{p#/proc/}
-                  [ "${'$'}pid" = "${'$'}${'$'}" ] || kill -9 "${'$'}pid" 2>/dev/null
-                fi
-              done
-            done
-            """.trimIndent()
-        }
-        val pathSweep = """
-            self_root=${'$'}(stat -L -c '%d:%i' / 2>/dev/null || true)
-            for p in /proc/[0-9]*; do
-              [ -n "${'$'}self_root" ] || break
-              [ -r "${'$'}p/cmdline" ] || continue
-              cmd=${'$'}(tr '\0' ' ' < "${'$'}p/cmdline" 2>/dev/null)
-              case "${'$'}cmd" in *ETA_DSH_SWEEP*) continue ;; esac
-              second=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 2p)
-              case "${'$'}second" in
-                /usr/local/bin/dsh|/opt/eta/bin/dsh|/opt/eta/lib/node_modules/@deepseek-ai/dsh/*|*/@deepseek-ai/dsh/bin/*)
-                  pid=${'$'}{p#/proc/}
-                  [ "${'$'}pid" = "${'$'}${'$'}" ] && continue
-                  [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
-                  kill -9 "${'$'}pid" 2>/dev/null
-                  ;;
-              esac
-            done
-        """.trimIndent()
+        // supervisor 按进程组回收；再扫一遍 /proc 兜底（含继承环境的子进程）。
+        val sweepEnv = listOf("ETA_DSH_ROOTFS=${rootfsPath()}")
+        val sweepTokens = listOf("/opt/eta/bin/dsh", "/usr/local/bin/dsh", "@deepseek-ai/dsh")
         val sweepResult = InstallerShellRunner.run(
-            command = tagSweep + "\n" + pathSweep,
+            command = LinuxProcessSweep.killScript(sweepEnv, sweepTokens),
             timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
         // 同样条件再跑一遍，只打印剩余 pid；输出为空才算停干净。
-        val tagCheck = if (tags.isEmpty()) {
-            ""
-        } else {
-            """
-            for tag in $tagList; do
-              for p in /proc/[0-9]*; do
-                [ -r "${'$'}p/environ" ] || continue
-                if tr '\0' '\n' < "${'$'}p/environ" 2>/dev/null | grep -qx "ETA_DSH_INSTANCE=${'$'}tag"; then
-                  echo "ETA_DSH_LEFT:${'$'}{p#/proc/}"
-                fi
-              done
-            done
-            """.trimIndent()
-        }
-        val pathCheck = """
-            self_root=${'$'}(stat -L -c '%d:%i' / 2>/dev/null || true)
-            for p in /proc/[0-9]*; do
-              [ -n "${'$'}self_root" ] || break
-              [ -r "${'$'}p/cmdline" ] || continue
-              cmd=${'$'}(tr '\0' ' ' < "${'$'}p/cmdline" 2>/dev/null)
-              case "${'$'}cmd" in *ETA_DSH_SWEEP*) continue ;; esac
-              second=${'$'}(tr '\0' '\n' < "${'$'}p/cmdline" 2>/dev/null | sed -n 2p)
-              case "${'$'}second" in
-                /usr/local/bin/dsh|/opt/eta/bin/dsh|/opt/eta/lib/node_modules/@deepseek-ai/dsh/*|*/@deepseek-ai/dsh/bin/*)
-                  [ "${'$'}(stat -L -c '%d:%i' "${'$'}p/root" 2>/dev/null || true)" = "${'$'}self_root" ] || continue
-                  echo "ETA_DSH_LEFT:${'$'}{p#/proc/}"
-                  ;;
-              esac
-            done
-        """.trimIndent()
         val verify = InstallerShellRunner.run(
-            command = tagCheck + "\n" + pathCheck,
+            command = LinuxProcessSweep.checkScript(sweepEnv, sweepTokens, LEFT_PREFIX),
             timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
-        // 只认带前缀的行：登录 shell 的 /etc/profile 可能往 stdout 打裸数字。
         val leftoverPids = verify.output.lineSequence()
             .map { it.trim() }
             .filter { it.startsWith(LEFT_PREFIX) }
@@ -423,7 +352,7 @@ internal class DshRuntimeManager(
         if (clean) instanceTag = null
         AndroidAgentLogger.info(
             "Dsh action=stop-sweep outcome=${if (clean) "succeeded" else "failed"} " +
-                "tags=${tags.size} sweepExit=${sweepResult.exitCode} verifyExit=${verify.exitCode} " +
+                "sweepExit=${sweepResult.exitCode} verifyExit=${verify.exitCode} " +
                 "leftover=${leftoverPids.size}",
         )
         clean
