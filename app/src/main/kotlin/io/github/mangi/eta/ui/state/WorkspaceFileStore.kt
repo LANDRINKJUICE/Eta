@@ -10,7 +10,6 @@ import io.github.mangi.eta.agent.terminal.files.LocalFileToolBackend
 import io.github.mangi.eta.agent.terminal.files.ShellFileToolBackend
 import io.github.mangi.eta.agent.terminal.ShellProcessSupervisor
 import io.github.mangi.eta.agent.terminal.EtaLayout
-import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
 import io.github.mangi.eta.agent.terminal.runOneShotShell
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +26,6 @@ internal class WorkspaceFileStore(
     private val root: File get() = EtaLayout.workspaceHost(appContext.filesDir, EtaLayout.mode(appContext.filesDir)).canonicalFile
 
     suspend fun list(path: String): List<WorkspaceEntry> = withContext(Dispatchers.IO) {
-        EtaLayoutMigration.ensure(appContext)
         if (!root.mkdirs() && !root.isDirectory) throw java.io.IOException("WORKSPACE_DIRECTORY_UNAVAILABLE")
         val backend = backendFor(root)
         val directory = resolve(backend, path)
@@ -53,12 +51,10 @@ internal class WorkspaceFileStore(
     }
 
     suspend fun importFile(uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        EtaLayoutMigration.ensure(appContext)
         AgentFileReferenceGateway.importDocumentUri(appContext, uri) is AgentFileReferenceGateway.Resolution.Success
     }
 
     suspend fun exportFile(path: String, destination: Uri) = withContext(Dispatchers.IO) {
-        EtaLayoutMigration.ensure(appContext)
         val backend = backendFor(root)
         val source = resolve(backend, path)
         val stat = backend.stat(source)
