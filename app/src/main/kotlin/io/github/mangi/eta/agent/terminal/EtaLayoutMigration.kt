@@ -346,12 +346,12 @@ internal object EtaLayoutMigration {
             builder.appendLine("mkdir -p ${shellQuote("$manifestsPath/$distro")} || exit 1")
             builder.appendLine(
                 "for marker in ${shellQuote("$root/")}.eta-*-ready; do " +
-                    "[ -f "${'$'}marker" ] || continue; cp -a "${'$'}marker" ${shellQuote("$manifestsPath/$distro/")} || exit 1; done",
+                    "[ -f \"${'$'}marker\" ] || continue; cp -a \"${'$'}marker\" ${shellQuote("$manifestsPath/$distro/")} || exit 1; done",
             )
             builder.appendLine("mkdir -p ${shellQuote("$stagingPath/$distro")} || exit 1")
             builder.appendLine(
                 "for item in ${shellQuote("$root/opt/eta/")}*.installing; do " +
-                    "[ -e "${'$'}item" ] || continue; cp -a "${'$'}item" ${shellQuote("$stagingPath/$distro/")} || exit 1; done",
+                    "[ -e \"${'$'}item\" ] || continue; cp -a \"${'$'}item\" ${shellQuote("$stagingPath/$distro/")} || exit 1; done",
             )
         }
         builder.appendLine("chown -R $uid:$uid ${shellQuote(EtaLayout.etaRootHost(filesDir).absolutePath)} 2>/dev/null || true")
