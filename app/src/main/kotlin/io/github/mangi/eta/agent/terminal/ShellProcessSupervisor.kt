@@ -89,7 +89,7 @@ internal class ShellProcessSupervisor(
         }
         val process = runCatching {
             val builder = if (identity == "root") {
-                ProcessBuilder("su", "-c", launcher)
+                ProcessBuilder("su", "-c", androidRootLauncher(launcher, environment))
             } else {
                 ProcessBuilder("sh", "-c", launcher)
             }
@@ -258,6 +258,19 @@ internal class ShellProcessSupervisor(
      * 同步窗口尺寸，每次 SIGWINCH 都会多出一行空提示符。命中这些版本时改用系统 sh（与 su 默认 shell 一致），
      * 并把 BusyBox applet 链接追加到 PATH 末尾，系统命令仍然优先。
      */
+    /**
+     * Android 的 App 在自己 mount namespace 里，`/data/user/0` 只剩自己和 GMS（Android 11+ 隔离），
+     * `su` 出来的 shell 继承这个视图，看不到别的应用目录。root 身份先 `nsenter -t 1 -m`
+     * 进 init 的 mount namespace 再跑，和 /system/bin 下工具看到的一致。
+     */
+    private fun androidRootLauncher(launcher: String, environment: TerminalEnvironment): String =
+        if (environment != TerminalEnvironment.ANDROID) {
+            launcher
+        } else {
+            "if [ -x /system/bin/nsenter ]; then exec /system/bin/nsenter -t 1 -m -- /system/bin/sh -c " +
+                "${shellQuote(launcher)}; fi; exec /system/bin/sh -c ${shellQuote(launcher)}"
+        }
+
     internal fun buildAndroidPayload(identity: String, command: String?, interactivePty: Boolean = false): String {
         val shellArgument = command?.let { "-c ${shellQuote(it)}" }.orEmpty()
         if (identity != "root") {

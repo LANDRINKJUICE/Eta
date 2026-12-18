@@ -2569,3 +2569,12 @@ data/magpie 分工具目录 + 多条旧路径 bind”是过渡实现，将改为
 - Dsh / Magpie / OpenCode 三个 `stopLocked()` 的 tagSweep/pathSweep/keySweep 四段全部换成
   `LinuxProcessSweep.killScript` + `checkScript`，一遍扫描、一遍回读。
 - 「停止」即停干净该工具的一切：主进程、插件宿主、子进程都按环境变量归属一次性收掉。
+
+## 2026-12-19：Android root shell 进 init 的 mount namespace
+
+现象：Eta 的 Android 环境（root）里 `ls /data/user/0` 只看到 `io.github.mangi.eta` 和 GMS 两个目录，
+别的应用数据（如 `com.boxproxy.box`）看不到；agent 自己靠 `nsenter -t 1 -m` 才绕过去。
+根因：Android 11+ 给 App 单独的 mount namespace，`/data/user/0` 只露出自己和 GMS；`su -c` 出来的
+shell 继承 App 的 namespace。改法：`ShellProcessSupervisor` 起 Android root shell 时用
+`nsenter -t 1 -m` 进 init 的 mount namespace 再执行（没有 nsenter 时原样执行），root 的文件工具、
+终端、后台任务一并生效。
