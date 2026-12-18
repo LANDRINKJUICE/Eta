@@ -78,7 +78,8 @@ internal class DshRuntimeManager(
             "XDG_CONFIG_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/config"))} " +
                 "XDG_CACHE_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/cache"))} " +
                 "XDG_DATA_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/data"))} " +
-                "XDG_STATE_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/state"))} "
+                "XDG_STATE_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/state"))} " +
+                "NPM_CONFIG_USERCONFIG=${shellQuote(EtaLayout.linuxDataPath("dsh/npmrc"))} "
         } else {
             ""
         }

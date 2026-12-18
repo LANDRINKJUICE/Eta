@@ -325,6 +325,12 @@ internal object EtaLayoutMigration {
             )
             if (index == 0) {
                 val rootPrefix = root
+                builder.appendLine(
+                    "mkdir -p ${shellQuote("$dataPath/dsh/xdg/config")} ${shellQuote("$dataPath/dsh/xdg/cache")} " +
+                        "${shellQuote("$dataPath/dsh/xdg/data")} ${shellQuote("$dataPath/dsh/xdg/state")} " +
+                        "${shellQuote("$dataPath/dsh/npm")} ${shellQuote("$dataPath/dsh/bun")} " +
+                        "${shellQuote("$dataPath/eta/cookies")} || { echo ETA_TOOL_MIGRATION=FAILED_MKDIR_DATA; exit 1; }",
+                )
                 listOf(
                     "$rootPrefix/root/.dsh" to "$dataPath/dsh",
                     "$rootPrefix/root/.config" to "$dataPath/dsh/xdg/config",
@@ -340,12 +346,21 @@ internal object EtaLayoutMigration {
                     "$rootPrefix/root/.cache/magpie" to "$dataPath/magpie/cache/magpie",
                     "$rootPrefix/root/.local/state/magpie" to "$dataPath/magpie/state/magpie",
                     "$rootPrefix/root/.eta/cookies" to "$dataPath/eta/cookies",
+                    "$rootPrefix/root/.npm" to "$dataPath/dsh/npm",
+                    "$rootPrefix/root/.bun" to "$dataPath/dsh/bun",
                 ).forEach { (source, target) ->
                     builder.appendLine(
                         "copy_item ${shellQuote(source)} ${shellQuote(target)} || " +
                             "{ echo ETA_TOOL_MIGRATION=FAILED_DATA; exit 1; }",
                     )
                 }
+                builder.appendLine(
+                    "copy_file ${shellQuote("$rootPrefix/root/.npmrc")} ${shellQuote("$dataPath/dsh/npmrc")} || " +
+                        "{ echo ETA_TOOL_MIGRATION=FAILED_NPMRC; exit 1; }",
+                )
+                builder.appendLine(
+                    "[ -f ${shellQuote("$dataPath/dsh/npmrc")} ] || : > ${shellQuote("$dataPath/dsh/npmrc")}",
+                )
             }
             builder.appendLine("mkdir -p ${shellQuote("$manifestsPath/$distro")} || exit 1")
             builder.appendLine(

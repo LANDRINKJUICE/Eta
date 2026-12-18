@@ -313,6 +313,23 @@ internal class ShellProcessSupervisor(
         } else {
             ""
         }
+        val dataRoot = "${TerminalRuntime.workspace("root")}/eta/data"
+        val dataMountBlock = if (toolLayout) {
+            listOf(
+                "dsh" to "/root/.dsh",
+                "dsh/xdg/config" to "/root/.config",
+                "dsh/xdg/cache" to "/root/.cache",
+                "dsh/xdg/data" to "/root/.local/share",
+                "dsh/xdg/state" to "/root/.local/state",
+                "dsh/npm" to "/root/.npm",
+                "dsh/bun" to "/root/.bun",
+                "eta/cookies" to "/root/.eta/cookies",
+            ).joinToString("\n") { (relative, target) ->
+                "eta_mount_required ${shellQuote("$dataRoot/$relative")} \"${'$'}eta_rootfs$target\" bind"
+            }
+        } else {
+            ""
+        }
         val mode = if (command == null) "session" else "command"
         val payload = shellQuote(command.orEmpty())
         // 容器 /etc/localtime 是 UTC，不注入就会让日志时间戳比手机差几个小时。
@@ -354,6 +371,7 @@ internal class ShellProcessSupervisor(
             "${'$'}eta_busybox" mkdir -p $workspace || exit 125
             eta_mount_required $workspace "${'$'}eta_rootfs/workspace" bind
             $toolMountBlock
+            $dataMountBlock
         """.trimIndent()
         val innerScriptTail = """
             eta_login_payload="${'$'}eta_login_prefix${'$'}eta_payload"

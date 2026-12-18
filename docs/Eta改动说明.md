@@ -2487,6 +2487,10 @@ Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen
   程序副本；Linux 容器内 `/opt/eta` 已 bind 到新工具根，看不到这些副本。
 - dsh 的 XDG 四类目录与 pnpm store 复制到 `/workspace/eta/data/dsh/xdg/...`，启动时使用这些 XDG 基目录。
 - cookie 在工具根就绪时写入 `/workspace/eta/data/eta/cookies`，同时保留 legacy `/root/.eta/cookies` 副本。
+- `.npm` / `.bun` / `.npmrc` 也迁入 `/workspace/eta/data/dsh/{npm,bun,npmrc}`，dsh 设置
+  `NPM_CONFIG_USERCONFIG`。工具根就绪时旧 `/root/.dsh`、`.config`、`.cache`、`.local/share`、
+  `.local/state`、`.npm`、`.bun`、`.eta/cookies` 通过 bind 指向新数据，解决插件绕过 XDG 直接写
+  `/root/.cache` 的问题（实测 dsh-free-search 打开 `/root/.cache/dsh-free-search/research.db`）。
 - 命令模式 shell 的 `/bin/sh -lc` 会执行 `/etc/profile` 并重置 PATH；在 profile 之后追加
   `export PATH=/opt/eta/bin:$PATH`，覆盖 ShellProcessSupervisor 与 ProotCommandBuilder。
 - 当前缺口（记入交接记录）：manifests 读取切换与旧路径清理属 Phase 5。
