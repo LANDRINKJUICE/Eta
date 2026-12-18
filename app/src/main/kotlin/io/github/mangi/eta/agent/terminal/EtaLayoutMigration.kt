@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
  * 旧布局保持可用，dsh/opencode/magpie 仍能按 legacy 路径启动。
  */
 internal object EtaLayoutMigration {
-    private const val MIGRATION_TIMEOUT_MILLIS = 30_000L
+    private const val MIGRATION_TIMEOUT_MILLIS = 120_000L
     private const val RESULT_PREFIX = "ETA_MIGRATION="
 
     private val mutex = Mutex()
@@ -57,6 +57,7 @@ internal object EtaLayoutMigration {
             .lastOrNull { it.startsWith(RESULT_PREFIX) }
             ?.substringAfter(RESULT_PREFIX)
             .orEmpty()
+        writeMigrationLog(filesDir, result.exitCode, marker, result.errorCode, result.stderr)
         if (result.exitCode != 0 || marker.isEmpty()) {
             AndroidAgentLogger.warn(
                 "Eta layout migration failed: exit=${result.exitCode} marker=${marker.ifEmpty { "none" }} " +
@@ -104,8 +105,23 @@ internal object EtaLayoutMigration {
         fallbackThisProcess = true
         val marker = EtaLayout.versionFile(filesDir)
         val removed = !marker.exists() || marker.delete()
+        writeMigrationLog(filesDir, -1, "FALLBACK:$reason", "", "")
         AndroidAgentLogger.warn("Eta layout fallback to legacy: reason=$reason markerRemoved=$removed")
         return removed
+    }
+
+    private fun writeMigrationLog(
+        filesDir: File,
+        exitCode: Int,
+        marker: String,
+        errorCode: String,
+        stderr: String,
+    ) {
+        runCatching {
+            val line = "${System.currentTimeMillis()} exit=$exitCode marker=${marker.ifEmpty { "none" }} " +
+                "error=${errorCode.ifBlank { "none" }} stderr=${stderr.take(200).replace('\n', ' ')}\n"
+            File(filesDir, "eta-layout-migration.log").appendText(line)
+        }
     }
 
     private fun createFreshLayout(filesDir: File): Boolean {
@@ -260,7 +276,6 @@ internal object EtaLayoutMigration {
               }
             fi
             chown -R $uid:$uid "${'$'}workspace" "${'$'}runtime" 2>/dev/null || true
-            chmod -R u+rwX "${'$'}workspace" "${'$'}runtime" 2>/dev/null || true
             echo ETA_MIGRATION=COPIED
         """.trimIndent()
     }
