@@ -5,6 +5,9 @@ import android.text.format.Formatter
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +44,10 @@ import io.github.mangi.eta.agent.terminal.linux.LinuxPackageProfileInstaller
 import io.github.mangi.eta.agent.terminal.linux.LinuxEnvironmentPaths
 import io.github.mangi.eta.agent.terminal.linux.LinuxPackageProfiles
 import io.github.mangi.eta.agent.terminal.linux.LinuxToolVersions
+import io.github.mangi.eta.agent.terminal.EtaLayoutMigration
+import io.github.mangi.eta.agent.terminal.EtaLayoutMigrationState
+import io.github.mangi.eta.agent.terminal.EtaLayoutMigrationStateReader
+import io.github.mangi.eta.agent.terminal.EtaMigrationStep
 import io.github.mangi.eta.agent.terminal.linux.InstallerShellRunner
 import io.github.mangi.eta.agent.terminal.linux.MagpieGatewayManager
 import io.github.mangi.eta.agent.terminal.terminalEnvironment
@@ -62,6 +69,9 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.glass.GlassDialog
@@ -145,6 +155,12 @@ internal fun LinuxEnvironmentScreen(
     val capabilities = rememberDeviceCapabilities()
     val requestExecutionNotifications = rememberExecutionNotificationRequest()
     val coroutineScope = rememberCoroutineScope()
+    var layoutState by remember { mutableStateOf<EtaLayoutMigrationState?>(null) }
+    var layoutBusy by remember { mutableStateOf(false) }
+    var layoutMessage by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        layoutState = withContext(Dispatchers.IO) { EtaLayoutMigrationStateReader.read(appContext.filesDir) }
+    }
     val selectionFlow = remember(appContext) {
         LinuxEnvironmentSettingsRepository.selectedFlow(appContext)
     }
@@ -403,6 +419,38 @@ internal fun LinuxEnvironmentScreen(
                     else if (selectedBaseReady) installTools() else installBase()
                 },
             )
+        }
+        item(key = "layout-migration-card") {
+            layoutState?.let { state ->
+                LinuxLayoutMigrationCard(
+                    state = state,
+                    busy = layoutBusy,
+                    message = layoutMessage,
+                    onRetry = {
+                        if (!layoutBusy) {
+                            coroutineScope.launch {
+                                layoutBusy = true
+                                layoutMessage = null
+                                val ok = EtaLayoutMigration.retry(appContext)
+                                val next = withContext(Dispatchers.IO) {
+                                    EtaLayoutMigrationStateReader.read(appContext.filesDir)
+                                }
+                                layoutState = next
+                                layoutBusy = false
+                                layoutMessage = when {
+                                    ok -> context.getString(R.string.linux_layout_migration_success)
+                                    next.lastResult.endsWith("IN_USE") ->
+                                        context.getString(R.string.linux_layout_migration_blocked)
+                                    else -> context.getString(
+                                        R.string.linux_layout_migration_failed,
+                                        next.lastResult,
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
+            }
         }
         item(key = "configuration-title") {
             SmallTitle(stringResource(R.string.linux_environment_configuration))
@@ -908,3 +956,72 @@ private fun ApkAnalysisInstallStage.displayName(context: Context): String = cont
         ApkAnalysisInstallStage.COMPLETE -> R.string.linux_apk_stage_complete
     },
 )
+
+/** 布局迁移状态：成没成、还差哪步、上次结果，以及一个「重试迁移」入口。 */
+@Composable
+private fun LinuxLayoutMigrationCard(
+    state: EtaLayoutMigrationState,
+    busy: Boolean,
+    message: String?,
+    onRetry: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 12.dp),
+        insideMargin = PaddingValues(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.linux_layout_migration_title),
+                style = MiuixTheme.textStyles.headline1,
+            )
+            if (state.done) {
+                Text(
+                    text = stringResource(R.string.linux_layout_migration_done),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            } else {
+                val step = when (state.pendingStep) {
+                    EtaMigrationStep.WORKSPACE -> stringResource(R.string.linux_layout_migration_step_workspace)
+                    EtaMigrationStep.TOOL_ROOT -> stringResource(R.string.linux_layout_migration_step_toolroot)
+                    else -> stringResource(R.string.linux_layout_migration_step_home)
+                }
+                Text(
+                    text = stringResource(R.string.linux_layout_migration_pending, step),
+                    style = MiuixTheme.textStyles.body2,
+                )
+                Text(
+                    text = stringResource(R.string.linux_layout_migration_hint),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                if (state.lastResult.isNotBlank()) {
+                    Text(
+                        text = stringResource(R.string.linux_layout_migration_last, state.lastResult),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+                message?.let {
+                    Text(
+                        text = it,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+                TextButton(
+                    text = stringResource(
+                        if (busy) R.string.linux_layout_migration_running
+                        else R.string.linux_layout_migration_retry,
+                    ),
+                    enabled = !busy,
+                    onClick = onRetry,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                )
+            }
+        }
+    }
+}

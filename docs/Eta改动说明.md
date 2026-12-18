@@ -2527,3 +2527,17 @@ data/magpie 分工具目录 + 多条旧路径 bind”是过渡实现，将改为
 - **超时**：`HOME_MIGRATION_TIMEOUT_MILLIS` 300s → 600s，给 chown 和慢盘留余量。
 - **提醒**：回退只删工作区/工具根标记，重试会用 legacy 覆盖 v2 工作区；回退期间如果 v2
   工作区在 v2 生效期内被改过（这次就是），重试前要确认两边一致，否则会丢 v2 侧的新内容。
+
+## 2026-12-18：迁移超时与启动卡死修复（Phase 3.5 收尾）
+
+真机装 489002f 后：工作区、工具根迁移成功；home 合并两次都跑到 300 秒被掐断，
+数据其实已合并完、版本标记没写——之后每次服务启动又会重跑迁移再卡 5 分钟。
+
+- `BoundedRootCommandExecutor.MAX_TIMEOUT_MS` 300s → 600s。调用侧设的 600s 会被这里的
+  `coerceIn(500, MAX_TIMEOUT_MS)` 截回 300s，等于没改；改超时要连上限一起看。
+- 完成判定不再只靠脚本返回值：合并脚本在 home 内容齐了之后先在 stage 里落 `.eta-home-ready`；
+  `ensureHomeLayout` 见到这个文件就只补写 `eta-home-layout.version`，不重跑合并。
+- 启动不再被迁移拖住：三个 ensure 改用 `tryLock`，迁移正在跑（或本进程里已经失败）时直接按当前可用布局启动；
+  home 迁移的失败记忆为 `homeAttemptFailed`，下次进程启动再试。界面上的「重试迁移」会清掉记忆重来。
+- Linux 环境页新增「布局迁移」卡片：成没成、差哪一步、最近一次 marker，未完成时给「重试迁移」按钮。
+- 新增 `EtaLayoutMigrationState` / `EtaLayoutMigrationStateReader` 与单测。

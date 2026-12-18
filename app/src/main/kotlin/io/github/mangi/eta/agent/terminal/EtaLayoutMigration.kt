@@ -32,6 +32,10 @@ internal object EtaLayoutMigration {
     @Volatile
     private var fallbackThisProcess = false
 
+    /** 本进程里已经试过一次 home 迁移并且失败：别在每次 start() 时再重跑一遍把启动卡住。 */
+    @Volatile
+    private var homeAttemptFailed = false
+
     /** home 迁移期间拒绝新 shell，避免迁移扫描通过后又有进程写旧路径。 */
     @Volatile
     var homeMigrationRunning: Boolean = false
@@ -46,9 +50,13 @@ internal object EtaLayoutMigration {
             AndroidAgentLogger.warn("Eta layout migration skipped: root unavailable")
             return@withContext false
         }
-        mutex.withLock {
-            if (EtaLayout.mode(filesDir) == EtaLayoutMode.V2) return@withLock true
-            migrateLocked(appContext)
+        // 别的迁移正在跑（App 启动后台预热）就不排队等：服务启动直接用当前可用布局。
+        if (!mutex.tryLock()) return@withContext false
+        try {
+            if (EtaLayout.mode(filesDir) == EtaLayoutMode.V2) return@withContext true
+            return@withContext migrateLocked(appContext)
+        } finally {
+            mutex.unlock()
         }
     }
 
@@ -62,9 +70,12 @@ internal object EtaLayoutMigration {
             AndroidAgentLogger.warn("Eta tool layout migration skipped: root unavailable")
             return@withContext false
         }
-        mutex.withLock {
-            if (EtaLayout.toolLayoutReady(filesDir)) return@withLock true
-            migrateToolLayoutLocked(appContext)
+        if (!mutex.tryLock()) return@withContext false
+        try {
+            if (EtaLayout.toolLayoutReady(filesDir)) return@withContext true
+            return@withContext migrateToolLayoutLocked(appContext)
+        } finally {
+            mutex.unlock()
         }
     }
 
@@ -72,21 +83,45 @@ internal object EtaLayoutMigration {
         val appContext = context.applicationContext
         val filesDir = appContext.filesDir
         if (EtaLayout.homeLayoutReady(filesDir)) return@withContext true
+        // 上次合并已经把 home 内容做完、只差版本标记（超时/进程被杀）：补标记即可，不重跑合并。
+        if (EtaLayout.homeReadyFlag(filesDir).isFile) {
+            return@withContext writeHomeLayoutMarker(filesDir)
+        }
         if (!EtaLayout.toolLayoutReady(filesDir)) return@withContext false
-        if (fallbackThisProcess) return@withContext false
+        if (fallbackThisProcess || homeAttemptFailed) return@withContext false
         if (!RootAccess.isGranted) {
             AndroidAgentLogger.warn("Eta home layout migration skipped: root unavailable")
             return@withContext false
         }
-        mutex.withLock {
-            if (EtaLayout.homeLayoutReady(filesDir)) return@withLock true
+        if (!mutex.tryLock()) return@withContext false
+        try {
+            if (EtaLayout.homeLayoutReady(filesDir)) return@withContext true
             homeMigrationRunning = true
             try {
-                migrateHomeLayoutLocked(appContext)
+                when (migrateHomeLayoutLocked(appContext)) {
+                    HomeMigrationOutcome.COPIED -> return@withContext true
+                    HomeMigrationOutcome.IN_USE -> return@withContext false
+                    HomeMigrationOutcome.FAILED -> {
+                        homeAttemptFailed = true
+                        return@withContext false
+                    }
+                }
             } finally {
                 homeMigrationRunning = false
             }
+        } finally {
+            mutex.unlock()
         }
+    }
+
+    /** 用户在界面上主动点「重试迁移」：清掉本进程的失败记忆，按顺序再走一遍。 */
+    suspend fun retry(context: Context): Boolean = withContext(Dispatchers.IO) {
+        homeAttemptFailed = false
+        fallbackThisProcess = false
+        val appContext = context.applicationContext
+        if (!ensure(appContext)) return@withContext false
+        if (!ensureToolLayout(appContext)) return@withContext false
+        ensureHomeLayout(appContext)
     }
 
     private suspend fun migrateLocked(context: Context): Boolean {
@@ -416,14 +451,16 @@ internal object EtaLayoutMigration {
         return builder.toString()
     }
 
-    private suspend fun migrateHomeLayoutLocked(context: Context): Boolean {
+    private enum class HomeMigrationOutcome { COPIED, IN_USE, FAILED }
+
+    private suspend fun migrateHomeLayoutLocked(context: Context): HomeMigrationOutcome {
         val filesDir = context.filesDir
         val targets = installedRootfsTargets(context)
         val selected = LinuxEnvironmentSettingsRepository.current(context)
         val rootfs = targets.firstOrNull { it.first == selected }?.second ?: targets.firstOrNull()?.second
         if (rootfs == null) {
             AndroidAgentLogger.warn("Eta home layout migration skipped: no ready rootfs")
-            return false
+            return HomeMigrationOutcome.FAILED
         }
         val script = homeMigrationScript(filesDir, rootfs, android.os.Process.myUid())
         val result = BoundedRootCommandExecutor(AndroidAgentLogger).use { executor ->
@@ -441,20 +478,20 @@ internal object EtaLayoutMigration {
         writeMigrationLog(filesDir, result.exitCode, "HOME:$marker", result.errorCode, result.stderr)
         if (marker == "IN_USE") {
             AndroidAgentLogger.info("Eta home layout migration deferred: Eta process still running")
-            return false
+            return HomeMigrationOutcome.IN_USE
         }
         if (result.exitCode != 0 || marker != "COPIED") {
             AndroidAgentLogger.warn(
                 "Eta home layout migration failed: exit=${result.exitCode} marker=${marker.ifEmpty { "none" }} " +
                     "error=${result.errorCode.ifBlank { "none" }} stderr=${result.stderr.take(160)}",
             )
-            return false
+            return HomeMigrationOutcome.FAILED
         }
         if (!writeHomeLayoutMarker(filesDir)) {
             AndroidAgentLogger.warn("Eta home layout migration failed: cannot write marker")
-            return false
+            return HomeMigrationOutcome.FAILED
         }
-        return true
+        return HomeMigrationOutcome.COPIED
     }
 
     private fun writeHomeLayoutMarker(filesDir: File): Boolean = try {
@@ -565,6 +602,7 @@ internal object EtaLayoutMigration {
             if [ -d "${'$'}home" ]; then
               merge_dir "${'$'}home" "${'$'}stage" || { echo ETA_HOME_MIGRATION=FAILED_MERGE_HOME; exit 1; }
             fi
+            printf 2 > "${'$'}stage/.eta-home-ready" || { echo ETA_HOME_MIGRATION=FAILED_READY; exit 1; }
             chown -R $uid:$uid "${'$'}stage" || { echo ETA_HOME_MIGRATION=FAILED_CHOWN; exit 1; }
             chmod 700 "${'$'}stage" || true
             chmod 1777 "${'$'}tmp" || true

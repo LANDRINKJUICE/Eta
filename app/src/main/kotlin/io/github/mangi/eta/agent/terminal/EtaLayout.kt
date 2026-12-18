@@ -24,6 +24,7 @@ internal object EtaLayout {
     const val VERSION_TOOL_V2 = "2"
     const val HOME_LAYOUT_VERSION_FILE_NAME = "eta-home-layout.version"
     const val VERSION_HOME_V2 = "2"
+    const val HOME_READY_FLAG_NAME = ".eta-home-ready"
 
     const val LINUX_WORKSPACE_PATH = "/workspace"
     const val LINUX_TOOL_ROOT_PATH = "/opt/eta"
@@ -53,6 +54,9 @@ internal object EtaLayout {
     fun homeLayoutVersionFile(filesDir: File): File = File(filesDir, HOME_LAYOUT_VERSION_FILE_NAME)
 
     fun homeHost(filesDir: File): File = File(etaRootHost(filesDir), "data/home")
+
+    /** 合并脚本在 home 内容齐了之后落的完成标记（在 home 里面）；有它只需补版本标记，不必重跑合并。 */
+    fun homeReadyFlag(filesDir: File): File = File(homeHost(filesDir), HOME_READY_FLAG_NAME)
 
     fun homeLayoutReady(filesDir: File): Boolean {
         val file = homeLayoutVersionFile(filesDir)

@@ -2025,4 +2025,17 @@
   <string name="capability_field_content_raw">raw response text</string>
   <string name="capability_deepseek_uses_provider_key">Blank uses the DeepSeek key from Model Providers. Clear it here and that one keeps working.</string>
   <string name="capability_deepseek_key_missing_note">No key configured. DeepSeek will not work until you add one here or in Model Providers.</string>
+  <string name="linux_layout_migration_title">Linux layout migration</string>
+  <string name="linux_layout_migration_done">Unified layout is active.</string>
+  <string name="linux_layout_migration_pending">Pending: %1$s</string>
+  <string name="linux_layout_migration_hint">Stop Dsh, Magpie, OpenCode and any open terminal, then retry.</string>
+  <string name="linux_layout_migration_last">Last result: %1$s</string>
+  <string name="linux_layout_migration_retry">Retry migration</string>
+  <string name="linux_layout_migration_running">Migrating…</string>
+  <string name="linux_layout_migration_step_workspace">workspace</string>
+  <string name="linux_layout_migration_step_toolroot">tool root</string>
+  <string name="linux_layout_migration_step_home">unified home</string>
+  <string name="linux_layout_migration_success">Done: unified layout is active.</string>
+  <string name="linux_layout_migration_blocked">Still in use — stop the services above and retry.</string>
+  <string name="linux_layout_migration_failed">Migration failed: %1$s</string>
 </resources>

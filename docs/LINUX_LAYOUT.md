@@ -92,7 +92,7 @@ dsh、opencode、magpie、SSH、uv、Node、APK 分析以及以后新增的 agen
 | Phase 1：EtaLayout | 已完成 | 路径抽象、legacy/v2 开关 |
 | Phase 2：工作区/运行时迁移 | 已完成并真机验证 | `/workspace`、`eta-runtime`、回退 |
 | Phase 3：工具根迁移 | 已完成并真机验证 | `/opt/eta`、PATH、dsh/magpie/opencode 启动与数据 |
-| Phase 3.5：统一 home + tmp | 已实现，迁移失败已修，待真机验证 | 合并分工具数据、bind `/root`；bind `/tmp` 到 `eta/tmp`、设置 `TMPDIR`；`eta-home-layout.version`；home 独立于 v2/工具根标记；合并脚本 `local` 修复 + `-ef` 提速、超时 600s |
+| Phase 3.5：统一 home + tmp | 已真机验证（合并脚本修复后） | 合并分工具数据、bind `/root`；bind `/tmp` 到 `eta/tmp`、设置 `TMPDIR`；`eta-home-layout.version`；home 独立于 v2/工具根标记；`.eta-home-ready` 完成标记 + tryLock 启动不阻塞 + 超时上限 600s |
 | Phase 4：默认 Linux + `/android` | 已实现，待 CI/真机验证 | 默认环境改为 Linux；Linux 内 `/android` 绑定共享存储；显式 `environment=android` 仍可用 |
 | Phase 5：清理与升级验证 | 未开始 | 清旧副本、删迁移代码、升级/卸载验证 |
 
