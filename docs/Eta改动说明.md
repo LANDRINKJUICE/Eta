@@ -2614,3 +2614,17 @@ android am start -n com.android.settings/.Settings
 
 卸载清单本身已对齐新布局（三个工具都是 `/opt/eta/...` 程序 + `/root/...` 数据 + rootfs marker），
 旧的 `/usr/local/...`、`/workspace/eta/data/...` 条目留着无害。
+
+## 2026-12-19：打开面板变快（读日志不再起 shell + 轮询提速）
+
+用户反馈三个面板打开变慢（dsh 最明显）。看机制后改了四处，功能语义不变：
+
+- `DetachedTaskSupervisor.readLogs`：Linux 任务的日志在宿主工作区（root:root 0644，App 可读），
+  之前读一次日志起一次 `su + tail` shell；现在直接读宿主文件尾部，读不到才退回 shell。
+  这条同时命中「打开时读地址」和「启动后等地址的 500ms 轮询」两条热路径。
+- 轮询间隔 500ms → 200ms：dsh / opencode 的日志轮询、magpie 的 awaitReady。
+- dsh 启动加 `NODE_COMPILE_CACHE=/root/.cache/node-compile-cache`（node 26 支持）：
+  首次编译产物落盘，二次启动省 V8 编译。实测 7.1s → 6.8s（暖缓存），冷缓存差距更大。
+- 实测 dsh 冷启动到打印地址：首次 15.5s，之后 7.1s（页面缓存暖了）；CPU profile 里主要是
+  node 模块加载（compileSourceTextModule / structuredClone / yaml parse / GC），属 dsh 自身启动成本，
+  Eta 这一层能省的只有上面的 shell 往返和轮询粒度。

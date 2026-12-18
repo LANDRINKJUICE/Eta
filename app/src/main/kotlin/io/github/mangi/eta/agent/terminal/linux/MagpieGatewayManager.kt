@@ -142,7 +142,7 @@ internal class MagpieGatewayManager(
         while (System.currentTimeMillis() < deadline) {
             if (stopRequested) return false
             if (reachable()) return true
-            delay(500)
+            delay(200)
         }
         return reachable()
     }

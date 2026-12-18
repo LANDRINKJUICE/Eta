@@ -191,6 +191,14 @@ internal class DetachedTaskSupervisor(
             ?: return DaemonLogsResult(ok = false, code = "TASK_NOT_FOUND", message = "未找到守护任务：$id")
         if (task.identity == "root" && !rootAvailable()) return DaemonLogsResult(ok = false, code = "ROOT_REQUIRED", message = "Root 授权不可用")
         val limit = maxBytes.coerceIn(1_024, MAX_LOG_READ_BYTES)
+        // Linux 任务的日志就在宿主工作区里（root 所有、0644），App 进程能直接读。
+        // 之前为读一份日志起一次 su + tail 的 shell，启动轮询每 500ms 一次，白花几百毫秒；
+        // 读不到再退回 shell（权限/路径异常时行为不变）。
+        if (task.environment.isLinux) {
+            readHostLog(hostDaemonPath(task, task.logPath), limit)?.let { (text, size) ->
+                return DaemonLogsResult(ok = true, text = text, truncated = size >= limit)
+            }
+        }
         val result = runOneShotShell(
             processSupervisor = oneShotSupervisor,
             identity = task.identity,
@@ -206,6 +214,21 @@ internal class DetachedTaskSupervisor(
             truncated = result.output.size >= limit,
         )
     }
+
+    /** 直接读宿主日志文件的尾部 [limit] 字节；不可读返回 null。 */
+    private fun readHostLog(path: String, limit: Int): Pair<String, Int>? = runCatching {
+        val file = File(path)
+        if (!file.isFile || !file.canRead()) return@runCatching null
+        java.io.RandomAccessFile(file, "r").use { raf ->
+            val length = raf.length()
+            val start = (length - limit).coerceAtLeast(0L)
+            val size = (length - start).toInt()
+            val bytes = ByteArray(size)
+            raf.seek(start)
+            raf.readFully(bytes)
+            bytes.decodeToString() to size
+        }
+    }.getOrNull()
 
     fun findTask(id: String): DetachedTask? = synchronized(RECORDS_LOCK) { loadTasksLocked().firstOrNull { it.id == id } }
 

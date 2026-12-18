@@ -252,7 +252,9 @@ internal class DshRuntimeManager(
             supervisor.start(
                 // 两个发行版的容器内路径完全相同，多注入一个 rootfs 标记，
                 // 停止时据此把记录与进程限定在本发行版。
-                command = "HOME=/root ${npmPrefixEnv()}DSH_HOME=${shellQuote(dshHomePath())} ETA_DSH_INSTANCE=$tag " +
+                // NODE_COMPILE_CACHE：node 首次启动把编译产物落盘，之后启动少一遍 V8 编译（实测约省 0.3s，冷缓存更明显）。
+                command = "HOME=/root NODE_COMPILE_CACHE=/root/.cache/node-compile-cache " +
+                    "${npmPrefixEnv()}DSH_HOME=${shellQuote(dshHomePath())} ETA_DSH_INSTANCE=$tag " +
                     "ETA_DSH_ROOTFS=${shellQuote(rootfsPath())} " +
                     "exec ${shellQuote(dshExecutablePath())} web --no-open --port $port",
                 cwd = "/root",
@@ -502,7 +504,7 @@ internal class DshRuntimeManager(
          * 低端机上比之后每次启动慢得多，给足两分钟，避免把"慢"误判成"起不来"。
          */
         private const val START_TIMEOUT_MS = 120_000L
-        private const val POLL_INTERVAL_MS = 500L
+        private const val POLL_INTERVAL_MS = 200L
         /** dsh 收到 SIGTERM 后有序退出上限约 5s，留余量给进程组回收。 */
         private const val STOP_GRACE_MS = 10_000L
         private const val SWEEP_TIMEOUT_SECONDS = 15L

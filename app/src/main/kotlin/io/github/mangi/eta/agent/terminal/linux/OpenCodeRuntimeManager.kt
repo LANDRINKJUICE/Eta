@@ -530,7 +530,7 @@ internal class OpenCodeRuntimeManager(
          * 低端机上比之后每次启动慢得多，给足两分钟，避免把「慢」误判成「起不来」。
          */
         private const val START_TIMEOUT_MS = 120_000L
-        private const val POLL_INTERVAL_MS = 500L
+        private const val POLL_INTERVAL_MS = 200L
         /** 收到 SIGTERM 后有序退出的宽限，留余量给进程组回收。 */
         private const val STOP_GRACE_MS = 10_000L
         private const val SWEEP_TIMEOUT_SECONDS = 15L
