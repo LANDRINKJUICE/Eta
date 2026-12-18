@@ -288,6 +288,12 @@ internal class LinuxPackageProfileInstaller(
             append("profile=").append(profile.revision).append('\n')
             append("ETA_PROFILE_EOF\n")
             append("chmod 0644 /").append(profile.markerName).append(" || exit 71")
+            if (toolLayoutReady) {
+                append("\nmkdir -p /workspace/eta/manifests/").append(distribution.wireName).append(" || exit 72")
+                append("\ncp /").append(profile.markerName)
+                    .append(" /workspace/eta/manifests/").append(distribution.wireName)
+                    .append("/").append(profile.markerName).append(" || exit 72")
+            }
         }
         val result = InstallerShellRunner.run(
             command = activateCommand,

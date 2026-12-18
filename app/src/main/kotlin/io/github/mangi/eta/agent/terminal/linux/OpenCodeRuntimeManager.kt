@@ -569,18 +569,27 @@ internal class OpenCodeRuntimeManager(
             ).output.lineSequence().map { it.trim() }.filter { it.startsWith("/") }.toList()
         }
         val removed = result.exitCode == 0 && leftovers.isEmpty()
+        val hostCleanup = if (removed && toolLayoutReady()) {
+            LinuxToolHostCleanup.remove(
+                rootfsPath(),
+                listOf("opt/eta/opencode", "opt/eta/opencode.installing"),
+            )
+        } else {
+            true
+        }
         // 删除命令本身失败时没有回读结果，remaining 记 -1，别让它和「回读为空」共用 0。
         val remaining = if (result.exitCode == 0) leftovers.size else -1
+        val success = removed && hostCleanup
         AndroidAgentLogger.info(
-            "OpenCode action=uninstall outcome=${if (removed) "succeeded" else "failed"} " +
-                "exitCode=${result.exitCode} remaining=$remaining outputChars=${result.output.length}",
+            "OpenCode action=uninstall outcome=${if (success) "succeeded" else "failed"} " +
+                "exitCode=${result.exitCode} remaining=$remaining hostCleanup=$hostCleanup outputChars=${result.output.length}",
         )
-        if (removed) {
+        if (success) {
             instanceTag = null
             SettingsDataStore.clearOpenCodePanel()
             SettingsDataStore.clearOpenCodeServerPassword()
         }
-        removed
+        success
     }
 
     /** 任务日志里的面板地址与服务密码。 */

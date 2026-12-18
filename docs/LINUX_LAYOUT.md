@@ -61,7 +61,9 @@ Phase 3 新增 `eta-tool-layout.version`，与工作区版本分开提交：
 - 程序优先用 `cp -al` 硬链接，失败时退回 `cp -a`；数据也先复制到共享数据目录；
 - 工具根迁移成功后才写 `eta-tool-layout.version`；失败时工作区仍为 v2、工具仍走 legacy；
 - v2 下工具启动失败会删除工作区与工具根两个版本标记，回退 legacy；
-- 迁移把旧 `.eta-*-ready` 标记复制到 `eta/manifests/<distro>/`，暂不改变旧标记读取；
+- 迁移把旧 `.eta-*-ready` 标记复制到 `eta/manifests/<distro>/`；新安装 profile / APK 分析时
+  同时写 rootfs 标记和 manifests 副本。就绪读取暂仍以 rootfs 标记为准，等 Phase 5 再切换；
+- OpenCode/Magpie 卸载在工具根就绪后，会通过 Android root shell 清理 rootfs 里的旧 `/opt/eta` 程序副本；
 - `/opt/eta` 仅在 `eta-tool-layout.version` 就绪后 bind；未迁移时仍是 rootfs 里的旧 `/opt/eta`。
 
 ## 3. 迁移策略
@@ -101,7 +103,7 @@ Phase 3 完成后，`/usr/local` 和 `/root` 不再放 Eta 管理的程序或数
 - [x] Phase 2：迁移后工作区文件完整，旧 `/data/local/tmp/eta` 仍可作为回退。
 - [ ] Phase 3：dsh/opencode/magpie 程序在 `/opt/eta`，数据在 `/workspace/eta/data`。
 - [ ] Phase 3：三个工具的 installed/start/uninstall/版本/进程清扫都使用新路径。
-- [ ] Phase 3：卸载彻底清理程序、数据、入口、manifest、staging。
+- [ ] Phase 3：卸载彻底清理程序、数据、入口、manifest、staging（旧 rootfs 程序副本已补清理；manifest 读取切换待 Phase 5）。
 - [ ] Phase 4：dsh/opencode 可通过 `/android` 访问 Eta 的 Android 数据，不再使用 `/proc/1/root`。
 - [ ] Phase 4：默认 Linux；Eta UI 能看到 `eta` 根与 `eta/android`。
 - [ ] Phase 5：旧路径无残留，迁移代码可删，全新安装只创建 `eta` 管理根。

@@ -315,6 +315,13 @@ internal class LinuxApkAnalysisInstaller(
     }
 
     private suspend fun verifyAndMark(rootfs: File): Boolean {
+        val manifestCommand = if (toolLayoutReady()) {
+            "mkdir -p /workspace/eta/manifests/${distribution.wireName} && " +
+                "cp /${AlpineEnvironmentPaths.APK_ANALYSIS_MARKER} " +
+                "/workspace/eta/manifests/${distribution.wireName}/${AlpineEnvironmentPaths.APK_ANALYSIS_MARKER}"
+        } else {
+            ""
+        }
         val command = """
             rm -f /${AlpineEnvironmentPaths.APK_ANALYSIS_MARKER}
             java -version >/dev/null 2>&1 || exit 81
@@ -329,6 +336,7 @@ internal class LinuxApkAnalysisInstaller(
             smali=$SMALI_VERSION
             ETA_APK_ANALYSIS_EOF
             chmod 0644 /${AlpineEnvironmentPaths.APK_ANALYSIS_MARKER} || exit 86
+            $manifestCommand
         """.trimIndent()
         val result = InstallerShellRunner.run(
             command = command,

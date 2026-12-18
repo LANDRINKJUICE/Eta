@@ -410,12 +410,21 @@ internal class MagpieGatewayManager(
             ).output.lineSequence().map { it.trim() }.filter { it.startsWith("/") }.toList()
         }
         val removed = result.exitCode == 0 && leftovers.isEmpty()
-        if (removed) SettingsDataStore.setMagpieFirstRunConfirmed(false)
+        val hostCleanup = if (removed && toolLayoutReady()) {
+            LinuxToolHostCleanup.remove(
+                rootfsPath(),
+                listOf("opt/eta/magpie", "opt/eta/magpie.installing"),
+            )
+        } else {
+            true
+        }
+        val success = removed && hostCleanup
+        if (success) SettingsDataStore.setMagpieFirstRunConfirmed(false)
         AndroidAgentLogger.info(
-            "Magpie action=uninstall outcome=${if (removed) "succeeded" else "failed"} " +
-                "exitCode=${result.exitCode} remaining=${leftovers.size} outputChars=${result.output.length}",
+            "Magpie action=uninstall outcome=${if (success) "succeeded" else "failed"} " +
+                "exitCode=${result.exitCode} remaining=${leftovers.size} hostCleanup=$hostCleanup outputChars=${result.output.length}",
         )
-        removed
+        success
     }
 
     companion object {

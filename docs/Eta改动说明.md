@@ -2481,5 +2481,9 @@ Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen
 - dsh/opencode/magpie 的启动、安装完成检查、卸载、进程扫尾和版本读取都按工具根/旧路径切换；
   `ShellProcessSupervisor` 与 `ProotCommandBuilder` 在工具根就绪时 bind `/opt/eta` 并把 `/opt/eta/bin` 放到 PATH 最前。
 - 安装器（Pinned 工具、dsh/pnpm、APK 分析）和 package helper 写入工具根；旧 rootfs 路径保留作回退。
-- 当前缺口（记入交接记录）：manifests 只复制不参与就绪读取；卸载尚未清理旧 rootfs 副本；
-  cookie 写入路径未切换；dsh 插件 XDG/缓存与 pnpm store 未迁移；Phase 4/5 未开始。
+- 安装 profile / APK 分析后，除了 rootfs 标记，还会把同一份 marker 镜像到
+  `/workspace/eta/manifests/<distro>/`；就绪读取暂仍读 rootfs 标记，Phase 5 再切换。
+- OpenCode / Magpie 卸载在工具根就绪后，会通过 Android root shell 清理 rootfs 里旧 `/opt/eta`
+  程序副本；Linux 容器内 `/opt/eta` 已 bind 到新工具根，看不到这些副本。
+- 当前缺口（记入交接记录）：cookie 写入路径未切换；dsh 插件 XDG/缓存与 pnpm store 未迁移；
+  manifests 读取切换与旧路径清理属 Phase 5。
