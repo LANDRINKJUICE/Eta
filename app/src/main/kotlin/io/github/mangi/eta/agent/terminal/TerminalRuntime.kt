@@ -43,6 +43,7 @@ internal object TerminalRuntime {
     fun initialize(context: Context) {
         appContext = context.applicationContext
         EtaLayout.ensureDirectories(context.filesDir)
+        EtaAndroidBridge.ensure(context.filesDir)
         File(userWorkspacePath).mkdirs()
     }
 

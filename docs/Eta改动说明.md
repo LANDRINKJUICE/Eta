@@ -2585,3 +2585,16 @@ shell 继承 App 的 namespace。改法：`ShellProcessSupervisor` 起 Android r
   已安装 Linux 时默认 linux、未安装时默认 android；工作区宿主目录是 App 私有 `linux/workspace`。
 - `TerminalExecutionContext.description` 在 Linux 未安装时改为说明「默认 android」。
 - 共享文件夹禁止源列表去掉旧 `/data/local/tmp/eta`（迁移后不再是工作区）。
+
+## 2026-12-19：Linux 里的 `android` 命令桥
+
+Linux 容器里没有 `pm`/`am`；之前 dsh/opencode 要自己摸 `/proc/1/root` 才能碰 Android。
+现在启动时往每个发行版的工具根写一份 `/opt/eta/bin/android`（PATH 里本来就有这个目录）：
+
+```
+android pm list packages
+android am start -n com.android.settings/.Settings
+```
+
+内部是 `chroot /proc/1/root /system/bin/sh -c "$*"`（`/proc/1/root` 是 Android 的根）。
+新增 `EtaAndroidBridge.ensure(filesDir)`，由 `TerminalRuntime.initialize` 调用；文件不存在或内容变了才重写。
