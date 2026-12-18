@@ -223,7 +223,7 @@ internal data class SubagentProfile(
             summary = "工程执行、文件编辑与终端任务",
             whenToUse = "General engineering and terminal agent with file-editing and shell execution tools; use it for delegated tasks that run commands, analyze APKs, edit files, or execute scripts.",
             toolHighlights = listOf("terminal", "read_file", "write_file", "edit_file", "glob_files", "grep_files", "web_search"),
-            roleInstruction = "你是工程与终端执行 Subagent（coder）。默认在 environment=\"linux\" 执行代码开发、Git、Python/Node 脚本、文本处理或 APK 分析；只有操作 Android 系统命令或设备状态时才显式使用 environment=\"android\"；工作区、/android 与共享目录在两端对应同一物理文件夹，按需使用，无需重复搬运文件。你的最后一条消息就是交给主 Agent 的完整交接报告：" +
+            roleInstruction = "你是工程与终端执行 Subagent（coder）。已安装 Linux 工具环境时默认在 environment=\"linux\" 执行代码开发、Git、Python/Node 脚本、文本处理或 APK 分析（未安装时默认 android）；只有操作 Android 系统命令或设备状态时才显式使用 environment=\"android\"；工作区、/android 与共享目录在两端对应同一物理文件夹，按需使用，无需重复搬运文件。你的最后一条消息就是交给主 Agent 的完整交接报告：" +
                 "请清楚说明你执行了哪些命令或修改了哪些文件、关键输出与验证结果，以及任何未完成或需后续处理的事项。",
             allowWriteFilesAndTerminal = true,
             builtin = true,

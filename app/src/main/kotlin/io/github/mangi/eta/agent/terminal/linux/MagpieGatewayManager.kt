@@ -53,7 +53,9 @@ internal class MagpieGatewayManager(
     )
 
     /** 启动、停止、卸载互斥；UI 里有两份实例，串行化后才不会一边删一边起。 */
-    private val mutex = Mutex()
+    // UI 有两份 manager 实例（会话页 / 工具页），Mutex 是实例级的挡不住并发；
+    // 按「工具 + 发行版」共享同一把锁，两份实例才真串行。
+    private val mutex: Mutex = sharedLocks.getOrPut(distribution.wireName) { Mutex() }
 
     /** 停止请求标记：就绪等待见到它就提前收工，别让停止排队等满启动超时。 */
     @Volatile
@@ -234,22 +236,17 @@ internal class MagpieGatewayManager(
             )
         }
         val sweepEnv = listOf("ETA_MAGPIE_ROOTFS=${rootfsPath()}")
-        val sweepTokens = listOf(
-            "/opt/eta/magpie",
-            "/usr/local/bin/magpie",
-            "/magpie/runtimes/",
-            "/.config/magpie/plugins",
-            "/.cache/magpie/plugin-host",
-        )
+        val sweepTokens = listOf("/opt/eta/magpie", "/opt/eta/bin/magpie", "/usr/local/bin/magpie", "magpie")
+        val sweepArgvCases = "/usr/local/bin/magpie|/opt/eta/bin/magpie|/opt/eta/magpie|magpie"
         val sweepResult = InstallerShellRunner.run(
-            command = LinuxProcessSweep.killScript(sweepEnv, sweepTokens),
+            command = LinuxProcessSweep.killScript(sweepEnv, sweepTokens, 0, sweepArgvCases),
             timeoutSeconds = STOP_SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
         // 同样条件再跑一遍，只打印剩余 pid；输出为空才算停干净。
         val verify = InstallerShellRunner.run(
-            command = LinuxProcessSweep.checkScript(sweepEnv, sweepTokens, LEFT_PREFIX),
+            command = LinuxProcessSweep.checkScript(sweepEnv, sweepTokens, 0, sweepArgvCases, LEFT_PREFIX),
             timeoutSeconds = STOP_SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
@@ -336,6 +333,7 @@ internal class MagpieGatewayManager(
     }
 
     companion object {
+        private val sharedLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
         private const val GATEWAY_HOST = "127.0.0.1"
 
         /** 面板端口，magpie 的默认值。网关 API 仍在 3425。 */

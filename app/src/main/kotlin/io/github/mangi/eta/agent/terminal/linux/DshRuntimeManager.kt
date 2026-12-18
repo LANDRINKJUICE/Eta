@@ -72,7 +72,9 @@ internal class DshRuntimeManager(
      * 一边在卸载；不串行化会出现「文件删了、进程又起来了」。Mutex 不可重入，
      * 所以内部一律调 `stopLocked()`。
      */
-    private val mutex = Mutex()
+    // UI 有两份 manager 实例（会话页 / 工具页），Mutex 是实例级的挡不住并发；
+    // 按「工具 + 发行版」共享同一把锁，两份实例才真串行。
+    private val mutex: Mutex = sharedLocks.getOrPut(distribution.wireName) { Mutex() }
 
     /**
      * 最近一次启动失败的错误码（`DaemonStartResult.Failed.code`），成功后清空。
@@ -332,15 +334,16 @@ internal class DshRuntimeManager(
         // supervisor 按进程组回收；再扫一遍 /proc 兜底（含继承环境的子进程）。
         val sweepEnv = listOf("ETA_DSH_ROOTFS=${rootfsPath()}")
         val sweepTokens = listOf("/opt/eta/bin/dsh", "/usr/local/bin/dsh", "@deepseek-ai/dsh")
+        val sweepArgvCases = "/usr/local/bin/dsh|/opt/eta/bin/dsh|/opt/eta/lib/node_modules/@deepseek-ai/dsh/*|*/@deepseek-ai/dsh/bin/*"
         val sweepResult = InstallerShellRunner.run(
-            command = LinuxProcessSweep.killScript(sweepEnv, sweepTokens),
+            command = LinuxProcessSweep.killScript(sweepEnv, sweepTokens, 1, sweepArgvCases),
             timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
         // 同样条件再跑一遍，只打印剩余 pid；输出为空才算停干净。
         val verify = InstallerShellRunner.run(
-            command = LinuxProcessSweep.checkScript(sweepEnv, sweepTokens, LEFT_PREFIX),
+            command = LinuxProcessSweep.checkScript(sweepEnv, sweepTokens, 1, sweepArgvCases, LEFT_PREFIX),
             timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
@@ -410,6 +413,9 @@ internal class DshRuntimeManager(
             "/root/.cache/pnpm",
             // npm 给全局目录写的锁文件；包都删了还留着它，外部工具会以为全局安装树完整。
             "/usr/local/lib/node_modules/.package-lock.json",
+            "/opt/eta/lib/node_modules/.package-lock.json",
+            // 启动时给 node 开的编译缓存（NODE_COMPILE_CACHE），dsh 卸了这份也一起清。
+            "/root/.cache/node-compile-cache",
             "/${LinuxPackageProfiles.DSH.markerName}",
             // 就绪标记的镜像副本（/workspace 是 Linux 视图）。
             "/workspace/eta/manifests/${distribution.wireName}/${LinuxPackageProfiles.DSH.markerName}",
@@ -481,6 +487,7 @@ internal class DshRuntimeManager(
     }
 
     companion object {
+        private val sharedLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
         private const val TASK_DESCRIPTION = "dsh-runtime"
 
         private const val PANEL_HOST = "127.0.0.1"

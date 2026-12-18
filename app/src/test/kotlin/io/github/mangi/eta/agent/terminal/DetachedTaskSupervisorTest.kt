@@ -202,7 +202,7 @@ class DetachedTaskSupervisorTest {
             cwd = "/workspace",
             identity = "root",
             environment = TerminalEnvironment.DEBIAN,
-            logPath = "/workspace/daemon/dm_linux01.log",
+            logPath = "/workspace/eta/logs/daemon/dm_linux01.log",
             startedAt = 0L,
         )
         val androidTask = linuxTask.copy(
@@ -210,13 +210,19 @@ class DetachedTaskSupervisorTest {
             logPath = "/data/local/tmp/eta/daemon/dm_android01.log",
         )
 
+        val hostRoot = TerminalRuntime.userWorkspacePath + "/eta/logs/daemon"
         assertEquals(
-            "/data/local/tmp/eta/daemon/dm_linux01.log",
+            hostRoot + "/dm_linux01.log",
             supervisor.hostDaemonPath(linuxTask, linuxTask.logPath),
         )
         assertEquals(
-            "/data/local/tmp/eta/daemon/dm_linux01.pid",
+            hostRoot + "/dm_linux01.pid",
             supervisor.hostDaemonPath(linuxTask, linuxTask.logPath.removeSuffix(".log") + ".pid"),
+        )
+        // 旧布局的 /workspace/daemon 记录也还能翻译。
+        assertEquals(
+            TerminalRuntime.userWorkspacePath + "/daemon/dm_linux01.log",
+            supervisor.hostDaemonPath(linuxTask, "/workspace/daemon/dm_linux01.log"),
         )
         // Android 任务的路径原样保留。
         assertEquals(

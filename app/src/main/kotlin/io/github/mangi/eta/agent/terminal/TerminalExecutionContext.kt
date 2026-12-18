@@ -33,8 +33,9 @@ internal data class TerminalExecutionContext(
     val linuxWorkspacePath: String
         get() = TerminalRuntime.LINUX_WORKSPACE_PATH
 
+    /** 统一布局后 chroot/PRoot 的 /workspace 都映射同一个宿主工作区。 */
     val linuxHostWorkspacePath: String
-        get() = if (linuxIdentity == "root") TerminalRuntime.workspace("root") else userWorkspacePath
+        get() = userWorkspacePath
 
     val linuxReady: Boolean
         get() = LinuxEnvironmentPaths.rootfsReady(linuxRootfsPath)

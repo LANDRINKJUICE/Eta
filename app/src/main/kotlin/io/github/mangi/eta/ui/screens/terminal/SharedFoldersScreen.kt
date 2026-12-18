@@ -53,6 +53,7 @@ import io.github.mangi.eta.agent.terminal.linux.SharedFolderMount
 import io.github.mangi.eta.agent.terminal.linux.SharedFolderMounts
 import io.github.mangi.eta.agent.terminal.ShellProcessSupervisor
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
+import io.github.mangi.eta.agent.terminal.EtaLayout
 import io.github.mangi.eta.agent.terminal.TerminalRuntime
 import io.github.mangi.eta.agent.terminal.runOneShotShell
 import io.github.mangi.eta.agent.terminal.shellQuote
@@ -86,12 +87,16 @@ internal fun SharedFoldersScreen(
         onDispose { shellSupervisor.beginClosing() }
     }
     val rootfsPaths = remember(context.applicationContext) {
+        // 除了两个 rootfs，还要挡住工作区自身（及其父目录 files/）：共享源若是工作区的
+        // 祖先/后代，bind 目标会落进源树里，形成递归挂载。
         listOf(
             AlpineEnvironmentPaths.rootfsDir(context.applicationContext).absolutePath,
             LinuxEnvironmentPaths.rootfsDir(
                 context.applicationContext,
                 LinuxDistribution.DEBIAN,
             ).absolutePath,
+            context.applicationContext.filesDir.absolutePath,
+            EtaLayout.workspaceHost(context.applicationContext.filesDir).absolutePath,
         )
     }
 

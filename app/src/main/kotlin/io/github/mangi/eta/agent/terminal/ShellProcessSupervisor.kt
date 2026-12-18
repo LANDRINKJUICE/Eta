@@ -263,13 +263,17 @@ internal class ShellProcessSupervisor(
      * `su` 出来的 shell 继承这个视图，看不到别的应用目录。root 身份先 `nsenter -t 1 -m`
      * 进 init 的 mount namespace 再跑，和 /system/bin 下工具看到的一致。
      */
-    private fun androidRootLauncher(launcher: String, environment: TerminalEnvironment): String =
-        if (environment != TerminalEnvironment.ANDROID) {
-            launcher
-        } else {
-            "if [ -x /system/bin/nsenter ]; then exec /system/bin/nsenter -t 1 -m -- /system/bin/sh -c " +
-                "${shellQuote(launcher)}; fi; exec /system/bin/sh -c ${shellQuote(launcher)}"
-        }
+    private fun androidRootLauncher(launcher: String, environment: TerminalEnvironment): String {
+        if (environment != TerminalEnvironment.ANDROID) return launcher
+        val quoted = shellQuote(launcher)
+        // 先空探一次 nsenter：能被 SELinux/能力受限的设备拒掉，探不通就按原样跑。
+        // 不能写成 `exec nsenter ... ; exec sh ...`——exec 失败就直接退出，没有回退；
+        // 也不能写 `nsenter ... || exec sh ...`——命令自己返回非零会把 launcher 跑第二遍。
+        return "if [ -x /system/bin/nsenter ] && " +
+            "/system/bin/nsenter -t 1 -m -- /system/bin/sh -c : 2>/dev/null; then " +
+            "exec /system/bin/nsenter -t 1 -m -- /system/bin/sh -c $quoted; fi; " +
+            "exec /system/bin/sh -c $quoted"
+    }
 
     internal fun buildAndroidPayload(identity: String, command: String?, interactivePty: Boolean = false): String {
         val shellArgument = command?.let { "-c ${shellQuote(it)}" }.orEmpty()

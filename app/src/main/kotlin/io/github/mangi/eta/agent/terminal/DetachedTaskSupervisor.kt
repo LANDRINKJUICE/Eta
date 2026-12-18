@@ -577,6 +577,12 @@ internal class DetachedTaskSupervisor(
                 ?: "${TerminalRuntime.userWorkspacePath}/eta/logs/daemon"
             return hostRoot + wirePath.removePrefix(v2Dir)
         }
+        // 旧布局留下的记录：logPath 是 /workspace/daemon/<id>.log（宿主的 <workspace>/daemon）。
+        if (wirePath.startsWith("/workspace/daemon")) {
+            val hostRoot = task.hostWorkspace?.let { "$it/daemon" }
+                ?: "${TerminalRuntime.userWorkspacePath}/daemon"
+            return hostRoot + wirePath.removePrefix("/workspace/daemon")
+        }
         return wirePath
     }
 

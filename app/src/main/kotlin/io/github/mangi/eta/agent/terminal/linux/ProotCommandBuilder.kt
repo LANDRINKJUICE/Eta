@@ -32,7 +32,11 @@ internal object ProotCommandBuilder {
         bind(workspace, "/workspace")
         val distribution = LinuxEnvironmentPaths.distributionOf(rootfsPath)
         val toolRootHost = distribution?.let { TerminalRuntime.toolDistroRoot(it) }
-        if (toolRootHost != null) bind(toolRootHost, "/opt/eta")
+        if (toolRootHost != null) {
+            // 和 chroot 一样先建出来：proot 对缺失的 bind 源只会警告并跳过。
+            File(toolRootHost).mkdirs()
+            bind(toolRootHost, "/opt/eta")
+        }
         val homeRoot = TerminalRuntime.homeHostPath
         if (homeRoot != null) bind(homeRoot, "/root")
         val tmpRoot = TerminalRuntime.tmpHostPath

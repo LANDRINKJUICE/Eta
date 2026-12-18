@@ -84,7 +84,9 @@ internal class OpenCodeRuntimeManager(
      * 一边在卸载；不串行化会出现「文件删了、进程又起来了」。Mutex 不可重入，
      * 所以内部一律调 `stopLocked()`。
      */
-    private val mutex = Mutex()
+    // UI 有两份 manager 实例（会话页 / 工具页），Mutex 是实例级的挡不住并发；
+    // 按「工具 + 发行版」共享同一把锁，两份实例才真串行。
+    private val mutex: Mutex = sharedLocks.getOrPut(distribution.wireName) { Mutex() }
 
     /** 停止请求标记：启动轮询见到它就提前收工，别让停止排队等满两分钟。 */
     @Volatile
@@ -377,22 +379,18 @@ internal class OpenCodeRuntimeManager(
             )
         }
         val sweepEnv = listOf("ETA_OPENCODE_ROOTFS=${rootfsPath()}")
-        val sweepTokens = listOf(
-            "/opt/eta/bin/opencode",
-            "/usr/local/bin/opencode",
-            "$PROGRAM_ROOT/",
-            "/root/.cache/opencode/bin",
-            "/workspace/eta/data/opencode/cache/opencode/bin",
-        )
+        val sweepTokens = listOf("/opt/eta/bin/opencode", "/usr/local/bin/opencode", "$PROGRAM_ROOT/", "/.cache/opencode/bin/")
+        val sweepArgvCases = "/usr/local/bin/opencode|/opt/eta/bin/opencode|$PROGRAM_ROOT/*/opencode|" +
+            "/root/.cache/opencode/bin/*|/workspace/eta/data/opencode/cache/opencode/bin/*|opencode"
         val sweepResult = InstallerShellRunner.run(
-            command = LinuxProcessSweep.killScript(sweepEnv, sweepTokens),
+            command = LinuxProcessSweep.killScript(sweepEnv, sweepTokens, 0, sweepArgvCases),
             timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
         )
         // 同样条件再跑一遍，只打印剩余 pid；输出为空才算停干净。
         val verify = InstallerShellRunner.run(
-            command = LinuxProcessSweep.checkScript(sweepEnv, sweepTokens, LEFT_PREFIX),
+            command = LinuxProcessSweep.checkScript(sweepEnv, sweepTokens, 0, sweepArgvCases, LEFT_PREFIX),
             timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
             environment = environment(),
             linuxRootfsPath = rootfsPath(),
@@ -504,6 +502,7 @@ internal class OpenCodeRuntimeManager(
     private data class Panel(val url: String, val password: String?)
 
     companion object {
+        private val sharedLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
         private const val TASK_DESCRIPTION = "opencode-runtime"
         private const val HOST = "127.0.0.1"
 

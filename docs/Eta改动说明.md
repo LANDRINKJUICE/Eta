@@ -2628,3 +2628,17 @@ android am start -n com.android.settings/.Settings
 - 实测 dsh 冷启动到打印地址：首次 15.5s，之后 7.1s（页面缓存暖了）；CPU profile 里主要是
   node 模块加载（compileSourceTextModule / structuredClone / yaml parse / GC），属 dsh 自身启动成本，
   Eta 这一层能省的只有上面的 shell 往返和轮询粒度。
+
+## 2026-12-19：子代理全量审计后的修复
+
+四个只读子代理分别审了 shell 运行时 / 三工具管理器 / 安装器 / 文案残留，确认并修了这些：
+
+- `LinuxProcessSweep`：命令行兜底改回只认 argv 指定位置（之前的 grep 全 cmdline 子串会把 `grep /opt/eta/bin/dsh` 这类进程误杀）；env 命中后用 `grep -Fqx` 核整行；`self_root` 拿不到时不再无校验 kill；缺 grep 直接 exit 127。
+- `androidRootLauncher`：nsenter 先空探一次，探不通回退原路径（之前 setns 失败会让所有 root shell 起不来）。
+- `EtaAndroidBridge`：显式设 Android PATH（/system/bin…），参数用 "$@" 传（原来 "$*" 拆不开带空格参数）。
+- `ProotCommandBuilder`：bind /opt/eta 前先 mkdirs 工具根。
+- SharedFoldersScreen：共享源禁源加上 filesDir 与工作区（之前删了旧禁区没加新工作区，可把工作区挂进自己）。
+- 三 manager 的 `mutex` 改为按发行版共享（两个 UI 实例的锁原来各管各的，可并发）。
+- `hostDaemonPath` 补回 /workspace/daemon 旧记录映射；`TerminalExecutionContext.linuxHostWorkspacePath` 统一为 userWorkspacePath。
+- 补 dsh 卸载清单：/opt/eta/lib/node_modules/.package-lock.json、/root/.cache/node-compile-cache。
+- 提示词/子代理文案里剩余的「默认 linux」改成条件说法；更新 6 个还按旧布局断言的单测。

@@ -7,7 +7,7 @@ import io.github.mangi.eta.agent.terminal.files.FileToolStat
 import io.github.mangi.eta.agent.terminal.files.FileToolKind
 import io.github.mangi.eta.agent.terminal.files.LocalFileToolBackend
 import org.junit.Assert.assertArrayEquals
-import io.github.mangi.eta.agent.terminal.TerminalPrivateStorage
+import io.github.mangi.eta.agent.terminal.EtaLayout
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -48,13 +48,13 @@ class WorkspaceFileStoreTest {
         val store = WorkspaceFileStore(context)
 
         assertTrue(store.list("").isEmpty())
-        assertTrue(TerminalPrivateStorage.workspace(context.filesDir).isDirectory)
+        assertTrue(EtaLayout.workspaceHost(context.filesDir).isDirectory)
     }
 
     @Test
     fun existingWorkspaceFilesRemainVisible() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
-        val legacy = File(context.filesDir, "terminal/workspace").apply { mkdirs() }
+        val legacy = EtaLayout.workspaceHost(context.filesDir).apply { mkdirs() }
         File(legacy, "saved.txt").writeText("saved")
 
         val entries = WorkspaceFileStore(context).list("")

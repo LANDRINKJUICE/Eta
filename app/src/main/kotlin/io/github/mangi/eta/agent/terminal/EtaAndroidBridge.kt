@@ -13,9 +13,10 @@ internal object EtaAndroidBridge {
 
     private val script: String = """
         #!/bin/sh
-        # android —— 在 Linux 环境里直接跑 Android 侧命令
+        # android —— 在 Linux 环境里直接跑 Android 侧命令（仅 chroot + root 后端可用）
         #   android pm list packages
         #   android am start -n com.android.settings/.Settings
+        #   android "pm list packages | head -3"
         # 原理：/proc/1/root 是 Android 的根（init），chroot 进去用它的 /system/bin/sh。
         set -e
         if [ "${'$'}#" -eq 0 ]; then
@@ -23,10 +24,10 @@ internal object EtaAndroidBridge {
           exit 2
         fi
         if [ ! -x /proc/1/root/system/bin/sh ]; then
-          echo "android: /proc/1/root/system 不可用" >&2
+          echo "android: /proc/1/root/system 不可用（需要 chroot + root 后端）" >&2
           exit 1
         fi
-        exec chroot /proc/1/root /system/bin/sh -c "${'$'}*"
+        exec chroot /proc/1/root /system/bin/sh -c 'PATH=/system/bin:/system/xbin:/vendor/bin:/product/bin:${'$'}PATH; export PATH; if [ "${'$'}#" -eq 1 ]; then exec /system/bin/sh -c "${'$'}1"; fi; exec "${'$'}@"' android "${'$'}@"
     """.trimIndent() + "\n"
 
     fun ensure(filesDir: File): Boolean = LinuxDistribution.entries.all { distribution ->
