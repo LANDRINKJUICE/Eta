@@ -327,6 +327,10 @@ internal object EtaLayoutMigration {
                 val rootPrefix = root
                 listOf(
                     "$rootPrefix/root/.dsh" to "$dataPath/dsh",
+                    "$rootPrefix/root/.config" to "$dataPath/dsh/xdg/config",
+                    "$rootPrefix/root/.cache" to "$dataPath/dsh/xdg/cache",
+                    "$rootPrefix/root/.local/share" to "$dataPath/dsh/xdg/data",
+                    "$rootPrefix/root/.local/state" to "$dataPath/dsh/xdg/state",
                     "$rootPrefix/root/.config/opencode" to "$dataPath/opencode/config/opencode",
                     "$rootPrefix/root/.local/share/opencode" to "$dataPath/opencode/data/opencode",
                     "$rootPrefix/root/.cache/opencode" to "$dataPath/opencode/cache/opencode",

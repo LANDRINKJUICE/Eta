@@ -63,6 +63,10 @@ Phase 3 新增 `eta-tool-layout.version`，与工作区版本分开提交：
 - v2 下工具启动失败会删除工作区与工具根两个版本标记，回退 legacy；
 - 迁移把旧 `.eta-*-ready` 标记复制到 `eta/manifests/<distro>/`；新安装 profile / APK 分析时
   同时写 rootfs 标记和 manifests 副本。就绪读取暂仍以 rootfs 标记为准，等 Phase 5 再切换；
+- dsh 的 XDG 四类目录与 pnpm store 也复制到 `/workspace/eta/data/dsh/xdg/{config,cache,data,state}`，
+  dsh 进程在工具根就绪时使用这些 XDG 基目录；
+- cookie 在工具根就绪时写入 `/workspace/eta/data/eta/cookies`（Linux 同一路径可见），同时继续写 legacy
+  `/root/.eta/cookies` 以兼容现有提示词和回退；
 - OpenCode/Magpie 卸载在工具根就绪后，会通过 Android root shell 清理 rootfs 里的旧 `/opt/eta` 程序副本；
 - `/opt/eta` 仅在 `eta-tool-layout.version` 就绪后 bind；未迁移时仍是 rootfs 里的旧 `/opt/eta`。
 
@@ -81,7 +85,7 @@ Phase 3 新增 `eta-tool-layout.version`，与工作区版本分开提交：
 | dsh | `/workspace/eta/data/dsh`（`DSH_HOME`） |
 | opencode | `/workspace/eta/data/opencode/{config,data,cache,state}`（XDG 基目录） |
 | magpie | `/workspace/eta/data/magpie/{config,data,cache,state}`（XDG 基目录） |
-| Eta cookie | `/workspace/eta/data/eta/cookies`（迁移复制；代码后续切换） |
+| Eta cookie | `/workspace/eta/data/eta/cookies`（v2 写入；legacy `/root/.eta/cookies` 继续保留） |
 
 Phase 3 完成后，`/usr/local` 和 `/root` 不再放 Eta 管理的程序或数据；系统包（apt/apk 安装）仍由发行版管理。
 

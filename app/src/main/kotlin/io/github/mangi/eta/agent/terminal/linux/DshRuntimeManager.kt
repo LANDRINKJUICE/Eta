@@ -73,6 +73,16 @@ internal class DshRuntimeManager(
     private fun dshExecutablePath(): String =
         if (toolLayoutReady()) EtaLayout.linuxToolPath(distribution, "bin/dsh") else "/usr/local/bin/dsh"
 
+    private fun xdgEnv(): String =
+        if (toolLayoutReady()) {
+            "XDG_CONFIG_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/config"))} " +
+                "XDG_CACHE_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/cache"))} " +
+                "XDG_DATA_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/data"))} " +
+                "XDG_STATE_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/state"))} "
+        } else {
+            ""
+        }
+
     /**
      * 启动、停止、卸载互斥。
      *
@@ -268,7 +278,7 @@ internal class DshRuntimeManager(
             supervisor.start(
                 // 两个发行版的容器内路径完全相同，多注入一个 rootfs 标记，
                 // 停止时据此把记录与进程限定在本发行版。
-                command = "HOME=/root DSH_HOME=${shellQuote(dshHomePath())} ETA_DSH_INSTANCE=$tag " +
+                command = "HOME=/root ${xdgEnv()}DSH_HOME=${shellQuote(dshHomePath())} ETA_DSH_INSTANCE=$tag " +
                     "ETA_DSH_ROOTFS=${shellQuote(rootfsPath())} " +
                     "exec ${shellQuote(dshExecutablePath())} web --no-open --port $port",
                 cwd = "/root",
@@ -523,7 +533,11 @@ internal class DshRuntimeManager(
                 "  case \"${'$'}p\" in ''|magpie|pip|uv|jadx|node|npm|pnpm|dsh|opencode|python|git|gh|claude) " +
                     "continue;; esac\n",
             )
-            append("  for base in /root/.cache /root/.config /root/.local/share /root/.local/state; do\n")
+            append(
+                "  for base in /workspace/eta/data/dsh/xdg/cache /workspace/eta/data/dsh/xdg/config " +
+                    "/workspace/eta/data/dsh/xdg/data /workspace/eta/data/dsh/xdg/state " +
+                    "/root/.cache /root/.config /root/.local/share /root/.local/state; do\n",
+            )
             append("    rm -rf \"${'$'}base/${'$'}p\"\n")
             append("  done\n")
             append("done\n")

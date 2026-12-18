@@ -2485,5 +2485,6 @@ Magpie 目录下同名 opencode 的东西（`~/.cache/magpie/models/opencode-zen
   `/workspace/eta/manifests/<distro>/`；就绪读取暂仍读 rootfs 标记，Phase 5 再切换。
 - OpenCode / Magpie 卸载在工具根就绪后，会通过 Android root shell 清理 rootfs 里旧 `/opt/eta`
   程序副本；Linux 容器内 `/opt/eta` 已 bind 到新工具根，看不到这些副本。
-- 当前缺口（记入交接记录）：cookie 写入路径未切换；dsh 插件 XDG/缓存与 pnpm store 未迁移；
-  manifests 读取切换与旧路径清理属 Phase 5。
+- dsh 的 XDG 四类目录与 pnpm store 复制到 `/workspace/eta/data/dsh/xdg/...`，启动时使用这些 XDG 基目录。
+- cookie 在工具根就绪时写入 `/workspace/eta/data/eta/cookies`，同时保留 legacy `/root/.eta/cookies` 副本。
+- 当前缺口（记入交接记录）：manifests 读取切换与旧路径清理属 Phase 5。

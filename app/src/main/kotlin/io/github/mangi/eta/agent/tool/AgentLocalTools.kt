@@ -27,6 +27,7 @@ import io.github.mangi.eta.agent.skill.SkillLoader
 import io.github.mangi.eta.agent.skill.SkillPackageInstaller
 import io.github.mangi.eta.agent.skill.SkillResourceReader
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
+import io.github.mangi.eta.agent.terminal.EtaLayout
 import io.github.mangi.eta.agent.terminal.RootShellTerminalController
 import io.github.mangi.eta.agent.terminal.TerminalExecutionContext
 import io.github.mangi.eta.agent.terminal.TerminalRuntime
@@ -244,11 +245,17 @@ internal class AgentLocalTools(
         val files = SiteCookieExport.files(fresh)
         if (files.isEmpty()) return
         val writtenSites = mutableListOf<String>()
+        val toolLayoutReady = EtaLayout.toolLayoutReady(context.filesDir)
+        val androidDir = if (toolLayoutReady) {
+            SiteCookieExport.androidDirV2(context.filesDir)
+        } else {
+            SiteCookieExport.ANDROID_DIR
+        }
         files.forEach { file ->
-            val path = SiteCookieExport.androidPath(file.siteId)
+            val path = SiteCookieExport.androidPath(file.siteId, androidDir)
             val ok = rootCommandExecutor.execute(
                 command = buildString {
-                    append("mkdir -p '").append(SiteCookieExport.ANDROID_DIR).append("' && ")
+                    append("mkdir -p '").append(androidDir).append("' && ")
                     append("cat > '").append(path).append("' && ")
                     append("chmod 600 '").append(path).append("'")
                 },
@@ -276,7 +283,7 @@ internal class AgentLocalTools(
             return
         }
         val copies = writtenSites.joinToString(" && ") { siteId ->
-            "cp -f '${SiteCookieExport.androidPath(siteId)}' '$rootfsDir/$siteId.txt'"
+            "cp -f '${SiteCookieExport.androidPath(siteId, androidDir)}' '$rootfsDir/$siteId.txt'"
         }
         val command = "mkdir -p '$rootfsDir' && $copies && chmod 600 '$rootfsDir'/*.txt"
         val ok = rootCommandExecutor.execute(

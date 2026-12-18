@@ -30,6 +30,7 @@ internal object EtaLayout {
     const val LINUX_TOOL_STAGING_PATH = "/workspace/eta/staging"
     const val LINUX_TOOL_TMP_PATH = "/workspace/eta/tmp"
     const val LINUX_TOOL_LOGS_PATH = "/workspace/eta/logs"
+    const val LINUX_COOKIE_PATH = "/workspace/eta/data/eta/cookies"
     const val LINUX_ANDROID_SHARE_PATH = "/workspace/eta/android"
     const val LINUX_SHARED_MOUNTS_PATH = "/workspace/mounts"
 
