@@ -74,6 +74,9 @@ internal class DshRuntimeManager(
     private fun dshExecutablePath(): String =
         if (toolLayoutReady()) EtaLayout.linuxToolPath(distribution, "bin/dsh") else "/usr/local/bin/dsh"
 
+    private fun npmPrefixEnv(): String =
+        if (toolLayoutReady()) "NPM_CONFIG_PREFIX=/opt/eta " else ""
+
     private fun xdgEnv(): String =
         if (toolLayoutReady() && !homeLayoutReady()) {
             "XDG_CONFIG_HOME=${shellQuote(EtaLayout.linuxDataPath("dsh/xdg/config"))} " +
@@ -281,7 +284,7 @@ internal class DshRuntimeManager(
             supervisor.start(
                 // 两个发行版的容器内路径完全相同，多注入一个 rootfs 标记，
                 // 停止时据此把记录与进程限定在本发行版。
-                command = "HOME=/root ${xdgEnv()}DSH_HOME=${shellQuote(dshHomePath())} ETA_DSH_INSTANCE=$tag " +
+                command = "HOME=/root ${xdgEnv()}${npmPrefixEnv()}DSH_HOME=${shellQuote(dshHomePath())} ETA_DSH_INSTANCE=$tag " +
                     "ETA_DSH_ROOTFS=${shellQuote(rootfsPath())} " +
                     "exec ${shellQuote(dshExecutablePath())} web --no-open --port $port",
                 cwd = "/root",
@@ -506,11 +509,6 @@ internal class DshRuntimeManager(
             "/root/.local/share/pnpm",
             "/root/.local/state/pnpm",
             "/root/.cache/pnpm",
-            // npm 装 dsh 时写下的包缓存、npx 缓存与日志，占安装体积的大头；删掉后 npm 会自行重建。
-            "/root/.npm/_cacache",
-            "/root/.npm/_logs",
-            "/root/.npm/_npx",
-            "/root/.npm/_update-notifier-last-checked",
             // npm 给全局目录写的锁文件；包都删了还留着它，外部工具会以为全局安装树完整。
             "/usr/local/lib/node_modules/.package-lock.json",
             "/${LinuxPackageProfiles.DSH.markerName}",
@@ -533,8 +531,8 @@ internal class DshRuntimeManager(
             // 跳过通用名：插件恰好与这些目录同名时，删掉的是别的程序的数据。
             // opencode 尤其要挡——它的四类 XDG 目录就在同一层。
             append(
-                "  case \"${'$'}p\" in ''|magpie|pip|uv|jadx|node|npm|pnpm|dsh|opencode|python|git|gh|claude) " +
-                    "continue;; esac\n",
+                "  case \"${'$'}p\" in ''|magpie|pip|uv|jadx|node|npm|pnpm|dsh|opencode|python|git|gh|claude|" +
+                    "ssh|go|bun|java|gemini|eta|cache|cargo|rust|maven|gradle) continue;; esac\n",
             )
             append(
                 "  for base in /workspace/eta/data/dsh/xdg/cache /workspace/eta/data/dsh/xdg/config " +

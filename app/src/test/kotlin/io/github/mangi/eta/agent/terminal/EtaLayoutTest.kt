@@ -32,7 +32,7 @@ class EtaLayoutTest {
         assertEquals(File(files, "linux/workspace/eta/staging"), EtaLayout.stagingHost(files))
         assertEquals(File(files, "linux/workspace/eta/tmp"), EtaLayout.tmpHost(files))
         assertEquals(File(files, "linux/workspace/eta/logs"), EtaLayout.logsHost(files))
-        assertEquals(File(files, "linux/workspace/eta/android"), EtaLayout.androidShareHost(files))
+        assertEquals("/android", EtaLayout.LINUX_ANDROID_SHARE_PATH)
         assertEquals(File(files, "eta-runtime"), EtaLayout.runtimeHost(files))
     }
 

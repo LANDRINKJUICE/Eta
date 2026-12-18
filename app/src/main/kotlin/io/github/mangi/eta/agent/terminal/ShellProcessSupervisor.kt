@@ -57,6 +57,7 @@ internal class ShellProcessSupervisor(
         ptyRows: Int = DEFAULT_PTY_ROWS,
     ): Process? {
         if (isClosing) return null
+        if (EtaLayoutMigration.homeMigrationRunning) return null
         require(identity == "root" || identity == "user") { "identity 仅支持 root/user" }
         require(!environment.isLinux || identity == "root" || LinuxEnvironmentPaths.backendOf(linuxRootfsPath) == LinuxExecutionBackend.PROOT) {
             "Linux 工具环境仅支持 root identity"
@@ -302,7 +303,8 @@ internal class ShellProcessSupervisor(
         val distribution = LinuxEnvironmentPaths.distributionOf(rootfsPath)
         val toolRootHost = distribution?.let { TerminalRuntime.toolDistroRoot(it) }
         val toolLayout = toolRootHost != null
-        val homeLayout = TerminalRuntime.homeLayoutReady
+        val homeHost = TerminalRuntime.homeHostPath
+        val homeLayout = homeHost != null
         val loginPrefix = if (toolLayout) "export PATH=/opt/eta/bin:\$PATH; " else ""
         val pathValue = if (toolRootHost != null) {
             "/opt/eta/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -315,13 +317,14 @@ internal class ShellProcessSupervisor(
             ""
         }
         val dataRoot = "${TerminalRuntime.workspace("root")}/eta/data"
-        val homeMountBlock = if (homeLayout) {
-            "eta_mount_required ${shellQuote("$dataRoot/home")} \"${'$'}eta_rootfs/root\" bind"
+        val homeMountBlock = if (homeHost != null) {
+            "eta_mount_required ${shellQuote(homeHost)} \"${'$'}eta_rootfs/root\" bind"
         } else {
             ""
         }
-        val tmpMountBlock = if (toolLayout) {
-            "eta_mount_required ${shellQuote("${TerminalRuntime.workspace("root")}/eta/tmp")} \"${'$'}eta_rootfs/tmp\" bind"
+        val tmpHost = TerminalRuntime.tmpHostPath
+        val tmpMountBlock = if (tmpHost != null && (toolLayout || homeLayout)) {
+            "eta_mount_required ${shellQuote(tmpHost)} \"${'$'}eta_rootfs/tmp\" bind"
         } else {
             ""
         }
@@ -376,6 +379,7 @@ internal class ShellProcessSupervisor(
             eta_mount_optional /sys "${'$'}eta_rootfs/sys" rbind
             if [ -d /storage/emulated/0 ]; then
               eta_mount_optional /storage/emulated/0 "${'$'}eta_rootfs/storage/emulated/0" bind
+              eta_mount_optional /storage/emulated/0 "${'$'}eta_rootfs${EtaLayout.LINUX_ANDROID_SHARE_PATH}" bind
             fi
             [ -d /data/local/tmp ] || exit 125
             eta_mount_required /data/local/tmp "${'$'}eta_rootfs/data/local/tmp" bind

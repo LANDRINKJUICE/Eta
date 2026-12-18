@@ -246,7 +246,8 @@ internal class AgentLocalTools(
         if (files.isEmpty()) return
         val writtenSites = mutableListOf<String>()
         val toolLayoutReady = EtaLayout.toolLayoutReady(context.filesDir)
-        val androidDir = if (toolLayoutReady) {
+        val homeLayoutReady = EtaLayout.homeLayoutReady(context.filesDir)
+        val androidDir = if (toolLayoutReady || homeLayoutReady) {
             SiteCookieExport.androidDirV2(context.filesDir)
         } else {
             SiteCookieExport.ANDROID_DIR
@@ -268,9 +269,9 @@ internal class AgentLocalTools(
         SiteCookieExport.warnIfNothingWritten(files.size, writtenSites.size)
         if (writtenSites.isEmpty()) return
 
-        // 再把同一份文件放进 Linux rootfs 的 /root/.eta/cookies：
-        // 终端 HOME=/root 直接可见，chroot/proot 两种后端都成立。
-        // （终端里的 /root 是 rootfs 内的 /root，不是 Android 的 /root——这是之前没生效的根因。）
+        // 工具根或统一 home 就绪时，Linux /root/.eta/cookies 已 bind 到 androidDir，不再复制旧副本。
+        if (toolLayoutReady || homeLayoutReady) return
+        // legacy：把同一份文件放进 Linux rootfs 的 /root/.eta/cookies。
         val rootfsDir = if (terminalExecutionContext.linuxReady) {
             SiteCookieExport.rootfsCookieDir(terminalExecutionContext.linuxRootfsPath)
         } else {
@@ -278,7 +279,7 @@ internal class AgentLocalTools(
         }
         if (rootfsDir == null) {
             io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_cookie_rootfs_skipped") {
-                "Linux 环境未就绪，/root/.eta/cookies 未写入（可用 /data/local/tmp/eta/.eta-cookies）"
+                "Linux 环境未就绪，/root/.eta/cookies 未写入（可用 /storage/emulated/0 或共享文件夹）"
             }
             return
         }
@@ -293,7 +294,7 @@ internal class AgentLocalTools(
         ).ok
         if (!ok) {
             io.github.mangi.eta.core.AndroidAgentLogger.warnThrottled("site_cookie_rootfs_failed") {
-                "写入 $rootfsDir 失败；仍可用 /data/local/tmp/eta/.eta-cookies"
+                "写入 $rootfsDir 失败；仍可用共享存储中的 cookie 文件"
             }
         }
     }

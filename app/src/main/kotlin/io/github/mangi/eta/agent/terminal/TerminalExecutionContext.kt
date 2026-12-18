@@ -58,28 +58,29 @@ internal data class TerminalExecutionContext(
         if (environment.isLinux) linuxIdentity else if (rootAvailable) "root" else "user"
 
     fun description(rootAvailable: Boolean): String = buildString {
-        append("本次运行的命令和文件工具共用默认执行上下文：environment=android，identity=")
-        append(identityFor(TerminalEnvironment.ANDROID, rootAvailable))
-        append("，工作区=")
-        append(JSONObject.quote(androidWorkspacePath))
-        append("。已授权 Root 时直接使用 Root，未确认授权时使用 App 身份。identity=user 可显式选择普通身份；工作目录不因身份变化而移动。\n")
-        append("environment=linux 使用已选择的 ")
+        append("本次运行的命令和文件工具共用默认执行上下文：environment=linux（")
         append(linuxEnvironment.wireName)
         append("，backend=")
         append(linuxBackend.wireName)
         append("，identity=")
         append(linuxIdentity)
+        append("），工作区=")
+        append(JSONObject.quote(linuxWorkspacePath))
+        append("（宿主目录 ")
+        append(JSONObject.quote(linuxHostWorkspacePath))
+        append("，bind mount 同一个物理文件夹，双向实时同步）")
         append("，ready=")
         append(linuxReady)
         append("，common_tools=")
         append(linuxCommonToolsReady)
         append("，profiles=")
         append(linuxInstalledProfiles.ifEmpty { listOf("none") }.joinToString("/"))
-        append("。Linux 工作区 ")
-        append(JSONObject.quote(linuxWorkspacePath))
-        append(" 映射宿主目录 ")
-        append(JSONObject.quote(linuxHostWorkspacePath))
-        append("（bind mount 同一个物理文件夹，双向实时同步）；")
+        append("。\n")
+        append("Android 宿主是显式覆盖：environment=android，identity=")
+        append(identityFor(TerminalEnvironment.ANDROID, rootAvailable))
+        append("，工作区=")
+        append(JSONObject.quote(androidWorkspacePath))
+        append("。只有调用 pm/am/dumpsys/settings 等 Android 系统能力、或需要直接操作 Android 宿主路径时才显式切到 android；工作目录不因身份变化而移动。\n")
         if (linuxHostWorkspacePath == androidWorkspacePath) {
             append("与默认 Android 工作区完全同目录，两边修改直接互通。")
         } else {
@@ -103,6 +104,7 @@ internal data class TerminalExecutionContext(
         } else {
             append("PRoot 下若已授予所有文件访问权限，宿主 \"/storage/emulated/0\" 也会默认挂载至 Linux 同路径。")
         }
+        append("Linux 内 /android 是 Android 共享存储的按需快速通道，与 /storage/emulated/0 指向同一物理目录；需要 Android 读写时才使用，不要把开发文件默认放到这里。")
         append("Linux 路径按 Linux 环境解释。")
     }
 

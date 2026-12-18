@@ -1,6 +1,7 @@
 package io.github.mangi.eta.agent.terminal.linux
 
 import java.io.File
+import io.github.mangi.eta.agent.terminal.EtaLayout
 import io.github.mangi.eta.agent.terminal.TerminalRuntime
 import io.github.mangi.eta.agent.terminal.shellQuote
 
@@ -32,11 +33,9 @@ internal object ProotCommandBuilder {
         val distribution = LinuxEnvironmentPaths.distributionOf(rootfsPath)
         val toolRootHost = distribution?.let { TerminalRuntime.toolDistroRoot(it) }
         if (toolRootHost != null) bind(toolRootHost, "/opt/eta")
-        if (toolRootHost != null && TerminalRuntime.homeLayoutReady) {
-            val homeRoot = "$workspace/eta/data/home"
-            if (File(homeRoot).isDirectory) bind(homeRoot, "/root")
-        }
-        if (toolRootHost != null && !TerminalRuntime.homeLayoutReady) {
+        val homeRoot = TerminalRuntime.homeHostPath
+        if (homeRoot != null) bind(homeRoot, "/root")
+        if (toolRootHost != null && homeRoot == null) {
             val dataRoot = "$workspace/eta/data"
             listOf(
                 "dsh" to "/root/.dsh",
@@ -54,12 +53,15 @@ internal object ProotCommandBuilder {
                 }
             }
         }
-        if (toolRootHost != null) {
-            val tmpRoot = "$workspace/eta/tmp"
-            if (File(tmpRoot).isDirectory) bind(tmpRoot, "/tmp")
+        if (toolRootHost != null || homeRoot != null) {
+            val tmpRoot = TerminalRuntime.tmpHostPath
+            if (tmpRoot != null && File(tmpRoot).isDirectory) bind(tmpRoot, "/tmp")
         }
         bind(tempDirectory.absolutePath, "/dev/shm")
-        if (publicStorageGranted && File("/storage/emulated/0").canRead()) bind("/storage/emulated/0")
+        if (publicStorageGranted && File("/storage/emulated/0").canRead()) {
+            bind("/storage/emulated/0")
+            bind("/storage/emulated/0", EtaLayout.LINUX_ANDROID_SHARE_PATH)
+        }
         sharedMounts.filter {
             SharedFolderMounts.validateName(it.name, emptyList()) == null &&
                 permittedSharedSource(it.sourcePath, publicStorageGranted) &&

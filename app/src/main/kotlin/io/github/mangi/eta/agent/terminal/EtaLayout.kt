@@ -30,10 +30,8 @@ internal object EtaLayout {
     const val LINUX_TOOL_DATA_PATH = "/workspace/eta/data"
     const val LINUX_TOOL_MANIFESTS_PATH = "/workspace/eta/manifests"
     const val LINUX_TOOL_STAGING_PATH = "/workspace/eta/staging"
-    const val LINUX_TOOL_TMP_PATH = "/workspace/eta/tmp"
     const val LINUX_TOOL_LOGS_PATH = "/workspace/eta/logs"
-    const val LINUX_COOKIE_PATH = "/workspace/eta/data/eta/cookies"
-    const val LINUX_ANDROID_SHARE_PATH = "/workspace/eta/android"
+    const val LINUX_ANDROID_SHARE_PATH = "/android"
     const val LINUX_SHARED_MOUNTS_PATH = "/workspace/mounts"
 
     const val LEGACY_ROOT_WORKSPACE_PATH = "/data/local/tmp/eta"
@@ -57,8 +55,6 @@ internal object EtaLayout {
     fun homeHost(filesDir: File): File = File(etaRootHost(filesDir), "data/home")
 
     fun homeLayoutReady(filesDir: File): Boolean {
-        if (mode(filesDir) != EtaLayoutMode.V2) return false
-        if (!toolLayoutReady(filesDir)) return false
         val file = homeLayoutVersionFile(filesDir)
         if (!file.isFile) return false
         val value = try {
@@ -124,8 +120,6 @@ internal object EtaLayout {
     fun tmpHost(filesDir: File): File = File(etaRootHost(filesDir), "tmp")
 
     fun logsHost(filesDir: File): File = File(etaRootHost(filesDir), "logs")
-
-    fun androidShareHost(filesDir: File): File = File(etaRootHost(filesDir), "android")
 
     fun runtimeHost(filesDir: File): File = File(filesDir, V2_RUNTIME_RELATIVE)
 

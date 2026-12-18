@@ -516,7 +516,7 @@ internal object SiteSpec {
         // ---- upload ----
         "SITE_UPLOAD_PAGE_UNSUPPORTED" to "multipart 上传只支持 mode=http：改回 mode=http，或在 mode=action 的页面动作里上传",
         "SITE_UPLOAD_ARG_MISSING" to "upload.files 里「arg:参数名」对应的参数没传：调用时传本地文件路径（Android 侧路径，不是 /workspace/...）",
-        "SITE_UPLOAD_FILE_MISSING" to "upload.files 指向的文件不存在：确认路径是 App 能读到的本地文件（如 /data/local/tmp/eta/...），别写 Linux 侧映射路径",
+        "SITE_UPLOAD_FILE_MISSING" to "upload.files 指向的文件不存在：确认路径是 App 能读到的本地文件（如 /storage/emulated/0/...），别写 Linux 侧映射路径",
         "SITE_UPLOAD_FILE_UNREADABLE" to "文件存在但读不出来（权限/被占用）：换个能读的文件路径，或让用户重新导出文件",
         "SITE_UPLOAD_EMPTY" to "multipart 请求体里既没有 fields 也没有 files：upload 至少要写一个文本字段或一个文件",
         "SITE_UPLOAD_BAD_FIELD" to "upload.fields / upload.files 的字段名为空或含换行：字段名必须是合法的表单名（不能有换行）",

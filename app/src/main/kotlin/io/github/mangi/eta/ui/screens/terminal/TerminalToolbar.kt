@@ -71,7 +71,7 @@ internal fun TerminalToolbar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EnvironmentSegments(
-            options = listOf(TerminalEnvironment.ANDROID, linuxEnvironment),
+            options = listOf(linuxEnvironment, TerminalEnvironment.ANDROID),
             selected = environment,
             onSelect = onSwitchEnvironment,
         )

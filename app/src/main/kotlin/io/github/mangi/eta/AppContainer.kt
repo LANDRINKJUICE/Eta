@@ -71,6 +71,7 @@ internal class AppContainer(
                     EtaLayoutMigration.ensureHomeLayout(appContext)
                 }
             }
+            EtaLayoutMigration.cleanupTmp(appContext)
         }
         applicationScope.launch {
             TerminalRuntime.backgroundJobs(appContext).resume()

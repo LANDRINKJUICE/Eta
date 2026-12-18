@@ -5,6 +5,7 @@ import io.github.mangi.eta.agent.device.BoundedRootCommandExecutor
 import io.github.mangi.eta.agent.device.RootAccess
 import io.github.mangi.eta.agent.terminal.linux.LinuxEnvironmentPaths
 import io.github.mangi.eta.core.AndroidAgentLogger
+import io.github.mangi.eta.data.repository.LinuxEnvironmentSettingsRepository
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -30,6 +31,11 @@ internal object EtaLayoutMigration {
 
     @Volatile
     private var fallbackThisProcess = false
+
+    /** home 迁移期间拒绝新 shell，避免迁移扫描通过后又有进程写旧路径。 */
+    @Volatile
+    var homeMigrationRunning: Boolean = false
+        private set
 
     suspend fun ensure(context: Context): Boolean = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
@@ -74,7 +80,12 @@ internal object EtaLayoutMigration {
         }
         mutex.withLock {
             if (EtaLayout.homeLayoutReady(filesDir)) return@withLock true
-            migrateHomeLayoutLocked(appContext)
+            homeMigrationRunning = true
+            try {
+                migrateHomeLayoutLocked(appContext)
+            } finally {
+                homeMigrationRunning = false
+            }
         }
     }
 
@@ -263,7 +274,7 @@ internal object EtaLayoutMigration {
             val root = rootfs.absolutePath
             val tools = EtaLayout.toolsHost(filesDir, distribution).absolutePath
             val distro = distribution.wireName
-            builder.appendLine("mkdir -p ${shellQuote("$tools/bin")} || { echo ETA_TOOL_MIGRATION=FAILED_MKDIR; exit 1; }")
+            builder.appendLine("mkdir -p ${shellQuote("$tools/bin")} ${shellQuote("$root/android")} || { echo ETA_TOOL_MIGRATION=FAILED_MKDIR; exit 1; }")
             listOf("node", "opencode", "python", "uv", "uv-tools", "apk-analysis").forEach { name ->
                 builder.appendLine(
                     "copy_item ${shellQuote("$root/opt/eta/$name")} ${shellQuote("$tools/$name")} || " +
@@ -391,19 +402,30 @@ internal object EtaLayoutMigration {
                     "[ -e \"${'$'}item\" ] || continue; cp -a \"${'$'}item\" ${shellQuote("$stagingPath/$distro/")} || exit 1; done",
             )
         }
-        builder.appendLine("chown -R $uid:$uid ${shellQuote(EtaLayout.etaRootHost(filesDir).absolutePath)} 2>/dev/null || true")
+        builder.appendLine(
+            "chown -R $uid:$uid ${shellQuote(EtaLayout.etaRootHost(filesDir).absolutePath)}/tools " +
+                "2>/dev/null || true",
+        )
+        builder.appendLine(
+            "for eta_child in ${shellQuote("${EtaLayout.etaRootHost(filesDir).absolutePath}/data")}/*; do " +
+                "[ -e \"${'$'}eta_child\" ] || continue; " +
+                "[ \"${'$'}(basename \"${'$'}eta_child\")\" = home ] && continue; " +
+                "chown -R $uid:$uid \"${'$'}eta_child\" 2>/dev/null || true; done",
+        )
         builder.appendLine("echo ETA_TOOL_MIGRATION=COPIED")
         return builder.toString()
     }
 
     private suspend fun migrateHomeLayoutLocked(context: Context): Boolean {
         val filesDir = context.filesDir
-        val rootfs = installedRootfsTargets(context).firstOrNull()?.second
+        val targets = installedRootfsTargets(context)
+        val selected = LinuxEnvironmentSettingsRepository.current(context)
+        val rootfs = targets.firstOrNull { it.first == selected }?.second ?: targets.firstOrNull()?.second
         if (rootfs == null) {
             AndroidAgentLogger.warn("Eta home layout migration skipped: no ready rootfs")
             return false
         }
-        val script = homeMigrationScript(filesDir, rootfs)
+        val script = homeMigrationScript(filesDir, rootfs, android.os.Process.myUid())
         val result = BoundedRootCommandExecutor(AndroidAgentLogger).use { executor ->
             executor.execute(
                 command = script,
@@ -449,18 +471,20 @@ internal object EtaLayoutMigration {
         false
     }
 
-    private fun homeMigrationScript(filesDir: File, rootfs: File): String {
+    private fun homeMigrationScript(filesDir: File, rootfs: File, uid: Int): String {
         val home = EtaLayout.homeHost(filesDir).absolutePath
         val stage = "$home.staging"
         val data = EtaLayout.toolDataHost(filesDir).absolutePath
         val tmp = "${EtaLayout.workspaceHost(filesDir).absolutePath}/eta/tmp"
         val rootHome = "${rootfs.absolutePath.trimEnd('/')}/root"
+        val rootDir = rootfs.absolutePath.trimEnd('/')
         val builder = StringBuilder()
         builder.appendLine("home=${shellQuote(home)}")
         builder.appendLine("stage=${shellQuote(stage)}")
         builder.appendLine("data=${shellQuote(data)}")
         builder.appendLine("tmp=${shellQuote(tmp)}")
         builder.appendLine("root_home=${shellQuote(rootHome)}")
+        builder.appendLine("root_dir=${shellQuote(rootDir)}")
         builder.appendLine(
             """
             in_use=0
@@ -475,6 +499,7 @@ internal object EtaLayoutMigration {
               echo ETA_HOME_MIGRATION=IN_USE
               exit 0
             fi
+            mkdir -p "${'$'}root_dir/android" || { echo ETA_HOME_MIGRATION=FAILED_MKDIR_ANDROID; exit 1; }
             rm -rf "${'$'}stage" || { echo ETA_HOME_MIGRATION=FAILED_CLEAN_STAGE; exit 1; }
             mkdir -p "${'$'}stage" || { echo ETA_HOME_MIGRATION=FAILED_MKDIR_STAGE; exit 1; }
             cp -al "${'$'}root_home/." "${'$'}stage/" 2>/dev/null || cp -a "${'$'}root_home/." "${'$'}stage/" || {
@@ -541,10 +566,22 @@ internal object EtaLayoutMigration {
             merge_dir "${'$'}data/magpie/cache" "${'$'}stage/.cache" || { echo ETA_HOME_MIGRATION=FAILED_MAGPIE; exit 1; }
             merge_dir "${'$'}data/magpie/state" "${'$'}stage/.local/state" || { echo ETA_HOME_MIGRATION=FAILED_MAGPIE; exit 1; }
             merge_dir "${'$'}data/eta/cookies" "${'$'}stage/.eta/cookies" || { echo ETA_HOME_MIGRATION=FAILED_COOKIES; exit 1; }
+            if [ -d "${'$'}home" ]; then
+              merge_dir "${'$'}home" "${'$'}stage" || { echo ETA_HOME_MIGRATION=FAILED_MERGE_HOME; exit 1; }
+            fi
+            chown -R $uid:$uid "${'$'}stage" || { echo ETA_HOME_MIGRATION=FAILED_CHOWN; exit 1; }
             chmod 700 "${'$'}stage" || true
             chmod 1777 "${'$'}tmp" || true
-            rm -rf "${'$'}home" || { echo ETA_HOME_MIGRATION=FAILED_REPLACE; exit 1; }
-            mv "${'$'}stage" "${'$'}home" || { echo ETA_HOME_MIGRATION=FAILED_REPLACE; exit 1; }
+            rm -rf "${'$'}home.previous" || { echo ETA_HOME_MIGRATION=FAILED_BACKUP; exit 1; }
+            if [ -d "${'$'}home" ]; then
+              mv "${'$'}home" "${'$'}home.previous" || { echo ETA_HOME_MIGRATION=FAILED_BACKUP; exit 1; }
+            fi
+            if ! mv "${'$'}stage" "${'$'}home"; then
+              [ -d "${'$'}home.previous" ] && mv "${'$'}home.previous" "${'$'}home"
+              echo ETA_HOME_MIGRATION=FAILED_REPLACE
+              exit 1
+            fi
+            rm -rf "${'$'}home.previous" || true
             echo ETA_HOME_MIGRATION=COPIED
             """.trimIndent(),
         )
@@ -567,6 +604,32 @@ internal object EtaLayoutMigration {
         writeMigrationLog(filesDir, -1, "FALLBACK:$reason", "", "")
         AndroidAgentLogger.warn("Eta layout fallback to legacy: reason=$reason markersRemoved=$removed")
         return removed
+    }
+
+    /** 清理统一 tmp 中超过 7 天的条目；跳过 socket，避免删到仍在监听的临时通信。 */
+    suspend fun cleanupTmp(context: Context): Boolean = withContext(Dispatchers.IO) {
+        val filesDir = context.applicationContext.filesDir
+        if (!EtaLayout.toolLayoutReady(filesDir) && !EtaLayout.homeLayoutReady(filesDir)) {
+            return@withContext false
+        }
+        val tmp = EtaLayout.tmpHost(filesDir)
+        if (!tmp.isDirectory) return@withContext false
+        val command = "find ${shellQuote(tmp.absolutePath)} -mindepth 1 -maxdepth 1 -mtime +7 " +
+            "! -type s -exec rm -rf {} \\;"
+        val result = BoundedRootCommandExecutor(AndroidAgentLogger).use { executor ->
+            executor.execute(
+                command = command,
+                timeoutMillis = 30_000L,
+                maxOutputBytes = 4096,
+            )
+        }
+        if (result.exitCode != 0) {
+            AndroidAgentLogger.warn(
+                "Eta tmp cleanup failed: exit=${result.exitCode} error=${result.errorCode.ifBlank { "none" }}",
+            )
+            return@withContext false
+        }
+        true
     }
 
     private fun writeMigrationLog(

@@ -13,7 +13,7 @@ filesDir/linux/workspace/eta          Linux /workspace/eta
   ├── manifests                       Linux /workspace/eta/manifests
   ├── staging                         Linux /workspace/eta/staging
   ├── logs                            Linux /workspace/eta/logs
-  └── tmp                             Linux /tmp         统一临时目录（Phase 4 挂载）
+  └── tmp                             Linux /tmp         统一临时目录（已实现）
 filesDir/eta-runtime                  —                    busybox / daemon 等运行时
 ```
 
@@ -25,7 +25,7 @@ Linux 内固定视图：
 | `/opt/eta` | `filesDir/linux/workspace/eta/tools/<distro>` | 工具根、PATH `/opt/eta/bin` |
 | `/root` | `filesDir/linux/workspace/eta/data/home` | 唯一 home |
 | `/tmp` | `filesDir/linux/workspace/eta/tmp` | 唯一临时目录 |
-| `/android` | Android 共享存储 | 按需读写通道（Phase 4） |
+| `/android` | Android 共享存储 | 按需读写通道（已实现） |
 | `/workspace/eta/data` | 旧分工具数据目录 | 迁移过渡；最终只保留 `home` |
 
 程序按发行版分开，因为 Node/dsh 原生模块依赖 glibc/musl；**数据不再按工具分目录**。
@@ -37,7 +37,7 @@ dsh、opencode、magpie、SSH、uv、Node、APK 分析以及以后新增的 agen
   按工具补 bind 永远补不完。整个 home 绑定一次，任何插件、任何新 agent 都自然落进统一目录。
 - 数据入口只有一个：宿主 `/workspace/eta/data/home`；Linux 里仍是 `/root`，不需要改工具代码。
 - 工作区、home、tmp 都是共享的，agent 之间能看到彼此的文件、配置和输出；临时文件不再散落到 rootfs `/tmp`。
-- 回退不绑定 home：legacy 继续使用 rootfs `/root`，旧数据不被破坏。
+- 回退时 home 仍绑定，legacy 与 v2 使用同一份 home，避免数据分叉；旧 rootfs `/root` 保留为迁移前快照。
 
 ## 3. 数据迁移（统一 home）
 
@@ -66,19 +66,22 @@ dsh、opencode、magpie、SSH、uv、Node、APK 分析以及以后新增的 agen
 - `eta/tmp` 加清理策略：按会话/时间清理，避免长期堆积；保留日志与需要诊断的文件。
 - `opencode`、`magpie`、`dsh` 的临时目录同样落在 `/tmp` 或各自数据目录下，不再散在 rootfs。
 
-## 5. 默认 Linux 与 Android 快速通道（Phase 4）
+## 5. 默认 Linux 与 Android 快速通道（Phase 4，已实现）
 
 - Agent 默认 `environment=linux`；`environment=android` 只在显式指定时使用。
-- 更新 `AgentPromptBuilder`、`AgentFileToolCatalog`、`AgentTerminalToolCatalog`、`TerminalExecutionContext` 的默认口径。
+- 已更新 `AgentPromptBuilder`、`AgentFileToolCatalog`、`AgentTerminalToolCatalog`、`TerminalExecutionContext`、
+  `SubagentProfile`、`AgentTraceFormatter` 的默认口径；UI 终端环境顺序 Linux 在前。
 - Linux 内固定 `/android` 指向 Android 共享存储，按需读写；共享文件夹继续保留。
 - 默认 Linux 负责开发、脚本、包管理、APK 分析；Android 通道只处理 Android 宿主系统/文件。
+- 未安装 Linux 环境时，默认 Linux 调用会提示先安装；Android 仍可显式传 `environment=android`。
 
 ## 6. 升级与回退
 
 - 程序与数据分离：升级程序只替换 `/opt/eta`，home 不动。
 - 迁移只认版本标记，升级不重复执行；新 agent 安装到 `/opt/eta` 即自动看到共享 home/workspace/tmp/android。
 - Android App 普通升级保留 `filesDir`；卸载/清除数据会删除整个 Linux 数据。
-- 回退 legacy 时不 bind home/tmp/tools；rootfs 旧路径是迁移时快照，迁移后新写入的数据不会回流。
+- 回退 legacy 时删除工作区/工具根标记但不删除 home 标记；home 和统一 tmp 继续 bind，工具根回到 rootfs 旧程序。
+  旧 rootfs `/root` 不再作为活动数据路径。
 - 卸载按工具清理各自子目录（dsh/opencode/magpie/SSH 等），不能直接删除整个 home。
 - 自更新程序（magpie/dsh/opencode）的写入路径需要单独验证，避免 home 里出现第二份程序入口。
 
@@ -89,8 +92,8 @@ dsh、opencode、magpie、SSH、uv、Node、APK 分析以及以后新增的 agen
 | Phase 1：EtaLayout | 已完成 | 路径抽象、legacy/v2 开关 |
 | Phase 2：工作区/运行时迁移 | 已完成并真机验证 | `/workspace`、`eta-runtime`、回退 |
 | Phase 3：工具根迁移 | 已完成并真机验证 | `/opt/eta`、PATH、dsh/magpie/opencode 启动与数据 |
-| Phase 3.5：统一 home + tmp | 已实现，待 CI/真机验证 | 合并分工具数据、bind `/root`；bind `/tmp` 到 `eta/tmp`、设置 `TMPDIR`；`eta-home-layout.version` |
-| Phase 4：默认 Linux + `/android` | 未开始 | 默认环境、Android 通道；tmp 绑定已在 Phase 3.5 实现 |
+| Phase 3.5：统一 home + tmp | 已实现，待 CI/真机验证 | 合并分工具数据、bind `/root`；bind `/tmp` 到 `eta/tmp`、设置 `TMPDIR`；`eta-home-layout.version`；home 独立于 v2/工具根标记 |
+| Phase 4：默认 Linux + `/android` | 已实现，待 CI/真机验证 | 默认环境改为 Linux；Linux 内 `/android` 绑定共享存储；显式 `environment=android` 仍可用 |
 | Phase 5：清理与升级验证 | 未开始 | 清旧副本、删迁移代码、升级/卸载验证 |
 
 中间提交 `33d1ce60` 的“按工具 data 目录 + 多条旧路径 bind”是过渡实现，最终由统一 home 取代；

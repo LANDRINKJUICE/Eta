@@ -58,6 +58,13 @@ internal object TerminalRuntime {
 
     val homeLayoutReady: Boolean get() = appContext?.let { EtaLayout.homeLayoutReady(it.filesDir) } ?: false
 
+    val homeHostPath: String? get() = appContext?.let {
+        val filesDir = it.filesDir
+        if (EtaLayout.homeLayoutReady(filesDir)) EtaLayout.homeHost(filesDir).absolutePath else null
+    }
+
+    val tmpHostPath: String? get() = appContext?.let { EtaLayout.tmpHost(it.filesDir).absolutePath }
+
     fun toolDistroRoot(distribution: LinuxDistribution): String? =
         appContext?.let { context ->
             val filesDir = context.filesDir

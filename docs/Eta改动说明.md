@@ -2508,4 +2508,4 @@ data/magpie 分工具目录 + 多条旧路径 bind”是过渡实现，将改为
 - 新增 `eta-home-layout.version`，迁移时合并已有的分工具数据，不丢迁移后新数据；
 - 保留 legacy 回退；升级只认版本标记，不重复迁移；回退时保留 home 标记与 home 数据。
 
-实现现状：Phase 1/2/3 工具根迁移已验证；统一 home 与 tmp 绑定已实现（待 CI/真机验证）；默认 Linux、`/android` 尚未完成。
+实现现状：Phase 1/2/3 工具根迁移已验证；统一 home、tmp 绑定、默认 Linux 与 `/android` 已实现（待 CI/真机验证）。
