@@ -430,7 +430,16 @@ internal class OpenCodeRuntimeManager(
         if (!stopLocked() && running()) return@withContext false
         // 这些路径都在 rootfs 内、属主是 root，App 进程的 File.delete() 删不动，
         // 与安装时写 marker 一样在 Linux 环境内以默认身份执行。
-        val paths = listOf(
+        val sharedHomePaths = setOf(
+            "/root/.opencode",
+            "/root/.config/opencode",
+            "/root/.local/share/opencode",
+            "/root/.cache/opencode",
+            "/root/.local/state/opencode",
+            "/tmp/opencode",
+        )
+        val keepSharedData = otherDistributionHasTool("opencode")
+        val allPaths = listOf(
             // 包装脚本与程序目录（含自更新换过的版本目录）。
             "/opt/eta/bin/opencode",
             "/workspace/eta/data/opencode",
@@ -452,6 +461,7 @@ internal class OpenCodeRuntimeManager(
             // 就绪标记的镜像副本（/workspace 是 Linux 视图）。
             "/workspace/eta/manifests/${distribution.wireName}/${LinuxPackageProfiles.OPENCODE.markerName}",
         )
+        val paths = if (keepSharedData) allPaths.filterNot { it in sharedHomePaths } else allPaths
         // `/tmp/opencode-pty-<n>` 按实例编号命名，写不死，单独用前缀清。
         val command = "rm -rf " + paths.joinToString(" ") { shellQuote(it) } +
             " /tmp/opencode-pty-*"
@@ -500,6 +510,13 @@ internal class OpenCodeRuntimeManager(
 
     /** 任务日志里的面板地址与服务密码。 */
     private data class Panel(val url: String, val password: String?)
+
+    private fun otherDistributionHasTool(relativePath: String): Boolean =
+        LinuxDistribution.entries.any { other ->
+            other != distribution &&
+                LinuxEnvironmentPaths.rootfsReady(LinuxEnvironmentPaths.rootfsDir(appContext, other).absolutePath) &&
+                EtaLayout.toolHostPath(appContext.filesDir, other, relativePath).isDirectory
+        }
 
     companion object {
         private val sharedLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()

@@ -275,6 +275,7 @@ internal class DebianEnvironmentInstaller(
             profiles=agent
             ETA_TOOLSET_EOF
             chmod 0644 /${COMMON_TOOLS_MARKER}
+            chown -R ${android.os.Process.myUid()}:${android.os.Process.myUid()} /opt/eta 2>/dev/null || true
         """.trimIndent()
         val result = InstallerShellRunner.run(
             command,

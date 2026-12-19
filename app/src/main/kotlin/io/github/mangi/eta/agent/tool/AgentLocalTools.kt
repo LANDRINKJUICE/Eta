@@ -247,7 +247,20 @@ internal class AgentLocalTools(
         val androidDir = SiteCookieExport.androidDir(context.filesDir)
         files.forEach { file ->
             val path = SiteCookieExport.androidPath(file.siteId, androidDir)
-            val ok = rootCommandExecutor.execute(
+            // 统一 home 后目录是 App 私有的：App 自己就能写（属主 App、0600，PRoot 的 App UID 也读得到）。
+            // 写不了（旧权限/异常）再退回 root 通道。
+            val direct = runCatching {
+                val out = java.io.File(path)
+                out.parentFile?.mkdirs()
+                out.writeBytes(file.content)
+                out.setReadable(false, false)
+                out.setReadable(true, true)
+                out.setWritable(false, false)
+                out.setWritable(true, true)
+                out.setExecutable(false, false)
+                true
+            }.getOrDefault(false)
+            val ok = direct || rootCommandExecutor.execute(
                 command = buildString {
                     append("mkdir -p '").append(androidDir).append("' && ")
                     append("cat > '").append(path).append("' && ")

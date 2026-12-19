@@ -386,7 +386,16 @@ internal class DshRuntimeManager(
         // 只删 dsh 自己的包目录，不删 @deepseek-ai 这个 scope 目录——它下面可能有别的包。
         // 软链要逐个写全：npm 给 pnpm 的四个 bin（pnpm、pnpx、pn、pnx）都建了链，
         // 漏掉哪个，卸载后都会留下一条指向已删目录的断链。
-        val paths = listOf(
+        val sharedHomePaths = setOf(
+            "/root/.dsh",
+            "/root/.local/share/pnpm",
+            "/root/.local/state/pnpm",
+            "/root/.cache/pnpm",
+            "/root/.cache/node-compile-cache",
+        )
+        // 统一 home 是两个发行版共用的：另一个发行版还装着 dsh 时不能删共享数据。
+        val keepSharedData = otherDistributionHasTool("lib/node_modules/@deepseek-ai/dsh")
+        val allPaths = listOf(
             "/opt/eta/lib/node_modules/@deepseek-ai/dsh",
             "/opt/eta/lib/node_modules/dsh-eta-panel",
             "/opt/eta/lib/node_modules/pnpm",
@@ -420,6 +429,7 @@ internal class DshRuntimeManager(
             // 就绪标记的镜像副本（/workspace 是 Linux 视图）。
             "/workspace/eta/manifests/${distribution.wireName}/${LinuxPackageProfiles.DSH.markerName}",
         )
+        val paths = if (keepSharedData) allPaths.filterNot { it in sharedHomePaths } else allPaths
         // 读插件名要在删 .dsh 之前：删完就没人知道装过什么了。
         val profileManifest = "${dshHomePath()}/profiles/web/package.json"
         val command = buildString {
@@ -434,21 +444,23 @@ internal class DshRuntimeManager(
             append("rm -rf ").append(paths.joinToString(" ") { shellQuote(it) }).append('\n')
             // 插件自建的缓存/配置：按短名扫四个 XDG 目录，命中就删。
             // 跳过几个通用名，避免插件恰好与无关工具同名时误删。
-            append("for p in ${'$'}plugins; do\n")
-            // 跳过通用名：插件恰好与这些目录同名时，删掉的是别的程序的数据。
-            // opencode 尤其要挡——它的四类 XDG 目录就在同一层。
-            append(
-                "  case \"${'$'}p\" in ''|magpie|pip|uv|jadx|node|npm|pnpm|dsh|opencode|python|git|gh|claude|" +
-                    "ssh|go|bun|java|gemini|eta|cache|cargo|rust|maven|gradle) continue;; esac\n",
-            )
-            append(
-                "  for base in /workspace/eta/data/dsh/xdg/cache /workspace/eta/data/dsh/xdg/config " +
-                    "/workspace/eta/data/dsh/xdg/data /workspace/eta/data/dsh/xdg/state " +
-                    "/root/.cache /root/.config /root/.local/share /root/.local/state; do\n",
-            )
-            append("    rm -rf \"${'$'}base/${'$'}p\"\n")
-            append("  done\n")
-            append("done\n")
+            if (!keepSharedData) {
+                append("for p in ${'$'}plugins; do\n")
+                // 跳过通用名：插件恰好与这些目录同名时，删掉的是别的程序的数据。
+                // opencode 尤其要挡——它的四类 XDG 目录就在同一层。
+                append(
+                    "  case \"${'$'}p\" in ''|magpie|pip|uv|jadx|node|npm|pnpm|dsh|opencode|python|git|gh|claude|" +
+                        "ssh|go|bun|java|gemini|eta|cache|cargo|rust|maven|gradle) continue;; esac\n",
+                )
+                append(
+                    "  for base in /workspace/eta/data/dsh/xdg/cache /workspace/eta/data/dsh/xdg/config " +
+                        "/workspace/eta/data/dsh/xdg/data /workspace/eta/data/dsh/xdg/state " +
+                        "/root/.cache /root/.config /root/.local/share /root/.local/state; do\n",
+                )
+                append("    rm -rf \"${'$'}base/${'$'}p\"\n")
+                append("  done\n")
+                append("done\n")
+            }
             // dsh 退出时不清理自己建的 dsh-spill-* 空目录（本文 0.5 记过这条残留），
             // 名字随机、清单写不死，按前缀兜底删。
             append("rm -rf /tmp/dsh-spill-*\n")
@@ -485,6 +497,14 @@ internal class DshRuntimeManager(
         if (removed) instanceTag = null
         removed
     }
+
+    /** 另一个发行版里还装着同款工具吗（统一 home，卸载前要留着共享数据）。 */
+    private fun otherDistributionHasTool(relativePath: String): Boolean =
+        LinuxDistribution.entries.any { other ->
+            other != distribution &&
+                LinuxEnvironmentPaths.rootfsReady(LinuxEnvironmentPaths.rootfsDir(appContext, other).absolutePath) &&
+                EtaLayout.toolHostPath(appContext.filesDir, other, relativePath).isDirectory
+        }
 
     companion object {
         private val sharedLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()

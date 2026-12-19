@@ -318,7 +318,7 @@ internal class AgentTraceFormatter {
             val hasEnvironment = !arguments.has("session_id") && (
                 toolName == "terminal" && arguments.optString("action", "exec") in setOf("open", "exec", "open_and_exec") ||
                     arguments.optString("action") in setOf("start", "daemon_start"))
-            val environment = if (hasEnvironment) arguments.optString("environment", "linux").terminalEnvironmentLabel() else null
+            val environment = if (hasEnvironment) arguments.optString("environment").takeIf { it.isNotBlank() }?.terminalEnvironmentLabel() else null
             val identity = arguments.optString("identity")
                 .takeIf { it == "root" || it == "user" }
             buildList {

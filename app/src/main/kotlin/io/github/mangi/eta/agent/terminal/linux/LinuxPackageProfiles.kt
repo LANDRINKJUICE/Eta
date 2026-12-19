@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
+import io.github.mangi.eta.agent.terminal.TerminalRuntime
 import io.github.mangi.eta.agent.terminal.terminalEnvironment
 
 internal enum class PackageProfileInstallStage {
@@ -177,8 +178,19 @@ internal object LinuxPackageProfiles {
 internal fun linuxPackageProfileReady(rootfs: File, profile: LinuxPackageProfile): Boolean {
     val marker = File(rootfs, profile.markerName)
     if (!marker.isFile) return false
-    return marker.useLines { lines ->
+    val marked = marker.useLines { lines ->
         lines.any { line -> line.trim() == "profile=${profile.revision}" }
+    }
+    if (!marked) return false
+    // 新布局的程序在宿主工具根里，不在 rootfs。marker 可能残留（工具根被删/旧环境），
+    // 按 id 再确认宿主文件还在，否则会「已就绪」但所有命令 127。
+    val distribution = LinuxEnvironmentPaths.distributionOf(rootfs.absolutePath) ?: return true
+    val toolRoot = TerminalRuntime.toolDistroRoot(distribution) ?: return true
+    return when (profile.id) {
+        "dsh" -> File(toolRoot, "lib/node_modules/@deepseek-ai/dsh").isDirectory
+        "magpie" -> File(toolRoot, "magpie").isFile
+        "opencode" -> File(toolRoot, "opencode").isDirectory
+        else -> true
     }
 }
 
@@ -283,6 +295,10 @@ internal class LinuxPackageProfileInstaller(
             append("\ncp /").append(profile.markerName)
                 .append(" /workspace/eta/manifests/").append(distribution.wireName)
                 .append("/").append(profile.markerName).append(" || exit 72")
+            // chroot 以 root 写共享树，切到 PRoot（App UID）就改不动了：装完把属主改回 App。
+            append("\nchown -R ").append(android.os.Process.myUid()).append(":")
+                .append(android.os.Process.myUid())
+                .append(" /opt/eta /workspace/eta/manifests 2>/dev/null || true")
         }
         val result = InstallerShellRunner.run(
             command = activateCommand,

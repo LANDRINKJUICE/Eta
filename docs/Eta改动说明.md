@@ -2642,3 +2642,12 @@ android am start -n com.android.settings/.Settings
 - `hostDaemonPath` 补回 /workspace/daemon 旧记录映射；`TerminalExecutionContext.linuxHostWorkspacePath` 统一为 userWorkspacePath。
 - 补 dsh 卸载清单：/opt/eta/lib/node_modules/.package-lock.json、/root/.cache/node-compile-cache。
 - 提示词/子代理文案里剩余的「默认 linux」改成条件说法；更新 6 个还按旧布局断言的单测。
+
+## 2026-12-19：审计剩余项的处理（不再问用户，直接定）
+
+- 跨发行版卸载：同一 home 共享，另一发行版还装着同款工具时不再删共享数据（只删本发行版的程序 + marker）。
+- chroot 以 root 写共享树的属主：装完（env install / profile activate）`chown -R <appUid>` 回 App，
+  否则切 PRoot（App UID）写不动。
+- `linuxPackageProfileReady` 加宿主工具根复核（dsh/magpie/opencode）：旧 marker 残留时不再谎报已就绪。
+- Cookie 导出：统一 home 后 App 自己可写，直接写文件（App 属主 0600），PRoot 也读得到；写不了再退 root 通道。
+- Trace 表单里未传 environment 时不再默认显示 Linux。

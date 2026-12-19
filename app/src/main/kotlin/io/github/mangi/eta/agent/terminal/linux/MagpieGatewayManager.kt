@@ -281,7 +281,14 @@ internal class MagpieGatewayManager(
         if (!stopLocked() && running()) return@withContext false
         // 二进制与 marker 都在 rootfs 内、属主是 root，App 进程的 File.delete() 删不动。
         // 与安装时写 marker 同一套路径；用 -r 兜住安装失败留下的 .installing 暂存目录。
-        val paths = listOf(
+        val sharedHomePaths = setOf(
+            "/root/.config/magpie",
+            "/root/.local/share/magpie",
+            "/root/.cache/magpie",
+            "/root/.local/state/magpie",
+        )
+        val keepSharedData = otherDistributionHasTool("magpie")
+        val allPaths = listOf(
             "/opt/eta/bin/magpie",
             "/opt/eta/magpie",
             "/opt/eta/magpie.installing",
@@ -295,6 +302,7 @@ internal class MagpieGatewayManager(
             // 就绪标记的镜像副本（/workspace 是 Linux 视图）。
             "/workspace/eta/manifests/${distribution.wireName}/${LinuxPackageProfiles.MAGPIE.markerName}",
         )
+        val paths = if (keepSharedData) allPaths.filterNot { it in sharedHomePaths } else allPaths
         val command = "rm -rf " + paths.joinToString(" ") { shellQuote(it) }
         val result = InstallerShellRunner.run(
             command = command,
@@ -331,6 +339,13 @@ internal class MagpieGatewayManager(
         )
         success
     }
+
+    private fun otherDistributionHasTool(relativePath: String): Boolean =
+        LinuxDistribution.entries.any { other ->
+            other != distribution &&
+                LinuxEnvironmentPaths.rootfsReady(LinuxEnvironmentPaths.rootfsDir(appContext, other).absolutePath) &&
+                EtaLayout.toolHostPath(appContext.filesDir, other, relativePath).isFile
+        }
 
     companion object {
         private val sharedLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
