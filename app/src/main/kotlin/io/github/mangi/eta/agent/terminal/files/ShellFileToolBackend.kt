@@ -153,11 +153,16 @@ internal class ShellFileToolBackend(
             "eta_hash=${'$'}(sha256sum < $quoted) || exit 45; " +
                 "[ \"${'$'}{eta_hash%% *}\" = ${shellQuote(it)} ] || exit 44; "
         }.orEmpty()
-        // 保留既有 inode 的属主、模式和 SELinux 标签；如实报告非原子写入。
+        // 保留既有 inode 的属主、模式和 SELinux 标签；新建文件则把属主还给父目录属主（应用），
+        // 不然 root 写出来的文件应用读不到/改不了。如实报告非原子写入。
         run(
             "mkdir -p -- $parent || exit 43; " +
                 "if [ -e $quoted ] && [ ! -f $quoted ]; then exit 42; fi; " +
-                hashCheck + "cat ${if (append) ">>" else ">"} $quoted",
+                "eta_existed=0; [ -e $quoted ] && eta_existed=1; " +
+                hashCheck + "cat ${if (append) ">>" else ">"} $quoted || exit 1; " +
+                "if [ \"${'$'}eta_existed\" = 0 ]; then " +
+                "eta_owner=${'$'}(stat -c '%u:%g' $parent 2>/dev/null || true); " +
+                "[ -n \"${'$'}eta_owner\" ] && chown \"${'$'}eta_owner\" $quoted 2>/dev/null || true; fi",
             stdin = bytes,
             maxOutputBytes = 8192,
         )

@@ -312,7 +312,9 @@ internal object AgentPromptBuilder {
             "identity=user 是显式选择 Eta App 身份，不代表终端没有 Root 通道。" +
             "用户说明已授权、授权状态发生变化或需要确认 Root 时，调用 terminal(action=check_root) 实际验证；" +
             "它执行固定的 su -c 'id -u'，可能显示系统授权请求，结果会说明最近一次检测的状态。成功后的新命令默认使用 Root；既有会话与后台任务保持创建时的身份。" +
-            "不得根据 su 文件大小、是否为符号链接或 ro.build.type 推断 Root 真伪；结论以实际检测和工具结果为准。"
+            "不得根据 su 文件大小、是否为符号链接或 ro.build.type 推断 Root 真伪；结论以实际检测和工具结果为准。" +
+            "用 Root 在 Android 应用私有目录写文件时要守住属主和权限：已有文件用覆盖写（保留原 inode、属主、模式），" +
+            "新建文件把属主设成同目录/原文件的属主（stat 后 chown），不要留下 root 属主的文件让应用读不到自己的数据。"
 
     private fun buildMemorySystemMessage(context: AgentMemoryContext, writable: Boolean): JSONObject? {
         if (!context.enabled) return null
