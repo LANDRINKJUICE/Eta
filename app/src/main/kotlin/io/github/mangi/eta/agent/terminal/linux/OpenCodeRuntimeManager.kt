@@ -147,20 +147,33 @@ internal class OpenCodeRuntimeManager(
     }
 
     /** 仅取仍在运行的那条；已完成的历史记录不参与「是否在跑」的判断。 */
-    private fun runningTask(): DetachedTask? =
-        supervisor.list().firstOrNull {
+    private suspend fun runningTask(): DetachedTask? {
+        val statuses = supervisor.list()
+        statuses.firstOrNull {
             it.running && it.task.description == TASK_DESCRIPTION && belongsToThisRootfs(it.task.command)
-        }?.task
+        }?.let { return it.task }
+        // 记录 pid 探活失败但进程还在（自更新/插件重启过，pid 变了）：按 ETA_OPENCODE_ROOTFS 兜底。
+        if (!hasLiveProcess()) return null
+        return statuses.filter { it.task.description == TASK_DESCRIPTION && belongsToThisRootfs(it.task.command) }
+            .maxByOrNull { it.task.startedAt }?.task
+    }
+
+    private suspend fun hasLiveProcess(): Boolean = LinuxProcessSweep.anyAlive(
+        envValues = listOf("ETA_OPENCODE_ROOTFS=${rootfsPath()}"),
+        timeoutSeconds = SWEEP_TIMEOUT_SECONDS,
+        environment = environment(),
+        linuxRootfsPath = rootfsPath(),
+    )
 
     /** 从守护任务的启动命令里取回实例标记；App 重启后仍能据此扫尾。 */
     private fun taskTag(task: DetachedTask): String? =
         INSTANCE_TAG_REGEX.find(task.command)?.groupValues?.get(1)
 
-    /** supervisor 记录里仍有存活的 Opencode 任务。 */
+    /** supervisor 记录里仍有存活的 Opencode 任务（记录 pid 失效时按环境变量兜底）。 */
     suspend fun running(): Boolean = withContext(Dispatchers.IO) {
         supervisor.list().any {
             it.running && it.task.description == TASK_DESCRIPTION && belongsToThisRootfs(it.task.command)
-        }
+        } || hasLiveProcess()
     }
 
     /**

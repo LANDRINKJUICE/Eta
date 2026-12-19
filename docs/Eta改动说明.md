@@ -2662,3 +2662,14 @@ android am start -n com.android.settings/.Settings
 - PYTHON profile 的 `UV_PYTHON_BIN_DIR` 改 /opt/eta/bin，并把工具根 python 的 pip/pip3 软链进 /opt/eta/bin。
 - 提示词补一句：额外命令行工具优先 uv tool install / pip / npm install -g（落 /opt/eta 工具根，入口 /opt/eta/bin）；
   apt/apk 只装系统依赖，别往 /usr/local/bin 塞。
+
+## 2026-12-19：记录 pid 失效时按环境变量兜底判活（三个管理器）
+
+dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 → 11283），
+守护记录里仍是旧 pid → `supervisor.list()` 探活失败 → 管理器以为它没在跑：
+点开面板会把 4097 判成“被别的程序占用”而随机端口另起一个实例。
+
+- `LinuxProcessSweep.anyAlive(...)`：只按 `ETA_<工具>_ROOTFS=<本 rootfs>` 环境扫 /proc。
+- Dsh / OpenCode 的 `runningTask()`：记录探活失败时再调 `anyAlive`，有就取最近那条
+  `dsh-runtime` / `opencode-runtime` 记录继续从它日志取地址；`running()` 同样兜底。
+- Magpie 的 `running()` 同样兜底（它 start 先看 reachable，本身不受影响）。

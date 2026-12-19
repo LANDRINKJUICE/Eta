@@ -124,12 +124,19 @@ internal class MagpieGatewayManager(
     private fun taskKey(task: DetachedTask): String? =
         KEY_REGEX.find(task.command)?.groupValues?.get(1)
 
-    /** supervisor 记录里仍有存活的 magpie 任务。 */
+    /** supervisor 记录里仍有存活的 magpie 任务（记录 pid 失效时按环境变量兜底）。 */
     suspend fun running(): Boolean = withContext(Dispatchers.IO) {
         supervisor.list().any {
             it.running && it.task.description == TASK_DESCRIPTION && belongsToThisRootfs(it.task.command)
-        }
+        } || hasLiveProcess()
     }
+
+    private suspend fun hasLiveProcess(): Boolean = LinuxProcessSweep.anyAlive(
+        envValues = listOf("ETA_MAGPIE_ROOTFS=${rootfsPath()}"),
+        timeoutSeconds = STOP_SWEEP_TIMEOUT_SECONDS,
+        environment = environment(),
+        linuxRootfsPath = rootfsPath(),
+    )
 
     /** 面板端口是否已能建立连接。 */
     suspend fun reachable(): Boolean = withContext(Dispatchers.IO) {

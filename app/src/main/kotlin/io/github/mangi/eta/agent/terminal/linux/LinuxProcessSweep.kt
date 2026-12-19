@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.terminal.linux
 
+import io.github.mangi.eta.agent.terminal.TerminalEnvironment
 import io.github.mangi.eta.agent.terminal.shellQuote
 
 /**
@@ -56,6 +57,27 @@ internal object LinuxProcessSweep {
     /** 环境变量命中的进程 + argv 位置命中的进程，直接 kill -9。 */
     fun killScript(envValues: List<String>, grepTokens: List<String>, argvIndex: Int, argvCases: String): String =
         scan(envValues, grepTokens, argvIndex, argvCases, "kill -9 \"\$pid\" 2>/dev/null")
+
+    /**
+     * 只按环境变量（`ETA_<工具>_ROOTFS=<本 rootfs>`）判断这个 rootfs 的工具进程是否还在。
+     * 守护记录里的 pid 探活失败时的兜底：插件/自更新重启过进程，pid 变了但记录还没更新。
+     */
+    suspend fun anyAlive(
+        envValues: List<String>,
+        timeoutSeconds: Long,
+        environment: TerminalEnvironment,
+        linuxRootfsPath: String,
+    ): Boolean {
+        val prefix = "ETA_SWEEP_ALIVE:"
+        val result = InstallerShellRunner.run(
+            command = checkScript(envValues, emptyList(), 0, "", prefix),
+            timeoutSeconds = timeoutSeconds,
+            environment = environment,
+            linuxRootfsPath = linuxRootfsPath,
+        )
+        if (result.exitCode != 0) return false
+        return result.output.lineSequence().any { it.trim().startsWith(prefix) }
+    }
 
     /** 只列残留：命中就输出 `<prefix><pid>` 一行。 */
     fun checkScript(
