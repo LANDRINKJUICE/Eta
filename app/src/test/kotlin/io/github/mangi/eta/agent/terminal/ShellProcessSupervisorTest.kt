@@ -110,7 +110,7 @@ class ShellProcessSupervisorTest {
         val payload = supervisor.buildAndroidPayload("root", command = null, interactivePty = true)
 
         assertTrue(payload.contains("*' v1.35.'*|*' v1.36.'*)"))
-        val applets = shellQuote(ShellProcessSupervisor.busyboxAppletDir())
+        val applets = shellQuote(TerminalRuntime.runtimePath + "/.busybox")
         assertTrue(payload.contains("--install -s $applets"))
         assertTrue(payload.contains("export PATH=\"${'$'}PATH:\"$applets; sh;;"))
         assertTrue(payload.contains("*) export ASH_STANDALONE=1; \"${'$'}eta_busybox\" ash ;;"))
