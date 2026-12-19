@@ -82,13 +82,17 @@ internal object LinuxPackageProfiles {
             LinuxDistribution.ALPINE to LinuxPackageSpec(
                 managedTool = ManagedLinuxTool.UV,
                 setupScript = """
-                    UV_PYTHON_INSTALL_DIR=/opt/eta/python UV_PYTHON_BIN_DIR=/usr/local/bin UV_PYTHON_INSTALL_BIN=1 uv python install --default --force
+                    UV_PYTHON_INSTALL_DIR=/opt/eta/python UV_PYTHON_BIN_DIR=/opt/eta/bin UV_PYTHON_INSTALL_BIN=1 uv python install --default --force
+                    ln -sf /opt/eta/python/cpython-3.14-linux-aarch64-gnu/bin/pip /opt/eta/bin/pip
+                    ln -sf /opt/eta/python/cpython-3.14-linux-aarch64-gnu/bin/pip3 /opt/eta/bin/pip3
                 """.trimIndent(),
             ),
             LinuxDistribution.DEBIAN to LinuxPackageSpec(
                 managedTool = ManagedLinuxTool.UV,
                 setupScript = """
-                    UV_PYTHON_INSTALL_DIR=/opt/eta/python UV_PYTHON_BIN_DIR=/usr/local/bin UV_PYTHON_INSTALL_BIN=1 uv python install --default --force
+                    UV_PYTHON_INSTALL_DIR=/opt/eta/python UV_PYTHON_BIN_DIR=/opt/eta/bin UV_PYTHON_INSTALL_BIN=1 uv python install --default --force
+                    ln -sf /opt/eta/python/cpython-3.14-linux-aarch64-gnu/bin/pip /opt/eta/bin/pip
+                    ln -sf /opt/eta/python/cpython-3.14-linux-aarch64-gnu/bin/pip3 /opt/eta/bin/pip3
                 """.trimIndent(),
             ),
         ),

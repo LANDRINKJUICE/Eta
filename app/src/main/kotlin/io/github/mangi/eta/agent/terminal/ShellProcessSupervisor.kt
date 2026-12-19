@@ -394,26 +394,26 @@ internal class ShellProcessSupervisor(
               if [ -x "${'$'}eta_rootfs/usr/bin/env" ]; then
                 exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /usr/bin/env -i \
                   HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType NO_COLOR=1 \
-                  TMPDIR=/tmp ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+                  TMPDIR=/tmp NPM_CONFIG_PREFIX=/opt/eta ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
                   PATH=$pathValue \
                   /bin/sh -lc "${'$'}eta_login_payload"
               fi
               exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /bin/busybox env -i \
                 HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType NO_COLOR=1 \
-                TMPDIR=/tmp ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+                TMPDIR=/tmp NPM_CONFIG_PREFIX=/opt/eta ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
                 PATH=$pathValue \
                 /bin/sh -lc "${'$'}eta_login_payload"
             fi
             if [ -x "${'$'}eta_rootfs/usr/bin/env" ]; then
               exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /usr/bin/env -i \
                 HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType \
-                TMPDIR=/tmp ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+                TMPDIR=/tmp NPM_CONFIG_PREFIX=/opt/eta ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
                 PATH=$pathValue \
                 /bin/sh
             fi
             exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /bin/busybox env -i \
               HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType \
-              TMPDIR=/tmp ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+              TMPDIR=/tmp NPM_CONFIG_PREFIX=/opt/eta ${timeZoneEnv}LANG=C.UTF-8 LC_ALL=C.UTF-8 \
               PATH=$pathValue \
               /bin/sh
         """.trimIndent()

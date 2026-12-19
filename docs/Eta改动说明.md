@@ -2651,3 +2651,14 @@ android am start -n com.android.settings/.Settings
 - `linuxPackageProfileReady` 加宿主工具根复核（dsh/magpie/opencode）：旧 marker 残留时不再谎报已就绪。
 - Cookie 导出：统一 home 后 App 自己可写，直接写文件（App 属主 0600），PRoot 也读得到；写不了再退 root 通道。
 - Trace 表单里未传 environment 时不再默认显示 Linux。
+
+## 2026-12-19：额外装工具的默认落点（跟布局走）
+
+布局统一后，工具的默认落点仍各按各家：npm 的 prefix 在 /opt/eta/node/<ver>（bin 还不在 PATH）、
+`pip` 解析到 rootfs 的 /usr/bin/pip（系统 python）、apt 装 rootfs。新设备不写记忆就会跑偏。
+
+- Linux shell（chroot 四条 env -i、PRoot env）统一加 `NPM_CONFIG_PREFIX=/opt/eta`；
+  `npm install -g` → /opt/eta/lib/node_modules + /opt/eta/bin。
+- PYTHON profile 的 `UV_PYTHON_BIN_DIR` 改 /opt/eta/bin，并把工具根 python 的 pip/pip3 软链进 /opt/eta/bin。
+- 提示词补一句：额外命令行工具优先 uv tool install / pip / npm install -g（落 /opt/eta 工具根，入口 /opt/eta/bin）；
+  apt/apk 只装系统依赖，别往 /usr/local/bin 塞。

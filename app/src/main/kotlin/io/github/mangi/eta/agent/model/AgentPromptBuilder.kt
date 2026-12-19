@@ -190,6 +190,7 @@ internal object AgentPromptBuilder {
                     "环境、身份和 cwd 是可选覆盖，不会在失败后自动切换。文件工具（read_file/write_file/edit_file/stat_file/list_directory/glob_files/grep_files）在已安装 Linux 时默认按 Linux 环境解析路径：/workspace、/workspace/mounts/<name>、/root、/tmp、/android（未安装 Linux 时按 android 解析）；只有操作 Android 宿主路径时才显式传 environment=\"android\"（两边的 revision 按各自环境独立计算，不可混用）。" +
                     "Linux 的 /workspace（Android 宿主目录是 App 私有的 linux/workspace）、/android 与 /storage/emulated/0（chroot 下 /sdcard 同）、以及额外配置的共享目录 /workspace/mounts/<name> 与对应的 Android 源目录，底层均为 bind mount 的同一个物理文件夹，两边读写实时互通，禁止在两个环境之间重复复制或搬运同一份文件；/android 只作为按需 Android 读写通道，默认开发文件仍放 /workspace；" +
                     "已安装 Linux 时，对同一个文件夹默认在 linux 下用 git/python/node/apktool 处理；需要调用 pm/am 等 Android 系统能力时才显式传 environment=\"android\"。" +
+                    "需要额外安装命令行工具时优先用 uv tool install / pip / npm install -g（都落 /opt/eta 工具根，入口在 /opt/eta/bin）；apt/apk 只装系统依赖，别手动往 /usr/local/bin 塞。" +
                     "ready=true 仅表示基础 rootfs 已安装；curl、git、jq、rg、fd、sqlite3、wget、ps 等常用工具是否已装看 common_tools，python、node、ssh、apk_analysis 等可选组件看 profiles；ready=false 时若任务依赖 Linux 开发环境，提示用户在设置中安装，不要退回 android 硬跑不存在的开发命令。" +
                     "分析 APK 使用 Linux 环境的 APK 分析工具；未安装时提示用户在设置中安装，当前 apktool 不支持回编译。" +
                     "读取图片内容调用 read_image；同一轮最多读取一张，观察返回内容后再读下一张。" +

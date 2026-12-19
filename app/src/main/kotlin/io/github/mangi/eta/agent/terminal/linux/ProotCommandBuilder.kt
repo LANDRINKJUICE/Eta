@@ -54,7 +54,7 @@ internal object ProotCommandBuilder {
             bind(it.sourcePath, "${SharedFolderMounts.LINUX_MOUNTS_ROOT}/${it.name}")
         }
         args += listOf("/usr/bin/env", "-i", "HOME=/root", "USER=root", "LOGNAME=root", "SHELL=/bin/sh", "TERM=$termType",
-            "LANG=C.UTF-8", "LC_ALL=C.UTF-8", "TMPDIR=/tmp",
+            "LANG=C.UTF-8", "LC_ALL=C.UTF-8", "TMPDIR=/tmp", "NPM_CONFIG_PREFIX=/opt/eta",
             "PATH=" + (if (toolRootHost != null) {
                 "/opt/eta/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
             } else {
