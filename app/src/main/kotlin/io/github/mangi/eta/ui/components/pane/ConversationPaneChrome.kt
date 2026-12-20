@@ -75,7 +75,7 @@ import androidx.compose.runtime.setValue
 internal object ConversationPanelMetrics {
     val PaneHorizontalPadding = EtaSpacing.xxs * 8
     val TopBarHeight = EtaSpacing.xxs * 28
-    val BottomDockHeight = EtaSpacing.xxs * 22
+    val BottomDockHeight = EtaDimens.touchTarget
     val BottomDockVerticalPadding = EtaSpacing.xxs * 5
     val BottomDockGap = EtaSpacing.xxs * 4
     val DockButtonSize = EtaSpacing.xxs * 22

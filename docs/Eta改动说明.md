@@ -2825,3 +2825,8 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 
 - 新增 EtaSearchField：中性 muted 填底、放大镜、清除按钮、仅聚焦时 ring；用于侧栏搜索栏。
 - 4 个输入框组件背景改 muted + border alpha .55，去掉大黑框观感。
+
+### 第五轮续 2：侧栏/输入区配色中性化
+
+- 侧栏 dock 高度对齐 48dp 触控；section 标题改 mutedForeground 降噪。
+- 输入区 ThinkingEffortChip/PresetChip 的激活色由 primary 蓝改中性 foreground/muted（不再大面积蓝）。

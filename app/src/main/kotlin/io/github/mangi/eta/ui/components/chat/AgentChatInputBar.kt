@@ -591,7 +591,7 @@ private fun ThinkingEffortChip(
     val ink = colors.foreground.copy(alpha = 1f)
     val contentColor by animateColorAsState(
         targetValue = if (active) {
-            colors.primary
+            colors.foreground
         } else {
             ink.copy(alpha = if (isDark) 0.58f else 0.54f)
         },
@@ -600,7 +600,7 @@ private fun ThinkingEffortChip(
     )
     val bgColor by animateColorAsState(
         targetValue = if (active) {
-            colors.primary.copy(alpha = if (isDark) 0.18f else 0.10f)
+            colors.muted
         } else {
             ink.copy(alpha = if (isDark) 0.06f else 0.038f)
         },
@@ -609,7 +609,7 @@ private fun ThinkingEffortChip(
     )
     val borderColor by animateColorAsState(
         targetValue = if (active) {
-            colors.primary.copy(alpha = if (isDark) 0.30f else 0.22f)
+            colors.border
         } else {
             ink.copy(alpha = if (isDark) 0.10f else 0.065f)
         },
@@ -808,9 +808,9 @@ private fun PresetChip(
     val colors = Eta.colors
     val active = !label.isNullOrBlank()
     val ink = colors.foreground.copy(alpha = 1f)
-    val contentColor = if (active) colors.primary else ink.copy(alpha = 0.54f)
-    val background = if (active) colors.primary.copy(alpha = 0.10f) else ink.copy(alpha = 0.038f)
-    val borderColor = if (active) colors.primary.copy(alpha = 0.22f) else ink.copy(alpha = 0.065f)
+    val contentColor = if (active) colors.foreground else ink.copy(alpha = 0.54f)
+    val background = if (active) colors.muted else ink.copy(alpha = 0.038f)
+    val borderColor = if (active) colors.border else ink.copy(alpha = 0.065f)
     val interactionSource = remember { MutableInteractionSource() }
     Row(
         verticalAlignment = Alignment.CenterVertically,

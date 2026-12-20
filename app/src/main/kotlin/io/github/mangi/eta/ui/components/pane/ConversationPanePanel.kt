@@ -369,7 +369,7 @@ private fun ConversationSectionHeader(
     EtaText(
         text = label,
         style = Eta.typography.caption1,
-        color = Eta.colors.foreground,
+        color = Eta.colors.mutedForeground,
         modifier = Modifier
             .fillMaxWidth()
             .padding(
