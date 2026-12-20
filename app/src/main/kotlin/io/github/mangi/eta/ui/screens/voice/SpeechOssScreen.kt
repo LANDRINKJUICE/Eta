@@ -9,9 +9,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.SpeechCredentialField
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.SettingsTextField
 import io.github.mangi.eta.ui.components.SpeechLifecycle
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 
 @Composable
 internal fun SpeechOssScreen(onBack: () -> Unit) {
@@ -21,14 +20,14 @@ internal fun SpeechOssScreen(onBack: () -> Unit) {
     SpeechLifecycle { store.stop() }
     val settings = store.settings
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(R.string.speech_oss_title),
         onBack = onBack,
         modifier = Modifier.imePadding(),
     ) {
         if (!store.loaded) {
             item(key = "loading") { SpeechLoadingState(store.message) }
-            return@ScaffoldPage
+            return@EtaScaffoldPage
         }
         item(key = "note") {
             SpeechNote(stringResource(R.string.speech_oss_note))
@@ -36,22 +35,22 @@ internal fun SpeechOssScreen(onBack: () -> Unit) {
         item(key = "storage") {
             SpeechGroupCard(title = stringResource(R.string.speech_group_storage)) {
                 SpeechFieldColumn {
-                    SettingsTextField(
+                    SpeechTextField(
                         label = stringResource(R.string.speech_oss_region),
                         value = settings.oss.region,
                         onChange = { store.edit(settings.copy(oss = settings.oss.copy(region = it.trim()))) },
                     )
-                    SettingsTextField(
+                    SpeechTextField(
                         label = "Endpoint",
                         value = settings.oss.endpoint,
                         onChange = { store.edit(settings.copy(oss = settings.oss.copy(endpoint = it.trim()))) },
                     )
-                    SettingsTextField(
+                    SpeechTextField(
                         label = "Bucket",
                         value = settings.oss.bucket,
                         onChange = { store.edit(settings.copy(oss = settings.oss.copy(bucket = it.trim()))) },
                     )
-                    SettingsTextField(
+                    SpeechTextField(
                         label = stringResource(R.string.speech_oss_prefix),
                         value = settings.oss.prefix,
                         onChange = { store.edit(settings.copy(oss = settings.oss.copy(prefix = it.trim()))) },
@@ -62,13 +61,13 @@ internal fun SpeechOssScreen(onBack: () -> Unit) {
         item(key = "credentials") {
             SpeechGroupCard(title = stringResource(R.string.speech_group_credentials)) {
                 SpeechFieldColumn {
-                    SettingsTextField(
+                    SpeechTextField(
                         label = "AccessKey ID",
                         value = store.credentials.ossAccessKeyId,
                         secret = true,
                         onChange = { store.credential(SpeechCredentialField.OSS_KEY_ID, it.trim()) },
                     )
-                    SettingsTextField(
+                    SpeechTextField(
                         label = "AccessKey Secret",
                         value = store.credentials.ossAccessKeySecret,
                         secret = true,

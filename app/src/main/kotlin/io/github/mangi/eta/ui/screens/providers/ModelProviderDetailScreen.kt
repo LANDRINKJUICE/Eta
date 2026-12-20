@@ -3,7 +3,6 @@
 package io.github.mangi.eta.ui.screens.providers
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -11,31 +10,32 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.datastore.SettingsDataStore
@@ -50,41 +50,31 @@ import io.github.mangi.eta.data.model.withModels
 import io.github.mangi.eta.data.provider.BuiltinProviders
 import io.github.mangi.eta.data.provider.OfficialModelCatalog
 import io.github.mangi.eta.data.repository.ProviderRepository
-import io.github.mangi.eta.data.repository.catalog.RemoteModelFetcher
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
-import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.PageBottomSpacer
-import io.github.mangi.eta.ui.components.PageScaffold
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.StatusError
-import io.github.mangi.eta.ui.components.StatusSuccess
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.mangi.eta.data.repository.catalog.RemoteModelFetcher
 import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
-import io.github.mangi.eta.ui.layout.horizontalCutoutPadding
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
+import io.github.mangi.eta.ui.design.components.EtaContentScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaField
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaSwitchItem
+import io.github.mangi.eta.ui.design.components.EtaTabs
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextArea
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.navigation.NewProviderType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import top.yukonga.miuix.kmp.utils.springAnimateToPage
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 @Composable
 internal fun ModelProviderDetailScreen(
@@ -127,20 +117,18 @@ internal fun ModelProviderDetailScreen(
     }
 
     if (provider == null && draft == null) {
-        ScaffoldPage(
+        EtaScaffoldPage(
             title = stringResource(R.string.route_provider_details),
             onBack = onBack,
         ) {
             item(key = "missing_provider") {
-                Column(
-                    modifier = Modifier.fillParentMaxSize().padding(24.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(stringResource(R.string.ui_provider_does_not_exist_83cee6))
-                    Spacer(modifier = Modifier.height(12.dp))
-                    TextButton(text = stringResource(R.string.ui_return_11d024), onClick = onBack)
-                }
+                EtaEmptyState(
+                    icon = Icons.Rounded.CloudOff,
+                    title = stringResource(R.string.ui_provider_does_not_exist_83cee6),
+                    action = {
+                        EtaTextButton(text = stringResource(R.string.ui_return_11d024), onClick = onBack)
+                    },
+                )
             }
         }
         return
@@ -167,101 +155,52 @@ internal fun ModelProviderDetailScreen(
     )
 
     val pagerState = rememberPagerState(initialPage = currentTab, pageCount = { if (isNew) 1 else tabs.size })
-    val currentPage by remember { derivedStateOf { pagerState.currentPage } }
     val configListState = rememberLazyListState()
     val modelsListState = rememberLazyListState()
-    val configTopBarState = rememberTopAppBarState()
-    val modelsTopBarState = rememberTopAppBarState()
-    val configScrollBehavior = MiuixScrollBehavior(state = configTopBarState)
-    val modelsScrollBehavior = MiuixScrollBehavior(state = modelsTopBarState)
-    val activeListState = if (currentPage == 0) configListState else modelsListState
-    val scrollBehavior = if (currentPage == 0) configScrollBehavior else modelsScrollBehavior
-    val isContentScrolled by remember(activeListState) {
-        derivedStateOf { activeListState.canScrollBackward }
-    }
-    val contentUnderTopBar by remember(activeListState, scrollBehavior) {
-        derivedStateOf {
-            activeListState.canScrollBackward ||
-                scrollBehavior.state.overscrollOffset < -1f
-        }
-    }
-    PageScaffold(
+
+    EtaContentScaffoldPage(
         title = title,
         onBack = onBack,
-        scrollBehavior = scrollBehavior,
-        isContentScrolled = isContentScrolled,
-        topBarBottomContent = { backdrop ->
-            val fallbackBackdrop = rememberLayerBackdrop()
-            if (!isNew) {
-                GlassSegmentedTabRow(
-                    tabs = tabs,
-                    selectedIndex = pagerState.targetPage,
-                    onSelect = { index ->
-                        currentTab = index
-                        scope.launch { pagerState.springAnimateToPage(index) }
-                    },
-                    backdrop = backdrop ?: fallbackBackdrop,
-                    surfaceAlpha = if (backdrop != null && contentUnderTopBar) 1f else 0f,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
-                        .padding(top = 6.dp, bottom = 12.dp),
-                )
-            }
-        },
-    ) { paddingValues, _, sidePadding ->
-        val topPadding = paddingValues.calculateTopPadding()
-        Box(
+    ) {
+        if (!isNew) {
+            EtaTabs(
+                tabs = tabs,
+                selectedIndex = currentTab,
+                onSelect = { index ->
+                    currentTab = index
+                    scope.launch { pagerState.animateScrollToPage(index) }
+                },
+            )
+        }
+        HorizontalPager(
+            state = pagerState,
             modifier = Modifier
-                .fillMaxSize()
-                .horizontalCutoutPadding(),
-        ) {
-            if (isNew) {
-                ProviderConfigTab(
+                .weight(1f)
+                .fillMaxWidth(),
+            userScrollEnabled = false,
+            beyondViewportPageCount = 1,
+            key = { it },
+        ) { page ->
+            when (page) {
+                0 -> ProviderConfigTab(
                     provider = initial,
                     draft = configDraft,
                     onDraftChange = { configDraft = it },
                     scope = scope,
-                    isNew = true,
-                    scrollBehavior = configScrollBehavior,
-                    contentSidePadding = sidePadding,
-                    contentTopPadding = topPadding,
+                    isNew = isNew,
+                    contentSidePadding = EtaDimens.zero,
+                    contentTopPadding = EtaDimens.zero,
                     listState = configListState,
                     onCreated = { id -> createdId = id },
                     onDeleted = onBack,
                 )
-            } else {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxSize(),
-                    userScrollEnabled = false,
-                    beyondViewportPageCount = 1,
-                    key = { it },
-                ) { page ->
-                    when (page) {
-                        0 -> ProviderConfigTab(
-                            provider = initial,
-                            draft = configDraft,
-                            onDraftChange = { configDraft = it },
-                            scope = scope,
-                            isNew = false,
-                            scrollBehavior = configScrollBehavior,
-                            contentSidePadding = sidePadding,
-                            contentTopPadding = topPadding,
-                            listState = configListState,
-                            onCreated = { id -> createdId = id },
-                            onDeleted = onBack,
-                        )
-                        1 -> ProviderModelsTab(
-                            provider = initial,
-                            scope = scope,
-                            scrollBehavior = modelsScrollBehavior,
-                            contentSidePadding = sidePadding,
-                            contentTopPadding = topPadding,
-                            listState = modelsListState,
-                        )
-                    }
-                }
+                1 -> ProviderModelsTab(
+                    provider = initial,
+                    scope = scope,
+                    contentSidePadding = EtaDimens.zero,
+                    contentTopPadding = EtaDimens.zero,
+                    listState = modelsListState,
+                )
             }
         }
     }
@@ -274,9 +213,8 @@ private fun ProviderConfigTab(
     onDraftChange: (ProviderConfigDraft) -> Unit,
     scope: CoroutineScope,
     isNew: Boolean,
-    scrollBehavior: ScrollBehavior? = null,
-    contentSidePadding: Dp,
-    contentTopPadding: Dp = 0.dp,
+    contentSidePadding: Dp = EtaDimens.zero,
+    contentTopPadding: Dp = EtaDimens.zero,
     listState: LazyListState = rememberLazyListState(),
     onCreated: (String) -> Unit,
     onDeleted: () -> Unit,
@@ -387,25 +325,16 @@ private fun ProviderConfigTab(
         }
     }
 
-    val scrollState = scrollBehavior?.state
-    val nestedScrollConnection = scrollBehavior?.nestedScrollConnection
-    val onOverscrollChanged: (Float) -> Unit = remember(scrollState) {
-        { scrollState?.overscrollOffset = it }
-    }
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .imePadding()
-            .scrollEndHaptic()
-            .overScrollVertical(onOffsetChanged = onOverscrollChanged)
-            .then(if (nestedScrollConnection != null) Modifier.nestedScroll(nestedScrollConnection) else Modifier),
+            .imePadding(),
         contentPadding = PaddingValues(
             start = contentSidePadding,
             top = contentTopPadding,
             end = contentSidePadding,
         ),
-        overscrollEffect = null,
     ) {
         item(key = "connection") {
             ProviderSection(title = stringResource(R.string.ui_connection_configuration_7d057b)) {
@@ -429,7 +358,7 @@ private fun ProviderConfigTab(
                     onDisconnect = loginStore::disconnect,
                     onCancel = loginStore::cancel,
                 )
-                BasicComponent(
+                EtaInfoItem(
                     title = stringResource(R.string.ui_test_connection_10b7d8),
                     summary = testStatus,
                     enabled = !isWorking && !loginState.isBusy,
@@ -447,23 +376,29 @@ private fun ProviderConfigTab(
 
         item(key = "preferences_and_prompt") {
             ProviderSection(title = stringResource(R.string.ui_preferences_and_strategies_2abd3c)) {
-                SwitchPreference(
+                EtaSwitchItem(
                     title = stringResource(R.string.ui_enable_this_provider_683a76),
                     checked = draft.isEnabled,
                     onCheckedChange = { onDraftChange(draft.copy(isEnabled = it)) },
                 )
             }
-            SmallTitle(text = stringResource(R.string.ui_system_prompt_word_193981))
-            TextField(
-                state = rememberDraftTextFieldState(draft.systemPrompt) { onDraftChange(draft.copy(systemPrompt = it)) },
-                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 4),
-                label = stringResource(R.string.ui_leave_blank_to_use_the_default_mobile_agent_prompt_w_21e7c8),
-                useLabelAsPlaceholder = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
-            )
+            EtaSectionHeader(text = stringResource(R.string.ui_system_prompt_word_193981))
+            EtaCard {
+                val promptLabel = stringResource(R.string.ui_leave_blank_to_use_the_default_mobile_agent_prompt_w_21e7c8)
+                EtaField(
+                    label = promptLabel,
+                    modifier = Modifier.padding(
+                        horizontal = EtaSpacing.l,
+                        vertical = EtaSpacing.s,
+                    ),
+                ) {
+                    EtaTextArea(
+                        state = rememberDraftTextFieldState(draft.systemPrompt) { onDraftChange(draft.copy(systemPrompt = it)) },
+                        label = "",
+                        enabled = !isWorking && !loginState.isBusy,
+                    )
+                }
+            }
         }
 
         item(key = "actions") {
@@ -486,45 +421,46 @@ private fun ProviderConfigTab(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .padding(top = 8.dp),
+                    .padding(horizontal = EtaSpacing.m)
+                    .padding(top = EtaSpacing.s),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
             ) {
-                TextButton(
+                EtaButton(
                     text = saveText,
                     enabled = !isWorking && !loginState.isBusy && !creationCommitted,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
                     onClick = onSaveOrCreate,
                 )
                 if (!isNew) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    TextButton(
+                    EtaButton(
                         text = removeText,
                         enabled = !isWorking && !loginState.isBusy,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.textButtonColors(
-                            textColor = MiuixTheme.colorScheme.error,
-                        ),
+                        variant = EtaButtonVariant.Destructive,
                         onClick = {
                             if (provider.isBuiltIn) showResetDialog = true else showDeleteDialog = true
                         },
                     )
                 }
                 status?.let { message ->
-                    Text(
+                    EtaText(
                         text = message,
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = if (message.startsWith(failPrefix)) StatusError else StatusSuccess,
+                        style = Eta.typography.caption1,
+                        color = if (message.startsWith(failPrefix)) Eta.colors.destructive else Eta.colors.success,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier.padding(top = EtaSpacing.s),
                     )
                 }
             }
         }
 
         item(key = "bottom_spacer") {
-            PageBottomSpacer()
+            Spacer(
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .height(EtaSpacing.xxl),
+            )
         }
     }
 
@@ -574,39 +510,26 @@ private fun ProviderConfigTab(
         }
     }
 
-    val overlayBackdrop = currentGlassOverlayBackdrop()
-    GlassDialog(
+    EtaConfirmDialog(
         show = showDeleteDialog,
-        backdrop = overlayBackdrop,
         title = stringResource(R.string.ui_remove_provider_9f848f),
-        summary = stringResource(R.string.provider_delete_summary, providerDisplayName),
-        onDismissRequest = { if (!isWorking) showDeleteDialog = false },
-    ) {
-        DialogActions(
-            confirmText = deleteConfirmText,
-            cancelEnabled = !isWorking,
-            confirmEnabled = !isWorking,
-            destructive = true,
-            onCancel = { showDeleteDialog = false },
-            onConfirm = onConfirmDelete,
-        )
-    }
-    GlassDialog(
+        description = stringResource(R.string.provider_delete_summary, providerDisplayName),
+        confirmText = deleteConfirmText,
+        confirmEnabled = !isWorking,
+        destructive = true,
+        onConfirm = onConfirmDelete,
+        onDismiss = { if (!isWorking) showDeleteDialog = false },
+    )
+    EtaConfirmDialog(
         show = showResetDialog,
-        backdrop = overlayBackdrop,
         title = stringResource(R.string.ui_reset_built_in_configuration_35b6ec),
-        summary = stringResource(R.string.provider_reset_summary, providerDisplayName),
-        onDismissRequest = { if (!isWorking) showResetDialog = false },
-    ) {
-        DialogActions(
-            confirmText = resetConfirmText,
-            cancelEnabled = !isWorking,
-            confirmEnabled = !isWorking,
-            destructive = true,
-            onCancel = { showResetDialog = false },
-            onConfirm = onConfirmReset,
-        )
-    }
+        description = stringResource(R.string.provider_reset_summary, providerDisplayName),
+        confirmText = resetConfirmText,
+        confirmEnabled = !isWorking,
+        destructive = true,
+        onConfirm = onConfirmReset,
+        onDismiss = { if (!isWorking) showResetDialog = false },
+    )
 }
 
 private suspend fun testConnection(

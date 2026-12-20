@@ -3,16 +3,15 @@ package io.github.mangi.eta.ui.screens.voice
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.TtsProvider
-import io.github.mangi.eta.ui.components.GlassSpinnerPreference
-import io.github.mangi.eta.ui.components.SettingsTextField
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import io.github.mangi.eta.ui.design.components.EtaDropdownItemWithSummary
+import io.github.mangi.eta.ui.design.components.EtaDropdownOption
 
 @Composable
 internal fun SpeechVoiceSection(store: SpeechSettingsStore) {
@@ -54,20 +53,20 @@ internal fun SpeechVoiceSection(store: SpeechSettingsStore) {
 
     Column {
         SpeechGroupCard(title = stringResource(R.string.speech_group_voice)) {
-            GlassSpinnerPreference(
+            EtaDropdownItemWithSummary(
                 title = stringResource(R.string.speech_voice),
-                items = presets.map { preset ->
-                    DropdownItem(
-                        text = stringResource(preset.name),
+                options = presets.map { preset ->
+                    EtaDropdownOption(
+                        title = stringResource(preset.name),
                         summary = preset.summary?.let { stringResource(it) },
                     )
-                } + DropdownItem(text = customLabel),
+                } + EtaDropdownOption(title = customLabel),
                 selectedIndex = if (custom) presets.size else presetIndex,
                 onSelectedIndexChange = onSelectIndex,
             )
             AnimatedVisibility(visible = custom) {
                 SpeechFieldColumn {
-                    SettingsTextField(
+                    SpeechTextField(
                         label = stringResource(R.string.speech_voice_id),
                         value = voice,
                         onChange = { change(it.trim()) },

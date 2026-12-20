@@ -2,30 +2,24 @@ package io.github.mangi.eta.ui.screens.voice
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.voice.audio.validateSpeechSettings
 import io.github.mangi.eta.data.model.TtsProvider
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.SettingsTextField
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import io.github.mangi.eta.ui.components.SpeechLifecycle
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import io.github.mangi.eta.ui.design.components.EtaDropdownItem
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaStatusItem
 
 @Composable
 internal fun SpeechSynthesisScreen(onBack: () -> Unit) {
@@ -36,22 +30,21 @@ internal fun SpeechSynthesisScreen(onBack: () -> Unit) {
     val settings = store.settings
     val ttsLabels = TtsProvider.entries.map { it.label() }
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(R.string.speech_synthesis_title),
         onBack = onBack,
         modifier = Modifier.imePadding(),
     ) {
         if (!store.loaded) {
             item(key = "loading") { SpeechLoadingState(store.message) }
-            return@ScaffoldPage
+            return@EtaScaffoldPage
         }
         item(key = "service") {
             SpeechGroupCard(title = stringResource(R.string.speech_group_service)) {
-                GlassDropdownPreference(
+                EtaDropdownItem(
                     title = stringResource(R.string.speech_tts_service),
                     items = ttsLabels,
                     selectedIndex = settings.tts.ordinal,
-                    backdrop = currentGlassOverlayBackdrop(),
                     onSelectedIndexChange = { index ->
                         TtsProvider.entries.getOrNull(index)?.let { store.edit(settings.copy(tts = it)) }
                     },
@@ -108,26 +101,22 @@ private fun SpeechPreviewSection(store: SpeechSettingsStore) {
     Column {
         SpeechGroupCard(title = stringResource(R.string.speech_preview_voice)) {
             SpeechFieldColumn {
-                SettingsTextField(
+                SpeechTextField(
                     label = stringResource(R.string.speech_preview_text),
                     value = text,
                     singleLine = false,
                     enabled = !store.saving,
-                    inputTransformation = InputTransformation.maxLengthReject(500),
+                    maxLength = 500,
                     onChange = {
                         store.playback.stop()
                         text = it
                     },
                 )
             }
-            BasicComponent(
+            EtaStatusItem(
                 title = title,
                 summary = summary,
-                summaryColor = if (playback.error != null) {
-                    BasicComponentDefaults.summaryColor(color = MiuixTheme.colorScheme.error)
-                } else {
-                    BasicComponentDefaults.summaryColor()
-                },
+                summaryError = playback.error != null,
                 enabled = !store.saving && text.isNotBlank(),
                 onClick = onPreviewClick,
             )

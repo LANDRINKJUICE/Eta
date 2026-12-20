@@ -2715,3 +2715,10 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 新增 `EtaExpandable.kt`（`EtaExpandableCard` / `EtaExpandableText`）、`EtaCard.kt` 的
   `EtaHeroCard`；复用 EtaTextField/EtaTextArea/EtaChip/EtaTabs/EtaActionMenu 等。
 - 本批提交 `ed3228e1`。
+
+## 2026-12-20：提供商与语音设置页全量迁到 Eta UI
+
+- `ui/screens/providers/` 9 个 UI 文件、`ui/screens/voice/` 9 个 UI 文件全部迁到新 UI；Miuix 清零。
+- 新增 `EtaInputField` / `EtaSecureTextField` / `EtaBottomSheet` / `EtaDropdownItemWithSummary` /
+  `EtaStatusItem` 五个组件（均有调用者）。
+- 本批提交见下一条。

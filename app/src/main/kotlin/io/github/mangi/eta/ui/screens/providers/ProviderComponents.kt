@@ -5,10 +5,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Language
@@ -16,20 +14,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.data.model.CustomProviderSetting
 import io.github.mangi.eta.data.model.ProviderSetting
 import io.github.mangi.eta.ui.components.providerBrandLogoRes as sharedProviderBrandLogoRes
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaBadge
+import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 
 @Composable
 internal fun ProviderSection(
@@ -39,16 +37,14 @@ internal fun ProviderSection(
 ) {
     Column(modifier = modifier) {
         if (title != null) {
-            SmallTitle(title)
+            EtaSectionHeader(text = title)
         }
-        Card(
+        EtaCard(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .padding(bottom = 12.dp),
-        ) {
-            content()
-        }
+                .padding(horizontal = EtaSpacing.m)
+                .padding(bottom = EtaSpacing.m),
+            content = content,
+        )
     }
 }
 
@@ -72,9 +68,9 @@ private fun ProviderBrandImage(
         contentDescription = null,
         contentScale = ContentScale.Fit,
         modifier = modifier
-            .padding(end = 8.dp)
-            .size(24.dp)
-            .clip(CircleShape),
+            .padding(end = EtaSpacing.s)
+            .size(EtaSpacing.xxl)
+            .clip(EtaShapes.full),
     )
 }
 
@@ -104,15 +100,14 @@ internal fun ProviderIcon(
     }
     Box(
         modifier = modifier
-            .padding(end = 8.dp)
-            .size(24.dp),
+            .padding(end = EtaSpacing.s)
+            .size(EtaSpacing.xxl),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(22.dp),
-            tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+        EtaIcon(
+            icon = icon,
+            tint = Eta.colors.brandForeground,
+            size = EtaDimens.icon,
         )
     }
 }
@@ -125,28 +120,11 @@ internal fun TagChip(
     text: String,
     tone: TagChipTone = TagChipTone.Normal,
 ) {
-    val background: Color
-    val foreground: Color
-    val weight: FontWeight
-    when (tone) {
-        TagChipTone.Normal -> {
-            background = MiuixTheme.colorScheme.secondaryContainer
-            foreground = MiuixTheme.colorScheme.onSurfaceVariantSummary
-            weight = FontWeight.Normal
-        }
-        TagChipTone.Emphasized -> {
-            background = MiuixTheme.colorScheme.tertiaryContainer
-            foreground = MiuixTheme.colorScheme.onTertiaryContainer
-            weight = FontWeight.Medium
-        }
-    }
-    Text(
+    EtaBadge(
         text = text,
-        style = MiuixTheme.textStyles.footnote2,
-        fontWeight = weight,
-        color = foreground,
-        modifier = Modifier
-            .squircleSurface(color = background, cornerRadius = 6.dp)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+        variant = when (tone) {
+            TagChipTone.Normal -> EtaBadgeVariant.Secondary
+            TagChipTone.Emphasized -> EtaBadgeVariant.Default
+        },
     )
 }

@@ -1,34 +1,27 @@
 package io.github.mangi.eta.ui.screens.voice
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.voice.audio.validateSpeechSettings
 import io.github.mangi.eta.data.model.AsrProvider
 import io.github.mangi.eta.data.model.SpeechSettings
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.SettingsTextField
-import io.github.mangi.eta.ui.components.StatusError
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import io.github.mangi.eta.ui.components.SpeechLifecycle
 import io.github.mangi.eta.ui.components.rememberSpeechPermission
-import androidx.compose.runtime.getValue
+import io.github.mangi.eta.ui.design.components.EtaDropdownItem
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaStatusItem
+import io.github.mangi.eta.ui.design.components.EtaSwitchItem
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 
 @Composable
 internal fun SpeechRecognitionScreen(onBack: () -> Unit, onOpenOss: () -> Unit) {
@@ -50,18 +43,18 @@ internal fun SpeechRecognitionScreen(onBack: () -> Unit, onOpenOss: () -> Unit) 
         AsrProvider.DOUBAO, AsrProvider.MIMO, AsrProvider.DEEPSEEK -> false
     }
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(R.string.speech_recognition_title),
         onBack = onBack,
         modifier = Modifier.imePadding(),
     ) {
         if (!store.loaded) {
             item(key = "loading") { SpeechLoadingState(store.message) }
-            return@ScaffoldPage
+            return@EtaScaffoldPage
         }
         item(key = "recognition_enabled") {
             SpeechGroupCard {
-                SwitchPreference(
+                EtaSwitchItem(
                     title = stringResource(R.string.speech_recognition_enabled),
                     checked = settings.recognitionEnabled,
                     onCheckedChange = { store.edit(settings.copy(recognitionEnabled = it)) },
@@ -72,11 +65,10 @@ internal fun SpeechRecognitionScreen(onBack: () -> Unit, onOpenOss: () -> Unit) 
             item(key = "service") {
                 Column {
                     SpeechGroupCard(title = stringResource(R.string.speech_group_service)) {
-                        GlassDropdownPreference(
+                        EtaDropdownItem(
                             title = stringResource(R.string.speech_service_and_model),
                             items = asrLabels,
                             selectedIndex = settings.asr.ordinal,
-                            backdrop = currentGlassOverlayBackdrop(),
                             onSelectedIndexChange = { index ->
                                 AsrProvider.entries.getOrNull(index)?.let { store.edit(settings.copy(asr = it)) }
                             },
@@ -92,7 +84,7 @@ internal fun SpeechRecognitionScreen(onBack: () -> Unit, onOpenOss: () -> Unit) 
                 item(key = "language") {
                     SpeechGroupCard {
                         SpeechFieldColumn {
-                            SettingsTextField(
+                            SpeechTextField(
                                 label = stringResource(R.string.speech_language_hint),
                                 value = settings.language,
                                 onChange = { store.edit(settings.copy(language = it.trim())) },
@@ -107,7 +99,7 @@ internal fun SpeechRecognitionScreen(onBack: () -> Unit, onOpenOss: () -> Unit) 
             if (settings.asr == AsrProvider.QWEN_FILE) {
                 item(key = "oss") {
                     SpeechGroupCard {
-                        ArrowPreference(
+                        EtaNavItem(
                             title = stringResource(R.string.speech_oss_title),
                             summary = settings.oss.bucket.ifBlank { stringResource(R.string.speech_oss_configure) },
                             onClick = onOpenOss,
@@ -150,17 +142,16 @@ private fun SpeechResultSection(store: SpeechSettingsStore) {
     Column {
         SpeechGroupCard(title = stringResource(R.string.speech_group_result)) {
             if (streaming) {
-                GlassDropdownPreference(
+                EtaDropdownItem(
                     title = stringResource(R.string.speech_auto_send_title),
                     items = optionLabels,
                     selectedIndex = selectedOptionIndex,
-                    backdrop = currentGlassOverlayBackdrop(),
                     onSelectedIndexChange = { index ->
                         options.getOrNull(index)?.let { store.edit(settings.copy(autoSendSilenceMs = it)) }
                     },
                 )
             }
-            SwitchPreference(
+            EtaSwitchItem(
                 title = stringResource(R.string.speech_refine_title),
                 summary = stringResource(R.string.speech_refine_summary),
                 checked = settings.refineTranscript,
@@ -181,22 +172,17 @@ private fun SpeechRecognitionTestSection(store: SpeechSettingsStore) {
 
     Column {
         SpeechGroupCard(title = stringResource(R.string.speech_test_recognition)) {
-            BasicComponent(
+            EtaStatusItem(
                 title = title,
                 summary = summary,
-                summaryColor = BasicComponentDefaults.summaryColor(
-                    color = if (state.error != null) StatusError else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                ),
+                summaryError = state.error != null,
                 enabled = !store.saving,
                 onClick = { if (state.active) store.recognition.finish() else request() },
                 endActions = if (state.active) {
                     {
-                        TextButton(
+                        EtaTextButton(
                             text = stringResource(R.string.action_cancel),
                             onClick = { store.recognition.cancel() },
-                            minWidth = 0.dp,
-                            minHeight = 32.dp,
-                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
                 } else null,

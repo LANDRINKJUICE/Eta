@@ -13,7 +13,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,49 +22,40 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -79,45 +70,35 @@ import io.github.mangi.eta.data.model.ProviderSetting
 import io.github.mangi.eta.data.model.ReasoningEffort
 import io.github.mangi.eta.data.provider.GeminiModelCapabilities
 import io.github.mangi.eta.data.repository.ModelRepository
-import io.github.mangi.eta.data.repository.catalog.RemoteModelFetcher
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
-import io.github.mangi.eta.ui.components.ChoiceChip
+import io.github.mangi.eta.data.repository.catalog.RemoteModelFetcher
 import io.github.mangi.eta.ui.components.DecimalDigits
-import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.PreferenceGroupItem
-import io.github.mangi.eta.ui.components.StatusError
-import io.github.mangi.eta.ui.components.StatusSuccess
-import io.github.mangi.eta.ui.components.captureGlassBackdrop
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
-import io.github.mangi.eta.ui.components.rememberGlassBackdrop
+import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaBadge
+import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaCheckbox
+import io.github.mangi.eta.ui.design.components.EtaChip
+import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
+import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDivider
+import io.github.mangi.eta.ui.design.components.EtaField
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaInputField
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaSwitchItem
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.ModelSearchQuery
 import io.github.mangi.eta.ui.model.formatCompactTokenCount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Checkbox
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.InputField
-import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassFloatingToolbar
-import top.yukonga.miuix.kmp.glass.GlassFloatingToolbarDefaults
-import top.yukonga.miuix.kmp.glass.GlassTextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Tune
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 private val editableReasoningEfforts = listOf(
     ReasoningEffort.OFF,
@@ -134,31 +115,6 @@ private val editableReasoningEfforts = listOf(
  * 不会越过真实上限。
  */
 internal val contextWindowPresets = listOf(128_000, 200_000, 256_000, 512_000, 1_000_000)
-
-private val modelDialogBodyMaxHeight = 520.dp
-private val modelDialogChromeHeight = 112.dp
-
-private fun Modifier.modelDialogScrollableBody(): Modifier = layout { measurable, constraints ->
-    // 从弹窗实际约束中为标题、间距和操作栏让出空间，避免横屏时底部按钮被内容挤出边界。
-    val fallbackMaxHeight = modelDialogBodyMaxHeight.roundToPx()
-    val reservedHeight = modelDialogChromeHeight.roundToPx()
-    val maxHeight = if (constraints.hasBoundedHeight) {
-        (constraints.maxHeight - reservedHeight)
-            .coerceAtLeast(1)
-            .coerceAtMost(fallbackMaxHeight)
-    } else {
-        fallbackMaxHeight
-    }
-    val placeable = measurable.measure(
-        constraints.copy(
-            minHeight = constraints.minHeight.coerceAtMost(maxHeight),
-            maxHeight = maxHeight,
-        ),
-    )
-    layout(placeable.width, placeable.height) {
-        placeable.place(0, 0)
-    }
-}
 
 internal fun contextWindowInputError(
     value: String,
@@ -183,9 +139,8 @@ internal fun filterProviderModels(models: List<Model>, query: String): List<Mode
 internal fun ProviderModelsTab(
     provider: ProviderSetting,
     scope: CoroutineScope,
-    scrollBehavior: ScrollBehavior? = null,
-    contentSidePadding: Dp,
-    contentTopPadding: Dp = 0.dp,
+    contentSidePadding: Dp = EtaDimens.zero,
+    contentTopPadding: Dp = EtaDimens.zero,
     listState: LazyListState = rememberLazyListState(),
 ) {
     val context = LocalContext.current
@@ -202,12 +157,16 @@ internal fun ProviderModelsTab(
     var modelPendingDelete by remember { mutableStateOf<Model?>(null) }
     var retainedModelPendingDelete by remember { mutableStateOf<Model?>(null) }
     if (modelPendingDelete != null) retainedModelPendingDelete = modelPendingDelete
+    LaunchedEffect(modelPendingDelete) {
+        if (modelPendingDelete == null) retainedModelPendingDelete = null
+    }
     var selectionMode by remember(provider.id) { mutableStateOf(false) }
     // 退出多选时不清空已选集合：编辑栏和删除按钮还在退场动画里，清空会让数量闪成 0。
     // 下次进入多选会整体替换为当次长按的模型，旧集合不会带进新一轮选择。
     var selectedModelIds by remember(provider.id) { mutableStateOf(setOf<String>()) }
     var showBatchDeleteDialog by remember { mutableStateOf(false) }
     var modelSearchQuery by remember(provider.id) { mutableStateOf("") }
+    val modelSearchState = rememberDraftTextFieldState(modelSearchQuery) { modelSearchQuery = it }
     var pendingImport by remember(provider.id) { mutableStateOf<RemoteModelImport?>(null) }
     val normalizedModelSearchQuery = modelSearchQuery.trim()
     val filteredModels = remember(provider.models, modelSearchQuery) {
@@ -281,13 +240,6 @@ internal fun ProviderModelsTab(
         )
     }
 
-    val tabBackdrop = rememberGlassBackdrop()
-    val scrollState = scrollBehavior?.state
-    val nestedScrollConnection = scrollBehavior?.nestedScrollConnection
-    val onOverscrollChanged: (Float) -> Unit = remember(scrollState) {
-        { scrollState?.overscrollOffset = it }
-    }
-
     val modelListTitle = if (normalizedModelSearchQuery.isBlank()) {
         stringResource(R.string.provider_model_list_count, provider.models.size)
     } else {
@@ -301,16 +253,12 @@ internal fun ProviderModelsTab(
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .captureGlassBackdrop(tabBackdrop)
-                .scrollEndHaptic()
-                .overScrollVertical(onOffsetChanged = onOverscrollChanged)
-                .then(if (nestedScrollConnection != null) Modifier.nestedScroll(nestedScrollConnection) else Modifier),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = contentSidePadding,
                 top = contentTopPadding,
                 end = contentSidePadding,
+                bottom = EtaSpacing.s,
             ),
             overscrollEffect = null,
         ) {
@@ -329,13 +277,13 @@ internal fun ProviderModelsTab(
                         val pullSummary = stringResource(R.string.provider_models_endpoint_summary, provider.baseUrl)
                         val customTitle = stringResource(R.string.ui_add_custom_model_a5ddc0)
                         val customSummary = stringResource(R.string.ui_manually_fill_in_the_display_name_and_model_id_077a7b)
-                        ArrowPreference(
+                        EtaInfoItem(
                             title = pullTitle,
                             summary = pullSummary,
                             enabled = !isFetching,
                             onClick = onPullRemoteModels,
                         )
-                        ArrowPreference(
+                        EtaInfoItem(
                             title = customTitle,
                             summary = customSummary,
                             enabled = !isFetching,
@@ -343,11 +291,14 @@ internal fun ProviderModelsTab(
                         )
                         val failPrefix = stringResource(R.string.page_fail_3e3c80)
                         message?.let {
-                            Text(
+                            EtaText(
                                 text = it,
-                                style = MiuixTheme.textStyles.footnote2,
-                                color = if (it.startsWith(failPrefix)) StatusError else StatusSuccess,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                style = Eta.typography.caption1,
+                                color = if (it.startsWith(failPrefix)) Eta.colors.destructive else Eta.colors.success,
+                                modifier = Modifier.padding(
+                                    horizontal = EtaSpacing.l,
+                                    vertical = EtaSpacing.m,
+                                ),
                             )
                         }
                     }
@@ -355,42 +306,30 @@ internal fun ProviderModelsTab(
             }
 
             item(key = "model_search", contentType = "search") {
-                InputField(
-                    query = modelSearchQuery,
-                    onQueryChange = { modelSearchQuery = it },
-                    onSearch = {},
-                    expanded = false,
-                    onExpandedChange = {},
-                    label = stringResource(R.string.ui_search_model_df5586),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .padding(top = 4.dp, bottom = 8.dp),
-                )
+                val searchLabel = stringResource(R.string.ui_search_model_df5586)
+                EtaField(
+                    label = searchLabel,
+                    modifier = Modifier.padding(
+                        horizontal = EtaSpacing.m,
+                        vertical = EtaSpacing.s,
+                    ),
+                ) {
+                    EtaInputField(state = modelSearchState, label = searchLabel)
+                }
             }
 
             if (provider.models.isEmpty() || filteredModels.isEmpty()) {
                 item(key = "models_empty", contentType = "empty") {
-                    ProviderSection(
-                        title = modelListTitle,
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    if (provider.models.isEmpty()) {
-                                        R.string.page_there_is_no_model_yet_please_pull_it_from_the_remote_ced865
-                                    } else {
-                                        R.string.page_no_matching_model_found_ae7e96
-                                    },
-                                ),
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
+                    EtaEmptyState(
+                        icon = if (provider.models.isEmpty()) Icons.Rounded.CloudOff else Icons.Rounded.SearchOff,
+                        title = stringResource(
+                            if (provider.models.isEmpty()) {
+                                R.string.page_there_is_no_model_yet_please_pull_it_from_the_remote_ced865
+                            } else {
+                                R.string.page_no_matching_model_found_ae7e96
+                            },
+                        ),
+                    )
                 }
             } else {
                 item(key = "models_title", contentType = "section_title") {
@@ -415,88 +354,89 @@ internal fun ProviderModelsTab(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(end = 20.dp),
+                                .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            SmallTitle(
+                            EtaText(
                                 text = selectedTitle,
-                                modifier = Modifier.weight(1f),
+                                style = Eta.typography.caption1Strong,
+                                color = Eta.colors.mutedForeground,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = EtaSpacing.s),
                             )
-                            SelectionHeaderAction(
+                            EtaTextButton(
                                 text = actionLabel,
-                                color = MiuixTheme.colorScheme.primary,
                                 enabled = !isFetching && visibleIds.isNotEmpty(),
                                 onClick = onToggleSelectAll,
                             )
                         }
                     } else {
-                        SmallTitle(modelListTitle)
+                        EtaSectionHeader(text = modelListTitle)
                     }
                 }
-                itemsIndexed(
-                    items = filteredModels,
-                    key = { _, model -> "model:${model.id}" },
-                    contentType = { _, _ -> "model" },
-                ) { index, model ->
-                    PreferenceGroupItem(
-                        isFirst = index == 0,
-                        isLast = index == filteredModels.lastIndex,
-                    ) {
-                        ModelListItem(
-                            model = model,
-                            enabled = !isFetching,
-                            isSelected = model.id == selectedModelId,
-                            selectionMode = selectionMode,
-                            checked = model.id in selectedModelIds,
-                            onToggleChecked = {
-                                selectedModelIds = if (model.id in selectedModelIds) {
-                                    selectedModelIds - model.id
-                                } else {
-                                    selectedModelIds + model.id
-                                }
-                            },
-                            onEnterSelection = {
-                                selectionMode = true
-                                selectedModelIds = setOf(model.id)
-                            },
-                            onEdit = {
-                                editorError = null
-                                isCreatingModel = false
-                                editingModel = model
-                            },
-                            onSetCurrent = {
-                                scope.launch {
-                                    try {
-                                        RuntimeConfigRepository.setSelectedModelId(model.id)
-                                        RuntimeConfigRepository.syncToRemotePreferences(EtaApp.serviceInstance)
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (failure: ProviderAuthException) {
-                                        message = context.getString(
-                                            R.string.provider_error,
-                                            failure.message ?: context.getString(R.string.state_ui_model_switching_failed_please_try_again_later_4af439),
-                                        )
-                                    } catch (_: Exception) {
-                                        message = context.getString(
-                                            R.string.provider_error,
-                                            context.getString(R.string.state_ui_model_switching_failed_please_try_again_later_4af439),
-                                        )
+                item(key = "model_results", contentType = "models") {
+                    EtaCard {
+                        filteredModels.forEach { model ->
+                            ModelListItem(
+                                model = model,
+                                enabled = !isFetching,
+                                isSelected = model.id == selectedModelId,
+                                selectionMode = selectionMode,
+                                checked = model.id in selectedModelIds,
+                                onToggleChecked = {
+                                    selectedModelIds = if (model.id in selectedModelIds) {
+                                        selectedModelIds - model.id
+                                    } else {
+                                        selectedModelIds + model.id
                                     }
-                                }
-                            },
-                        )
+                                },
+                                onEnterSelection = {
+                                    selectionMode = true
+                                    selectedModelIds = setOf(model.id)
+                                },
+                                onEdit = {
+                                    editorError = null
+                                    isCreatingModel = false
+                                    editingModel = model
+                                },
+                                onSetCurrent = {
+                                    scope.launch {
+                                        try {
+                                            RuntimeConfigRepository.setSelectedModelId(model.id)
+                                            RuntimeConfigRepository.syncToRemotePreferences(EtaApp.serviceInstance)
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (failure: ProviderAuthException) {
+                                            message = context.getString(
+                                                R.string.provider_error,
+                                                failure.message ?: context.getString(R.string.state_ui_model_switching_failed_please_try_again_later_4af439),
+                                            )
+                                        } catch (_: Exception) {
+                                            message = context.getString(
+                                                R.string.provider_error,
+                                                context.getString(R.string.state_ui_model_switching_failed_please_try_again_later_4af439),
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
                     }
-                }
-                item(key = "models_section_gap", contentType = "spacer") {
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
 
             item(key = "bottom_spacer", contentType = "spacer") {
-                // 多选操作栏悬浮在底部时，预留高度避免遮挡最后一个列表项；其余情况与大圆角屏幕下沿保持间距
                 Spacer(
                     modifier = Modifier
-                        .height(if (selectionMode) 88.dp else 24.dp)
+                        .height(
+                            if (selectionMode) {
+                                EtaDimens.itemMinHeightTwoLine + EtaSpacing.xxl
+                            } else {
+                                EtaSpacing.xxl
+                            },
+                        )
                         .navigationBarsPadding(),
                 )
             }
@@ -511,7 +451,6 @@ internal fun ProviderModelsTab(
             ModelDeleteBar(
                 selectedCount = selectedModelIds.size,
                 enabled = !isFetching,
-                backdrop = tabBackdrop,
                 onCancel = { selectionMode = false },
                 onDelete = { showBatchDeleteDialog = true },
             )
@@ -620,40 +559,26 @@ internal fun ProviderModelsTab(
         }
     }
 
-    val overlayBackdrop = currentGlassOverlayBackdrop() ?: tabBackdrop
-    GlassDialog(
+    EtaConfirmDialog(
         show = modelPendingDelete != null,
-        backdrop = overlayBackdrop,
         title = stringResource(R.string.ui_delete_model_cf24da),
-        summary = stringResource(R.string.provider_model_delete_summary, activeDeleteModel?.displayName.orEmpty()),
-        onDismissRequest = { if (!isMutatingModel) modelPendingDelete = null },
-        onDismissFinished = { if (modelPendingDelete == null) retainedModelPendingDelete = null },
-    ) {
-        DialogActions(
-            confirmText = deleteConfirmText,
-            cancelEnabled = !isMutatingModel,
-            confirmEnabled = !isMutatingModel && activeDeleteModel != null,
-            destructive = true,
-            onCancel = { modelPendingDelete = null },
-            onConfirm = { activeDeleteModel?.let(onConfirmDeleteModel) },
-        )
-    }
-    GlassDialog(
+        description = stringResource(R.string.provider_model_delete_summary, activeDeleteModel?.displayName.orEmpty()),
+        confirmText = deleteConfirmText,
+        confirmEnabled = !isMutatingModel && activeDeleteModel != null,
+        destructive = true,
+        onConfirm = { activeDeleteModel?.let(onConfirmDeleteModel) },
+        onDismiss = { if (!isMutatingModel) modelPendingDelete = null },
+    )
+    EtaConfirmDialog(
         show = showBatchDeleteDialog,
-        backdrop = overlayBackdrop,
         title = stringResource(R.string.ui_delete_model_cf24da),
-        summary = batchSummary,
-        onDismissRequest = { if (!isMutatingModel) showBatchDeleteDialog = false },
-    ) {
-        DialogActions(
-            confirmText = batchConfirmText,
-            cancelEnabled = !isMutatingModel,
-            confirmEnabled = !isMutatingModel,
-            destructive = true,
-            onCancel = { showBatchDeleteDialog = false },
-            onConfirm = onConfirmBatchDelete,
-        )
-    }
+        description = batchSummary,
+        confirmText = batchConfirmText,
+        confirmEnabled = !isMutatingModel,
+        destructive = true,
+        onConfirm = onConfirmBatchDelete,
+        onDismiss = { if (!isMutatingModel) showBatchDeleteDialog = false },
+    )
 
     RemoteModelImportSheet(
         pending = pendingImport,
@@ -701,74 +626,40 @@ private fun selectionFade(delayMillis: Int = 0) =
     tween<Float>(SelectionMotionMillis / 2, delayMillis = delayMillis, easing = LinearEasing)
 
 @Composable
-private fun SelectionHeaderAction(
-    text: String,
-    color: Color,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Text(
-        text = text,
-        style = MiuixTheme.textStyles.subtitle,
-        color = if (enabled) color else MiuixTheme.colorScheme.disabledOnSecondaryVariant,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-    )
-}
-
-/** 多选模式底部操作栏：使用 OS4 GlassFloatingToolbar，避开屏幕底部圆角裁切区。 */
-@Composable
 private fun ModelDeleteBar(
     selectedCount: Int,
     enabled: Boolean,
-    backdrop: Backdrop?,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val active = enabled && selectedCount > 0
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomPadding = if (navBarBottom > 0.dp) 20.dp + navBarBottom else 28.dp
-    val outSidePadding = PaddingValues(
-        start = 24.dp,
-        top = 8.dp,
-        end = 24.dp,
-        bottom = bottomPadding,
-    )
-    val cornerRadius = GlassFloatingToolbarDefaults.CornerRadius
-    GlassFloatingToolbar(
-        backdrop = backdrop,
-        outSidePadding = outSidePadding,
+    EtaCard(
+        modifier = Modifier
+            .navigationBarsPadding()
+            .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.m),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(
+            EtaTextButton(
                 text = stringResource(R.string.action_cancel),
                 onClick = onCancel,
-                cornerRadius = cornerRadius,
-                minHeight = 38.dp,
-                insideMargin = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f),
             )
-            TextButton(
+            EtaTextButton(
                 text = if (selectedCount > 0) {
                     pluralStringResource(R.plurals.provider_delete_models_action, selectedCount, selectedCount)
                 } else {
                     stringResource(R.string.page_delete_3755f5)
                 },
                 enabled = active,
+                destructive = true,
                 onClick = onDelete,
-                cornerRadius = cornerRadius,
-                minHeight = 38.dp,
-                insideMargin = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                colors = ButtonDefaults.textButtonColorsPrimary(
-                    color = MiuixTheme.colorScheme.error,
-                    textColor = MiuixTheme.colorScheme.onError,
-                ),
+                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -793,63 +684,59 @@ private fun ModelListItem(
             .fillMaxWidth()
             .combinedClickable(
                 enabled = enabled,
+                role = Role.Button,
                 onClick = if (selectionMode) onToggleChecked else onSetCurrent,
                 onLongClick = {
                     if (selectionMode) onToggleChecked() else onEnterSelection()
                 },
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .background(Eta.colors.card)
+            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
+            EtaText(
                 text = model.displayName,
-                fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                fontWeight = FontWeight.Medium,
-                color = if (isSelected && !selectionMode) {
-                    MiuixTheme.colorScheme.primary
-                } else {
-                    MiuixTheme.colorScheme.onSurface
-                },
+                style = Eta.typography.body1Strong,
+                color = if (isSelected && !selectionMode) Eta.colors.brandForeground else Eta.colors.foreground,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            EtaText(
                 text = model.modelId,
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = Eta.typography.caption1,
+                color = Eta.colors.mutedForeground,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = EtaSpacing.xxs),
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xs),
+                modifier = Modifier.padding(top = EtaSpacing.xs),
             ) {
                 capabilityTags(model).forEach { tag ->
-                    TagChip(text = tag)
+                    EtaBadge(text = tag)
                 }
                 if (isSelected) {
-                    TagChip(text = stringResource(R.string.ui_current_25e74d), tone = TagChipTone.Emphasized)
+                    EtaBadge(
+                        text = stringResource(R.string.ui_current_25e74d),
+                        variant = EtaBadgeVariant.Default,
+                    )
                 }
             }
         }
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(EtaSpacing.s))
         if (selectionMode) {
-            Checkbox(
-                state = if (checked) ToggleableState.On else ToggleableState.Off,
-                onClick = onToggleChecked,
+            EtaCheckbox(
+                checked = checked,
                 enabled = enabled,
+                onCheckedChange = { onToggleChecked() },
             )
         } else {
-            IconButton(onClick = onEdit, enabled = enabled) {
-                Icon(
-                    imageVector = MiuixIcons.Glass.Tune,
-                    contentDescription = stringResource(R.string.ui_edit_model_parameters_ba4864),
-                    modifier = Modifier.size(22.dp),
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                )
-            }
+            EtaIconButton(
+                icon = Icons.Rounded.Tune,
+                contentDescription = stringResource(R.string.ui_edit_model_parameters_ba4864),
+                enabled = enabled,
+                onClick = onEdit,
+            )
         }
     }
 }
@@ -868,6 +755,7 @@ private fun ModelEditDialog(
     onSubmit: (Model) -> Unit,
     onDelete: (() -> Unit)?,
 ) {
+    if (!show) return
     val initialCapabilities = when {
         vertexGemini -> GeminiModelCapabilities.resolveVertexReasoning(model)
         nativeGemini -> GeminiModelCapabilities.resolveReasoning(model)
@@ -972,198 +860,163 @@ private fun ModelEditDialog(
             else -> R.string.ui_only_check_the_ranges_actually_supported_by_the_mode_2c343d
         },
     )
+    val displayNameLabel = stringResource(R.string.ui_display_name_ed16be)
+    val modelIdLabel = "Model ID"
+    val contextWindowLabel = stringResource(R.string.ui_context_length_tokens_227860)
+    val contextHint = when {
+        contextWindowOverrideTextState.text.isBlank() ->
+            stringResource(R.string.provider_context_window_hint)
+        contextError != null ->
+            stringResource(R.string.provider_context_window_invalid)
+        contextValue != null && contextValue !in contextWindowPresets ->
+            stringResource(R.string.provider_context_window_value, formatCompactTokenCount(contextValue))
+        else -> stringResource(R.string.provider_context_window_usage)
+    }
+    val dismiss: () -> Unit = {
+        if (!isSaving) {
+            onDismiss()
+            onDismissFinished()
+        }
+    }
 
-    GlassDialog(
-        show = show,
-        backdrop = currentGlassOverlayBackdrop(),
-        title = dialogTitle,
-        onDismissRequest = { if (!isSaving) onDismiss() },
-        onDismissFinished = onDismissFinished,
-    ) {
-        Column {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .modelDialogScrollableBody()
-                    .scrollEndHaptic()
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                GlassTextField(
+    EtaDialog(onDismissRequest = dismiss) {
+        EtaText(
+            text = dialogTitle,
+            style = Eta.typography.subtitle1,
+            modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+        )
+        EtaDivider()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = EtaDimens.selectMaxHeight)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+            verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
+        ) {
+            EtaField(label = displayNameLabel) {
+                EtaInputField(
                     state = displayNameState,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    label = stringResource(R.string.ui_display_name_ed16be),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth(),
+                    label = displayNameLabel,
+                    enabled = !isSaving,
+                    imeAction = ImeAction.Next,
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                GlassTextField(
+            }
+            EtaField(label = modelIdLabel, error = modelIdError) {
+                EtaInputField(
                     state = modelIdState,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    label = "Model ID",
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Ascii,
-                        imeAction = ImeAction.Next,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
+                    label = modelIdLabel,
+                    enabled = !isSaving,
+                    keyboardType = KeyboardType.Ascii,
+                    imeAction = ImeAction.Next,
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                GlassTextField(
+            }
+            EtaField(
+                label = contextWindowLabel,
+                description = contextHint,
+            ) {
+                EtaInputField(
                     state = contextWindowOverrideTextState,
-                    lineLimits = TextFieldLineLimits.SingleLine,
+                    label = contextWindowLabel,
+                    enabled = !isSaving,
                     inputTransformation = DecimalDigits,
-                    label = stringResource(R.string.ui_context_length_tokens_227860),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done,
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 10.dp),
-                ) {
-                    contextWindowPresets.forEach { preset ->
-                        ChoiceChip(
-                            text = formatCompactTokenCount(preset),
-                            selected = contextValue == preset,
-                            onClick = { contextWindowOverrideTextState.setTextAndPlaceCursorAtEnd(preset.toString()) },
-                            enabled = !isSaving,
-                        )
-                    }
-                }
-                Text(
-                    text = when {
-                        contextWindowOverrideTextState.text.isBlank() ->
-                            stringResource(R.string.provider_context_window_hint)
-                        contextError != null ->
-                            stringResource(R.string.provider_context_window_invalid)
-                        contextValue != null && contextValue !in contextWindowPresets ->
-                            stringResource(R.string.provider_context_window_value, formatCompactTokenCount(contextValue))
-                        else -> stringResource(R.string.provider_context_window_usage)
-                    },
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = if (contextError != null && contextWindowOverrideTextState.text.isNotBlank()) {
-                        StatusError
-                    } else {
-                        MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    },
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = !isSaving) {
-                            reasoningOverrideActive = true
-                            reasoningEnabled = !reasoningEnabled
-                        }
-                        .padding(horizontal = 4.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = thinkingTitle,
-                            style = MiuixTheme.textStyles.body1,
-                            color = MiuixTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = thinkingSummary,
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Switch(
-                        checked = reasoningEnabled,
-                        onCheckedChange = { enabled ->
-                            reasoningOverrideActive = true
-                            reasoningEnabled = enabled
-                        },
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+            ) {
+                contextWindowPresets.forEach { preset ->
+                    EtaChip(
+                        text = formatCompactTokenCount(preset),
+                        selected = contextValue == preset,
                         enabled = !isSaving,
+                        onClick = { contextWindowOverrideTextState.setTextAndPlaceCursorAtEnd(preset.toString()) },
                     )
                 }
-                if (reasoningEnabled) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 10.dp),
-                    ) {
-                        availableEfforts.forEach { effort ->
-                            val checked = effort in selectedReasoningEfforts
-                            ChoiceChip(
-                                text = effort.displayName,
-                                selected = checked,
-                                onClick = {
-                                    reasoningOverrideActive = true
-                                    selectedReasoningEfforts = if (checked) {
-                                        selectedReasoningEfforts - effort
-                                    } else {
-                                        selectedReasoningEfforts + effort
-                                    }
-                                },
-                                enabled = !isSaving,
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = effortHelp,
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-                )
-                (modelIdError ?: error)?.let { message ->
-                    Text(
-                        text = message,
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = StatusError,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-                if (reasoningOverrideActive || onDelete != null) {
-                    Row(
-                        modifier = Modifier.padding(top = 4.dp).offset(x = (-4).dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (reasoningOverrideActive) {
-                            Text(
-                                text = stringResource(R.string.ui_restore_automatic_8d4e1e),
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(
-                                        enabled = !isSaving,
-                                        onClick = ::resetAutomaticReasoning,
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                            )
-                        }
-                        onDelete?.let { delete ->
-                            Text(
-                                text = stringResource(R.string.ui_delete_model_cf24da),
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.error,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(enabled = !isSaving, onClick = delete)
-                                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                            )
-                        }
+            }
+            EtaSwitchItem(
+                title = thinkingTitle,
+                summary = thinkingSummary,
+                checked = reasoningEnabled,
+                enabled = !isSaving,
+                onCheckedChange = { enabled ->
+                    reasoningOverrideActive = true
+                    reasoningEnabled = enabled
+                },
+            )
+            if (reasoningEnabled) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                    verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                ) {
+                    availableEfforts.forEach { effort ->
+                        val checked = effort in selectedReasoningEfforts
+                        EtaChip(
+                            text = effort.displayName,
+                            selected = checked,
+                            enabled = !isSaving,
+                            onClick = {
+                                reasoningOverrideActive = true
+                                selectedReasoningEfforts = if (checked) {
+                                    selectedReasoningEfforts - effort
+                                } else {
+                                    selectedReasoningEfforts + effort
+                                }
+                            },
+                        )
                     }
                 }
             }
-            DialogActions(
-                confirmText = confirmText,
-                confirmEnabled = confirmEnabled,
-                cancelEnabled = !isSaving,
-                onCancel = onDismiss,
-                onConfirm = { onSubmit(updated()) },
-                modifier = Modifier.padding(top = 16.dp),
+            EtaText(
+                text = effortHelp,
+                style = Eta.typography.caption1,
+                color = Eta.colors.mutedForeground,
+            )
+            error?.let { message ->
+                EtaText(
+                    text = message,
+                    style = Eta.typography.caption1,
+                    color = Eta.colors.destructive,
+                )
+            }
+            if (reasoningOverrideActive || onDelete != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (reasoningOverrideActive) {
+                        EtaTextButton(
+                            text = stringResource(R.string.ui_restore_automatic_8d4e1e),
+                            enabled = !isSaving,
+                            onClick = ::resetAutomaticReasoning,
+                        )
+                    }
+                    onDelete?.let { delete ->
+                        EtaTextButton(
+                            text = stringResource(R.string.ui_delete_model_cf24da),
+                            enabled = !isSaving,
+                            destructive = true,
+                            onClick = delete,
+                        )
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EtaTextButton(text = stringResource(R.string.action_cancel), enabled = !isSaving, onClick = dismiss)
+            EtaButton(
+                text = confirmText,
+                enabled = confirmEnabled,
+                onClick = { onSubmit(updated()) },
             )
         }
     }

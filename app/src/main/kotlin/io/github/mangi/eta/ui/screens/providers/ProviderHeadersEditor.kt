@@ -2,39 +2,38 @@ package io.github.mangi.eta.ui.screens.providers
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
-import io.github.mangi.eta.ui.components.SecureTextField
 import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaField
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaInputField
+import io.github.mangi.eta.ui.design.components.EtaSecureTextField
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 
 internal fun LazyListScope.providerHeadersEditor(
     headers: List<ProviderHeaderDraft>,
@@ -69,14 +68,15 @@ internal fun ProviderHeadersSection(
         val headersSummary = stringResource(R.string.provider_i18n_headers_summary)
         val toggleDescription = stringResource(if (expanded) R.string.speech_collapse else R.string.speech_expand)
         val addHeaderTitle = stringResource(R.string.provider_i18n_add_header)
-        BasicComponent(
+        EtaInfoItem(
             title = headersCountTitle,
             summary = headersSummary,
             endActions = {
-                Icon(
-                    imageVector = Icons.Rounded.ExpandMore,
+                EtaIcon(
+                    icon = Icons.Rounded.ExpandMore,
                     contentDescription = toggleDescription,
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                    tint = Eta.colors.mutedForeground,
+                    size = EtaDimens.iconSmall,
                     modifier = Modifier.rotate(chevronRotation),
                 )
             },
@@ -101,19 +101,13 @@ internal fun ProviderHeadersSection(
                     )
                 }
             }
-            BasicComponent(
-                title = addHeaderTitle,
-                titleColor = BasicComponentDefaults.titleColor(color = MiuixTheme.colorScheme.primary),
-                startAction = {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.primary,
-                        modifier = Modifier.padding(end = 8.dp),
-                    )
-                },
-                onClick = { onHeadersChange(headers + ProviderHeaderDraft()) },
-            )
+            Box(modifier = Modifier.padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs)) {
+                EtaTextButton(
+                    text = addHeaderTitle,
+                    leadingIcon = Icons.Rounded.Add,
+                    onClick = { onHeadersChange(headers + ProviderHeaderDraft()) },
+                )
+            }
         }
     }
 }
@@ -131,44 +125,34 @@ private fun ProviderHeaderRow(
     val nameLabel = stringResource(R.string.provider_i18n_header_name)
     val valueLabel = stringResource(R.string.provider_i18n_header_value)
     Row(
-        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
+        modifier = Modifier.padding(
+            start = EtaSpacing.l,
+            top = EtaSpacing.m,
+            bottom = EtaSpacing.m,
+            end = EtaSpacing.s,
+        ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
         ) {
-            TextField(
-                state = nameState,
-                lineLimits = TextFieldLineLimits.SingleLine,
-                label = nameLabel,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            SecureTextField(
-                state = valueState,
-                label = valueLabel,
-                visible = visible,
-                trailingIcon = {
-                    IconButton(onClick = { visible = !visible }) {
-                        Icon(
-                            imageVector = if (visible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                            contentDescription = if (visible) {
-                                stringResource(R.string.page_hide_bb0e7e)
-                            } else {
-                                stringResource(R.string.page_show_71b677)
-                            },
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            EtaField(label = nameLabel) {
+                EtaInputField(state = nameState, label = nameLabel)
+            }
+            EtaField(label = valueLabel) {
+                EtaSecureTextField(
+                    state = valueState,
+                    label = valueLabel,
+                    visible = visible,
+                    onVisibleChange = { visible = it },
+                )
+            }
         }
-        IconButton(onClick = onRemove) {
-            Icon(
-                imageVector = Icons.Rounded.Delete,
-                contentDescription = stringResource(R.string.ui_delete_3755f5),
-                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-            )
-        }
+        EtaIconButton(
+            icon = Icons.Rounded.Delete,
+            contentDescription = stringResource(R.string.ui_delete_3755f5),
+            onClick = onRemove,
+        )
     }
 }

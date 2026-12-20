@@ -6,27 +6,39 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.AsrProvider
 import io.github.mangi.eta.data.model.TtsProvider
-import io.github.mangi.eta.ui.components.ListEmptyState
-import io.github.mangi.eta.ui.components.StatusError
-import io.github.mangi.eta.ui.components.StatusSuccess
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.components.TrimWhitespace
+import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaField
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaSecureTextField
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextField
+import io.github.mangi.eta.ui.design.components.EtaTextArea
 
 @Composable
 internal fun AsrProvider.label(): String = stringResource(
@@ -59,37 +71,40 @@ internal fun SpeechGroupCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (title != null) {
-        SmallTitle(title)
+        EtaSectionHeader(text = title)
     }
-    Card(
+    EtaCard(
         modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
-    ) {
-        content()
-    }
+            .padding(horizontal = EtaSpacing.m)
+            .padding(bottom = EtaSpacing.m),
+        content = content,
+    )
 }
 
 @Composable
 internal fun SpeechNote(text: String, modifier: Modifier = Modifier) {
-    Text(
+    EtaText(
         text = text,
-        style = MiuixTheme.textStyles.footnote2,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        modifier = modifier.padding(horizontal = 28.dp).padding(bottom = 12.dp),
+        style = Eta.typography.caption1,
+        color = Eta.colors.mutedForeground,
+        modifier = modifier
+            .padding(horizontal = EtaSpacing.xxl + EtaSpacing.xs)
+            .padding(bottom = EtaSpacing.m),
     )
 }
 
 @Composable
 internal fun SpeechLoadingState(failure: String?) {
     if (failure != null) {
-        ListEmptyState(title = failure, icon = Icons.Rounded.ErrorOutline)
+        EtaEmptyState(title = failure, icon = Icons.Rounded.ErrorOutline)
     } else {
         Box(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = EtaSpacing.xxl),
             contentAlignment = Alignment.Center,
         ) {
-            InfiniteProgressIndicator(size = 24.dp)
+            EtaProgressIndicator()
         }
     }
 }
@@ -97,10 +112,65 @@ internal fun SpeechLoadingState(failure: String?) {
 @Composable
 internal fun SpeechFieldColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier = Modifier.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.padding(EtaSpacing.l),
+        verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
         content = content,
     )
+}
+
+/**
+ * 语音页的输入框适配层：只把旧组件的字符串入参翻译成 Eta 输入组件，
+ * 草稿状态与回写时机沿用 rememberDraftTextFieldState，页面回调原样调用。
+ */
+@Composable
+internal fun SpeechTextField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    secret: Boolean = false,
+    singleLine: Boolean = true,
+    enabled: Boolean = true,
+    maxLength: Int? = null,
+) {
+    val state = rememberDraftTextFieldState(value) { typed ->
+        if (maxLength == null || typed.length <= maxLength) onChange(typed)
+    }
+    if (!singleLine && maxLength != null) {
+        LaunchedEffect(state, maxLength) {
+            snapshotFlow { state.text.toString() }.collect { typed ->
+                if (typed.length > maxLength) {
+                    state.setTextAndPlaceCursorAtEnd(typed.take(maxLength))
+                }
+            }
+        }
+    }
+    EtaField(label = label) {
+        when {
+            secret -> {
+                var visible by rememberSaveable(label) { mutableStateOf(false) }
+                EtaSecureTextField(
+                    state = state,
+                    label = label,
+                    enabled = enabled,
+                    inputTransformation = TrimWhitespace,
+                    visible = visible,
+                    onVisibleChange = { visible = it },
+                )
+            }
+            singleLine -> EtaTextField(
+                state = state,
+                label = label,
+                enabled = enabled,
+            )
+            else -> EtaTextArea(
+                state = state,
+                // EtaTextArea 把 label 当占位符；字段名已由 EtaField 显示，避免同屏出现两次。
+                label = "",
+                enabled = enabled,
+                modifier = Modifier.semantics { contentDescription = label },
+            )
+        }
+    }
 }
 
 @Composable
@@ -108,25 +178,24 @@ internal fun SpeechSaveBlock(store: SpeechSettingsStore, validate: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .padding(top = 8.dp),
+            .padding(horizontal = EtaSpacing.m)
+            .padding(top = EtaSpacing.s),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val text = stringResource(if (store.saving) R.string.speech_saving else R.string.speech_save)
-        TextButton(
+        EtaButton(
             text = text,
             enabled = store.loaded && !store.saving,
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.textButtonColorsPrimary(),
             onClick = { store.save(validate) },
         )
         store.message?.let { message ->
-            Text(
+            EtaText(
                 text = message,
-                style = MiuixTheme.textStyles.footnote2,
-                color = if (store.messageIsError) StatusError else StatusSuccess,
+                style = Eta.typography.caption1,
+                color = if (store.messageIsError) Eta.colors.destructive else Eta.colors.success,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier.padding(top = EtaSpacing.s),
             )
         }
     }

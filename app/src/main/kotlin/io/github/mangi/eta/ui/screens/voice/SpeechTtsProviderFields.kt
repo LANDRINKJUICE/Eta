@@ -7,10 +7,8 @@ import io.github.mangi.eta.data.model.GeminiTtsModel
 import io.github.mangi.eta.data.model.MiniMaxTtsModel
 import io.github.mangi.eta.data.model.SpeechCredentialField
 import io.github.mangi.eta.data.model.TtsProvider
-import io.github.mangi.eta.ui.components.SettingsTextField
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
+import io.github.mangi.eta.ui.design.components.EtaDropdownItem
+import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 
 @Composable
 internal fun GeminiConnectionSection(store: SpeechSettingsStore) {
@@ -26,11 +24,10 @@ internal fun GeminiConnectionSection(store: SpeechSettingsStore) {
         onApiKey = { store.credential(SpeechCredentialField.GEMINI_TTS, it) },
         note = stringResource(R.string.speech_gemini_connection_note),
     ) {
-        GlassDropdownPreference(
+        EtaDropdownItem(
             title = stringResource(R.string.speech_tts_model),
             items = items,
             selectedIndex = config.model.ordinal,
-            backdrop = currentGlassOverlayBackdrop(),
             onSelectedIndexChange = { index ->
                 GeminiTtsModel.entries.getOrNull(index)?.let {
                     store.edit(store.settings.copy(geminiTts = config.copy(model = it)))
@@ -54,11 +51,10 @@ internal fun MiniMaxConnectionSection(store: SpeechSettingsStore) {
         onApiKey = { store.credential(SpeechCredentialField.MINIMAX_TTS, it) },
         note = stringResource(R.string.speech_minimax_connection_note),
     ) {
-        GlassDropdownPreference(
+        EtaDropdownItem(
             title = stringResource(R.string.speech_tts_model),
             items = items,
             selectedIndex = config.model.ordinal,
-            backdrop = currentGlassOverlayBackdrop(),
             onSelectedIndexChange = { index ->
                 MiniMaxTtsModel.entries.getOrNull(index)?.let {
                     store.edit(store.settings.copy(minimaxTts = config.copy(model = it)))
@@ -105,7 +101,7 @@ internal fun SpeechDeliveryFields(store: SpeechSettingsStore) {
             val settings = store.settings
             val mimo = settings.tts == TtsProvider.MIMO
             SpeechFieldColumn {
-                SettingsTextField(
+                SpeechTextField(
                     label = stringResource(R.string.speech_style),
                     value = if (mimo) settings.mimoTts.style else settings.geminiTts.style,
                     singleLine = false,
@@ -123,11 +119,10 @@ internal fun SpeechDeliveryFields(store: SpeechSettingsStore) {
             val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
                 .plus(config.speed).distinct().sorted()
             val items = speeds.map { "$it×" }
-            GlassDropdownPreference(
+            EtaDropdownItem(
                 title = stringResource(R.string.speech_speed),
                 items = items,
                 selectedIndex = speeds.indexOf(config.speed),
-                backdrop = currentGlassOverlayBackdrop(),
                 onSelectedIndexChange = { index ->
                     speeds.getOrNull(index)?.let {
                         store.edit(store.settings.copy(minimaxTts = config.copy(speed = it)))
@@ -140,7 +135,7 @@ internal fun SpeechDeliveryFields(store: SpeechSettingsStore) {
             val onToggle: (Boolean) -> Unit = { checked ->
                 store.edit(store.settings.copy(deepseekTts = config.copy(filterMarkdown = checked)))
             }
-            SwitchPreference(
+            EtaSwitchItem(
                 title = stringResource(R.string.speech_filter_markdown),
                 checked = config.filterMarkdown,
                 onCheckedChange = onToggle,

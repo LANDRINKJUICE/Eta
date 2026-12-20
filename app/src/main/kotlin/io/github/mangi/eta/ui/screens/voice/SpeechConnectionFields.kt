@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
@@ -18,15 +20,10 @@ import io.github.mangi.eta.data.model.QwenSpeechConfig
 import io.github.mangi.eta.data.model.SpeechCredentialField
 import io.github.mangi.eta.data.model.SpeechRegion
 import io.github.mangi.eta.data.model.TtsProvider
-import io.github.mangi.eta.ui.components.SettingsTextField
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import io.github.mangi.eta.ui.design.components.EtaDropdownItem
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 
 @Composable
 internal fun SpeechConnectionSection(store: SpeechSettingsStore, synthesis: Boolean) {
@@ -62,8 +59,17 @@ internal fun SpeechApiKeyConnectionSection(
         SpeechGroupCard(title = stringResource(R.string.speech_group_connection)) {
             options()
             SpeechFieldColumn {
-                SettingsTextField("API Key", apiKey, secret = true, onChange = { onApiKey(it.trim()) })
-                SettingsTextField(stringResource(R.string.speech_base_url), baseUrl, onChange = { onBaseUrl(it.trim()) })
+                SpeechTextField(
+                    label = "API Key",
+                    value = apiKey,
+                    secret = true,
+                    onChange = { onApiKey(it.trim()) },
+                )
+                SpeechTextField(
+                    label = stringResource(R.string.speech_base_url),
+                    value = baseUrl,
+                    onChange = { onBaseUrl(it.trim()) },
+                )
             }
         }
         SpeechNote(note)
@@ -100,17 +106,16 @@ private fun QwenDoubaoConnectionSection(store: SpeechSettingsStore, synthesis: B
                     stringResource(R.string.speech_region_beijing),
                     stringResource(R.string.speech_region_singapore),
                 )
-                GlassDropdownPreference(
+                EtaDropdownItem(
                     title = stringResource(R.string.speech_region),
                     items = regionItems,
                     selectedIndex = config.region.ordinal,
-                    backdrop = currentGlassOverlayBackdrop(),
                     onSelectedIndexChange = { index ->
                         SpeechRegion.entries.getOrNull(index)?.let { change(config.copy(region = it)) }
                     },
                 )
                 SpeechFieldColumn {
-                    SettingsTextField(
+                    SpeechTextField(
                         label = "API Key",
                         value = secret,
                         secret = true,
@@ -123,7 +128,7 @@ private fun QwenDoubaoConnectionSection(store: SpeechSettingsStore, synthesis: B
                     store.edit(if (synthesis) settings.copy(doubaoTts = it) else settings.copy(doubaoAsr = it))
                 }
                 SpeechFieldColumn {
-                    SettingsTextField(
+                    SpeechTextField(
                         label = stringResource(
                             if (config.legacyAuth) R.string.speech_access_token else R.string.speech_api_key,
                         ),
@@ -132,7 +137,7 @@ private fun QwenDoubaoConnectionSection(store: SpeechSettingsStore, synthesis: B
                         onChange = { store.credential(keyField, it.trim()) },
                     )
                     if (config.legacyAuth) {
-                        SettingsTextField(
+                        SpeechTextField(
                             label = stringResource(R.string.speech_app_id),
                             value = config.appId,
                             onChange = { change(config.copy(appId = it.trim())) },
@@ -142,26 +147,25 @@ private fun QwenDoubaoConnectionSection(store: SpeechSettingsStore, synthesis: B
             }
 
             val chevronRotation by animateFloatAsState(if (advanced) 180f else 0f)
-            BasicComponent(
+            EtaInfoItem(
                 title = stringResource(R.string.speech_advanced),
+                onClick = { advanced = !advanced },
                 endActions = {
-                    Icon(
-                        imageVector = Icons.Rounded.ExpandMore,
+                    EtaIcon(
+                        icon = Icons.Rounded.ExpandMore,
                         contentDescription = stringResource(
                             if (advanced) R.string.speech_collapse else R.string.speech_expand,
                         ),
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                         modifier = Modifier.rotate(chevronRotation),
                     )
                 },
-                onClick = { advanced = !advanced },
             )
             AnimatedVisibility(visible = advanced) {
                 Column {
                     if (qwen) {
                         val config = if (synthesis) settings.qwenTts else settings.qwenAsr
                         SpeechFieldColumn {
-                            SettingsTextField(
+                            SpeechTextField(
                                 label = stringResource(R.string.speech_qwen_base_url_hint),
                                 value = config.baseUrl,
                                 onChange = { value ->
@@ -180,13 +184,13 @@ private fun QwenDoubaoConnectionSection(store: SpeechSettingsStore, synthesis: B
                                 else settings.copy(doubaoAsr = config.copy(legacyAuth = enabled)),
                             )
                         }
-                        SwitchPreference(
+                        EtaSwitchItem(
                             title = stringResource(R.string.speech_legacy_auth),
                             checked = config.legacyAuth,
                             onCheckedChange = onLegacyChange,
                         )
                         SpeechFieldColumn {
-                            SettingsTextField(
+                            SpeechTextField(
                                 label = stringResource(R.string.speech_base_url),
                                 value = config.baseUrl,
                                 onChange = { value ->
@@ -196,7 +200,7 @@ private fun QwenDoubaoConnectionSection(store: SpeechSettingsStore, synthesis: B
                                     )
                                 },
                             )
-                            SettingsTextField(
+                            SpeechTextField(
                                 label = stringResource(R.string.speech_resource_id_hint),
                                 value = config.resourceId,
                                 onChange = { value ->

@@ -5,8 +5,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.MimoAsrLanguage
 import io.github.mangi.eta.data.model.SpeechCredentialField
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import io.github.mangi.eta.ui.design.components.EtaDropdownItem
 
 @Composable
 internal fun MimoAsrConnectionSection(store: SpeechSettingsStore) {
@@ -33,11 +32,10 @@ internal fun MimoAsrConnectionSection(store: SpeechSettingsStore) {
         onApiKey = { store.credential(SpeechCredentialField.MIMO_ASR, it) },
         note = stringResource(R.string.speech_mimo_asr_connection_note),
     ) {
-        GlassDropdownPreference(
+        EtaDropdownItem(
             title = stringResource(R.string.speech_recognition_language),
             items = items,
             selectedIndex = config.language.ordinal,
-            backdrop = currentGlassOverlayBackdrop(),
             onSelectedIndexChange = onLanguageChange,
         )
     }
