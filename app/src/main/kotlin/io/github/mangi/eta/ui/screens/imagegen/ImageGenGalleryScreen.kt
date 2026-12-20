@@ -14,22 +14,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
@@ -39,32 +38,27 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.imagegen.GeneratedImageRecord
 import io.github.mangi.eta.agent.imagegen.GeneratedImageStore
-import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.ListEmptyState
 import io.github.mangi.eta.ui.components.LocalChatImagePreviewer
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.TopBarActionButton
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
 import io.github.mangi.eta.ui.components.chat.rememberChatImageBitmap
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaText
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Delete
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 @Composable
 internal fun ImageGenGalleryScreen(
@@ -101,7 +95,7 @@ internal fun ImageGenGalleryScreen(
             initialIndex = idx,
             groupKey = "image_gen_gallery",
             sourceBoundsProvider = { page -> itemBounds[page] },
-            sourceCornerRadius = 14.dp,
+            sourceCornerRadius = EtaDimens.checkboxSize,
         )
     }
 
@@ -133,80 +127,66 @@ internal fun ImageGenGalleryScreen(
 
     val rows = remember(records) { records.chunked(2) }
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(R.string.image_gen_gallery_title),
         onBack = onBack,
         actions = {
             if (records.isNotEmpty()) {
-                TopBarActionButton(
-                    icon = MiuixIcons.Glass.Delete,
+                EtaIconButton(
+                    icon = Icons.Rounded.DeleteOutline,
                     contentDescription = stringResource(R.string.imagegen_gallery_clear_all_desc),
                     onClick = { confirmClearAll = true },
                 )
             }
         },
         overlay = {
-            val backdrop = currentGlassOverlayBackdrop()
-            GlassDialog(
+            EtaConfirmDialog(
                 show = confirmClearAll,
                 title = stringResource(R.string.imagegen_gallery_clear_title),
-                summary = pluralStringResource(
+                description = pluralStringResource(
                     R.plurals.imagegen_gallery_clear_message,
                     records.size,
                     records.size,
                     formatImageStorageSize(totalBytes),
                 ),
-                backdrop = backdrop,
-                onDismissRequest = { confirmClearAll = false },
-            ) {
-                DialogActions(
-                    cancelText = stringResource(R.string.action_cancel),
-                    confirmText = stringResource(R.string.imagegen_action_clear),
-                    destructive = true,
-                    onCancel = { confirmClearAll = false },
-                    onConfirm = clearAll,
-                )
-            }
+                confirmText = stringResource(R.string.imagegen_action_clear),
+                destructive = true,
+                onConfirm = clearAll,
+                onDismiss = { confirmClearAll = false },
+            )
             val activeDelete = pendingDelete ?: retainedDelete
-            GlassDialog(
+            EtaConfirmDialog(
                 show = pendingDelete != null,
                 title = stringResource(R.string.imagegen_gallery_delete_title),
-                summary = stringResource(R.string.imagegen_gallery_delete_message),
-                backdrop = backdrop,
-                onDismissRequest = { pendingDelete = null },
-                onDismissFinished = { if (pendingDelete == null) retainedDelete = null },
-            ) {
-                DialogActions(
-                    cancelText = stringResource(R.string.action_cancel),
-                    confirmText = stringResource(R.string.action_delete),
-                    destructive = true,
-                    confirmEnabled = activeDelete != null,
-                    onCancel = { pendingDelete = null },
-                    onConfirm = { activeDelete?.let(deleteSingle) },
-                )
-            }
+                description = stringResource(R.string.imagegen_gallery_delete_message),
+                confirmText = stringResource(R.string.action_delete),
+                destructive = true,
+                confirmEnabled = activeDelete != null,
+                onConfirm = { activeDelete?.let(deleteSingle) },
+                onDismiss = { pendingDelete = null },
+            )
         },
     ) {
         if (records.isEmpty()) {
             item(key = "empty") {
-                ListEmptyState(
+                EtaEmptyState(
                     icon = Icons.Rounded.PhotoLibrary,
                     title = stringResource(R.string.imagegen_gallery_empty_title),
-                    summary = stringResource(R.string.imagegen_gallery_empty_summary),
+                    description = stringResource(R.string.imagegen_gallery_empty_summary),
                 )
             }
         } else {
             item(key = "summary") {
-                Text(
+                EtaText(
                     text = pluralStringResource(
                         R.plurals.imagegen_gallery_header_summary,
                         records.size,
                         records.size,
                         formatImageStorageSize(totalBytes),
                     ),
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = Eta.typography.caption1,
+                    color = Eta.colors.mutedForeground,
+                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
                 )
             }
             items(rows.size, key = { idx -> rows[idx].first().id }) { rowIdx ->
@@ -214,8 +194,8 @@ internal fun ImageGenGalleryScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                 ) {
                     rowItems.forEachIndexed { colIdx, item ->
                         val globalIdx = rowIdx * 2 + colIdx
@@ -249,14 +229,10 @@ private fun GalleryImageTile(
     val dateLabel = remember(record.createdAt) {
         SimpleDateFormat("MM/dd HH:mm", Locale.getDefault()).format(Date(record.createdAt))
     }
-    val cardBg = MiuixTheme.colorScheme.surfaceContainerHigh
-    val titleColor = MiuixTheme.colorScheme.onSurface
-    val summaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
-
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(cardBg),
+            .clip(EtaShapes.large)
+            .background(Eta.colors.card),
     ) {
         Box(
             modifier = Modifier
@@ -281,40 +257,39 @@ private fun GalleryImageTile(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .padding(EtaSpacing.s)
+                    .size(EtaDimens.touchTarget)
+                    .clip(EtaShapes.full)
+                    .background(Eta.colors.popover.copy(alpha = 0.85f))
                     .clickable(onClick = onDelete),
                 contentAlignment = Alignment.Center,
             ) {
                 val deleteImageDesc = stringResource(R.string.imagegen_gallery_delete_image_desc)
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
+                EtaIcon(
+                    icon = Icons.Rounded.DeleteOutline,
                     contentDescription = deleteImageDesc,
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp),
+                    tint = Eta.colors.primaryForeground,
+                    size = EtaDimens.iconSmall,
                 )
             }
         }
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.s),
+            verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs),
         ) {
-            Text(
+            EtaText(
                 text = record.prompt.ifBlank { stringResource(R.string.imagegen_gallery_no_prompt) },
-                fontSize = 12.sp,
-                color = titleColor,
+                style = Eta.typography.caption1,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            EtaText(
                 text = listOfNotNull(
                     record.model.takeIf { it.isNotBlank() },
                     dateLabel,
                 ).joinToString(" · "),
-                fontSize = 10.sp,
-                color = summaryColor,
+                style = Eta.typography.caption2,
+                color = Eta.colors.mutedForeground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

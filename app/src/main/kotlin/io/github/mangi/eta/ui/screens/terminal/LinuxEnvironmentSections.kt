@@ -2,7 +2,6 @@ package io.github.mangi.eta.ui.screens.terminal
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -10,19 +9,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.LinuxExecutionBackend
-import io.github.mangi.eta.ui.components.GlassSpinnerPreference
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaDropdownItemWithSummary
+import io.github.mangi.eta.ui.design.components.EtaDropdownOption
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 
 @Composable
 internal fun LinuxEnvironmentStatusCard(
@@ -35,49 +33,48 @@ internal fun LinuxEnvironmentStatusCard(
     actionEnabled: Boolean,
     onAction: () -> Unit,
 ) {
-    Card(
+    EtaCard(
         modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .padding(top = 8.dp, bottom = 12.dp),
-        insideMargin = PaddingValues(16.dp),
+            .padding(horizontal = EtaSpacing.m)
+            .padding(top = EtaSpacing.s, bottom = EtaSpacing.m),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(EtaSpacing.l),
+            verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(text = title, style = MiuixTheme.textStyles.headline1)
-                Text(
+            Column(verticalArrangement = Arrangement.spacedBy(EtaSpacing.xs)) {
+                EtaText(text = title, style = Eta.typography.subtitle2)
+                EtaText(
                     text = mode,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = Eta.typography.caption1,
+                    color = Eta.colors.mutedForeground,
                 )
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (busy) InfiniteProgressIndicator(size = 20.dp)
-                Text(
+                if (busy) EtaProgressIndicator(size = EtaDimens.icon)
+                EtaText(
                     text = summary,
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = Eta.typography.body1,
+                    color = Eta.colors.mutedForeground,
                     modifier = Modifier.weight(1f),
                 )
             }
             message?.let {
-                Text(
+                EtaText(
                     text = it,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = Eta.typography.caption1,
+                    color = Eta.colors.mutedForeground,
                 )
             }
             actionText?.let {
-                TextButton(
+                EtaTextButton(
                     text = it,
                     enabled = actionEnabled,
                     onClick = onAction,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
                 )
             }
         }
@@ -95,18 +92,18 @@ internal fun LinuxEnvironmentConfiguration(
 ) {
     val distributions = LinuxDistribution.entries
     val backends = listOf(LinuxExecutionBackend.PROOT, LinuxExecutionBackend.CHROOT)
-    Card(
+    EtaCard(
         modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
+            .padding(horizontal = EtaSpacing.m)
+            .padding(bottom = EtaSpacing.m),
     ) {
-        GlassSpinnerPreference(
+        EtaDropdownItemWithSummary(
             title = stringResource(R.string.linux_distribution_title),
-            items = distributions.map {
-                DropdownItem(
-                    text = it.displayName(),
+            options = distributions.map { item ->
+                EtaDropdownOption(
+                    title = item.displayName(),
                     summary = stringResource(
-                        when (it) {
+                        when (item) {
                             LinuxDistribution.ALPINE -> R.string.linux_distribution_alpine_summary
                             LinuxDistribution.DEBIAN -> R.string.linux_distribution_debian_summary
                         },
@@ -118,34 +115,23 @@ internal fun LinuxEnvironmentConfiguration(
             onSelectedIndexChange = { onDistributionSelected(distributions[it]) },
         )
         if (rootGranted || backend == LinuxExecutionBackend.CHROOT) {
-            GlassSpinnerPreference(
+            EtaDropdownItemWithSummary(
                 title = stringResource(R.string.capability_linux_backend),
-                items = backends.map {
-                    DropdownItem(
-                        text = it.displayName(),
+                options = backends.map { item ->
+                    EtaDropdownOption(
+                        title = item.displayName(),
                         summary = stringResource(
-                            when (it) {
+                            when (item) {
                                 LinuxExecutionBackend.PROOT -> R.string.capability_linux_proot_summary
                                 LinuxExecutionBackend.CHROOT -> R.string.capability_linux_chroot_summary
                             },
                         ),
-                        enabled = it == LinuxExecutionBackend.PROOT || rootGranted,
+                        enabled = item == LinuxExecutionBackend.PROOT || rootGranted,
                     )
                 },
                 selectedIndex = backends.indexOf(backend),
                 enabled = enabled,
                 onSelectedIndexChange = { onBackendSelected(backends[it]) },
-            )
-        } else {
-            BasicComponent(
-                title = stringResource(R.string.capability_linux_backend),
-                endActions = {
-                    Text(
-                        text = backend.displayName(),
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                    )
-                },
             )
         }
     }

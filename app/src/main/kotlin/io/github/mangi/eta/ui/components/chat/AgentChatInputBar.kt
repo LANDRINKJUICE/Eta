@@ -1,4 +1,14 @@
 package io.github.mangi.eta.ui.components.chat
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Image
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -55,7 +65,6 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,11 +91,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.ReasoningEffort
 import io.github.mangi.eta.data.repository.SpeechSettingsRepository
@@ -98,41 +104,11 @@ import io.github.mangi.eta.ui.model.QueuedMessageUi
 import io.github.mangi.eta.ui.components.SpeechDictationButton
 import io.github.mangi.eta.ui.components.SpeechInputFeedback
 import io.github.mangi.eta.ui.components.rememberSpeechInput
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
-import top.yukonga.miuix.kmp.glass.GlassPopupSizing
-import top.yukonga.miuix.kmp.glass.GlassTransformPopup
-import top.yukonga.miuix.kmp.glass.glassPanel
-import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPress
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
-import top.yukonga.miuix.kmp.material.GlassMaterials
-import top.yukonga.miuix.kmp.material.GlassShadows
-import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import io.github.mangi.eta.ui.components.LocalChatImagePreviewer
 import io.github.mangi.eta.ui.components.LocalRoleplayChat
-import io.github.mangi.eta.ui.components.StatusError
-import io.github.mangi.eta.ui.components.TopLayer
-import io.github.mangi.eta.ui.components.color
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
-import io.github.mangi.eta.ui.components.label
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-private val SendButtonVisualSize = ChatInputActionIconSize
-private val SendIconSize = 16.dp
-private val StopIconSize = 10.dp
 
 /**
  * Agent 输入器始终保持同一空间结构，聚焦、输入和执行过程只改变状态，不搬动操作入口。
@@ -173,7 +149,6 @@ internal fun AgentChatInputBar(
     onAttachFilePath: (String) -> Unit,
     onRemoveFileReference: (String) -> Unit,
     onCancelMessageEdit: () -> Unit,
-    glassBackdrop: Backdrop? = null,
     modifier: Modifier = Modifier,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
@@ -260,7 +235,7 @@ internal fun AgentChatInputBar(
                 onSteer = onSteerQueuedMessage,
                 onRecall = { id -> onRecallQueuedMessage(id, textFieldState.text.toString()) },
                 onRemove = onRemoveQueuedMessage,
-                modifier = Modifier.padding(bottom = 8.dp),
+                modifier = Modifier.padding(bottom = EtaSpacing.xxs * 4),
             )
         }
         AnimatedVisibility(
@@ -283,7 +258,7 @@ internal fun AgentChatInputBar(
             PendingFileReferenceStrip(
                 references = pendingFileReferences,
                 onRemoveReference = onRemoveFileReference,
-                modifier = Modifier.padding(bottom = 8.dp),
+                modifier = Modifier.padding(bottom = EtaSpacing.xxs * 4),
             )
         }
 
@@ -307,7 +282,7 @@ internal fun AgentChatInputBar(
             PendingImageStrip(
                 images = pendingImages,
                 onRemoveImage = onRemoveImage,
-                modifier = Modifier.padding(bottom = 8.dp),
+                modifier = Modifier.padding(bottom = EtaSpacing.xxs * 4),
             )
         }
 
@@ -316,7 +291,7 @@ internal fun AgentChatInputBar(
             enter = fadeIn(tween(160)),
             exit = fadeOut(tween(100)) + shrinkVertically(tween(140)),
         ) {
-            Text(
+            EtaText(
                 text = if (preserveFollowingMessages) {
                     stringResource(R.string.chat_edit_preserve_following)
                 } else if (editHasLaterTurns) {
@@ -324,102 +299,70 @@ internal fun AgentChatInputBar(
                 } else {
                     stringResource(R.string.chat_edit_replace_message)
                 },
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = Eta.typography.caption1,
+                color = Eta.colors.mutedForeground,
                 // 与输入框内正文同一起点（容器 10dp + 文本 8dp）。
-                modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 8.dp),
+                modifier = Modifier.padding(start = EtaSpacing.xxs * 9, end = EtaSpacing.xxs * 9, bottom = EtaSpacing.xxs * 4),
             )
         }
 
-        val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-        val inputBg = if (!isDark && MiuixTheme.colorScheme.surfaceContainer == MiuixTheme.colorScheme.surface) {
-            Color(0xFFF5F6F8)
+        val isDark = Eta.colors.card.luminance() < 0.5f
+        val inputBg = if (!isDark && Eta.colors.muted == Eta.colors.card) {
+            Eta.colors.background
         } else {
-            MiuixTheme.colorScheme.surfaceContainer
+            Eta.colors.muted
         }
-        val defaultInputBorderColor = MiuixTheme.colorScheme.outline.copy(alpha = 0.5f)
+        val defaultInputBorderColor = Eta.colors.border.copy(alpha = 0.5f)
         val inputBorderColor by animateColorAsState(
             targetValue = when {
-                isHoldingSpeech && holdCancelling -> StatusError.copy(alpha = 0.45f)
-                isHoldingSpeech -> MiuixTheme.colorScheme.primary.copy(alpha = 0.38f)
+                isHoldingSpeech && holdCancelling -> Eta.colors.destructive.copy(alpha = 0.45f)
+                isHoldingSpeech -> Eta.colors.brandForeground.copy(alpha = 0.38f)
                 else -> defaultInputBorderColor
             },
             animationSpec = tween(durationMillis = 180),
             label = "input_container_border",
         )
         val inputBorderWidth by animateDpAsState(
-            targetValue = if (isHoldingSpeech) 1.dp else 0.5.dp,
+            targetValue = if (isHoldingSpeech) EtaDimens.border else EtaDimens.border / 2f,
             animationSpec = tween(durationMillis = 160),
             label = "input_container_border_width",
         )
-        val inputShape = remember { GlassShape(24.dp) }
-        var inputContainerTopPx by remember { mutableFloatStateOf(0f) }
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .onGloballyPositioned { coordinates ->
-                    inputContainerTopPx = coordinates.boundsInWindow().top
-                },
+                .fillMaxWidth(),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glassPanel(
-                        backdrop = glassBackdrop,
-                        shape = inputShape,
-                        style = GlassDefaults.style(isDark),
-                        material = GlassMaterials.puredThinGlass(isDark),
-                        stroke = GlassEdgeStrokes.forTheme(
-                            isDark = isDark,
-                            light = GlassEdgeStrokes.SmallLight,
-                            dark = GlassEdgeStrokes.SmallDark,
-                        ),
-                        shadow = GlassShadows.Regular,
-                        shading = false,
-                        fallback = Modifier
-                            .squircleSurface(
-                                color = inputBg,
-                                cornerRadius = 24.dp,
-                            )
-                            .squircleBorder(
-                                width = inputBorderWidth,
-                                color = inputBorderColor,
-                                cornerRadius = 24.dp,
-                            ),
-                    )
-                    .then(
-                        if (isHoldingSpeech && glassBackdrop != null && isRuntimeShaderSupported()) {
-                            Modifier.border(inputBorderWidth, inputBorderColor, inputShape)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .clip(EtaShapes.large)
+                    .background(color = inputBg)
+                    .border(width = inputBorderWidth, color = inputBorderColor, EtaShapes.large)
+                    .padding(horizontal = EtaSpacing.xxs * 5, vertical = EtaSpacing.xxs * 4),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 36.dp)
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                        .defaultMinSize(minHeight = EtaSpacing.xxs * 18)
+                        .padding(horizontal = EtaSpacing.xxs * 3, vertical = EtaSpacing.xxs * 5 / 2),
                     contentAlignment = Alignment.TopStart,
                 ) {
                     // 占位文字与输入正文共用同一行高，首字输入时基线不跳动。
-                    val inputTextStyle = MiuixTheme.textStyles.body1.copy(
-                        lineHeight = 22.sp,
+                    val inputTextStyle = Eta.typography.body1.copy(
+                        lineHeight = Eta.typography.body2.lineHeight,
                         lineHeightStyle = EditorialLineHeightStyle,
                     )
                     val character = LocalRoleplayChat.current
                     if (textFieldState.text.isBlank()) {
                         val hintColor by animateColorAsState(
                             targetValue = when {
-                                isHoldingSpeech && holdCancelling -> StatusError
-                                isHoldingSpeech -> MiuixTheme.colorScheme.primary
-                                else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                isHoldingSpeech && holdCancelling -> Eta.colors.destructive
+                                isHoldingSpeech -> Eta.colors.brandForeground
+                                else -> Eta.colors.mutedForeground
                             },
                             animationSpec = tween(durationMillis = 150),
                             label = "input_hint_color",
                         )
-                        Text(
+                        EtaText(
                             text = when {
                                 isHoldingSpeech && holdCancelling ->
                                     stringResource(R.string.speech_hold_release_to_cancel)
@@ -441,8 +384,8 @@ internal fun AgentChatInputBar(
                             .fillMaxWidth()
                             .focusRequester(focusRequester),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                        textStyle = inputTextStyle.copy(color = MiuixTheme.colorScheme.onSurface),
-                        cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+                        textStyle = inputTextStyle.copy(color = Eta.colors.foreground),
+                        cursorBrush = SolidColor(Eta.colors.brandForeground),
                         lineLimits = TextFieldLineLimits.MultiLine(
                             minHeightInLines = 1,
                             maxHeightInLines = 6,
@@ -455,42 +398,31 @@ internal fun AgentChatInputBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                         if (isEditingMessage) {
-                            IconButton(
+                            EtaIconButton(
+                                icon = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.ui_cancel_edit_c698df),
                                 onClick = onCancelMessageEdit,
-                                minWidth = ChatInputActionSize,
-                                minHeight = ChatInputActionSize,
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Glass.Close,
-                                    contentDescription = stringResource(R.string.ui_cancel_edit_c698df),
-                                    modifier = Modifier.size(ChatInputActionIconSize),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                            }
+                            )
                         } else {
                             AgentAttachmentPickerButton(
-                                glassBackdrop = glassBackdrop,
-                                inputContainerTopPx = inputContainerTopPx,
                                 onAttachImage = onAttachImage,
                                 onAttachFiles = onAttachFiles,
                                 onAttachFolder = onAttachFolder,
                                 onAttachFilePath = onAttachFilePath,
                             )
 
-                            Spacer(modifier = Modifier.width(2.dp))
+                            Spacer(modifier = Modifier.width(EtaSpacing.xxs * 1))
 
                             if (availableReasoningEfforts.isNotEmpty()) {
                                 ThinkingEffortChip(
                                     effort = reasoningEffort,
                                     options = availableReasoningEfforts,
                                     enabled = !isStreaming,
-                                    glassBackdrop = glassBackdrop,
-                                    inputContainerTopPx = inputContainerTopPx,
                                     onEffortChange = onReasoningEffortChange,
                                 )
                             }
 
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(EtaSpacing.xxs * 2))
 
                             PresetChip(
                                 label = presetLabel,
@@ -506,7 +438,7 @@ internal fun AgentChatInputBar(
                                 onCompact = onCompactContext,
                                 canCompact = canCompactContext && !isStreaming,
                             )
-                            Spacer(modifier = Modifier.width(2.dp))
+                            Spacer(modifier = Modifier.width(EtaSpacing.xxs * 1))
                         }
 
                         if (recognitionEnabled) {
@@ -516,7 +448,7 @@ internal fun AgentChatInputBar(
                                 holdCancelling = holdCancelling,
                                 onHoldCancellingChange = { holdCancelling = it },
                             )
-                            Spacer(modifier = Modifier.width(2.dp))
+                            Spacer(modifier = Modifier.width(EtaSpacing.xxs * 1))
                         }
 
                         val showStreamingSend = isStreaming && !isCompacting && canSend
@@ -538,35 +470,20 @@ internal fun AgentChatInputBar(
                             enter = fadeIn(tween(140)) + scaleIn(tween(160), initialScale = 0.78f) + expandHorizontally(tween(160)),
                             exit = fadeOut(tween(100)) + scaleOut(tween(120), targetScale = 0.78f) + shrinkHorizontally(tween(140)),
                         ) {
-                            IconButton(
+                            EtaIconButton(
+                                icon = Icons.Rounded.Stop,
+                                contentDescription = stringResource(R.string.chat_stop),
                                 onClick = onStop,
-                                minWidth = ChatInputActionSize,
-                                minHeight = ChatInputActionSize,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(SendButtonVisualSize)
-                                        .clip(CircleShape)
-                                        .background(MiuixTheme.colorScheme.surfaceContainerHigh),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Stop,
-                                        contentDescription = stringResource(R.string.chat_stop),
-                                        modifier = Modifier.size(StopIconSize),
-                                        tint = MiuixTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            }
+                            )
                         }
 
                         val showPrimaryStop = isStreaming && !showStreamingSend
-                        val sendCircleSize = 32.dp
-                        val ink = MiuixTheme.colorScheme.onSurface.copy(alpha = 1f)
+                        val sendCircleSize = EtaSpacing.xxs * 16
+                        val ink = Eta.colors.foreground.copy(alpha = 1f)
                         val sendButtonColor by animateColorAsState(
                             targetValue = when {
-                                showPrimaryStop -> MiuixTheme.colorScheme.onSurface
-                                canSend -> MiuixTheme.colorScheme.primary
+                                showPrimaryStop -> Eta.colors.foreground
+                                canSend -> Eta.colors.brandForeground
                                 else -> ink.copy(alpha = if (isDark) 0.08f else 0.06f)
                             },
                             animationSpec = tween(durationMillis = 160),
@@ -574,7 +491,7 @@ internal fun AgentChatInputBar(
                         )
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(EtaSpacing.xxs * 18)
                                 .clip(CircleShape)
                                 .combinedClickable(
                                     enabled = isStreaming || canSend,
@@ -614,8 +531,8 @@ internal fun AgentChatInputBar(
                                     },
                                     label = "send_stop_icon",
                                 ) { stopIcon ->
-                                    Icon(
-                                        imageVector = if (stopIcon) {
+                                    EtaIcon(
+                                        icon = if (stopIcon) {
                                             Icons.Rounded.Stop
                                         } else {
                                             Icons.Rounded.ArrowUpward
@@ -625,10 +542,10 @@ internal fun AgentChatInputBar(
                                             isEditingMessage && preserveFollowingMessages -> stringResource(R.string.chat_save_message)
                                             else -> stringResource(R.string.chat_send)
                                         },
-                                        modifier = Modifier.size(if (stopIcon) 12.dp else 17.dp),
+                                        modifier = Modifier.size(if (stopIcon) EtaSpacing.xxs * 6 else EtaSpacing.xxs * 17 / 2),
                                         tint = when {
-                                            stopIcon -> MiuixTheme.colorScheme.surface
-                                            canSend -> MiuixTheme.colorScheme.onPrimary
+                                            stopIcon -> Eta.colors.card
+                                            canSend -> Eta.colors.primaryForeground
                                             else -> ink.copy(alpha = if (isDark) 0.28f else 0.24f)
                                         },
                                     )
@@ -650,15 +567,10 @@ private fun ThinkingEffortChip(
     effort: ReasoningEffort,
     options: List<ReasoningEffort>,
     enabled: Boolean,
-    glassBackdrop: Backdrop?,
-    inputContainerTopPx: Float,
     onEffortChange: (ReasoningEffort) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showPopup by remember { mutableStateOf(false) }
-    var chipTopPx by remember { mutableFloatStateOf(0f) }
-    var chipBottomPx by remember { mutableFloatStateOf(0f) }
-    var measuredPopupHeightPx by remember { mutableFloatStateOf(0f) }
     val active = effort != ReasoningEffort.OFF
     val interactive = enabled && options.size > 1
     val binaryToggleTarget = remember(options, effort) {
@@ -668,15 +580,14 @@ private fun ThinkingEffortChip(
             null
         }
     }
-    val popupAnchor = rememberGlassPopupAnchor()
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(interactive) {
         if (!interactive) showPopup = false
     }
 
-    val colors = MiuixTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val ink = colors.onSurface.copy(alpha = 1f)
+    val colors = Eta.colors
+    val isDark = colors.card.luminance() < 0.5f
+    val ink = colors.foreground.copy(alpha = 1f)
     val contentColor by animateColorAsState(
         targetValue = if (active) {
             colors.primary
@@ -712,28 +623,20 @@ private fun ThinkingEffortChip(
     }
     val accessibilityLabel = stringResource(R.string.chat_reasoning_effort, effort.displayName)
     val interactionSource = remember { MutableInteractionSource() }
-    val useTransformPopup = binaryToggleTarget == null
-    val popupLayout = rememberInputBarPopupLayout(
-        inputContainerTopPx = inputContainerTopPx,
-        anchorTopPx = chipTopPx,
-        anchorBottomPx = chipBottomPx,
-        measuredHeightPx = measuredPopupHeightPx,
-    )
     val chipContent: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_atom),
+            EtaIcon(
+                icon = ImageVector.vectorResource(R.drawable.ic_atom),
                 contentDescription = null,
-                modifier = Modifier.size(14.5.dp),
+                modifier = Modifier.size(EtaSpacing.m + EtaDimens.border * 1.5f),
                 tint = contentColor,
             )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
+            Spacer(modifier = Modifier.width(EtaSpacing.xxs * 5 / 2))
+            EtaText(
                 text = chipLabel,
-                style = MiuixTheme.textStyles.footnote1.copy(
-                    fontSize = 12.5.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Medium,
+                style = Eta.typography.caption1.copy(
+                    fontSize = Eta.typography.caption1.fontSize,
+                    lineHeight = Eta.typography.caption1.lineHeight,
                 ),
                 color = contentColor,
                 maxLines = 1,
@@ -745,27 +648,10 @@ private fun ThinkingEffortChip(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .then(
-                    if (useTransformPopup) {
-                        Modifier
-                            .glassPopupAnchor(
-                                anchor = popupAnchor,
-                                cornerRadius = 15.dp,
-                            )
-                            .onGloballyPositioned {
-                                val bounds = it.boundsInWindow()
-                                chipTopPx = bounds.top
-                                chipBottomPx = bounds.bottom
-                            }
-                    } else {
-                        Modifier
-                    },
-                )
-                .heightIn(min = 30.dp)
+                .heightIn(min = EtaSpacing.xxs * 15)
                 .clip(CircleShape)
                 .background(bgColor, CircleShape)
-                .border(0.5.dp, borderColor, CircleShape)
-                .glassPress(interactionSource, enabled = interactive)
+                .border(EtaDimens.border / 2f, borderColor, CircleShape)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -783,47 +669,21 @@ private fun ThinkingEffortChip(
                 .semantics {
                     contentDescription = accessibilityLabel
                 }
-                .padding(horizontal = 10.dp, vertical = 5.dp),
+                .padding(horizontal = EtaSpacing.xxs * 5, vertical = EtaSpacing.xxs * 5 / 2),
         ) {
             chipContent()
         }
         if (binaryToggleTarget == null) {
-            val overlayBackdrop = currentGlassOverlayBackdrop() ?: glassBackdrop
-            TopLayer {
-                GlassTransformPopup(
-                    show = showPopup && interactive,
-                    onDismissRequest = { showPopup = false },
-                    anchor = popupAnchor,
-                    backdrop = overlayBackdrop,
-                    gap = popupLayout.gap,
-                    sizing = GlassPopupSizing(maxHeight = popupLayout.maxHeight),
-                    onMeasured = { measuredPopupHeightPx = it.height },
-                    anchorContent = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .heightIn(min = 30.dp)
-                                .clip(CircleShape)
-                                .background(bgColor, CircleShape)
-                                .border(0.5.dp, borderColor, CircleShape)
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                        ) {
-                            chipContent()
-                        }
-                    },
-                ) {
-                    options.forEach { option ->
-                        GlassPopupItem(
-                            text = option.displayName,
-                            selected = option == effort,
-                            onClick = {
-                                showPopup = false
-                                onEffortChange(option)
-                            },
-                        )
-                    }
-                }
-            }
+            EtaActionMenu(
+                show = showPopup && interactive,
+                title = null,
+                items = options.map { EtaActionMenuItem(text = it.displayName) },
+                onSelect = { index ->
+                    showPopup = false
+                    onEffortChange(options[index])
+                },
+                onDismiss = { showPopup = false },
+            )
         }
     }
 }
@@ -847,7 +707,7 @@ private fun PendingImageStrip(
     LazyRow(
         state = listState,
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 4),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         itemsIndexed(
@@ -865,19 +725,19 @@ private fun PendingImageStrip(
                         fadeOutSpec = tween(durationMillis = 120),
                     )
                     .attachmentItemEntrance()
-                    .size(64.dp)
+                    .size(EtaSpacing.xxs * 32)
                     .onGloballyPositioned { coords ->
                         if (coords.isAttached) itemBounds[image.id] = coords.boundsInWindow()
                     }
                     .graphicsLayer {
                         alpha = if (imagePreviewer?.isPresenting(PendingImagesGroupKey, index) == true) 0f else 1f
                     }
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MiuixTheme.colorScheme.surfaceContainer)
+                    .clip(RoundedCornerShape(EtaSpacing.xxs * 6))
+                    .background(Eta.colors.muted)
                     .border(
-                        width = 0.5.dp,
-                        color = MiuixTheme.colorScheme.outline.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(12.dp),
+                        width = EtaDimens.border / 2f,
+                        color = Eta.colors.border.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(EtaSpacing.xxs * 6),
                     )
                     .then(
                         if (imagePreviewer != null) {
@@ -887,7 +747,7 @@ private fun PendingImageStrip(
                                     initialIndex = index,
                                     groupKey = PendingImagesGroupKey,
                                     sourceBoundsProvider = { page -> images.getOrNull(page)?.let { itemBounds[it.id] } },
-                                    sourceCornerRadius = 12.dp,
+                                    sourceCornerRadius = EtaSpacing.xxs * 6,
                                 )
                             }
                         } else {
@@ -907,22 +767,22 @@ private fun PendingImageStrip(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(32.dp)
+                        .size(EtaSpacing.xxs * 16)
                         .clickable(interactionSource = null, indication = null) { onRemoveImage(image.id) },
                     contentAlignment = Alignment.TopEnd,
                 ) {
                     Box(
                         modifier = Modifier
-                            .padding(4.dp)
-                            .size(18.dp)
+                            .padding(EtaSpacing.xxs * 2)
+                            .size(EtaSpacing.xxs * 9)
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.58f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
+                        EtaIcon(
+                            icon = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.ui_remove_image_089db3),
-                            modifier = Modifier.size(11.dp),
+                            modifier = Modifier.size(EtaSpacing.xxs * 11 / 2),
                             tint = Color.White,
                         )
                     }
@@ -944,9 +804,9 @@ private fun PresetChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MiuixTheme.colorScheme
+    val colors = Eta.colors
     val active = !label.isNullOrBlank()
-    val ink = colors.onSurface.copy(alpha = 1f)
+    val ink = colors.foreground.copy(alpha = 1f)
     val contentColor = if (active) colors.primary else ink.copy(alpha = 0.54f)
     val background = if (active) colors.primary.copy(alpha = 0.10f) else ink.copy(alpha = 0.038f)
     val borderColor = if (active) colors.primary.copy(alpha = 0.22f) else ink.copy(alpha = 0.065f)
@@ -954,35 +814,34 @@ private fun PresetChip(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .heightIn(min = 30.dp)
+            .heightIn(min = EtaSpacing.xxs * 15)
             .clip(CircleShape)
             .background(background, CircleShape)
-            .border(0.5.dp, borderColor, CircleShape)
+            .border(EtaDimens.border / 2f, borderColor, CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = EtaSpacing.xxs * 5),
     ) {
-        Icon(
-            imageVector = Icons.Rounded.Tune,
+        EtaIcon(
+            icon = Icons.Rounded.Tune,
             contentDescription = null,
-            modifier = Modifier.size(14.5.dp),
+            modifier = Modifier.size(EtaSpacing.m + EtaDimens.border * 1.5f),
             tint = contentColor,
         )
-        Spacer(modifier = Modifier.width(5.dp))
-        Text(
+        Spacer(modifier = Modifier.width(EtaSpacing.xxs * 5 / 2))
+        EtaText(
             text = label ?: stringResource(R.string.preset_chip_idle),
-            style = MiuixTheme.textStyles.footnote1.copy(
-                fontSize = 12.5.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.Medium,
+            style = Eta.typography.caption1.copy(
+                fontSize = Eta.typography.caption1.fontSize,
+                lineHeight = Eta.typography.caption1.lineHeight,
             ),
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 88.dp),
+            modifier = Modifier.widthIn(max = EtaSpacing.xxs * 44),
         )
     }
 }

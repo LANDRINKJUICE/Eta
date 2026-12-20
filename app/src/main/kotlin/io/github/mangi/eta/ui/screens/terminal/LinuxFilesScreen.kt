@@ -3,10 +3,9 @@ package io.github.mangi.eta.ui.screens.terminal
 import android.content.Context
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -26,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -36,17 +34,17 @@ import io.github.mangi.eta.agent.terminal.linux.LinuxEnvironmentPaths
 import io.github.mangi.eta.agent.terminal.linux.LinuxFileExplorer
 import io.github.mangi.eta.agent.terminal.ShellProcessSupervisor
 import io.github.mangi.eta.ui.components.EtaMonospace
-import io.github.mangi.eta.ui.components.ListEmptyState
-import io.github.mangi.eta.ui.components.PreferenceGroupItem
-import io.github.mangi.eta.ui.components.ScaffoldPage
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun LinuxFilesScreen(
@@ -114,7 +112,7 @@ internal fun LinuxFilesScreen(
         onBackCompleted = { closeFile() },
     )
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(R.string.linux_files_title),
         onBack = { if (openFilePath != null) closeFile() else onBack() },
     ) {
@@ -141,18 +139,18 @@ internal fun LinuxFilesScreen(
                             }
                         }
                         item(key = "viewer-content") {
-                            Card(
+                            EtaCard(
                                 modifier = Modifier
-                                    .padding(horizontal = 12.dp)
-                                    .padding(bottom = 12.dp),
-                                insideMargin = PaddingValues(16.dp),
+                                    .padding(horizontal = EtaSpacing.m)
+                                    .padding(bottom = EtaSpacing.m),
                             ) {
-                                SelectionContainer {
-                                    Text(
-                                        text = result.content,
-                                        style = MiuixTheme.textStyles.footnote1
-                                            .copy(fontFamily = EtaMonospace),
-                                    )
+                                Column(modifier = Modifier.padding(EtaSpacing.l)) {
+                                    SelectionContainer {
+                                        EtaText(
+                                            text = result.content,
+                                            style = Eta.typography.body1.copy(fontFamily = EtaMonospace),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -189,8 +187,6 @@ internal fun LinuxFilesScreen(
                             name = "../",
                             isDir = true,
                             summary = null,
-                            isFirst = true,
-                            isLast = currentEntries.isNullOrEmpty() || listError != null,
                             onClick = {
                                 currentPath = currentPath.trimEnd('/')
                                     .substringBeforeLast('/')
@@ -214,12 +210,10 @@ internal fun LinuxFilesScreen(
                         }
                     }
                     else -> {
-                        itemsIndexed(currentEntries, key = { _, entry -> entry.name }) { index, entry ->
+                        itemsIndexed(currentEntries, key = { _, entry -> entry.name }) { _, entry ->
                             FileRow(
                                 name = entry.name,
                                 isDir = entry.isDir,
-                                isFirst = index == 0 && !hasParent,
-                                isLast = index == currentEntries.lastIndex,
                                 summary = if (entry.isDir) {
                                     null
                                 } else {
@@ -244,40 +238,40 @@ internal fun LinuxFilesScreen(
 
 @Composable
 private fun PathBar(path: String) {
-    Text(
+    EtaText(
         text = path,
-        style = MiuixTheme.textStyles.body2.copy(fontFamily = EtaMonospace),
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = Eta.typography.caption1.copy(fontFamily = EtaMonospace),
+        color = Eta.colors.mutedForeground,
         modifier = Modifier
-            .padding(horizontal = 28.dp)
-            .padding(top = 4.dp, bottom = 8.dp),
+            .padding(horizontal = EtaSpacing.xl + EtaSpacing.s)
+            .padding(top = EtaSpacing.xs, bottom = EtaSpacing.s),
     )
 }
 
 @Composable
 private fun StateMessage(message: String, icon: ImageVector) {
-    ListEmptyState(title = message, icon = icon)
+    EtaEmptyState(title = message, icon = icon)
 }
 
 @Composable
 private fun LoadingRow() {
     Box(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = EtaSpacing.xxxl),
         contentAlignment = Alignment.Center,
     ) {
-        InfiniteProgressIndicator(size = 24.dp)
+        EtaProgressIndicator(size = EtaSpacing.xxl)
     }
 }
 
 @Composable
 private fun HintText(message: String) {
-    Text(
+    EtaText(
         text = message,
-        style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = Eta.typography.caption1,
+        color = Eta.colors.mutedForeground,
         modifier = Modifier
-            .padding(horizontal = 28.dp)
-            .padding(bottom = 8.dp),
+            .padding(horizontal = EtaSpacing.xl + EtaSpacing.s)
+            .padding(bottom = EtaSpacing.s),
     )
 }
 
@@ -286,21 +280,23 @@ private fun FileRow(
     name: String,
     isDir: Boolean,
     summary: String?,
-    isFirst: Boolean,
-    isLast: Boolean,
     onClick: () -> Unit,
 ) {
     val icon = if (isDir) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile
-    PreferenceGroupItem(isFirst = isFirst, isLast = isLast) {
-        BasicComponent(
+    EtaCard(
+        modifier = Modifier
+            .padding(horizontal = EtaSpacing.m)
+            .padding(bottom = EtaSpacing.m),
+    ) {
+        EtaNavItem(
             title = name,
             summary = summary,
             startAction = {
-                Icon(
-                    imageVector = icon,
+                EtaIcon(
+                    icon = icon,
                     contentDescription = null,
-                    modifier = Modifier.padding(end = 8.dp).size(24.dp),
-                    tint = if (isDir) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantActions,
+                    tint = if (isDir) Eta.colors.brandForeground else Eta.colors.mutedForeground,
+                    size = EtaSpacing.xxl,
                 )
             },
             onClick = onClick,

@@ -3,6 +3,7 @@ package io.github.mangi.eta.ui.screens.terminal
 import android.content.ClipData
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -40,11 +40,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
@@ -57,7 +55,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -66,25 +63,22 @@ import io.github.mangi.eta.agent.terminal.isLinux
 import io.github.mangi.eta.ui.state.TerminalBlockUi
 import io.github.mangi.eta.ui.state.UserTerminalStore
 import io.github.mangi.eta.ui.components.EtaMonospace
-import io.github.mangi.eta.ui.components.TopLayer
 import io.github.mangi.eta.ui.components.ansiPlainText
 import io.github.mangi.eta.ui.components.ansiToAnnotatedString
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaActionMenu
+import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
+import io.github.mangi.eta.ui.design.components.EtaActionTextField
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.EtaRichText
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.glass.GlassPopup
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Copy
-import top.yukonga.miuix.kmp.icon.glass.Reply
-import top.yukonga.miuix.kmp.squircle.squircleBackground
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 用户手动终端：块式输出（命令、输出、退出码），给人用；与 AI 工具调用的任务模型分开。
@@ -131,7 +125,7 @@ internal fun UserTerminalScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MiuixTheme.colorScheme.surface)
+            .background(Eta.colors.background)
             .imePadding()
             .navigationBarsPadding(),
     ) {
@@ -224,8 +218,13 @@ private fun BlockList(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(
+            start = EtaSpacing.l,
+            end = EtaSpacing.l,
+            top = EtaSpacing.xs,
+            bottom = EtaSpacing.m,
+        ),
+        verticalArrangement = Arrangement.spacedBy(EtaSpacing.m + EtaSpacing.xxs),
     ) {
         items(items = blocks, key = { it.id }) { block ->
             if (block.isSystem) {
@@ -244,85 +243,80 @@ private fun CommandBlock(
     onReinput: (String) -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
-    var blockBounds by remember { mutableStateOf(Rect.Zero) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val colors = MiuixTheme.colorScheme
+    val colors = Eta.colors
     val exitCode = block.exitCode
     val failed = exitCode != null && exitCode != 0
-    Box {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onGloballyPositioned { blockBounds = it.boundsInWindow() }
-                .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                    onLongClick = { showMenu = true },
-                ),
-        ) {
-            if (block.cwdAtStart.isNotEmpty()) {
-                Text(
-                    text = block.cwdAtStart,
-                    style = MiuixTheme.textStyles.footnote2.copy(fontFamily = EtaMonospace),
-                    color = colors.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(
-                text = blockHeader(block.command, promptColor = if (failed) colors.error else colors.primary),
-                style = MiuixTheme.textStyles.body2.copy(fontFamily = EtaMonospace),
-                color = colors.onSurface,
-                modifier = Modifier.padding(top = 2.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+                onLongClick = { showMenu = true },
+            ),
+    ) {
+        if (block.cwdAtStart.isNotEmpty()) {
+            EtaText(
+                text = block.cwdAtStart,
+                style = Eta.typography.caption1.copy(fontFamily = EtaMonospace),
+                color = colors.mutedForeground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            if (block.output.isNotEmpty()) {
-                val parsedOutput = remember(block.output) { ansiToAnnotatedString(block.output) }
-                Text(
-                    text = parsedOutput,
-                    style = MiuixTheme.textStyles.footnote1.copy(fontFamily = EtaMonospace),
-                    color = colors.onSurface.copy(alpha = 0.86f),
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
-            BlockFooter(block = block, failed = failed)
         }
-        BlockMenu(
-            show = showMenu,
-            hasOutput = block.output.isNotEmpty(),
-            anchorBounds = blockBounds,
-            onDismiss = { showMenu = false },
-            onCopyCommand = { scope.launch { clipboard.setPlainText(block.command) } },
-            onCopyOutput = { scope.launch { clipboard.setPlainText(ansiPlainText(block.output)) } },
-            onReinput = { onReinput(block.command) },
+        EtaRichText(
+            text = blockHeader(block.command, promptColor = if (failed) colors.destructive else colors.brandForeground),
+            style = Eta.typography.body1.copy(fontFamily = EtaMonospace),
+            color = colors.foreground,
+            modifier = Modifier.padding(top = EtaSpacing.xxs),
         )
+        if (block.output.isNotEmpty()) {
+            val parsedOutput = remember(block.output) { ansiToAnnotatedString(block.output) }
+            EtaRichText(
+                text = parsedOutput,
+                style = Eta.typography.caption1.copy(fontFamily = EtaMonospace),
+                color = colors.foreground.copy(alpha = 0.86f),
+                modifier = Modifier.padding(top = EtaSpacing.sm),
+            )
+        }
+        BlockFooter(block = block, failed = failed)
     }
+    BlockMenu(
+        show = showMenu,
+        hasOutput = block.output.isNotEmpty(),
+        onDismiss = { showMenu = false },
+        onCopyCommand = { scope.launch { clipboard.setPlainText(block.command) } },
+        onCopyOutput = { scope.launch { clipboard.setPlainText(ansiPlainText(block.output)) } },
+        onReinput = { onReinput(block.command) },
+    )
 }
 
 @Composable
 private fun BlockFooter(block: TerminalBlockUi, failed: Boolean) {
-    val colors = MiuixTheme.colorScheme
+    val colors = Eta.colors
     val labels = buildList {
-        if (failed) add(stringResource(R.string.terminal_exit_code, block.exitCode ?: 0) to colors.error)
-        if (block.truncated) add(stringResource(R.string.terminal_output_truncated) to colors.onSurfaceVariantSummary)
+        if (failed) add(stringResource(R.string.terminal_exit_code, block.exitCode ?: 0) to colors.destructive)
+        if (block.truncated) add(stringResource(R.string.terminal_output_truncated) to colors.mutedForeground)
     }
     if (!block.running && labels.isEmpty()) return
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.padding(top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m + EtaSpacing.xxs),
+        modifier = Modifier.padding(top = EtaSpacing.sm),
     ) {
         if (block.running) {
-            InfiniteProgressIndicator(size = 12.dp)
-            Text(
+            EtaProgressIndicator(size = EtaSpacing.m)
+            EtaText(
                 text = stringResource(R.string.terminal_running),
-                style = MiuixTheme.textStyles.footnote2,
-                color = colors.onSurfaceVariantSummary,
+                style = Eta.typography.caption1,
+                color = colors.mutedForeground,
             )
         }
         labels.forEach { (text, color) ->
-            Text(text = text, style = MiuixTheme.textStyles.footnote2, color = color)
+            EtaText(text = text, style = Eta.typography.caption1, color = color)
         }
     }
 }
@@ -344,7 +338,6 @@ private suspend fun Clipboard.setPlainText(text: String) {
 private fun BlockMenu(
     show: Boolean,
     hasOutput: Boolean,
-    anchorBounds: Rect,
     onDismiss: () -> Unit,
     onCopyCommand: () -> Unit,
     onCopyOutput: () -> Unit,
@@ -353,50 +346,32 @@ private fun BlockMenu(
     val copyCommandText = stringResource(R.string.terminal_copy_command)
     val copyOutputText = stringResource(R.string.terminal_copy_output)
     val reinputText = stringResource(R.string.terminal_reinput)
-    val overlayBackdrop = currentGlassOverlayBackdrop()
-    TopLayer {
-        GlassPopup(
-            show = show,
-            onDismissRequest = onDismiss,
-            anchorBounds = anchorBounds,
-            backdrop = overlayBackdrop,
-        ) {
-            GlassPopupItem(
-                text = copyCommandText,
-                icon = MiuixIcons.Glass.Copy,
-                onClick = {
-                    onDismiss()
-                    onCopyCommand()
-                },
-            )
-            GlassPopupItem(
-                text = copyOutputText,
-                icon = MiuixIcons.Glass.Copy,
-                enabled = hasOutput,
-                onClick = {
-                    onDismiss()
-                    onCopyOutput()
-                },
-            )
-            GlassPopupItem(
-                text = reinputText,
-                icon = MiuixIcons.Glass.Reply,
-                onClick = {
-                    onDismiss()
-                    onReinput()
-                },
-            )
-        }
-    }
+    EtaActionMenu(
+        show = show,
+        title = null,
+        items = listOf(
+            EtaActionMenuItem(text = copyCommandText),
+            EtaActionMenuItem(text = copyOutputText, enabled = hasOutput),
+            EtaActionMenuItem(text = reinputText),
+        ),
+        onSelect = { index ->
+            onDismiss()
+            when (index) {
+                0 -> onCopyCommand()
+                1 -> onCopyOutput()
+                2 -> onReinput()
+            }
+        },
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable
 private fun SystemBlock(block: TerminalBlockUi) {
-    Text(
+    EtaText(
         text = block.output,
-        style = MiuixTheme.textStyles.footnote2,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        textAlign = TextAlign.Center,
+        style = Eta.typography.caption1.copy(textAlign = TextAlign.Center),
+        color = Eta.colors.mutedForeground,
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -413,63 +388,75 @@ private fun InputPanel(
     onSubmit: () -> Unit,
     onStop: () -> Unit,
 ) {
-    val colors = MiuixTheme.colorScheme
+    val colors = Eta.colors
     val canSend = input.text.isNotBlank()
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
+            .padding(
+                start = EtaSpacing.m,
+                end = EtaSpacing.m,
+                top = EtaSpacing.sm,
+                bottom = EtaSpacing.s + EtaSpacing.xxs,
+            ),
     ) {
         if (cwd.isNotEmpty()) {
-            Text(
+            EtaText(
                 text = cwd,
-                style = MiuixTheme.textStyles.footnote2.copy(fontFamily = EtaMonospace),
-                color = colors.onSurfaceVariantSummary,
+                style = Eta.typography.caption1.copy(fontFamily = EtaMonospace),
+                color = colors.mutedForeground,
                 maxLines = 1,
                 overflow = TextOverflow.StartEllipsis,
-                modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp),
+                modifier = Modifier.padding(
+                    start = EtaSpacing.sm,
+                    end = EtaSpacing.sm,
+                    bottom = EtaSpacing.sm,
+                ),
             )
         }
-        TextField(
+        val hint = stringResource(
+            if (running) R.string.terminal_input_running_hint else R.string.terminal_input_hint,
+        )
+        EtaActionTextField(
             state = input,
-            lineLimits = TextFieldLineLimits.SingleLine,
-            modifier = Modifier.fillMaxWidth(),
-            label = stringResource(
-                if (running) R.string.terminal_input_running_hint else R.string.terminal_input_hint,
-            ),
-            useLabelAsPlaceholder = true,
+            label = hint,
+            placeholder = hint,
             keyboardOptions = KeyboardOptions(
                 imeAction = ImeAction.Send,
                 autoCorrectEnabled = false,
             ),
             onKeyboardAction = { onSubmit() },
-            textStyle = MiuixTheme.textStyles.body2.copy(fontFamily = EtaMonospace),
+            textStyle = Eta.typography.body1.copy(fontFamily = EtaMonospace),
             trailingIcon = {
                 val stopMode = running && !canSend
-                IconButton(
-                    onClick = if (stopMode) onStop else onSubmit,
-                    enabled = stopMode || canSend,
-                    minWidth = 36.dp,
-                    minHeight = 36.dp,
-                    backgroundColor = when {
-                        stopMode -> colors.error.copy(alpha = 0.12f)
-                        canSend -> colors.primary
-                        else -> Color.Transparent
-                    },
-                    cornerRadius = 18.dp,
-                    modifier = Modifier.padding(end = 8.dp),
+                Box(
+                    modifier = Modifier
+                        .size(EtaDimens.touchTarget)
+                        .clip(EtaShapes.medium)
+                        .background(
+                            when {
+                                stopMode -> colors.destructiveSubtle
+                                canSend -> colors.primary
+                                else -> Color.Transparent
+                            },
+                        )
+                        .clickable(
+                            enabled = stopMode || canSend,
+                            onClick = if (stopMode) onStop else onSubmit,
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = if (stopMode) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward,
+                    EtaIcon(
+                        icon = if (stopMode) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward,
                         contentDescription = stringResource(
                             if (stopMode) R.string.terminal_stop else R.string.terminal_send,
                         ),
-                        modifier = Modifier.size(18.dp),
                         tint = when {
-                            stopMode -> colors.error
-                            canSend -> colors.onPrimary
-                            else -> colors.onSurfaceVariantSummary.copy(alpha = 0.5f)
+                            stopMode -> colors.destructive
+                            canSend -> colors.primaryForeground
+                            else -> colors.mutedForeground.copy(alpha = 0.5f)
                         },
+                        size = EtaDimens.iconSmallButton,
                     )
                 }
             },
@@ -506,48 +493,34 @@ internal fun TerminalPlaceholder(
     secondaryActionText: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
 ) {
-    val colors = MiuixTheme.colorScheme
-    Column(
+    val hasAction = actionText != null && onAction != null
+    val hasSecondary = secondaryActionText != null && onSecondaryAction != null
+    EtaEmptyState(
+        icon = icon,
+        title = message,
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 40.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .squircleBackground(colors.surfaceContainer, 16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(26.dp),
-                tint = colors.onSurfaceVariantSummary,
-            )
-        }
-        Text(
-            text = message,
-            style = MiuixTheme.textStyles.footnote1,
-            color = colors.onSurfaceVariantSummary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 14.dp),
-        )
-        if (actionText != null && onAction != null) {
-            TextButton(
-                text = actionText,
-                onClick = onAction,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.padding(top = 18.dp),
-            )
-        }
-        if (secondaryActionText != null && onSecondaryAction != null) {
-            TextButton(
-                text = secondaryActionText,
-                onClick = onSecondaryAction,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-        }
-    }
+            .padding(horizontal = EtaSpacing.xxxl + EtaSpacing.s),
+        action = if (hasAction || hasSecondary) {
+            {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (hasAction) {
+                        EtaTextButton(
+                            text = actionText ?: "",
+                            onClick = onAction ?: {},
+                        )
+                    }
+                    if (hasSecondary) {
+                        EtaTextButton(
+                            text = secondaryActionText ?: "",
+                            onClick = onSecondaryAction ?: {},
+                            modifier = Modifier.padding(top = EtaSpacing.m),
+                        )
+                    }
+                }
+            }
+        } else {
+            null
+        },
+    )
 }

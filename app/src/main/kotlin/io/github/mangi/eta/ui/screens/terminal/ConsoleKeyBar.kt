@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui.screens.terminal
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +33,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -47,18 +49,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.terminal.TerminalKey
 import io.github.mangi.eta.agent.terminal.TerminalModifiers
 import io.github.mangi.eta.ui.components.EtaMonospace
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.squircle.squircleBackground
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal enum class StickyModifier { OFF, ONCE, LOCKED }
 
@@ -138,9 +141,8 @@ private val BAR_KEYS: List<BarKey> = listOf(
     BarKey.Paste,
 )
 
-private val KEY_HEIGHT = 36.dp
-private val KEY_MIN_WIDTH = 40.dp
-private val KEY_CORNER = 10.dp
+private val KEY_HEIGHT = EtaDimens.controlHeight + EtaSpacing.xs
+private val KEY_MIN_WIDTH = EtaDimens.icon + EtaSpacing.xl
 private const val REPEAT_DELAY_MS = 380L
 private const val REPEAT_INTERVAL_MS = 55L
 
@@ -155,11 +157,11 @@ internal fun ConsoleKeyBar(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    val fadeColor = MiuixTheme.colorScheme.surface
+    val fadeColor = Eta.colors.background
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = EtaSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LazyRow(
@@ -167,8 +169,8 @@ internal fun ConsoleKeyBar(
             modifier = Modifier
                 .weight(1f)
                 .fadingEnd(visible = { listState.canScrollForward }, color = fadeColor),
-            contentPadding = PaddingValues(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = PaddingValues(horizontal = EtaSpacing.s + EtaSpacing.xxs),
+            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.sm),
         ) {
             items(BAR_KEYS) { key ->
                 when (key) {
@@ -210,10 +212,10 @@ internal fun ConsoleKeyBar(
         }
         Box(
             modifier = Modifier
-                .padding(horizontal = 2.dp)
-                .width(0.5.dp)
-                .height(20.dp)
-                .background(MiuixTheme.colorScheme.dividerLine),
+                .padding(horizontal = EtaSpacing.xxs)
+                .width(EtaDimens.border / 2)
+                .height(EtaDimens.icon)
+                .background(Eta.colors.borderSubtle),
         )
         KeyCap(
             icon = if (keyboardVisible) Icons.Rounded.KeyboardHide else Icons.Rounded.Keyboard,
@@ -222,7 +224,10 @@ internal fun ConsoleKeyBar(
             ),
             subtle = true,
             onPress = onToggleKeyboard,
-            modifier = Modifier.padding(start = 6.dp, end = 10.dp),
+            modifier = Modifier.padding(
+                start = EtaSpacing.sm,
+                end = EtaSpacing.s + EtaSpacing.xxs,
+            ),
         )
     }
 }
@@ -241,34 +246,36 @@ private fun KeyCap(
     repeatable: Boolean = false,
     onLongPress: (() -> Unit)? = null,
 ) {
-    val colors = MiuixTheme.colorScheme
+    val colors = Eta.colors
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val currentOnPress by rememberUpdatedState(onPress)
     val currentOnLongPress by rememberUpdatedState(onLongPress)
     var pressed by remember { mutableStateOf(false) }
 
-    val idle = if (subtle) Color.Transparent else colors.surfaceContainer
+    val idle = if (subtle) Color.Transparent else colors.secondary
     val background by animateColorAsState(
         targetValue = when {
             sticky == StickyModifier.LOCKED -> colors.primary
-            sticky == StickyModifier.ONCE -> colors.primary.copy(alpha = 0.16f)
-            pressed -> colors.surfaceContainerHighest
+            sticky == StickyModifier.ONCE -> colors.primarySubtle
+            pressed -> colors.accent
             else -> idle
         },
+        animationSpec = tween(durationMillis = EtaMotion.fast, easing = EtaMotion.ease),
         label = "keyBackground",
     )
     val content = when (sticky) {
-        StickyModifier.LOCKED -> colors.onPrimary
-        StickyModifier.ONCE -> colors.primary
-        StickyModifier.OFF -> if (subtle) colors.onSurfaceVariantSummary else colors.onSurface
+        StickyModifier.LOCKED -> colors.primaryForeground
+        StickyModifier.ONCE -> colors.brandForeground
+        StickyModifier.OFF -> if (subtle) colors.mutedForeground else colors.foreground
     }
 
     Box(
         modifier = modifier
             .height(KEY_HEIGHT)
             .widthIn(min = KEY_MIN_WIDTH)
-            .squircleBackground(background, KEY_CORNER)
+            .clip(EtaShapes.medium)
+            .background(background)
             .semantics {
                 role = Role.Button
                 this.contentDescription = contentDescription
@@ -304,24 +311,24 @@ private fun KeyCap(
                     },
                 )
             }
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = EtaSpacing.s + EtaSpacing.xxs),
         contentAlignment = Alignment.Center,
     ) {
         when {
-            icon != null -> Icon(
-                imageVector = icon,
+            icon != null -> EtaIcon(
+                icon = icon,
                 contentDescription = null,
                 tint = content,
-                modifier = Modifier
-                    .size(20.dp)
-                    .rotate(iconRotation),
+                size = EtaDimens.icon,
+                modifier = Modifier.rotate(iconRotation),
             )
-            label != null -> Text(
+            label != null -> EtaText(
                 text = label,
-                style = MiuixTheme.textStyles.footnote1.let {
-                    if (monospace) it.copy(fontFamily = EtaMonospace) else it
+                style = if (monospace) {
+                    Eta.typography.body1.copy(fontFamily = EtaMonospace)
+                } else {
+                    Eta.typography.body1
                 },
-                fontWeight = FontWeight.Medium,
                 color = content,
                 maxLines = 1,
             )
@@ -333,7 +340,7 @@ private fun KeyCap(
 private fun Modifier.fadingEnd(visible: () -> Boolean, color: Color): Modifier = drawWithContent {
     drawContent()
     if (visible()) {
-        val fadeWidth = 28.dp.toPx()
+        val fadeWidth = (EtaSpacing.xl + EtaSpacing.s).toPx()
         drawRect(
             brush = Brush.horizontalGradient(
                 colors = listOf(Color.Transparent, color),

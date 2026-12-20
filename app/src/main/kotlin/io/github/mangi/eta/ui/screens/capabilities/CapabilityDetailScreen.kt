@@ -18,17 +18,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
-import io.github.mangi.eta.ui.components.ListEmptyState
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.StatusError
-import io.github.mangi.eta.ui.components.StatusWarning
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 
 /**
  * 三张能力二级页共用：只做三件事——选来源、测试连接、看结果。
@@ -68,32 +67,32 @@ internal fun CapabilityDetailScreen(
     val failure = state.failure
     val failureText = if (failure != null) failure.text() else null
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(capability.titleRes),
         onBack = onBack,
     ) {
         if (!state.loaded) {
             item(key = "loading") {
                 Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = EtaSpacing.xxxl),
                     contentAlignment = Alignment.Center,
                 ) {
-                    InfiniteProgressIndicator(size = 24.dp)
+                    EtaProgressIndicator()
                 }
             }
-            return@ScaffoldPage
+            return@EtaScaffoldPage
         }
         // 首次加载失败才整页报错；回到前台时的重读失败只补一条提示，别把已显示的内容藏掉。
         if (failureText != null && state.rows.isEmpty()) {
             item(key = "failure") {
-                ListEmptyState(title = failureText, icon = Icons.Rounded.ErrorOutline)
+                EtaEmptyState(title = failureText, icon = Icons.Rounded.ErrorOutline)
             }
-            return@ScaffoldPage
+            return@EtaScaffoldPage
         }
 
-        item(key = "source_title") { SmallTitle(stringResource(R.string.capability_section_source)) }
+        item(key = "source_title") { EtaSectionHeader(text = stringResource(R.string.capability_section_source)) }
         item(key = "source_group") {
-            CapabilityGroup(modifier = Modifier.padding(horizontal = 12.dp)) {
+            CapabilityGroup(modifier = Modifier.padding(horizontal = EtaSpacing.m)) {
                 state.rows.forEachIndexed { index, row ->
                     val selected = pendingRow
                         ?.let { it.kind == row.kind && it.id == row.id }
@@ -135,9 +134,9 @@ internal fun CapabilityDetailScreen(
 
         // 站点接管单独一组：它能接管哪个操作由站点自己声明，和接口不是同一种来源。
         if (state.sites.isNotEmpty() || capability == CapabilityKind.Image) {
-            item(key = "sites_title") { SmallTitle(stringResource(R.string.capability_section_sites)) }
+            item(key = "sites_title") { EtaSectionHeader(text = stringResource(R.string.capability_section_sites)) }
             item(key = "sites_group") {
-                CapabilityGroup(modifier = Modifier.padding(horizontal = 12.dp)) {
+                CapabilityGroup(modifier = Modifier.padding(horizontal = EtaSpacing.m)) {
                     state.sites.forEachIndexed { index, site ->
                         CapabilitySourceRow(
                             hue = hue,
@@ -176,8 +175,8 @@ internal fun CapabilityDetailScreen(
             item(key = "failure_notice") {
                 CapabilityNotice(
                     text = failureText,
-                    color = StatusError,
-                    modifier = Modifier.padding(horizontal = 12.dp).padding(top = 12.dp),
+                    color = Eta.colors.destructive,
+                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
                 )
             }
         }
@@ -185,8 +184,8 @@ internal fun CapabilityDetailScreen(
             item(key = "warning_$index") {
                 CapabilityNotice(
                     text = warning,
-                    color = StatusWarning,
-                    modifier = Modifier.padding(horizontal = 12.dp).padding(top = 12.dp),
+                    color = Eta.colors.warning,
+                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
                 )
             }
         }
@@ -198,7 +197,7 @@ internal fun CapabilityDetailScreen(
                 testing = state.testing,
                 enabled = source != null && !state.testing,
                 onClick = { source?.let { state.test(probeKeyword, it) } },
-                modifier = Modifier.padding(horizontal = 12.dp).padding(top = 16.dp),
+                modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.l),
             )
         }
         state.result?.let { outcome ->
@@ -208,7 +207,7 @@ internal fun CapabilityDetailScreen(
                     sourceLabel = outcome.sourceLabel(capability, state.rows),
                     testedAtEpochMs = outcome.testedAtEpochMs,
                     hint = outcome.failure?.text() ?: outcome.result.hint,
-                    modifier = Modifier.padding(horizontal = 12.dp).padding(top = 14.dp),
+                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.l),
                 )
             }
         }

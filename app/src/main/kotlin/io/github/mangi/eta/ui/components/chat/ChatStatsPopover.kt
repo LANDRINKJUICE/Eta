@@ -1,4 +1,12 @@
 package io.github.mangi.eta.ui.components.chat
+import androidx.compose.foundation.border
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -7,7 +15,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,8 +40,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
@@ -42,8 +47,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -55,23 +58,6 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
-import top.yukonga.miuix.kmp.glass.GlassPopupSizing
-import top.yukonga.miuix.kmp.glass.GlassTransformPopup
-import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import io.github.mangi.eta.ui.components.TopLayer
-import io.github.mangi.eta.ui.components.color
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
-import io.github.mangi.eta.ui.components.label
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -109,33 +95,31 @@ internal fun TurnStatsPill(
     }
 
     val interactionSource = remember { MutableInteractionSource() }
-    val restingTint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.78f)
+    val restingTint = Eta.colors.mutedForeground.copy(alpha = 0.78f)
     val activeBg = if (open) {
-        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+        Eta.colors.foreground.copy(alpha = 0.06f)
     } else {
         Color.Transparent
     }
-    val popupAnchor = rememberGlassPopupAnchor()
-    val overlayBackdrop = currentGlassOverlayBackdrop()
     val pillContent: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .height(AnswerActionSize)
-                .padding(horizontal = 7.dp),
+                .padding(horizontal = EtaSpacing.xxs * 7 / 2),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 5 / 2),
         ) {
-            Icon(
-                imageVector = ChatActionIcons.Gauge,
+            EtaIcon(
+                icon = ChatActionIcons.Gauge,
                 contentDescription = null,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(EtaSpacing.xxs * 7),
                 tint = restingTint,
             )
-            Text(
+            EtaText(
                 text = pillLabel,
-                style = MiuixTheme.textStyles.footnote1.copy(
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
+                style = Eta.typography.caption1.copy(
+                    fontSize = Eta.typography.caption1.fontSize,
+                    lineHeight = Eta.typography.code.lineHeight,
                     fontFeatureSettings = "tnum",
                 ),
                 color = restingTint,
@@ -151,7 +135,7 @@ internal fun TurnStatsPill(
             value = formatTurnsAndSteps(turns = 1, steps = steps),
         )
         StatsSectionDivider()
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 3)) {
             if (llmMs > 0L) {
                 StatsDetailRow(
                     label = stringResource(R.string.stats_llm_time),
@@ -182,35 +166,19 @@ internal fun TurnStatsPill(
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
-                .glassPopupAnchor(anchor = popupAnchor, cornerRadius = 8.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(activeBg, RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(EtaSpacing.xxs * 4))
+                .background(activeBg, RoundedCornerShape(EtaSpacing.xxs * 4))
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
                     role = Role.Button,
                     onClick = { open = !open },
                 )
-                .glassPopupAnchorContent(popupAnchor),
         ) {
             pillContent()
         }
 
-        if (overlayBackdrop != null) {
-            TopLayer {
-                GlassTransformPopup(
-                    show = open,
-                    onDismissRequest = { open = false },
-                    anchor = popupAnchor,
-                    backdrop = overlayBackdrop,
-                    sizing = GlassPopupSizing(minWidth = 256.dp, maxWidth = 328.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                    anchorContent = { pillContent() },
-                    content = statsBody,
-                )
-            }
-        } else if (open) {
+        if (open) {
             ChatStatsPopoverPopup(onDismissRequest = { open = false }, content = statsBody)
         }
     }
@@ -229,8 +197,6 @@ internal fun ContextUsageStatsPopoverPopup(
     onCompact: () -> Unit,
     onDismissRequest: () -> Unit,
     show: Boolean = true,
-    anchor: GlassPopupAnchor? = null,
-    anchorContent: (@Composable () -> Unit)? = null,
 ) {
     val stats = usage.sessionStats
     val cacheHit = if (stats.promptTokens > 0 && stats.cachedTokens > 0) {
@@ -252,20 +218,20 @@ internal fun ContextUsageStatsPopoverPopup(
             value = if (stats.hasTokenUsage) "${formatExactTokenCount(stats.totalTokens)} tok" else null,
         )
         StatsSectionDivider()
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 3)) {
             if (usage.contextTokens != null && usage.contextWindow != null && usage.contextWindow > 0) {
                 StatsDetailRow(
                     label = stringResource(R.string.ui_contextual_usage_d12810),
                     value = summaryText.replace(" tokens · ", " · "),
                 )
             } else {
-                Text(
+                EtaText(
                     text = detailText,
-                    style = MiuixTheme.textStyles.footnote1.copy(
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
+                    style = Eta.typography.caption1.copy(
+                        fontSize = Eta.typography.caption1.fontSize,
+                        lineHeight = Eta.typography.code.lineHeight,
                     ),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    color = Eta.colors.mutedForeground,
                 )
             }
             if (stats.hasTokenUsage) {
@@ -365,14 +331,14 @@ internal fun ContextUsageStatsPopoverPopup(
         }
 
         if (stats.hasPerformanceStats) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(EtaSpacing.xxs * 7))
             StatsSectionHeader(
                 icon = ChatActionIcons.Gauge,
                 title = stringResource(R.string.stats_session_title),
                 value = formatTurnsAndSteps(turns = stats.turns, steps = stats.steps),
             )
             StatsSectionDivider()
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 3)) {
                 if (stats.llmMs > 0L) {
                     StatsDetailRow(
                         label = stringResource(R.string.stats_llm_time),
@@ -401,39 +367,19 @@ internal fun ContextUsageStatsPopoverPopup(
         }
 
         if (canCompact) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(EtaSpacing.xxs * 6))
             val compactLabel = stringResource(R.string.context_compact_action)
-            TextButton(
+            EtaTextButton(
                 text = compactLabel,
                 onClick = {
                     onDismissRequest()
                     onCompact()
                 },
-                minWidth = 0.dp,
-                minHeight = 34.dp,
-                cornerRadius = 17.dp,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
     }
-    val overlayBackdrop = currentGlassOverlayBackdrop()
-    if (anchor != null && anchorContent != null && overlayBackdrop != null) {
-        TopLayer {
-            GlassTransformPopup(
-                show = show,
-                onDismissRequest = onDismissRequest,
-                anchor = anchor,
-                backdrop = overlayBackdrop,
-                sizing = GlassPopupSizing(minWidth = 256.dp, maxWidth = 328.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                anchorContent = anchorContent,
-                content = body,
-            )
-        }
-    } else if (show) {
+    if (show) {
         ChatStatsPopoverPopup(onDismissRequest = onDismissRequest, content = body)
     }
 }
@@ -452,23 +398,16 @@ internal fun ChatStatsPopoverPopup(
         properties = PopupProperties(focusable = true),
     ) {
         val cardModifier = Modifier
-            .widthIn(min = 256.dp, max = 328.dp)
+            .widthIn(min = EtaSpacing.xxs * 128, max = EtaSpacing.xxs * 164)
             .dropShadow(
-                shape = RoundedCornerShape(18.dp),
-                shadow = Shadow(radius = 16.dp, color = Color.Black, alpha = 0.12f),
+                shape = RoundedCornerShape(EtaSpacing.xxs * 9),
+                shadow = Shadow(radius = EtaSpacing.xxs * 8, color = Eta.colors.background, alpha = 0.12f),
             )
-            .squircleSurface(
-                color = MiuixTheme.colorScheme.surfaceContainer,
-                cornerRadius = 18.dp,
-            )
-            .squircleBorder(
-                width = 0.5.dp,
-                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.5f),
-                cornerRadius = 18.dp,
-            )
+            .clip(EtaShapes.large).background(color = Eta.colors.muted)
+            .border(width = EtaDimens.border / 2f, color = Eta.colors.border.copy(alpha = 0.5f), EtaShapes.large)
 
         Column(
-            modifier = cardModifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = cardModifier.padding(horizontal = EtaSpacing.xxs * 8, vertical = EtaSpacing.xxs * 7),
             content = content,
         )
     }
@@ -480,7 +419,7 @@ private fun StatsSectionHeader(
     title: String,
     value: String?,
 ) {
-    val primaryColor = MiuixTheme.colorScheme.onSurface
+    val primaryColor = Eta.colors.foreground
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -490,19 +429,18 @@ private fun StatsSectionHeader(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f, fill = false),
         ) {
-            Icon(
-                imageVector = icon,
+            EtaIcon(
+                icon = icon,
                 contentDescription = null,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(EtaSpacing.xxs * 7),
                 tint = primaryColor,
             )
-            Spacer(Modifier.width(6.dp))
-            Text(
+            Spacer(Modifier.width(EtaSpacing.xxs * 3))
+            EtaText(
                 text = title,
-                style = MiuixTheme.textStyles.footnote1.copy(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Medium,
+                style = Eta.typography.caption1.copy(
+                    fontSize = Eta.typography.body1.fontSize,
+                    lineHeight = Eta.typography.code.lineHeight,
                 ),
                 color = primaryColor,
                 maxLines = 1,
@@ -510,13 +448,12 @@ private fun StatsSectionHeader(
             )
         }
         if (!value.isNullOrBlank()) {
-            Spacer(Modifier.width(16.dp))
-            Text(
+            Spacer(Modifier.width(EtaSpacing.xxs * 8))
+            EtaText(
                 text = value,
-                style = MiuixTheme.textStyles.footnote1.copy(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Medium,
+                style = Eta.typography.caption1.copy(
+                    fontSize = Eta.typography.body1.fontSize,
+                    lineHeight = Eta.typography.code.lineHeight,
                     fontFeatureSettings = "tnum",
                 ),
                 color = primaryColor,
@@ -531,9 +468,9 @@ private fun StatsSectionDivider() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 10.dp)
-            .height(0.5.dp)
-            .background(MiuixTheme.colorScheme.dividerLine),
+            .padding(top = EtaSpacing.xxs * 4, bottom = EtaSpacing.xxs * 5)
+            .height(EtaDimens.border / 2f)
+            .background(Eta.colors.borderSubtle),
     )
 }
 
@@ -542,34 +479,33 @@ private fun StatsDetailRow(
     label: String,
     value: String,
 ) {
-    val labelColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val valueColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.82f)
+    val labelColor = Eta.colors.mutedForeground
+    val valueColor = Eta.colors.foreground.copy(alpha = 0.82f)
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
+        EtaText(
             text = label,
-            style = MiuixTheme.textStyles.footnote1.copy(
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
+            style = Eta.typography.caption1.copy(
+                fontSize = Eta.typography.caption1.fontSize,
+                lineHeight = Eta.typography.code.lineHeight,
             ),
             color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        Spacer(Modifier.width(16.dp))
-        Text(
+        Spacer(Modifier.width(EtaSpacing.xxs * 8))
+        EtaText(
             text = value,
-            style = MiuixTheme.textStyles.footnote1.copy(
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
+            style = Eta.typography.caption1.copy(
+                fontSize = Eta.typography.caption1.fontSize,
+                lineHeight = Eta.typography.code.lineHeight,
                 fontFeatureSettings = "tnum",
             ),
             color = valueColor,
-            textAlign = TextAlign.End,
             maxLines = 1,
         )
     }
@@ -580,22 +516,22 @@ private fun StatsOutputRow(
     outputTokens: Int,
     reasoningTokens: Int,
 ) {
-    val labelColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val valueColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.82f)
+    val labelColor = Eta.colors.mutedForeground
+    val valueColor = Eta.colors.foreground.copy(alpha = 0.82f)
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
+        EtaText(
             text = stringResource(R.string.stats_output),
-            style = MiuixTheme.textStyles.footnote1.copy(
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
+            style = Eta.typography.caption1.copy(
+                fontSize = Eta.typography.caption1.fontSize,
+                lineHeight = Eta.typography.code.lineHeight,
             ),
             color = labelColor,
         )
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(EtaSpacing.xxs * 8))
         val reasoningSuffix = if (reasoningTokens > 0) {
             stringResource(R.string.stats_output_reasoning_suffix, formatExactTokenCount(reasoningTokens))
         } else {
@@ -611,14 +547,13 @@ private fun StatsOutputRow(
                 }
             }
         }
-        Text(
+        EtaText(
             text = text,
-            style = MiuixTheme.textStyles.footnote1.copy(
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
+            style = Eta.typography.caption1.copy(
+                fontSize = Eta.typography.caption1.fontSize,
+                lineHeight = Eta.typography.code.lineHeight,
                 fontFeatureSettings = "tnum",
             ),
-            textAlign = TextAlign.End,
             maxLines = 1,
         )
     }
@@ -627,8 +562,8 @@ private fun StatsOutputRow(
 private class StatsPopoverPositionProvider(
     density: Density,
 ) : PopupPositionProvider {
-    private val marginPx = with(density) { 12.dp.roundToPx() }
-    private val verticalGapPx = with(density) { 8.dp.roundToPx() }
+    private val marginPx = with(density) { EtaSpacing.xxs * 6.roundToPx() }
+    private val verticalGapPx = with(density) { EtaSpacing.xxs * 4.roundToPx() }
 
     override fun calculatePosition(
         anchorBounds: IntRect,

@@ -1,4 +1,22 @@
 package io.github.mangi.eta.ui.components.pane
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Contacts
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaDivider
+import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -7,7 +25,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,73 +56,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.model.ConversationPaneUiState
 import io.github.mangi.eta.ui.model.ConversationSummaryUi
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassPopup
-import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
-import top.yukonga.miuix.kmp.glass.GlassTransformPopup
-import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.BookOutline
-import top.yukonga.miuix.kmp.icon.glass.ChevronForward
-import top.yukonga.miuix.kmp.icon.glass.ClockOutline
-import top.yukonga.miuix.kmp.icon.glass.Contacts
-import top.yukonga.miuix.kmp.icon.glass.Delete
-import top.yukonga.miuix.kmp.icon.glass.Download
-import top.yukonga.miuix.kmp.icon.glass.Edit
-import top.yukonga.miuix.kmp.icon.glass.GridView
-import top.yukonga.miuix.kmp.icon.glass.More
-import top.yukonga.miuix.kmp.icon.glass.Pin
-import top.yukonga.miuix.kmp.icon.glass.Processor
-import top.yukonga.miuix.kmp.icon.glass.Search
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import io.github.mangi.eta.ui.components.CharacterAvatar
-import io.github.mangi.eta.ui.components.TopLayer
-import io.github.mangi.eta.ui.components.captureGlassBackdrop
-import io.github.mangi.eta.ui.components.color
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
-import io.github.mangi.eta.ui.components.label
-import io.github.mangi.eta.ui.components.rememberGlassBackdrop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 @Stable
 private class PaneBarInsets {
-    var top by mutableStateOf(0.dp)
-    var bottom by mutableStateOf(0.dp)
+    var top by mutableStateOf(EtaDimens.zero)
+    var bottom by mutableStateOf(EtaDimens.zero)
 }
 
 @Composable
@@ -137,20 +111,11 @@ internal fun ConversationPanePanel(
     val isSearching = query.isNotBlank()
     val groups = remember(state.conversations) { state.conversations.groupForDrawer() }
     val containerColor = conversationPaneContainerColor()
-    val paneBackdrop = rememberGlassBackdrop(containerColor)
     val barInsets = remember { PaneBarInsets() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) keyboard?.hide()
     }
-    val bodyCaptureModifier = if (isRevealed && paneBackdrop != null) {
-        Modifier.captureGlassBackdrop(paneBackdrop)
-    } else {
-        Modifier
-    }
-    val listScrollModifier = Modifier
-        .scrollEndHaptic()
-        .overScrollVertical()
     val flingBehavior = androidx.compose.foundation.gestures.ScrollableDefaults.flingBehavior()
 
     Box(
@@ -168,8 +133,7 @@ internal fun ConversationPanePanel(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(containerColor)
-                            .then(bodyCaptureModifier),
+                            .background(containerColor),
                     ) {
                         LazyColumn(
                             state = listState,
@@ -179,10 +143,9 @@ internal fun ConversationPanePanel(
                                 .windowInsetsPadding(
                                     WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
                                 )
-                                .then(listScrollModifier),
                             contentPadding = PaddingValues(
-                                top = barInsets.top + 10.dp,
-                                bottom = barInsets.bottom + 10.dp,
+                                top = barInsets.top + EtaSpacing.xxs * 5,
+                                bottom = barInsets.bottom + EtaSpacing.xxs * 5,
                             ),
                             verticalArrangement = Arrangement.spacedBy(ConversationPanelMetrics.RowGap),
                             flingBehavior = flingBehavior,
@@ -221,7 +184,6 @@ internal fun ConversationPanePanel(
                                         ConversationHistoryRow(
                                             conversation = conversation,
                                             selected = conversation.id == state.selectedConversationId,
-                                            backdrop = paneBackdrop,
                                             onClick = { onConversationSelected(conversation.id) },
                                             onTogglePin = { onConversationTogglePin(conversation) },
                                             onRename = { onConversationRename(conversation) },
@@ -235,7 +197,6 @@ internal fun ConversationPanePanel(
                     }
                     ConversationPaneTopBar(
                         containerColor = containerColor,
-                        backdrop = paneBackdrop,
                         onNewConversation = onNewConversation,
                     )
                     ConversationPaneBottomDock(
@@ -243,7 +204,6 @@ internal fun ConversationPanePanel(
                         isRevealed = isRevealed,
                         hasPermissionAttention = hasPermissionAttention,
                         containerColor = containerColor,
-                        backdrop = paneBackdrop,
                         onSearchChange = onSearchChange,
                         onOpenPermissions = onOpenPermissions,
                         onOpenSettings = onOpenSettings,
@@ -270,7 +230,7 @@ internal fun ConversationPanePanel(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .fillMaxHeight()
-                    .width(0.5.dp)
+                    .width(EtaDimens.border / 2f)
                     .background(conversationPaneEdgeBorderColor()),
             )
         }
@@ -297,28 +257,28 @@ private fun PaneWorkbenchSection(
         ?: stringResource(R.string.conversation_model_unconfigured)
     val entries = listOf(
         WorkbenchEntry(
-            icon = MiuixIcons.Glass.Processor,
+            icon = Icons.Rounded.Memory,
             title = stringResource(R.string.conversation_dock_models),
             trailingValue = modelSummary,
             onClick = onOpenModelProviders,
         ),
         WorkbenchEntry(
-            icon = MiuixIcons.Glass.Contacts,
+            icon = Icons.Rounded.Contacts,
             title = stringResource(R.string.conversation_dock_characters),
             onClick = onOpenCharacters,
         ),
         WorkbenchEntry(
-            icon = MiuixIcons.Glass.GridView,
+            icon = Icons.Rounded.GridView,
             title = stringResource(R.string.route_tools),
             onClick = onOpenTools,
         ),
         WorkbenchEntry(
-            icon = MiuixIcons.Glass.BookOutline,
+            icon = Icons.Rounded.MenuBook,
             title = stringResource(R.string.route_skills),
             onClick = onOpenSkills,
         ),
         WorkbenchEntry(
-            icon = MiuixIcons.Glass.ClockOutline,
+            icon = Icons.Rounded.History,
             title = stringResource(R.string.route_scheduled_tasks),
             onClick = onOpenScheduledTasks,
         ),
@@ -329,7 +289,7 @@ private fun PaneWorkbenchSection(
         ConversationPanelMetrics.WorkbenchIconSize +
         ConversationPanelMetrics.WorkbenchIconGap
 
-    val colors = MiuixTheme.colorScheme
+    val colors = Eta.colors
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -339,13 +299,13 @@ private fun PaneWorkbenchSection(
         entries.forEachIndexed { index, entry ->
             WorkbenchRow(entry = entry)
             if (index < entries.lastIndex) {
-                HorizontalDivider(
+                EtaDivider(
                     modifier = Modifier.padding(
                         start = dividerIndent,
                         end = ConversationPanelMetrics.WorkbenchRowHorizontalPadding,
                     ),
-                    thickness = 0.5.dp,
-                    color = colors.dividerLine.copy(alpha = 0.45f),
+                    thickness = EtaDimens.border / 2f,
+                    color = colors.borderSubtle.copy(alpha = 0.45f),
                 )
             }
         }
@@ -354,7 +314,7 @@ private fun PaneWorkbenchSection(
 
 @Composable
 private fun WorkbenchRow(entry: WorkbenchEntry) {
-    val colors = MiuixTheme.colorScheme
+    val colors = Eta.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -362,44 +322,44 @@ private fun WorkbenchRow(entry: WorkbenchEntry) {
             .clickable(role = Role.Button, onClick = entry.onClick)
             .padding(
                 horizontal = ConversationPanelMetrics.WorkbenchRowHorizontalPadding,
-                vertical = 11.dp,
+                vertical = EtaSpacing.xxs * 11 / 2,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = entry.icon,
+        EtaIcon(
+            icon = entry.icon,
             contentDescription = null,
             modifier = Modifier.size(ConversationPanelMetrics.WorkbenchIconSize),
-            tint = colors.onSurface.copy(alpha = 0.85f),
+            tint = colors.foreground.copy(alpha = 0.85f),
         )
         Spacer(Modifier.width(ConversationPanelMetrics.WorkbenchIconGap))
-        Text(
+        EtaText(
             text = entry.title,
-            style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp),
-            color = colors.onSurface,
+            style = Eta.typography.body1.copy(fontSize = Eta.typography.subtitle2.fontSize),
+            color = colors.foreground,
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         if (!entry.trailingValue.isNullOrEmpty()) {
-            Text(
+            EtaText(
                 text = entry.trailingValue,
-                style = MiuixTheme.textStyles.footnote1,
-                color = colors.onSurfaceVariantSummary,
+                style = Eta.typography.caption1,
+                color = colors.mutedForeground,
                 modifier = Modifier
-                    .widthIn(max = 136.dp)
-                    .padding(start = 8.dp),
+                    .widthIn(max = EtaSpacing.xxs * 68)
+                    .padding(start = EtaSpacing.xxs * 4),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Icon(
-            imageVector = MiuixIcons.Glass.ChevronForward,
+        EtaIcon(
+            icon = Icons.Rounded.ChevronRight,
             contentDescription = null,
             modifier = Modifier
-                .padding(start = 4.dp)
-                .size(15.dp),
-            tint = colors.onSurfaceVariantActions,
+                .padding(start = EtaSpacing.xxs * 2)
+                .size(EtaSpacing.xxs * 15 / 2),
+            tint = colors.mutedForeground,
         )
     }
 }
@@ -413,17 +373,16 @@ private fun ConversationSectionHeader(
     val label = group.localizedLabel()
     val topPadding = when {
         isFirstSection && hasWorkbenchAbove -> ConversationPanelMetrics.FirstSectionTopPadding
-        isFirstSection -> 8.dp
+        isFirstSection -> EtaSpacing.xxs * 4
         else -> ConversationPanelMetrics.SectionTopPadding
     }
     val horizontalInset = ConversationPanelMetrics.PaneHorizontalPadding +
         ConversationPanelMetrics.RowHorizontalPadding
 
-    Text(
+    EtaText(
         text = label,
-        style = MiuixTheme.textStyles.footnote1,
-        fontWeight = FontWeight.Medium,
-        color = MiuixTheme.colorScheme.onBackgroundVariant,
+        style = Eta.typography.caption1,
+        color = Eta.colors.foreground,
         modifier = Modifier
             .fillMaxWidth()
             .padding(
@@ -441,7 +400,6 @@ private fun ConversationSectionHeader(
 private fun ConversationHistoryRow(
     conversation: ConversationSummaryUi,
     selected: Boolean,
-    backdrop: Backdrop?,
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
     onRename: () -> Unit,
@@ -449,24 +407,19 @@ private fun ConversationHistoryRow(
     onDelete: () -> Unit,
 ) {
     var showActionMenu by remember { mutableStateOf(false) }
-    var rowBounds by remember { mutableStateOf(Rect.Zero) }
     val hapticFeedback = LocalHapticFeedback.current
-    val moreAnchor = rememberGlassPopupAnchor()
-    val colors = MiuixTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
+    val colors = Eta.colors
+    val isDark = colors.card.luminance() < 0.5f
 
     val rowBackground = if (selected) {
-        colors.tertiaryContainer.copy(alpha = if (isDark) 0.72f else 0.90f)
+        colors.primarySubtle.copy(alpha = if (isDark) 0.72f else 0.90f)
     } else {
         Color.Transparent
     }
-    val rowModifier = Modifier.squircleSurface(
-        color = rowBackground,
-        cornerRadius = ConversationPanelMetrics.RowCornerRadius,
-    )
+    val rowModifier = Modifier.clip(EtaShapes.large).background(color = rowBackground)
 
-    val titleColor = colors.onSurface
-    val summaryColor = colors.onSurfaceVariantSummary
+    val titleColor = colors.foreground
+    val summaryColor = colors.mutedForeground
     val accentColor = colors.primary
     val avatarBorderColor = if (isDark) {
         Color.White.copy(alpha = 0.14f)
@@ -483,7 +436,6 @@ private fun ConversationHistoryRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = ConversationPanelMetrics.RowMinHeight)
-                .onGloballyPositioned { rowBounds = it.boundsInWindow() }
                 .then(rowModifier)
                 .combinedClickable(
                     onClick = onClick,
@@ -494,7 +446,7 @@ private fun ConversationHistoryRow(
                 )
                 .padding(
                     start = ConversationPanelMetrics.RowHorizontalPadding,
-                    end = if (selected) 8.dp else ConversationPanelMetrics.RowHorizontalPadding,
+                    end = if (selected) EtaSpacing.xxs * 4 else ConversationPanelMetrics.RowHorizontalPadding,
                     top = ConversationPanelMetrics.RowVerticalPadding,
                     bottom = ConversationPanelMetrics.RowVerticalPadding,
                 ),
@@ -506,7 +458,7 @@ private fun ConversationHistoryRow(
                     avatarPath = conversation.characterAvatarPath,
                     size = ConversationPanelMetrics.CharacterAvatarSize,
                     shape = CircleShape,
-                    borderWidth = 0.5.dp,
+                    borderWidth = EtaDimens.border / 2f,
                     borderColor = avatarBorderColor,
                 )
                 Spacer(Modifier.width(ConversationPanelMetrics.CharacterAvatarGap))
@@ -514,33 +466,32 @@ private fun ConversationHistoryRow(
 
             Column(modifier = Modifier.weight(1f)) {
                 val title = conversation.title.ifBlank { conversation.preview }
-                Text(
+                EtaText(
                     text = title,
                     color = titleColor,
-                    style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp),
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    style = Eta.typography.body1Strong,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 // 标题与角色名相同（如尚未发起首轮对话的角色会话）时不再重复第二行。
                 conversation.characterName?.takeIf { it != title }?.let { name ->
-                    Text(
+                    EtaText(
                         text = name,
-                        style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
+                        style = Eta.typography.caption1,
                         color = summaryColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
+                        modifier = Modifier.padding(top = EtaSpacing.xxs * 1),
                     )
                 }
                 conversation.runStatus?.let { status ->
-                    Text(
+                    EtaText(
                         text = status,
-                        style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
+                        style = Eta.typography.caption1,
                         color = accentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
+                        modifier = Modifier.padding(top = EtaSpacing.xxs * 1),
                     )
                 }
             }
@@ -554,12 +505,12 @@ private fun ConversationHistoryRow(
                         .background(accentColor),
                 )
             } else if (conversation.isPinned) {
-                Icon(
-                    imageVector = MiuixIcons.Glass.Pin,
+                EtaIcon(
+                    icon = Icons.Rounded.PushPin,
                     contentDescription = null,
                     modifier = Modifier
-                        .padding(start = 6.dp)
-                        .size(16.dp),
+                        .padding(start = EtaSpacing.xxs * 3)
+                        .size(EtaSpacing.xxs * 8),
                     tint = summaryColor.copy(alpha = 0.72f),
                 )
             }
@@ -568,12 +519,8 @@ private fun ConversationHistoryRow(
                 val moreLabel = stringResource(R.string.action_more)
                 Box(
                     modifier = Modifier
-                        .padding(start = 4.dp)
-                        .glassPopupAnchor(
-                            anchor = moreAnchor,
-                            cornerRadius = 14.dp,
-                        )
-                        .size(28.dp)
+                        .padding(start = EtaSpacing.xxs * 2)
+                        .size(EtaSpacing.xxs * 14)
                         .clip(CircleShape)
                         .clickable(
                             role = Role.Button,
@@ -583,12 +530,11 @@ private fun ConversationHistoryRow(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = MiuixIcons.Glass.More,
+                    EtaIcon(
+                        icon = Icons.Rounded.MoreVert,
                         contentDescription = moreLabel,
                         modifier = Modifier
-                            .size(20.dp)
-                            .glassPopupAnchorContent(moreAnchor),
+                            .size(EtaSpacing.xxs * 10),
                         tint = summaryColor,
                     )
                 }
@@ -600,9 +546,9 @@ private fun ConversationHistoryRow(
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .padding(start = 5.5.dp)
-                    .width(2.5.dp)
-                    .height(16.dp)
+                    .padding(start = EtaSpacing.xxs * 2 + EtaDimens.border / 2f)
+                    .width(EtaSpacing.xxs + EtaDimens.border / 2f)
+                    .height(EtaSpacing.xxs * 8)
                     .clip(CircleShape)
                     .background(accentColor),
             )
@@ -618,123 +564,70 @@ private fun ConversationHistoryRow(
         val renameText = stringResource(R.string.action_rename)
         val exportText = stringResource(R.string.action_export)
         val deleteText = stringResource(R.string.action_delete)
-        val overlayBackdrop = currentGlassOverlayBackdrop() ?: backdrop
-        val menuContent: @Composable ColumnScope.() -> Unit = {
-            GlassPopupItem(
-                text = pinText,
-                icon = MiuixIcons.Glass.Pin,
-                onClick = {
-                    showActionMenu = false
-                    onTogglePin()
-                },
-            )
-            GlassPopupItem(
-                text = renameText,
-                icon = MiuixIcons.Glass.Edit,
-                onClick = {
-                    showActionMenu = false
-                    onRename()
-                },
-            )
-            GlassPopupItem(
-                text = exportText,
-                icon = MiuixIcons.Glass.Download,
-                onClick = {
-                    showActionMenu = false
-                    onExport()
-                },
-            )
-            HorizontalDivider(
-                modifier = Modifier.padding(
-                    horizontal = GlassPopupDefaults.DividerPaddingHorizontal,
-                    vertical = GlassPopupDefaults.DividerPaddingVertical,
-                ),
-                thickness = GlassPopupDefaults.DividerThickness,
-            )
-            GlassPopupItem(
-                text = deleteText,
-                icon = MiuixIcons.Glass.Delete,
-                contentColor = MiuixTheme.colorScheme.error,
-                onClick = {
-                    showActionMenu = false
-                    onDelete()
-                },
-            )
-        }
-        TopLayer {
-            if (selected) {
-                GlassTransformPopup(
-                    show = showActionMenu,
-                    onDismissRequest = { showActionMenu = false },
-                    anchor = moreAnchor,
-                    backdrop = overlayBackdrop,
-                    anchorContent = {
-                        Icon(
-                            imageVector = MiuixIcons.Glass.More,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = summaryColor,
-                        )
-                    },
-                    content = menuContent,
-                )
-            } else {
-                GlassPopup(
-                    show = showActionMenu,
-                    onDismissRequest = { showActionMenu = false },
-                    anchorBounds = rowBounds,
-                    backdrop = overlayBackdrop,
-                    content = menuContent,
-                )
-            }
-        }
+        EtaActionMenu(
+            show = showActionMenu,
+            title = conversation.title.ifBlank { null },
+            items = listOf(
+                EtaActionMenuItem(text = pinText),
+                EtaActionMenuItem(text = renameText),
+                EtaActionMenuItem(text = exportText),
+                EtaActionMenuItem(text = deleteText, destructive = true),
+            ),
+            onSelect = { index ->
+                showActionMenu = false
+                when (index) {
+                    0 -> onTogglePin()
+                    1 -> onRename()
+                    2 -> onExport()
+                    3 -> onDelete()
+                }
+            },
+            onDismiss = { showActionMenu = false },
+        )
     }
 }
 
 @Composable
 private fun EmptyConversations(isSearching: Boolean) {
-    val primaryTextColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val primaryTextColor = Eta.colors.mutedForeground
     val badgeBg = conversationPaneCardColor()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                horizontal = ConversationPanelMetrics.PaneHorizontalPadding + 12.dp,
+                horizontal = ConversationPanelMetrics.PaneHorizontalPadding + EtaSpacing.xxs * 6,
                 vertical = ConversationPanelMetrics.EmptyVerticalPadding,
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .squircleSurface(color = badgeBg, cornerRadius = 14.dp),
+                .size(EtaSpacing.xxs * 22)
+                .clip(EtaShapes.large).background(color = badgeBg),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = if (isSearching) MiuixIcons.Glass.Search else ConversationPaneIcons.BrandEta,
+            EtaIcon(
+                icon = if (isSearching) Icons.Rounded.Search else ConversationPaneIcons.BrandEta,
                 contentDescription = null,
-                modifier = Modifier.size(if (isSearching) 24.dp else 20.dp),
+                modifier = Modifier.size(if (isSearching) EtaSpacing.xxs * 12 else EtaSpacing.xxs * 10),
                 tint = primaryTextColor.copy(alpha = 0.72f),
             )
         }
-        Spacer(Modifier.height(12.dp))
-        Text(
+        Spacer(Modifier.height(EtaSpacing.xxs * 6))
+        EtaText(
             text = stringResource(
                 if (isSearching) R.string.conversation_no_results else R.string.conversation_empty,
             ),
             color = primaryTextColor,
-            style = MiuixTheme.textStyles.body2,
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.Center,
+            style = Eta.typography.body2,
         )
         if (!isSearching) {
-            Spacer(Modifier.height(4.dp))
-            Text(
+            Spacer(Modifier.height(EtaSpacing.xxs * 2))
+            EtaText(
                 text = stringResource(R.string.conversation_empty_hint),
                 color = primaryTextColor.copy(alpha = 0.75f),
-                style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
-                textAlign = TextAlign.Center,
+                style = Eta.typography.caption1.copy(fontSize = Eta.typography.caption1.fontSize),
             )
         }
     }

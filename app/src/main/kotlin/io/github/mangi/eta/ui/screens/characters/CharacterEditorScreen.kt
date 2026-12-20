@@ -1,61 +1,50 @@
 package io.github.mangi.eta.ui.screens.characters
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.util.lerp
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
-import io.github.mangi.eta.ui.state.CharacterLibraryStore
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.TopBarActionButton
 import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.ChevronForward
-import top.yukonga.miuix.kmp.icon.glass.Ok
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaField
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.EtaTextField
+import io.github.mangi.eta.ui.state.CharacterLibraryStore
 
 @Composable
 internal fun CharacterEditorScreen(
@@ -72,13 +61,13 @@ internal fun CharacterEditorScreen(
     val saveActionDesc = stringResource(R.string.character_action_save)
     val canSave = !store.busy && store.draftName.isNotBlank()
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = pageTitle,
         onBack = onBack,
         modifier = Modifier.imePadding(),
         actions = {
-            TopBarActionButton(
-                icon = MiuixIcons.Glass.Ok,
+            EtaIconButton(
+                icon = Icons.Rounded.Check,
                 contentDescription = saveActionDesc,
                 enabled = canSave,
                 onClick = { store.saveEditor(onSaved) },
@@ -99,34 +88,27 @@ internal fun CharacterEditorScreen(
             item(key = "greeting") { CharacterTextField(stringResource(R.string.character_greeting_default), card.firstMessage, { value -> store.updateDraft { it.withEdits(firstMessage = value) } }, !store.busy) }
             itemsIndexed(card.alternateGreetings, key = { index, _ -> "alternate-$index" }) { index, value ->
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = EtaSpacing.m, end = EtaSpacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        CharacterTextField(
-                            label = stringResource(R.string.character_greeting_numbered, index + 2),
-                            value = value,
-                            onChange = { updated ->
-                                store.updateDraft { it.withEdits(alternateGreetings = it.alternateGreetings.toMutableList().apply { this[index] = updated }) }
-                            },
-                            enabled = !store.busy,
-                            minLines = 2,
-                        )
-                    }
-                    IconButton(
+                    CharacterTextField(
+                        label = stringResource(R.string.character_greeting_numbered, index + 2),
+                        value = value,
+                        onChange = { updated ->
+                            store.updateDraft { it.withEdits(alternateGreetings = it.alternateGreetings.toMutableList().apply { this[index] = updated }) }
+                        },
+                        enabled = !store.busy,
+                        minLines = 2,
+                        modifier = Modifier.weight(1f),
+                    )
+                    EtaIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.character_greeting_remove),
+                        enabled = !store.busy,
                         onClick = {
                             store.updateDraft { it.withEdits(alternateGreetings = it.alternateGreetings.filterIndexed { i, _ -> i != index }) }
                         },
-                        enabled = !store.busy,
-                        minWidth = 36.dp,
-                        minHeight = 36.dp,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.character_greeting_remove),
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
+                    )
                 }
             }
             item(key = "add-greeting") {
@@ -134,14 +116,14 @@ internal fun CharacterEditorScreen(
                 val onAddGreeting: () -> Unit = {
                     store.updateDraft { it.withEdits(alternateGreetings = it.alternateGreetings + "") }
                 }
-                TextButton(
+                EtaTextButton(
                     text = addGreetingText,
                     onClick = onAddGreeting,
                     enabled = !store.busy,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
+                        .padding(horizontal = EtaSpacing.m)
+                        .padding(bottom = EtaSpacing.m),
                 )
             }
             item(key = "advanced") {
@@ -157,8 +139,8 @@ internal fun CharacterEditorScreen(
             item(key = "advanced-content") {
                 AnimatedVisibility(
                     visible = advanced,
-                    enter = expandVertically(tween(300)) + fadeIn(tween(300)),
-                    exit = shrinkVertically(tween(300)) + fadeOut(tween(300)),
+                    enter = expandVertically(tween(EtaMotion.normal)) + fadeIn(tween(EtaMotion.normal)),
+                    exit = shrinkVertically(tween(EtaMotion.normal)) + fadeOut(tween(EtaMotion.normal)),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         CharacterTextField(stringResource(R.string.character_field_personality), card.personality, { value -> store.updateDraft { it.withEdits(personality = value) } }, !store.busy)
@@ -185,15 +167,14 @@ internal fun CharacterEditorScreen(
             }
             item(key = "save") {
                 val saveText = stringResource(if (store.busy) R.string.character_editor_processing else R.string.character_action_save)
-                TextButton(
+                EtaButton(
                     text = saveText,
                     onClick = { store.saveEditor(onSaved) },
                     enabled = canSave,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                        .padding(horizontal = EtaSpacing.m)
+                        .padding(bottom = EtaSpacing.m),
                 )
             }
         }
@@ -208,33 +189,44 @@ internal fun CharacterTextField(
     enabled: Boolean,
     singleLine: Boolean = false,
     minLines: Int = 2,
+    modifier: Modifier = Modifier,
 ) {
     val fieldState = rememberDraftTextFieldState(value, onChange)
-    TextField(
-        state = fieldState,
-        lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = minLines),
+    val minHeight = when {
+        singleLine -> EtaDimens.touchTarget
+        minLines >= 10 -> EtaDimens.textAreaMaxHeight
+        minLines >= 5 -> EtaDimens.textAreaMinHeight + EtaSpacing.l
+        else -> EtaDimens.textAreaMinHeight
+    }
+    EtaField(
         label = label,
-        useLabelAsPlaceholder = !singleLine,
-        enabled = enabled,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
-    )
+            .padding(horizontal = EtaSpacing.m)
+            .padding(bottom = EtaSpacing.m),
+    ) {
+        EtaTextField(
+            state = fieldState,
+            label = label,
+            enabled = enabled,
+            singleLine = singleLine,
+            minHeight = minHeight,
+        )
+    }
 }
 
 @Composable
 internal fun CharacterSectionHeader(text: String) {
-    SmallTitle(text)
+    EtaSectionHeader(text)
 }
 
 @Composable
 internal fun CharacterFieldGroupLabel(text: String) {
-    Text(
+    EtaText(
         text = text,
-        style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        style = Eta.typography.caption1Strong,
+        color = Eta.colors.mutedForeground,
+        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.xs),
     )
 }
 
@@ -246,52 +238,21 @@ internal fun ExpandableSectionCard(
     onToggle: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    val layoutDirection = LocalLayoutDirection.current
-    val expandProgress = animateFloatAsState(
-        targetValue = if (expanded) 1f else 0f,
-        animationSpec = tween(300),
-        label = "expand_progress",
-    )
-    Card(
-        modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onToggle()
-                }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MiuixTheme.textStyles.headline1,
-                    fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onSurface,
+    EtaCard(modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m)) {
+        EtaInfoItem(
+            title = title,
+            summary = summary,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggle()
+            },
+            endActions = {
+                EtaIcon(
+                    icon = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    tint = Eta.colors.mutedForeground,
+                    size = EtaDimens.iconSmall,
                 )
-                Text(
-                    text = summary,
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Image(
-                imageVector = MiuixIcons.Glass.ChevronForward,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(15.dp)
-                    .graphicsLayer {
-                        scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
-                        rotationZ = lerp(0f, 90f, expandProgress.value)
-                    },
-                colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onSurfaceVariantSummary),
-            )
-        }
+            },
+        )
     }
 }

@@ -17,16 +17,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.WebToolBackend
-import io.github.mangi.eta.ui.components.FooterHint
-import io.github.mangi.eta.ui.components.ListEmptyState
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaText
 
 /** 一级宫格：四格分别进三张二级页和现有站点页。 */
 @Composable
@@ -48,27 +49,27 @@ internal fun CapabilitiesScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    ScaffoldPage(title = stringResource(R.string.capability_title), onBack = onBack) {
+    EtaScaffoldPage(title = stringResource(R.string.capability_title), onBack = onBack) {
         if (!state.loaded) {
             item(key = "loading") {
                 Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = EtaSpacing.xxxl),
                     contentAlignment = Alignment.Center,
                 ) {
-                    InfiniteProgressIndicator(size = 24.dp)
+                    EtaProgressIndicator()
                 }
             }
-            return@ScaffoldPage
+            return@EtaScaffoldPage
         }
         val snapshot = state.snapshot
         if (snapshot == null) {
             item(key = "failure") {
-                ListEmptyState(
+                EtaEmptyState(
                     title = stringResource(R.string.capability_load_failed, state.failure.orEmpty()),
                     icon = Icons.Rounded.ErrorOutline,
                 )
             }
-            return@ScaffoldPage
+            return@EtaScaffoldPage
         }
 
         item(key = "grid") {
@@ -85,11 +86,11 @@ internal fun CapabilitiesScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 26.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = EtaSpacing.l)
+                    .padding(top = EtaSpacing.xxl),
+                verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m)) {
                     CapabilityTile(
                         hue = CapabilityKind.Search.hue,
                         icon = CapabilityKind.Search.icon,
@@ -111,7 +112,7 @@ internal fun CapabilitiesScreen(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m)) {
                     CapabilityTile(
                         hue = CapabilityKind.Image.hue,
                         icon = CapabilityKind.Image.icon,
@@ -143,8 +144,26 @@ internal fun CapabilitiesScreen(
                 }
             }
         }
-        state.failure?.let { message -> item(key = "refresh_failure") { FooterHint(message) } }
-        snapshot.sessionReadFailure?.let { message -> item(key = "session_failure") { FooterHint(message) } }
+        state.failure?.let { message ->
+            item(key = "refresh_failure") {
+                EtaText(
+                    text = message,
+                    style = Eta.typography.caption1,
+                    color = Eta.colors.mutedForeground,
+                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+                )
+            }
+        }
+        snapshot.sessionReadFailure?.let { message ->
+            item(key = "session_failure") {
+                EtaText(
+                    text = message,
+                    style = Eta.typography.caption1,
+                    color = Eta.colors.mutedForeground,
+                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+                )
+            }
+        }
     }
 }
 

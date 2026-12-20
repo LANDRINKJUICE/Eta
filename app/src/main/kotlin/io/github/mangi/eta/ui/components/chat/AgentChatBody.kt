@@ -1,4 +1,11 @@
 package io.github.mangi.eta.ui.components.chat
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaText
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -70,10 +77,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastCoerceIn
 import io.github.mangi.eta.R
@@ -110,25 +115,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.glassPress
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlin.math.exp
 import kotlin.math.min
 import io.github.mangi.eta.ui.components.CharacterAvatar
 import io.github.mangi.eta.ui.components.LocalAgentBrowserSession
 import io.github.mangi.eta.ui.components.LocalRoleplayChat
-import io.github.mangi.eta.ui.components.captureGlassBackdrop
-import io.github.mangi.eta.ui.components.color
-import io.github.mangi.eta.ui.components.rememberGlassBackdrop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -188,7 +179,7 @@ internal fun AgentChatBody(
     onLoadEarlierMessages: () -> Unit = {},
     onHistoryViewportChanged: (Boolean) -> Unit = {},
     isDrawerOpen: Boolean = false,
-    topInset: Dp = 0.dp,
+    topInset: Dp = EtaDimens.zero,
     modifier: Modifier = Modifier,
 ) {
     val visibleMessages = remember(messages, messageEdit?.targetMessageId, messageEdit?.preserveFollowingMessages) {
@@ -383,60 +374,13 @@ private fun AgentChatScaffold(
     topInset: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val chatBackdrop = rememberGlassBackdrop()
-
-    Scaffold(
+    Column(
         modifier = modifier.fillMaxSize(),
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(
-            left = 0.dp,
-            top = 0.dp,
-            right = 0.dp,
-            bottom = 0.dp,
-        ),
-        bottomBar = {
-            AgentChatBottomBar(
-                input = input,
-                imeAvoidanceEnabled = !isDrawerOpen,
-                presetLabel = presetLabel,
-                onOpenPresets = onOpenPresets,
-                isCompacting = isCompacting,
-                contextUsage = contextUsage,
-                showContextUsage = hasMessages,
-                isStreaming = isStreaming,
-                reasoningEffort = reasoningEffort,
-                availableReasoningEfforts = availableReasoningEfforts,
-                pendingImages = pendingImages,
-                pendingFileReferences = pendingFileReferences,
-                queuedMessages = queuedMessages,
-                inputSyncVersion = inputSyncVersion,
-                focusInputOnSync = focusInputOnSync,
-                messageEdit = messageEdit,
-                glassBackdrop = chatBackdrop,
-                onSubmit = onSubmit,
-                onInterruptAndSubmit = onInterruptAndSubmit,
-                onSteerQueuedMessage = onSteerQueuedMessage,
-                onRecallQueuedMessage = onRecallQueuedMessage,
-                onRemoveQueuedMessage = onRemoveQueuedMessage,
-                onReasoningEffortChange = onReasoningEffortChange,
-                onCompactContext = onCompactContext,
-                canCompactContext = canCompactContext,
-                onStop = onStop,
-                onAttachImage = onAttachImage,
-                onRemoveImage = onRemoveImage,
-                onAttachFiles = onAttachFiles,
-                onAttachFolder = onAttachFolder,
-                onAttachFilePath = onAttachFilePath,
-                onRemoveFileReference = onRemoveFileReference,
-                onCancelMessageEdit = onCancelMessageEdit,
-            )
-        },
-    ) { innerPadding ->
-        val bottomPadding = innerPadding.calculateBottomPadding()
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .captureGlassBackdrop(chatBackdrop),
+                .weight(1f),
         ) {
             if (!hasMessages) {
                 EmptyChatState(
@@ -444,7 +388,7 @@ private fun AgentChatScaffold(
                     onSuggestionClick = onSuggestionClick,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = topInset, bottom = bottomPadding),
+                        .padding(top = topInset),
                 )
             } else {
                 AgentConversationMessages(
@@ -452,7 +396,7 @@ private fun AgentChatScaffold(
                     scrollState = scrollState,
                     isStreaming = isStreaming,
                     topInset = topInset,
-                    bottomInset = bottomPadding,
+                    bottomInset = EtaDimens.zero,
                     keepBottomAnchored = keepBottomAnchored,
                     onBottomAnchorChanged = onBottomAnchorChanged,
                     onSuggestionClick = onSuggestionClick,
@@ -476,6 +420,40 @@ private fun AgentChatScaffold(
                 )
             }
         }
+        AgentChatBottomBar(
+            input = input,
+            imeAvoidanceEnabled = !isDrawerOpen,
+            presetLabel = presetLabel,
+            onOpenPresets = onOpenPresets,
+            isCompacting = isCompacting,
+            contextUsage = contextUsage,
+            showContextUsage = hasMessages,
+            isStreaming = isStreaming,
+            reasoningEffort = reasoningEffort,
+            availableReasoningEfforts = availableReasoningEfforts,
+            pendingImages = pendingImages,
+            pendingFileReferences = pendingFileReferences,
+            queuedMessages = queuedMessages,
+            inputSyncVersion = inputSyncVersion,
+            focusInputOnSync = focusInputOnSync,
+            messageEdit = messageEdit,
+            onSubmit = onSubmit,
+            onInterruptAndSubmit = onInterruptAndSubmit,
+            onSteerQueuedMessage = onSteerQueuedMessage,
+            onRecallQueuedMessage = onRecallQueuedMessage,
+            onRemoveQueuedMessage = onRemoveQueuedMessage,
+            onReasoningEffortChange = onReasoningEffortChange,
+            onCompactContext = onCompactContext,
+            canCompactContext = canCompactContext,
+            onStop = onStop,
+            onAttachImage = onAttachImage,
+            onRemoveImage = onRemoveImage,
+            onAttachFiles = onAttachFiles,
+            onAttachFolder = onAttachFolder,
+            onAttachFilePath = onAttachFilePath,
+            onRemoveFileReference = onRemoveFileReference,
+            onCancelMessageEdit = onCancelMessageEdit,
+        )
     }
 }
 
@@ -489,7 +467,7 @@ internal fun AgentConversationMessages(
     keepBottomAnchored: Boolean,
     onBottomAnchorChanged: (Boolean) -> Unit,
     assistantOverlay: Boolean = false,
-    topInset: Dp = 0.dp,
+    topInset: Dp = EtaDimens.zero,
     onSuggestionClick: (String) -> Unit = {},
     onRunTraceClick: () -> Unit = {},
     onOpenBrowser: () -> Unit = {},
@@ -778,7 +756,6 @@ internal fun AgentConversationMessages(
 
     // 滚动层保持整屏，输入器作为后绘制浮层；输入器高度进入列表的
     // afterContentPadding，确保跟到底部时最后一行停在输入器上方。
-    val messagesBackdrop = if (assistantOverlay) null else rememberGlassBackdrop()
     CompositionLocalProvider(LocalOnChatItemExpand provides onExpandItem) {
         Box(modifier = modifier.clipToBounds()) {
             LazyColumn(
@@ -786,13 +763,10 @@ internal fun AgentConversationMessages(
                 verticalArrangement = Arrangement.Top,
                 modifier = Modifier
                     .fillMaxSize()
-                    .captureGlassBackdrop(messagesBackdrop)
-                    .scrollEndHaptic()
                     .nestedScroll(historyPaging.scrollConnection)
-                    .overScrollVertical(),
                 contentPadding = PaddingValues(
-                    top = topInset + if (assistantOverlay) 8.dp else 10.dp,
-                    bottom = bottomInset + 14.dp,
+                    top = topInset + if (assistantOverlay) EtaSpacing.xxs * 4 else EtaSpacing.xxs * 5,
+                    bottom = bottomInset + EtaSpacing.xxs * 7,
                 ),
                 overscrollEffect = null,
             ) {
@@ -868,7 +842,7 @@ internal fun AgentConversationMessages(
                     Spacer(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(1.dp),
+                            .height(EtaDimens.border),
                     )
                 }
             }
@@ -877,7 +851,7 @@ internal fun AgentConversationMessages(
                 visible = !keepBottomAnchored && !isAtBottom,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomInset + 8.dp),
+                    .padding(bottom = bottomInset + EtaSpacing.xxs * 4),
                 enter = fadeIn(tween(160)) + scaleIn(tween(180), initialScale = 0.82f),
                 exit = fadeOut(tween(100)) + scaleOut(tween(120), targetScale = 0.86f),
             ) {
@@ -888,18 +862,11 @@ internal fun AgentConversationMessages(
                         scrollState.animateScrollToItem(bottomItemIndex)
                     }
                 }
-                GlassIconButton(
+                EtaIconButton(
+                    icon = Icons.Rounded.ArrowDownward,
+                    contentDescription = stringResource(R.string.ui_back_to_bottom_32282e),
                     onClick = scrollToBottom,
-                    backdrop = messagesBackdrop,
-                    size = 40.dp,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ArrowDownward,
-                        contentDescription = stringResource(R.string.ui_back_to_bottom_32282e),
-                        modifier = Modifier.size(18.dp),
-                        tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                    )
-                }
+                )
             }
         }
     }
@@ -1066,7 +1033,6 @@ private fun AgentChatBottomBar(
     presetLabel: String?,
     onOpenPresets: () -> Unit,
     messageEdit: MessageEditUiState?,
-    glassBackdrop: Backdrop?,
     onSubmit: (String) -> Unit,
     onInterruptAndSubmit: (String) -> Unit,
     onSteerQueuedMessage: (String) -> Unit,
@@ -1084,10 +1050,10 @@ private fun AgentChatBottomBar(
     onRemoveFileReference: (String) -> Unit,
     onCancelMessageEdit: () -> Unit,
 ) {
-    val surface = MiuixTheme.colorScheme.surface
+    val surface = Eta.colors.card
     val bottomBarInsets = rememberFloatingBottomBarInsets(
         baseInsets = WindowInsets.navigationBars,
-        fixedBottomPadding = 10.dp,
+        fixedBottomPadding = EtaSpacing.xxs * 5,
     )
     Box(
         modifier = Modifier
@@ -1111,7 +1077,7 @@ private fun AgentChatBottomBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(bottomBarInsets)
-                .padding(top = 14.dp, start = 14.dp, end = 14.dp, bottom = 10.dp),
+                .padding(top = EtaSpacing.xxs * 7, start = EtaSpacing.xxs * 7, end = EtaSpacing.xxs * 7, bottom = EtaSpacing.xxs * 5),
         ) {
             AgentChatInputBar(
                 input = input,
@@ -1147,7 +1113,6 @@ private fun AgentChatBottomBar(
                 onAttachFilePath = onAttachFilePath,
                 onRemoveFileReference = onRemoveFileReference,
                 onCancelMessageEdit = onCancelMessageEdit,
-                glassBackdrop = glassBackdrop,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -1226,50 +1191,48 @@ private fun EmptyChatState(
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(bottom = 56.dp),
+                .padding(bottom = EtaSpacing.xxs * 28),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (character != null) {
-                val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+                val isDark = Eta.colors.card.luminance() < 0.5f
                 CharacterAvatar(
                     name = character.characterName,
                     avatarPath = character.avatarPath,
-                    size = 68.dp,
+                    size = EtaSpacing.xxs * 34,
                     shape = CircleShape,
-                    borderWidth = 0.5.dp,
+                    borderWidth = EtaDimens.border / 2f,
                     borderColor = if (isDark) {
                         Color.White.copy(alpha = 0.14f)
                     } else {
                         Color.Black.copy(alpha = 0.08f)
                     },
                 )
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
+                Spacer(modifier = Modifier.height(EtaSpacing.xxs * 7))
+                EtaText(
                     text = character.characterName,
-                    style = MiuixTheme.textStyles.title2.copy(
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
+                    style = Eta.typography.title2.copy(
+                        fontSize = Eta.typography.subtitle1.fontSize,
                         letterSpacing = (-0.2).sp,
                     ),
-                    color = MiuixTheme.colorScheme.onSurface,
+                    color = Eta.colors.foreground,
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
+                Spacer(modifier = Modifier.height(EtaSpacing.xxs * 3))
+                EtaText(
                     text = stringResource(R.string.chat_character_story_start),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = Eta.typography.caption1,
+                    color = Eta.colors.mutedForeground,
                 )
             } else {
-                Text(
+                EtaText(
                     text = stringResource(R.string.ui_how_can_i_help_you_e75391),
-                    style = MiuixTheme.textStyles.title2.copy(
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.SemiBold,
+                    style = Eta.typography.title2.copy(
+                        fontSize = Eta.typography.body2.lineHeight,
                         letterSpacing = (-0.2).sp,
                     ),
-                    color = MiuixTheme.colorScheme.onSurface,
+                    color = Eta.colors.foreground,
                 )
-                Spacer(modifier = Modifier.height(26.dp))
+                Spacer(modifier = Modifier.height(EtaSpacing.xxs * 13))
             }
 
             AnimatedVisibility(
@@ -1291,11 +1254,11 @@ private fun EmptyChatState(
                 ),
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(horizontal = EtaSpacing.xxs * 10),
+                    verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 5),
                 ) {
                     suggestions.chunked(2).forEach { rowItems ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 5)) {
                             rowItems.forEach { item ->
                                 SuggestionCard(
                                     item = item,
@@ -1317,15 +1280,14 @@ private fun SuggestionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val ink = MiuixTheme.colorScheme.onSurface.copy(alpha = 1f)
+    val isDark = Eta.colors.card.luminance() < 0.5f
+    val ink = Eta.colors.foreground.copy(alpha = 1f)
     val fill = ink.copy(alpha = if (isDark) 0.055f else 0.028f)
     val border = ink.copy(alpha = if (isDark) 0.10f else 0.065f)
     val interactionSource = remember { MutableInteractionSource() }
     val shapeModifier = Modifier
-        .glassPress(interactionSource)
-        .squircleSurface(color = fill, cornerRadius = 15.dp)
-        .squircleBorder(width = 0.5.dp, color = border, cornerRadius = 15.dp)
+        .clip(EtaShapes.large).background(color = fill)
+        .border(width = EtaDimens.border / 2f, color = border, EtaShapes.large)
         .clickable(
             interactionSource = interactionSource,
             indication = null,
@@ -1334,31 +1296,30 @@ private fun SuggestionCard(
     Row(
         modifier = modifier
             .then(shapeModifier)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = EtaSpacing.xxs * 6, vertical = EtaSpacing.xxs * 6),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(EtaSpacing.xxs * 14)
                 .clip(CircleShape)
-                .background(MiuixTheme.colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.10f)),
+                .background(Eta.colors.brandForeground.copy(alpha = if (isDark) 0.16f else 0.10f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = item.icon,
+            EtaIcon(
+                icon = item.icon,
                 contentDescription = null,
-                modifier = Modifier.size(15.dp),
-                tint = MiuixTheme.colorScheme.primary,
+                modifier = Modifier.size(EtaSpacing.xxs * 15 / 2),
+                tint = Eta.colors.brandForeground,
             )
         }
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
+        Spacer(modifier = Modifier.width(EtaSpacing.xxs * 5))
+        EtaText(
             text = item.title,
-            style = MiuixTheme.textStyles.body2.copy(
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
+            style = Eta.typography.body2.copy(
+                fontSize = Eta.typography.body1.fontSize,
             ),
-            color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+            color = Eta.colors.foreground.copy(alpha = 0.88f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

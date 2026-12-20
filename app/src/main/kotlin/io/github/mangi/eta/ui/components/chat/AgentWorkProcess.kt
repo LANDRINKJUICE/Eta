@@ -1,4 +1,10 @@
 package io.github.mangi.eta.ui.components.chat
+import androidx.compose.material.icons.rounded.ChevronRight
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaText
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -62,8 +68,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.overlay.toolDisplayName
 import io.github.mangi.eta.ui.markdown.StreamingMarkdownState
@@ -72,13 +76,7 @@ import io.github.mangi.eta.ui.model.ThinkingMessageUi
 import io.github.mangi.eta.ui.model.ToolActivityMessageUi
 import io.github.mangi.eta.ui.model.ToolActivityStatusUi
 import io.github.mangi.eta.ui.model.ToolSummaryMessageUi
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import io.github.mangi.eta.ui.components.StatusError
-import io.github.mangi.eta.ui.components.color
 import io.github.mangi.eta.ui.components.iconForTool
-import io.github.mangi.eta.ui.components.label
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -114,7 +112,7 @@ internal fun AgentWorkProcess(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = if (assistantOverlay) 16.dp else 20.dp, vertical = 2.dp),
+            .padding(horizontal = if (assistantOverlay) EtaSpacing.xxs * 8 else EtaSpacing.xxs * 10, vertical = EtaSpacing.xxs * 1),
     ) {
         AgentWorkHeader(
             messages = messages,
@@ -131,7 +129,7 @@ internal fun AgentWorkProcess(
             enter = ExpandDownEnter,
             exit = CollapseUpExit,
         ) {
-            Column(modifier = Modifier.padding(bottom = 6.dp)) {
+            Column(modifier = Modifier.padding(bottom = EtaSpacing.xxs * 3)) {
                 steps.forEachIndexed { index, step ->
                     key(step.key) {
                         AgentWorkStepNode(
@@ -168,27 +166,27 @@ private fun AgentWorkHeader(
         working -> stringResource(R.string.work_analyzing)
         else -> workSummaryText(summary)
     }
-    val colors = MiuixTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val mutedInk = colors.onSurface.copy(alpha = if (isDark) 0.56f else 0.52f)
-    val iconInk = colors.onSurface.copy(alpha = if (isDark) 0.50f else 0.45f)
+    val colors = Eta.colors
+    val isDark = colors.card.luminance() < 0.5f
+    val mutedInk = colors.foreground.copy(alpha = if (isDark) 0.56f else 0.52f)
+    val iconInk = colors.foreground.copy(alpha = if (isDark) 0.50f else 0.45f)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = WorkRowHeight)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(EtaSpacing.xxs * 4))
             .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.width(WorkGutterWidth), contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = when {
+            EtaIcon(
+                icon = when {
                     runningTool != null -> iconForTool(runningTool.toolName)
                     working -> Icons.Rounded.Lightbulb
                     else -> Icons.Rounded.Checklist
                 },
                 contentDescription = null,
-                modifier = Modifier.size(14.5.dp),
+                modifier = Modifier.size(EtaSpacing.m + EtaDimens.border * 1.5f),
                 tint = if (working) colors.primary else iconInk,
             )
         }
@@ -196,7 +194,7 @@ private fun AgentWorkHeader(
         ShimmerText(
             text = text,
             active = working,
-            style = MiuixTheme.textStyles.body2.copy(fontSize = 13.5.sp),
+            style = Eta.typography.body2.copy(fontSize = Eta.typography.body1.fontSize),
             color = mutedInk,
             modifier = Modifier.weight(1f, fill = false),
         )
@@ -205,7 +203,7 @@ private fun AgentWorkHeader(
             contentDescription = stringResource(
                 if (expanded) R.string.work_collapse else R.string.work_expand,
             ),
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp),
+            modifier = Modifier.padding(start = EtaSpacing.xxs * 2, end = EtaSpacing.xxs * 2),
         )
     }
 }
@@ -312,18 +310,18 @@ internal fun WorkTimelineNode(
     connectTop: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val colors = MiuixTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val lineColor = colors.onSurface.copy(alpha = if (isDark) 0.12f else 0.085f)
+    val colors = Eta.colors
+    val isDark = colors.card.luminance() < 0.5f
+    val lineColor = colors.foreground.copy(alpha = if (isDark) 0.12f else 0.085f)
     val hasHalo = tone != WorkNodeTone.Done
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .drawBehind {
                 val x = WorkGutterWidth.toPx() / 2f
-                val stroke = 1.dp.toPx()
+                val stroke = EtaDimens.border.toPx()
                 val visualSize = (if (hasHalo) WorkNodeHaloSize else WorkDoneIconSize).toPx()
-                val gap = (if (hasHalo) 2.5.dp else 3.5.dp).toPx()
+                val gap = (if (hasHalo) EtaSpacing.xxs + EtaDimens.border / 2f else EtaSpacing.xs - EtaDimens.border / 2f).toPx()
                 val nodeTop = (WorkRowHeight.toPx() - visualSize) / 2f
                 val nodeBottom = nodeTop + visualSize
                 if (connectTop && nodeTop - gap > 0f) {
@@ -363,7 +361,7 @@ internal fun WorkTimelineNode(
 
 @Composable
 private fun WorkNodeBadge(icon: ImageVector, tone: WorkNodeTone, isDark: Boolean) {
-    val colors = MiuixTheme.colorScheme
+    val colors = Eta.colors
     val pulse = rememberDrawPhasePulse(active = tone == WorkNodeTone.Running)
     when (tone) {
         WorkNodeTone.Running -> Box(
@@ -374,10 +372,10 @@ private fun WorkNodeBadge(icon: ImageVector, tone: WorkNodeTone, isDark: Boolean
                 .background(colors.primary.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = icon,
+            EtaIcon(
+                icon = icon,
                 contentDescription = null,
-                modifier = Modifier.size(12.dp),
+                modifier = Modifier.size(EtaSpacing.xxs * 6),
                 tint = colors.primary,
             )
         }
@@ -385,21 +383,21 @@ private fun WorkNodeBadge(icon: ImageVector, tone: WorkNodeTone, isDark: Boolean
             modifier = Modifier
                 .size(WorkNodeHaloSize)
                 .clip(CircleShape)
-                .background(StatusError.copy(alpha = 0.10f)),
+                .background(Eta.colors.destructive.copy(alpha = 0.10f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = icon,
+            EtaIcon(
+                icon = icon,
                 contentDescription = null,
-                modifier = Modifier.size(12.dp),
-                tint = StatusError,
+                modifier = Modifier.size(EtaSpacing.xxs * 6),
+                tint = Eta.colors.destructive,
             )
         }
-        WorkNodeTone.Done -> Icon(
-            imageVector = icon,
+        WorkNodeTone.Done -> EtaIcon(
+            icon = icon,
             contentDescription = null,
             modifier = Modifier.size(WorkDoneIconSize),
-            tint = colors.onSurface.copy(alpha = if (isDark) 0.46f else 0.40f),
+            tint = colors.foreground.copy(alpha = if (isDark) 0.46f else 0.40f),
         )
     }
 }
@@ -433,7 +431,7 @@ internal fun ShimmerText(
     modifier: Modifier = Modifier,
 ) {
     val shimmerModifier = if (active) {
-        val highlight = MiuixTheme.colorScheme.onSurface
+        val highlight = Eta.colors.foreground
         val transition = rememberInfiniteTransition(label = "work_shimmer")
         val progress = transition.animateFloat(
             initialValue = 0f,
@@ -447,7 +445,7 @@ internal fun ShimmerText(
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                val band = maxOf(size.width * 0.35f, 72.dp.toPx())
+                val band = maxOf(size.width * 0.35f, EtaSpacing.xxs * 36.toPx())
                 val center = -band + (size.width + band * 2f) * progress.value
                 drawRect(
                     brush = Brush.horizontalGradient(
@@ -461,7 +459,7 @@ internal fun ShimmerText(
     } else {
         Modifier
     }
-    Text(
+    EtaText(
         text = text,
         style = style,
         color = color,
@@ -482,22 +480,22 @@ internal fun ExpandChevron(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "expand_chevron",
     )
-    Icon(
-        imageVector = Icons.Rounded.ChevronRight,
+    EtaIcon(
+        icon = Icons.Rounded.ChevronRight,
         contentDescription = contentDescription,
         modifier = modifier
-            .size(13.dp)
+            .size(EtaSpacing.xxs * 13 / 2)
             .graphicsLayer { rotationZ = rotation },
-        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.5f),
+        tint = Eta.colors.mutedForeground.copy(alpha = 0.5f),
     )
 }
 
 /** 时间线标题行与节点槽位共用的几何尺寸，保证图标中心与首行文字中线对齐。 */
-internal val WorkRowHeight: Dp = 30.dp
-internal val WorkGutterWidth: Dp = 18.dp
-internal val WorkGutterGap: Dp = 8.dp
-private val WorkNodeHaloSize: Dp = 18.dp
-private val WorkDoneIconSize: Dp = 13.5.dp
+internal val WorkRowHeight: Dp = EtaSpacing.xxs * 15
+internal val WorkGutterWidth: Dp = EtaSpacing.xxs * 9
+internal val WorkGutterGap: Dp = EtaSpacing.xxs * 4
+private val WorkNodeHaloSize: Dp = EtaSpacing.xxs * 9
+private val WorkDoneIconSize: Dp = EtaSpacing.m + EtaDimens.border + EtaDimens.border / 2f
 
 /**
  * 用户点击展开列表中的折叠项（工作过程、思考或工具详情）时触发，

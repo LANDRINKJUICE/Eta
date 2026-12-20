@@ -6,27 +6,31 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.roleplay.CharacterBookEntryDraft
 import io.github.mangi.eta.agent.roleplay.CharacterWorldbook
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaMotion
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaSwitchIndicator
+import io.github.mangi.eta.ui.design.components.EtaSwitchItem
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.state.CharacterLibraryStore
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 private fun CharacterWorldbookEntryEditor(
@@ -38,11 +42,11 @@ private fun CharacterWorldbookEntryEditor(
 ) {
     if (unsupported.isNotEmpty()) {
         val semicolonSep = stringResource(R.string.character_list_separator_semicolon)
-        Text(
-            stringResource(R.string.character_worldbook_entry_unsupported_notice, unsupported.joinToString(semicolonSep)),
-            style = MiuixTheme.textStyles.body2,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        EtaText(
+            text = stringResource(R.string.character_worldbook_entry_unsupported_notice, unsupported.joinToString(semicolonSep)),
+            style = Eta.typography.body1,
+            modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+            color = Eta.colors.mutedForeground,
         )
     }
     val contentLabel = stringResource(R.string.character_worldbook_field_content)
@@ -52,20 +56,20 @@ private fun CharacterWorldbookEntryEditor(
     CharacterFieldGroupLabel(stringResource(R.string.character_worldbook_group_trigger))
     CharacterTextField(stringResource(R.string.character_worldbook_primary_keys_label), entry.keys.joinToString("\n"), { onChange(entry.copy(keys = it.lines())) }, enabled)
     CharacterTextField(stringResource(R.string.character_worldbook_secondary_keys_label), entry.secondaryKeys.joinToString("\n"), { onChange(entry.copy(secondaryKeys = it.lines())) }, enabled)
-    SwitchPreference(
+    EtaSwitchItem(
         title = stringResource(R.string.character_worldbook_selective_title),
         checked = entry.selective,
         enabled = enabled,
         onCheckedChange = { onChange(entry.copy(selective = it)) },
     )
     CharacterFieldGroupLabel(stringResource(R.string.character_worldbook_group_insertion))
-    SwitchPreference(
+    EtaSwitchItem(
         title = stringResource(R.string.character_worldbook_constant_title),
         checked = entry.constant,
         enabled = enabled,
         onCheckedChange = { onChange(entry.copy(constant = it)) },
     )
-    SwitchPreference(
+    EtaSwitchItem(
         title = stringResource(R.string.character_worldbook_before_char_title),
         summary = stringResource(R.string.character_worldbook_before_char_summary),
         checked = entry.position == "before_char",
@@ -75,13 +79,14 @@ private fun CharacterWorldbookEntryEditor(
     CharacterTextField(stringResource(R.string.character_worldbook_insertion_order_label), entry.insertionOrder.toString(), { value ->
         value.toIntOrNull()?.takeIf { it >= 0 }?.let { onChange(entry.copy(insertionOrder = it)) }
     }, enabled, singleLine = true)
-    TextButton(
+    EtaTextButton(
         text = stringResource(R.string.character_worldbook_remove_entry),
         enabled = enabled,
+        destructive = true,
         onClick = onDelete,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
     )
 }
 
@@ -112,8 +117,8 @@ internal fun CharacterWorldbookSection(
     )
     AnimatedVisibility(
         visible = expanded,
-        enter = expandVertically(tween(300)) + fadeIn(tween(300)),
-        exit = shrinkVertically(tween(300)) + fadeOut(tween(300)),
+        enter = expandVertically(tween(EtaMotion.normal)) + fadeIn(tween(EtaMotion.normal)),
+        exit = shrinkVertically(tween(EtaMotion.normal)) + fadeOut(tween(EtaMotion.normal)),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             CharacterTextField(stringResource(R.string.character_worldbook_name_label), book.name, { value -> store.updateWorldbook { it.copy(name = value) } }, enabled, singleLine = true)
@@ -123,12 +128,8 @@ internal fun CharacterWorldbookSection(
             CharacterTextField(stringResource(R.string.character_worldbook_token_budget_label), book.tokenBudget?.toString().orEmpty(), { value ->
                 optionalNonNegativeInt(value) { number -> store.updateWorldbook { it.copy(tokenBudget = number) } }
             }, enabled, singleLine = true)
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = CharacterCardPadding)
-                    .padding(bottom = 12.dp),
-            ) {
-                SwitchPreference(
+            EtaCard(modifier = Modifier.padding(horizontal = CharacterCardPadding).padding(bottom = EtaSpacing.m)) {
+                EtaSwitchItem(
                     title = stringResource(R.string.character_worldbook_recursive_title),
                     summary = stringResource(R.string.character_worldbook_recursive_summary),
                     checked = book.recursiveScanning == true,
@@ -142,67 +143,68 @@ internal fun CharacterWorldbookSection(
             }
             book.entries.forEachIndexed { index, entry ->
                 key(index) {
-                val semicolonSep = stringResource(R.string.character_list_separator_semicolon)
-                val commaSep = stringResource(R.string.character_list_separator_comma)
-                val entryTitle = entry.name.take(120).ifBlank { stringResource(R.string.character_worldbook_entry_default_title, index + 1) }
-                val entrySummary = when {
-                    !entry.enabled -> stringResource(R.string.character_worldbook_entry_disabled)
-                    !unsupported[index].isNullOrEmpty() -> stringResource(
-                        R.string.character_worldbook_entry_skipped,
-                        unsupported[index].orEmpty().joinToString(semicolonSep),
-                    )
-                    entry.constant -> stringResource(R.string.character_worldbook_entry_always_in_context)
-                    else -> entry.keys.take(4).joinToString(commaSep).take(160)
-                        .ifBlank { stringResource(R.string.character_worldbook_entry_no_keys) }
-                }
-                val onToggleEntry: (Boolean) -> Unit = { value ->
-                    store.updateWorldbook { current ->
-                        current.copy(entries = current.entries.toMutableList().apply { this[index] = entry.copy(enabled = value) })
+                    val semicolonSep = stringResource(R.string.character_list_separator_semicolon)
+                    val commaSep = stringResource(R.string.character_list_separator_comma)
+                    val entryTitle = entry.name.take(120).ifBlank { stringResource(R.string.character_worldbook_entry_default_title, index + 1) }
+                    val entrySummary = when {
+                        !entry.enabled -> stringResource(R.string.character_worldbook_entry_disabled)
+                        !unsupported[index].isNullOrEmpty() -> stringResource(
+                            R.string.character_worldbook_entry_skipped,
+                            unsupported[index].orEmpty().joinToString(semicolonSep),
+                        )
+                        entry.constant -> stringResource(R.string.character_worldbook_entry_always_in_context)
+                        else -> entry.keys.take(4).joinToString(commaSep).take(160)
+                            .ifBlank { stringResource(R.string.character_worldbook_entry_no_keys) }
                     }
-                }
-                Card(
-                    modifier = Modifier
-                        .padding(horizontal = CharacterCardPadding)
-                        .padding(bottom = 12.dp),
-                ) {
-                    ArrowPreference(
-                        title = entryTitle,
-                        summary = entrySummary,
-                        onClick = { onExpandEntry(if (expandedEntry == index) null else index) },
-                        endActions = {
-                            Switch(
-                                checked = entry.enabled,
-                                enabled = enabled,
-                                onCheckedChange = onToggleEntry,
-                            )
-                        },
-                    )
-                    AnimatedVisibility(
-                        visible = expandedEntry == index,
-                        enter = expandVertically(tween(300)) + fadeIn(tween(300)),
-                        exit = shrinkVertically(tween(300)) + fadeOut(tween(300)),
-                    ) {
-                        CharacterWorldbookEntryEditor(
-                            entry = entry,
-                            enabled = enabled,
-                            unsupported = unsupported[index].orEmpty(),
-                            onChange = { updated ->
-                                store.updateWorldbook { current ->
-                                    current.copy(entries = current.entries.toMutableList().apply { this[index] = updated })
-                                }
-                            },
-                            onDelete = {
-                                onExpandEntry(null)
-                                store.updateWorldbook { current ->
-                                    current.copy(entries = current.entries.filterIndexed { i, _ -> i != index })
+                    val onToggleEntry: (Boolean) -> Unit = { value ->
+                        store.updateWorldbook { current ->
+                            current.copy(entries = current.entries.toMutableList().apply { this[index] = entry.copy(enabled = value) })
+                        }
+                    }
+                    EtaCard(modifier = Modifier.padding(horizontal = CharacterCardPadding).padding(bottom = EtaSpacing.m)) {
+                        EtaNavItem(
+                            title = entryTitle,
+                            summary = entrySummary,
+                            onClick = { onExpandEntry(if (expandedEntry == index) null else index) },
+                            endActions = {
+                                Box(
+                                    modifier = Modifier.toggleable(
+                                        value = entry.enabled,
+                                        enabled = enabled,
+                                        role = Role.Switch,
+                                        onValueChange = onToggleEntry,
+                                    ),
+                                ) {
+                                    EtaSwitchIndicator(checked = entry.enabled, enabled = enabled)
                                 }
                             },
                         )
+                        AnimatedVisibility(
+                            visible = expandedEntry == index,
+                            enter = expandVertically(tween(EtaMotion.normal)) + fadeIn(tween(EtaMotion.normal)),
+                            exit = shrinkVertically(tween(EtaMotion.normal)) + fadeOut(tween(EtaMotion.normal)),
+                        ) {
+                            CharacterWorldbookEntryEditor(
+                                entry = entry,
+                                enabled = enabled,
+                                unsupported = unsupported[index].orEmpty(),
+                                onChange = { updated ->
+                                    store.updateWorldbook { current ->
+                                        current.copy(entries = current.entries.toMutableList().apply { this[index] = updated })
+                                    }
+                                },
+                                onDelete = {
+                                    onExpandEntry(null)
+                                    store.updateWorldbook { current ->
+                                        current.copy(entries = current.entries.filterIndexed { i, _ -> i != index })
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
-                }
             }
-            TextButton(
+            EtaTextButton(
                 text = stringResource(R.string.character_worldbook_add_entry),
                 onClick = {
                     val newIndex = book.entries.size
@@ -213,7 +215,7 @@ internal fun CharacterWorldbookSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = CharacterCardPadding)
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = EtaSpacing.m),
             )
         }
     }

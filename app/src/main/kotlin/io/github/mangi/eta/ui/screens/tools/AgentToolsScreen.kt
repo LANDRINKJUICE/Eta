@@ -1,26 +1,19 @@
 package io.github.mangi.eta.ui.screens.tools
 
 import android.content.SharedPreferences
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
@@ -32,43 +25,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.config.Prefs
-import io.github.mangi.eta.ui.state.rememberDeviceCapabilities
-import io.github.mangi.eta.ui.components.PageBottomSpacer
-import io.github.mangi.eta.ui.components.PageScaffold
-import io.github.mangi.eta.ui.components.PreferenceGroupItem
-import io.github.mangi.eta.ui.layout.horizontalCutoutPadding
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaChip
+import io.github.mangi.eta.ui.design.components.EtaContentScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaTabs
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.AgentToolsAction
 import io.github.mangi.eta.ui.model.AgentToolsUiState
 import io.github.mangi.eta.ui.model.ToolGroupUi
 import io.github.mangi.eta.ui.model.projectToolGroups
+import io.github.mangi.eta.ui.state.rememberDeviceCapabilities
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.glass.glassPress
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import top.yukonga.miuix.kmp.utils.springAnimateToPage
 
 private const val ALL_GROUP_FILTER = "__all__"
 
@@ -134,48 +109,23 @@ fun AgentToolsScreen(
     val coroutineScope = rememberCoroutineScope()
     val pagerState = rememberPagerState(initialPage = if (showAll) 1 else 0, pageCount = { 2 })
     val currentPage by remember { derivedStateOf { pagerState.currentPage } }
-    val currentTopBarState = rememberTopAppBarState()
-    val allTopBarState = rememberTopAppBarState()
-    val activeListState = if (currentPage == 1) allListState else currentListState
-    val scrollBehavior = MiuixScrollBehavior(
-        state = if (currentPage == 1) allTopBarState else currentTopBarState,
-    )
-    val isContentScrolled by remember(activeListState) {
-        derivedStateOf { activeListState.canScrollBackward }
-    }
-    val contentUnderTopBar by remember(activeListState, scrollBehavior) {
-        derivedStateOf {
-            activeListState.canScrollBackward ||
-                scrollBehavior.state.overscrollOffset < -1f
-        }
-    }
-    PageScaffold(
+
+    EtaContentScaffoldPage(
         title = stringResource(R.string.ui_tool_ability_9f0f80),
         onBack = { onAction(AgentToolsAction.NavigateBack) },
         modifier = modifier,
-        scrollBehavior = scrollBehavior,
-        isContentScrolled = isContentScrolled,
-        topBarBottomContent = { backdrop ->
-            val fallbackBackdrop = rememberLayerBackdrop()
-            GlassSegmentedTabRow(
-                tabs = listOf(
-                    stringResource(R.string.capability_current_device),
-                    stringResource(R.string.capability_all),
-                ),
-                selectedIndex = pagerState.targetPage,
-                onSelect = { index ->
-                    showAll = index == 1
-                    coroutineScope.launch { pagerState.springAnimateToPage(index) }
-                },
-                backdrop = backdrop ?: fallbackBackdrop,
-                surfaceAlpha = if (backdrop != null && contentUnderTopBar) 1f else 0f,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
-                    .padding(top = 6.dp, bottom = 12.dp),
-            )
-        },
-    ) { innerPadding, activeScrollBehavior, sidePadding ->
+    ) {
+        EtaTabs(
+            tabs = listOf(
+                stringResource(R.string.capability_current_device),
+                stringResource(R.string.capability_all),
+            ),
+            selectedIndex = pagerState.targetPage,
+            onSelect = { index ->
+                showAll = index == 1
+                coroutineScope.launch { pagerState.animateScrollToPage(index) }
+            },
+        )
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
@@ -201,26 +151,13 @@ fun AgentToolsScreen(
             } else {
                 pageVisibleGroups.filter { it.id == pageFilterId }
             }
-            val scrollState = activeScrollBehavior.state
-            val onOverscrollChanged: (Float) -> Unit = remember(scrollState, page, currentPage) {
-                { offset ->
-                    if (page == currentPage) {
-                        scrollState.overscrollOffset = offset
-                    }
-                }
-            }
             LazyColumn(
                 state = pageListState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .horizontalCutoutPadding()
-                    .scrollEndHaptic()
-                    .overScrollVertical(onOffsetChanged = onOverscrollChanged)
-                    .nestedScroll(activeScrollBehavior.nestedScrollConnection),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = sidePadding,
-                    top = innerPadding.calculateTopPadding(),
-                    end = sidePadding,
+                    start = EtaSpacing.s,
+                    end = EtaSpacing.s,
+                    bottom = EtaSpacing.xxl,
                 ),
             ) {
                 item(key = "category-filter") {
@@ -233,12 +170,12 @@ fun AgentToolsScreen(
                 }
                 if (pageFilterId == ALL_GROUP_FILTER) {
                     item(key = "capability-discovery") {
-                        Card(
+                        EtaCard(
                             modifier = Modifier
-                                .padding(horizontal = 12.dp)
-                                .padding(top = 4.dp, bottom = 8.dp),
+                                .padding(horizontal = EtaSpacing.s)
+                                .padding(top = EtaSpacing.xs, bottom = EtaSpacing.s),
                         ) {
-                            ArrowPreference(
+                            EtaNavItem(
                                 title = stringResource(R.string.capability_enhancements),
                                 summary = stringResource(R.string.capability_enhancements_summary),
                                 onClick = { onAction(AgentToolsAction.OpenEnhancements) },
@@ -253,11 +190,11 @@ fun AgentToolsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(end = 20.dp),
+                                .padding(end = EtaSpacing.xl),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(modifier = Modifier.weight(1f)) {
-                                SmallTitle("${group.title} · $enabledCount/${group.tools.size}")
+                                EtaSectionHeader(text = "${group.title} · $enabledCount/${group.tools.size}")
                             }
                             GroupBatchTogglePill(
                                 allEnabled = allEnabled,
@@ -267,27 +204,24 @@ fun AgentToolsScreen(
                             )
                         }
                     }
-                    itemsIndexed(
-                        items = group.tools,
-                        key = { _, tool -> "${group.id}-${tool.id}" },
-                    ) { index, tool ->
-                        PreferenceGroupItem(
-                            isFirst = index == 0,
-                            isLast = index == group.tools.lastIndex,
+                    item(key = "${group.id}-tools") {
+                        EtaCard(
+                            modifier = Modifier
+                                .padding(horizontal = EtaSpacing.s)
+                                .padding(bottom = EtaSpacing.m),
                         ) {
-                            ToolSwitchRow(
-                                tool = tool,
-                                checked = Prefs.isToolEnabledInSet(tool.id, disabledTools),
-                                onCheckedChange = { enabled -> setToolEnabled(tool.id, enabled) },
-                                rootGranted = capabilities.root.isGranted,
-                                capabilities = capabilities.tools,
-                                onAction = onAction,
-                            )
+                            group.tools.forEach { tool ->
+                                ToolSwitchRow(
+                                    tool = tool,
+                                    checked = Prefs.isToolEnabledInSet(tool.id, disabledTools),
+                                    onCheckedChange = { enabled -> setToolEnabled(tool.id, enabled) },
+                                    rootGranted = capabilities.root.isGranted,
+                                    capabilities = capabilities.tools,
+                                    onAction = onAction,
+                                )
+                            }
                         }
                     }
-                }
-                item(key = "bottom_spacer") {
-                    PageBottomSpacer()
                 }
             }
         }
@@ -320,61 +254,15 @@ private fun ToolCategoryFilterStrip(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .selectableGroup()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
     ) {
         chips.forEach { (key, label) ->
-            val selected = key == selectedGroupId
-            val source = remember { MutableInteractionSource() }
-            val bg = if (selected) {
-                MiuixTheme.colorScheme.primary
-            } else {
-                MiuixTheme.colorScheme.surfaceContainer
-            }
-            val fg = if (selected) {
-                MiuixTheme.colorScheme.onPrimary
-            } else {
-                MiuixTheme.colorScheme.onSurfaceVariantSummary
-            }
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 32.dp)
-                    .glassPress(source)
-                    .squircleSurface(color = bg, cornerRadius = 18.dp)
-                    .then(
-                        if (selected) {
-                            Modifier
-                        } else {
-                            Modifier.squircleBorder(
-                                width = 0.5.dp,
-                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.28f),
-                                cornerRadius = 18.dp,
-                            )
-                        },
-                    )
-                    .selectable(
-                        selected = selected,
-                        interactionSource = source,
-                        indication = null,
-                        enabled = true,
-                        role = Role.Tab,
-                        onClick = { onSelectGroup(key) },
-                    )
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MiuixTheme.textStyles.footnote1.copy(
-                        fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = fg,
-                    maxLines = 1,
-                )
-            }
+            EtaChip(
+                text = label,
+                selected = key == selectedGroupId,
+                onClick = { onSelectGroup(key) },
+            )
         }
     }
 }
@@ -387,33 +275,10 @@ internal fun GroupBatchTogglePill(
     enabled: Boolean = true,
 ) {
     val label = stringResource(if (allEnabled) R.string.ui_misc_disable_all else R.string.ui_misc_enable_all)
-    val source = remember { MutableInteractionSource() }
-    val textColor = when {
-        !enabled -> MiuixTheme.colorScheme.disabledOnSecondaryVariant
-        allEnabled -> MiuixTheme.colorScheme.onSurfaceVariantSummary
-        else -> MiuixTheme.colorScheme.primary
-    }
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(
-                interactionSource = source,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onToggleAll,
-            )
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.footnote1.copy(
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-            color = textColor,
-            maxLines = 1,
-        )
-    }
+    EtaTextButton(
+        text = label,
+        onClick = onToggleAll,
+        enabled = enabled,
+        modifier = modifier,
+    )
 }

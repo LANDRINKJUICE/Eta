@@ -10,60 +10,60 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicSecureTextField
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.CustomEndpoint
 import io.github.mangi.eta.data.repository.WebToolsSettingsRepository
-import io.github.mangi.eta.ui.components.EtaMonospace
-import io.github.mangi.eta.ui.components.StatusError
-import io.github.mangi.eta.ui.components.StatusSuccess
-import io.github.mangi.eta.ui.components.StatusWarning
 import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaBadge
+import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaDivider
+import io.github.mangi.eta.ui.design.components.EtaField
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.EtaSecureTextField
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextArea
+import io.github.mangi.eta.ui.design.components.EtaTextField
 import java.util.Date
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+@Composable
 internal val CapabilityKind.hue: Color
     get() = when (this) {
-        CapabilityKind.Search -> Color(122, 167, 255)
-        CapabilityKind.Read -> Color(95, 208, 192)
-        CapabilityKind.Image -> Color(183, 156, 255)
+        CapabilityKind.Search -> Eta.colors.brandForeground
+        CapabilityKind.Read -> Eta.colors.success
+        CapabilityKind.Image -> Eta.colors.warning
     }
 
 internal val CapabilityKind.icon: ImageVector
@@ -74,26 +74,20 @@ internal val CapabilityKind.icon: ImageVector
     }
 
 /** 站点格不走二级页，色相和图标单独放在这里，不为它造一个能力枚举项。 */
-internal val SitesHue: Color = Color(240, 184, 110)
+@Composable
+internal val SitesHue: Color
+    get() = Eta.colors.primarySubtleForeground
 
 /** 行尾状态标签的四种外观：灰字、告警色字、成功色字、胶囊。 */
 internal enum class CapabilityTagStyle { Muted, Warning, Success, Chip }
 
-/** 二级页分组容器：26dp 圆角 + 1dp 描边；分隔线内缩由每行自己画。 */
+/** 二级页分组容器：沿用 EtaCard 的分组卡与发丝线。 */
 @Composable
 internal fun CapabilityGroup(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = MiuixTheme.colorScheme
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(colors.surfaceContainer)
-            .border(1.dp, colors.outline.copy(alpha = 0.06f), RoundedCornerShape(26.dp)),
-        content = content,
-    )
+    EtaCard(modifier = modifier, content = content)
 }
 
 /**
@@ -116,102 +110,57 @@ internal fun CapabilitySourceRow(
     chevron: Boolean = false,
     onChevronClick: (() -> Unit)? = null,
 ) {
-    val colors = MiuixTheme.colorScheme
-    Column(
+    EtaInfoItem(
+        title = title,
+        summary = summary.ifBlank { null },
+        enabled = true,
+        onClick = onClick,
         modifier = modifier
-            .fillMaxWidth()
-            .background(if (selected) hue.copy(alpha = 0.055f) else Color.Transparent),
-    ) {
-        if (showDivider) CapabilityDivider()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 18.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            CapabilityRadio(selected = selected, hue = hue)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp, fontWeight = FontWeight.W600),
-                    color = colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (summary.isNotEmpty()) {
-                    Text(
-                        text = summary,
-                        style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
-                        color = colors.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
+            .background(if (selected) hue.copy(alpha = 0.06f) else Eta.colors.card)
+            .then(if (showDivider) Modifier.padding(top = EtaDimens.border) else Modifier),
+        startAction = {
+            Box(modifier = Modifier.padding(end = EtaSpacing.m)) {
+                CapabilityRadio(selected = selected, hue = hue)
+            }
+        },
+        endActions = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (tag != null) {
+                    CapabilityTag(text = tag, style = tagStyle)
+                }
+                if (chevron) {
+                    Box(
+                        modifier = Modifier
+                            .size(EtaDimens.touchTarget)
+                            .clip(EtaShapes.medium)
+                            .clickable(
+                                onClickLabel = title,
+                                onClick = onChevronClick ?: onClick,
+                            )
+                            .semantics { contentDescription = title },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EtaIcon(
+                            icon = Icons.Rounded.ChevronRight,
+                            tint = Eta.colors.mutedForeground,
+                            size = EtaDimens.iconSmall,
+                        )
+                    }
                 }
             }
-            if (tag != null) {
-                CapabilityTag(text = tag, style = tagStyle, hue = hue)
-            }
-            if (chevron) {
-                CapabilityChevron(
-                    onClick = onChevronClick ?: onClick,
-                    contentDescription = title,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CapabilityTag(text: String, style: CapabilityTagStyle, hue: Color) {
-    val colors = MiuixTheme.colorScheme
-    if (style == CapabilityTagStyle.Chip) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(11.dp))
-                .background(hue.copy(alpha = 0.14f))
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-        ) {
-            Text(
-                text = text,
-                style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp, fontWeight = FontWeight.W600),
-                color = hue,
-                maxLines = 1,
-            )
-        }
-        return
-    }
-    Text(
-        text = text,
-        style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp),
-        color = when (style) {
-            CapabilityTagStyle.Warning -> StatusWarning
-            CapabilityTagStyle.Success -> StatusSuccess
-            else -> colors.disabledOnSecondaryVariant
         },
-        maxLines = 1,
     )
 }
 
-/** 行尾箭头：点击区域撑到 30dp，箭头本身只有 15sp，不给手指出难题。 */
 @Composable
-private fun CapabilityChevron(onClick: () -> Unit, contentDescription: String) {
-    Box(
-        modifier = Modifier
-            .size(30.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .clickable(onClickLabel = contentDescription, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = "›",
-            style = MiuixTheme.textStyles.body1.copy(fontSize = 17.sp),
-            color = MiuixTheme.colorScheme.disabledOnSecondaryVariant,
-            modifier = Modifier.padding(bottom = 2.dp),
-        )
+private fun CapabilityTag(text: String, style: CapabilityTagStyle) {
+    val variant = when (style) {
+        CapabilityTagStyle.Muted -> EtaBadgeVariant.Secondary
+        CapabilityTagStyle.Warning -> EtaBadgeVariant.Warning
+        CapabilityTagStyle.Success -> EtaBadgeVariant.Success
+        CapabilityTagStyle.Chip -> EtaBadgeVariant.Default
     }
+    EtaBadge(text = text, variant = variant)
 }
 
 @Composable
@@ -222,61 +171,47 @@ internal fun CapabilityAddRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        if (showDivider) CapabilityDivider()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                imageVector = MiuixIcons.Glass.Add,
-                contentDescription = null,
-                tint = hue,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = text,
-                style = MiuixTheme.textStyles.body1.copy(fontSize = 14.5.sp, fontWeight = FontWeight.W600),
-                color = hue,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    EtaInfoItem(
+        title = text,
+        enabled = true,
+        onClick = onClick,
+        modifier = modifier
+            .background(Eta.colors.card)
+            .then(if (showDivider) Modifier.padding(top = EtaDimens.border) else Modifier),
+        startAction = {
+            Box(modifier = Modifier.padding(end = EtaSpacing.m)) {
+                EtaIcon(icon = Icons.Rounded.Add, tint = hue, size = EtaDimens.icon)
+            }
+        },
+    )
 }
 
 /** 保存 / 测试 / 删除共用一套按钮骨架，只有配色不同：设计稿里三处都是同尺寸的文字胶囊。 */
 @Composable
 private fun CapabilityActionButton(
-    tint: Color,
     text: String,
     busy: Boolean,
     enabled: Boolean,
+    variant: EtaButtonVariant,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(46.dp)
-            .clip(RoundedCornerShape(23.dp))
-            .background(tint.copy(alpha = if (enabled) 0.12f else 0.06f))
-            .border(1.dp, tint.copy(alpha = if (enabled) 0.22f else 0.10f), RoundedCornerShape(23.dp))
-            .clickable(enabled = enabled && !busy, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         if (busy) {
-            InfiniteProgressIndicator(size = 17.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+            ) {
+                EtaProgressIndicator()
+                EtaText(text = text, style = Eta.typography.button, color = Eta.colors.mutedForeground)
+            }
         } else {
-            Text(
+            EtaButton(
                 text = text,
-                style = MiuixTheme.textStyles.button.copy(fontSize = 15.sp, fontWeight = FontWeight.W600),
-                color = if (enabled) tint else tint.copy(alpha = 0.5f),
+                onClick = onClick,
+                enabled = enabled,
+                variant = variant,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -290,17 +225,18 @@ internal fun CapabilityTestButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 测试连接是次要动作：灰底。主色要留给真正写盘的那一下。
     CapabilityActionButton(
-        // 测试连接是次要动作：灰底。主色要留给真正写盘的那一下。
-        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         text = text,
         busy = testing,
         enabled = enabled,
+        variant = EtaButtonVariant.Secondary,
         onClick = onClick,
         modifier = modifier,
     )
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun CapabilitySaveButton(
     hue: Color,
@@ -311,10 +247,10 @@ internal fun CapabilitySaveButton(
     modifier: Modifier = Modifier,
 ) {
     CapabilityActionButton(
-        tint = hue,
         text = text,
         busy = saving,
         enabled = enabled,
+        variant = EtaButtonVariant.Primary,
         onClick = onClick,
         modifier = modifier,
     )
@@ -329,10 +265,10 @@ internal fun CapabilityDeleteButton(
     modifier: Modifier = Modifier,
 ) {
     CapabilityActionButton(
-        tint = StatusError,
         text = text,
         busy = saving,
         enabled = enabled,
+        variant = EtaButtonVariant.Destructive,
         onClick = onClick,
         modifier = modifier,
     )
@@ -341,7 +277,7 @@ internal fun CapabilityDeleteButton(
 /** 接口行的标题：没起名就按数据层的规则退回 host，空标签在列表里就是一格空白。 */
 internal fun CustomEndpoint.displayName(): String = WebToolsSettingsRepository.endpointName(this)
 
-/** 失败与告警必须一眼看见：色点 + 文字进带描边的容器，不塞进页脚小字。 */
+/** 失败与告警必须一眼看见：语义底色 + 文字，不塞进页脚小字。 */
 @Composable
 internal fun CapabilityNotice(
     text: String,
@@ -351,24 +287,24 @@ internal fun CapabilityNotice(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(EtaShapes.large)
             .background(color.copy(alpha = 0.10f))
-            .border(1.dp, color.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .border(EtaDimens.border, color.copy(alpha = 0.28f), EtaShapes.large)
+            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
     ) {
         Box(
             modifier = Modifier
-                .padding(top = 5.dp)
-                .size(6.dp)
-                .clip(CircleShape)
+                .padding(top = EtaSpacing.xs)
+                .size(EtaSpacing.xs)
+                .clip(EtaShapes.full)
                 .background(color),
         )
-        Text(
+        EtaText(
             text = text,
-            style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp, lineHeight = 19.2.sp),
-            color = MiuixTheme.colorScheme.onSurface,
+            style = Eta.typography.caption1,
+            color = Eta.colors.foreground,
         )
     }
 }
@@ -379,8 +315,8 @@ internal fun CapabilityFormColumn(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(EtaSpacing.l),
+        verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
         content = content,
     )
 }
@@ -397,7 +333,7 @@ internal fun CapabilityFieldRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
     ) {
         Box(modifier = Modifier.weight(1f)) { first() }
         Box(modifier = Modifier.weight(1f)) {
@@ -411,6 +347,7 @@ internal fun CapabilityFieldRow(
  *
  * 留空表示"用默认值"的字段把默认值放进 [placeholder]，界面不再另写一句解释。
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun CapabilityField(
     label: String,
@@ -421,42 +358,22 @@ internal fun CapabilityField(
     mono: Boolean = false,
     singleLine: Boolean = true,
 ) {
-    val colors = MiuixTheme.colorScheme
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp),
-            color = colors.disabledOnSecondaryVariant,
-            maxLines = 1,
-            modifier = Modifier.padding(bottom = 5.dp),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(13.dp))
-                .background(colors.surfaceContainerHighest)
-                .border(1.dp, colors.outline.copy(alpha = 0.05f), RoundedCornerShape(13.dp))
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-        ) {
-            if (value.isEmpty() && placeholder != null) {
-                Text(
-                    text = placeholder,
-                    style = fieldStyle(colors.onSurface, mono),
-                    color = colors.disabledOnSecondaryVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            BasicTextField(
-                state = rememberDraftTextFieldState(value, onChange),
-                textStyle = fieldStyle(colors.onSurface, mono),
-                cursorBrush = SolidColor(colors.primary),
-                lineLimits = if (singleLine) {
-                    TextFieldLineLimits.SingleLine
-                } else {
-                    TextFieldLineLimits.MultiLine(maxHeightInLines = 3)
-                },
-                modifier = Modifier.fillMaxWidth(),
+    val state = rememberDraftTextFieldState(value, onChange)
+    EtaField(
+        label = label,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        if (singleLine) {
+            EtaTextField(
+                state = state,
+                label = label,
+                placeholder = placeholder.orEmpty(),
+                minHeight = EtaDimens.touchTarget,
+            )
+        } else {
+            EtaTextArea(
+                state = state,
+                label = placeholder.orEmpty(),
             )
         }
     }
@@ -471,40 +388,19 @@ internal fun CapabilitySecretField(
     modifier: Modifier = Modifier,
     placeholder: String? = null,
 ) {
-    val colors = MiuixTheme.colorScheme
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp),
-            color = colors.disabledOnSecondaryVariant,
-            maxLines = 1,
-            modifier = Modifier.padding(bottom = 5.dp),
+    val state = rememberDraftTextFieldState(value, onChange)
+    var visible by rememberSaveable(label) { mutableStateOf(false) }
+    EtaField(
+        label = label,
+        description = placeholder,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        EtaSecureTextField(
+            state = state,
+            label = label,
+            visible = visible,
+            onVisibleChange = { visible = it },
         )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(13.dp))
-                .background(colors.surfaceContainerHighest)
-                .border(1.dp, colors.outline.copy(alpha = 0.05f), RoundedCornerShape(13.dp))
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-        ) {
-            if (value.isEmpty() && placeholder != null) {
-                Text(
-                    text = placeholder,
-                    style = fieldStyle(colors.onSurface, mono = true),
-                    color = colors.disabledOnSecondaryVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            BasicSecureTextField(
-                state = rememberDraftTextFieldState(value, onChange),
-                textStyle = fieldStyle(colors.onSurface, mono = true),
-                cursorBrush = SolidColor(colors.primary),
-                textObfuscationMode = TextObfuscationMode.Hidden,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
     }
 }
 
@@ -516,49 +412,9 @@ internal fun CapabilityChoiceField(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MiuixTheme.colorScheme
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp),
-            color = colors.disabledOnSecondaryVariant,
-            maxLines = 1,
-            modifier = Modifier.padding(bottom = 5.dp),
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(13.dp))
-                .background(colors.surfaceContainerHighest)
-                .border(1.dp, colors.outline.copy(alpha = 0.05f), RoundedCornerShape(13.dp))
-                .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = value,
-                style = fieldStyle(colors.onSurface, mono = false),
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = "›",
-                style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp),
-                color = colors.disabledOnSecondaryVariant,
-            )
-        }
+    EtaField(label = label, modifier = modifier.fillMaxWidth()) {
+        EtaNavItem(title = value, onClick = onClick)
     }
-}
-
-@Composable
-private fun fieldStyle(color: Color, mono: Boolean): TextStyle {
-    val base = MiuixTheme.textStyles.body2.copy(
-        fontSize = if (mono) 12.5.sp else 13.5.sp,
-        color = color,
-        lineHeight = 19.sp,
-    )
-    if (!mono) return base
-    return base.copy(fontFamily = EtaMonospace)
 }
 
 @Composable
@@ -569,46 +425,36 @@ internal fun CapabilityResultCard(
     hint: String?,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MiuixTheme.colorScheme
-    val line = colors.outline.copy(alpha = 0.06f)
     val context = LocalContext.current
     val testedAt = remember(testedAtEpochMs, context) {
         val date = Date(testedAtEpochMs)
         // 日期与时间都按系统设置（12/24 小时制、当前语言）排；写死"刚刚"会把旧结果说成新的。
         "${DateFormat.getDateFormat(context).format(date)} ${DateFormat.getTimeFormat(context).format(date)}"
     }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(colors.surfaceContainer)
-            .border(1.dp, line, RoundedCornerShape(26.dp)),
-    ) {
+    EtaCard(modifier = modifier) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
         ) {
             Box(
                 modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(if (result.ok) StatusSuccess else StatusWarning),
+                    .size(EtaSpacing.xs)
+                    .clip(EtaShapes.full)
+                    .background(if (result.ok) Eta.colors.success else Eta.colors.warning),
             )
-            Text(
+            EtaText(
                 text = stringResource(if (result.ok) R.string.capability_test_success else R.string.capability_test_failed),
-                style = MiuixTheme.textStyles.body2.copy(fontSize = 14.sp, fontWeight = FontWeight.W600),
-                color = colors.onSurface,
+                style = Eta.typography.body1Strong,
             )
-            Text(
+            EtaText(
                 text = testedAt,
-                style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp),
-                color = colors.disabledOnSecondaryVariant,
-                textAlign = TextAlign.End,
+                style = Eta.typography.caption1.copy(textAlign = TextAlign.End),
+                color = Eta.colors.mutedForeground,
                 modifier = Modifier.weight(1f),
             )
         }
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(line))
+        EtaDivider()
         CapabilityMetricRow(
             label = stringResource(R.string.capability_kv_source),
             value = sourceLabel,
@@ -617,29 +463,30 @@ internal fun CapabilityResultCard(
             CapabilityMetricRow(label = stringResource(metric.keyRes), value = metric.value)
         }
         result.preview?.let { preview ->
-            Text(
+            EtaText(
                 text = preview,
-                style = MiuixTheme.textStyles.footnote2.copy(
-                    fontSize = 11.sp,
-                    fontFamily = EtaMonospace,
-                    lineHeight = 17.6.sp,
-                ),
-                color = colors.onSurfaceVariantSummary,
+                style = Eta.typography.code,
+                color = Eta.colors.mutedForeground,
                 modifier = Modifier
-                    .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp)
+                    .padding(start = EtaSpacing.l, end = EtaSpacing.l, top = EtaSpacing.s, bottom = EtaSpacing.l)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.background)
-                    .border(1.dp, line, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                    .clip(EtaShapes.medium)
+                    .background(Eta.colors.muted)
+                    .border(EtaDimens.border, Eta.colors.borderSubtle, EtaShapes.medium)
+                    .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s),
             )
         }
         hint?.let { text ->
-            Text(
+            EtaText(
                 text = text,
-                style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp, lineHeight = 19.2.sp),
-                color = colors.onSurfaceVariantSummary,
-                modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 16.dp),
+                style = Eta.typography.caption1,
+                color = Eta.colors.mutedForeground,
+                modifier = Modifier.padding(
+                    start = EtaSpacing.l,
+                    end = EtaSpacing.l,
+                    top = EtaSpacing.s,
+                    bottom = EtaSpacing.l,
+                ),
             )
         }
     }
@@ -647,26 +494,26 @@ internal fun CapabilityResultCard(
 
 @Composable
 private fun CapabilityMetricRow(label: String, value: String) {
-    val colors = MiuixTheme.colorScheme
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 9.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m),
     ) {
-        Text(
+        EtaText(
             text = label,
-            style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
-            color = colors.disabledOnSecondaryVariant,
-            modifier = Modifier.width(52.dp),
+            style = Eta.typography.caption1,
+            color = Eta.colors.mutedForeground,
+            modifier = Modifier.weight(1f),
         )
-        Text(
+        EtaText(
             text = value,
-            style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
-            color = colors.onSurface,
+            style = Eta.typography.caption1,
+            color = Eta.colors.foreground,
+            modifier = Modifier.weight(2f),
         )
     }
 }
 
-/** 宫格：光晕画在 tile 自己的裁剪里，既贴原型右上角，也不会越界压到邻格。 */
+/** 宫格：EtaCard 的分组卡形态，去掉只起装饰作用的光晕，信息靠字阶和图标色区分。 */
 @Composable
 internal fun CapabilityTile(
     hue: Color,
@@ -678,96 +525,66 @@ internal fun CapabilityTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MiuixTheme.colorScheme
-    val shape = RoundedCornerShape(26.dp)
-    Box(
+    EtaCard(
         modifier = modifier
-            .height(176.dp)
-            .clip(shape)
-            .background(colors.surfaceContainer)
-            .border(1.dp, colors.outline.copy(alpha = 0.06f), shape)
+            .heightIn(min = EtaDimens.touchTarget * 4)
             .clickable(onClick = onClick),
     ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 34.dp, y = (-34).dp)
-                .size(132.dp)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(hue.copy(alpha = 0.20f), Color.Transparent),
-                    ),
-                ),
-        )
-        // 光晕贴着 tile 外沿放，文字和图标另走一层 18dp 内边距，两者互不影响。
-        Box(modifier = Modifier.matchParentSize().padding(18.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().padding(EtaSpacing.l)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top,
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = hue,
-                    modifier = Modifier.size(26.dp),
-                )
-                Text(
+                EtaIcon(icon = icon, tint = hue, size = EtaDimens.icon)
+                EtaText(
                     text = state,
-                    style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp),
-                    color = if (stateWarn) StatusWarning else colors.disabledOnSecondaryVariant,
+                    style = Eta.typography.caption1,
+                    color = if (stateWarn) Eta.colors.warning else Eta.colors.mutedForeground,
                     maxLines = 1,
                 )
             }
             Column(modifier = Modifier.align(Alignment.BottomStart)) {
-                Text(
+                EtaText(
                     text = name,
-                    style = MiuixTheme.textStyles.body1.copy(fontSize = 17.5.sp, fontWeight = FontWeight.W600),
-                    color = colors.onSurface,
+                    style = Eta.typography.subtitle2,
                     maxLines = 1,
                 )
-                Text(
+                EtaText(
                     text = source,
-                    style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.5.sp),
-                    color = colors.onSurfaceVariantSummary,
+                    style = Eta.typography.caption1,
+                    color = Eta.colors.mutedForeground,
                     maxLines = 2,
-                    modifier = Modifier.padding(top = 5.dp),
+                    modifier = Modifier.padding(top = EtaSpacing.xs),
                 )
             }
         }
     }
 }
 
-/** 分隔线从圆点右侧开始（18dp 内边距 + 18dp 圆点 + 12dp 间距）。 */
+/** 分隔线从圆点右侧开始（EtaSpacing.l + icon + EtaSpacing.m）。 */
 @Composable
-internal fun CapabilityDivider(start: Dp = 48.dp) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = start)
-            .height(1.dp)
-            .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.06f)),
-    )
+internal fun CapabilityDivider(start: Dp = EtaSpacing.l + EtaDimens.icon + EtaSpacing.m) {
+    EtaDivider(modifier = Modifier.padding(start = start))
 }
 
 @Composable
 private fun CapabilityRadio(selected: Boolean, hue: Color) {
-    val colors = MiuixTheme.colorScheme
     Box(
         modifier = Modifier
-            .size(18.dp)
+            .size(EtaDimens.checkboxSize)
             .border(
-                width = 1.5.dp,
-                color = if (selected) hue else colors.onSurface.copy(alpha = 0.24f),
-                shape = CircleShape,
+                width = EtaDimens.border,
+                color = if (selected) hue else Eta.colors.mutedForeground,
+                shape = EtaShapes.full,
             ),
         contentAlignment = Alignment.Center,
     ) {
         if (selected) {
             Box(
                 modifier = Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
+                    .size(EtaSpacing.xs)
+                    .clip(EtaShapes.full)
                     .background(hue),
             )
         }

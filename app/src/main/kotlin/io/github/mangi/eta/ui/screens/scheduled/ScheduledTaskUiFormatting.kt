@@ -8,11 +8,7 @@ import io.github.mangi.eta.data.model.ScheduledTaskDeliveryMode
 import io.github.mangi.eta.data.model.ScheduledTaskRunStatus
 import io.github.mangi.eta.data.model.ScheduledTaskSessionMode
 import io.github.mangi.eta.data.model.ScheduledTaskTriggerSource
-import io.github.mangi.eta.ui.components.StatusError
-import io.github.mangi.eta.ui.components.StatusIdle
-import io.github.mangi.eta.ui.components.StatusRunning
-import io.github.mangi.eta.ui.components.StatusSuccess
-import io.github.mangi.eta.ui.components.StatusWarning
+import io.github.mangi.eta.ui.design.Eta
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -110,10 +106,10 @@ internal object ScheduledTaskUiFormatting {
 
     @Composable
     fun statusDotColor(status: ScheduledTaskRunStatus?, runningNow: Boolean, autoDisabled: Boolean): Color = when {
-        runningNow || status == ScheduledTaskRunStatus.RUNNING -> StatusRunning
-        autoDisabled || status == ScheduledTaskRunStatus.FAILED || status == ScheduledTaskRunStatus.TIMEOUT -> StatusError
-        status == ScheduledTaskRunStatus.DELIVERED -> StatusSuccess
-        status == ScheduledTaskRunStatus.SKIPPED -> StatusWarning
-        else -> StatusIdle
+        runningNow || status == ScheduledTaskRunStatus.RUNNING -> Eta.colors.brandForeground
+        autoDisabled || status == ScheduledTaskRunStatus.FAILED || status == ScheduledTaskRunStatus.TIMEOUT -> Eta.colors.destructive
+        status == ScheduledTaskRunStatus.DELIVERED -> Eta.colors.success
+        status == ScheduledTaskRunStatus.SKIPPED -> Eta.colors.warning
+        else -> Eta.colors.mutedForeground
     }
 }

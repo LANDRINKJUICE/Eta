@@ -1,4 +1,11 @@
 package io.github.mangi.eta.ui.components.chat
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Image
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaText
 
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -51,7 +58,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.imagegen.GeneratedImageStore
 import io.github.mangi.eta.agent.site.SiteCardEnvelope
@@ -63,9 +69,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 站点结果卡片。
@@ -81,14 +84,14 @@ internal fun SiteCardMessageCard(
     val envelope = remember(message.command) { decode(message.command) }
     val card = envelope?.optJSONObject("card")
     if (card == null) {
-        Box(modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
-            Text(
+        Box(modifier = modifier.fillMaxWidth().padding(horizontal = EtaSpacing.xxs * 10, vertical = EtaSpacing.xxs * 3)) {
+            EtaText(
                 text = message.resultSummary ?: message.argumentsSummary.ifBlank { "站点结果" },
-                style = MiuixTheme.textStyles.body2,
+                style = Eta.typography.body2,
                 color = if (message.status == ToolActivityStatusUi.Failed) {
-                    MiuixTheme.colorScheme.error
+                    Eta.colors.destructive
                 } else {
-                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    Eta.colors.mutedForeground
                 },
             )
         }
@@ -120,32 +123,32 @@ internal fun SiteCardMessageCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = EtaSpacing.xxs * 8, vertical = EtaSpacing.xxs * 3),
+        verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 5),
     ) {
         // 标题不再裸露在卡片外：收进一个轻量 header，和下面的卡片成为一组。
         if (title.isNotBlank() || subtitle != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 2.dp),
+                    .padding(start = EtaSpacing.xxs * 1),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     if (title.isNotBlank()) {
-                        Text(
+                        EtaText(
                             text = title,
-                            style = MiuixTheme.textStyles.title4,
-                            color = MiuixTheme.colorScheme.onSurface,
+                            style = Eta.typography.subtitle2,
+                            color = Eta.colors.foreground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                     subtitle?.let {
-                        Text(
+                        EtaText(
                             text = it,
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            style = Eta.typography.caption1,
+                            color = Eta.colors.mutedForeground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -154,20 +157,20 @@ internal fun SiteCardMessageCard(
                 // 右侧显示总条数：让人知道这是"从 N 条里抽出来看"的，不是全部。
                 val total = card.optInt("total", 0)
                 if (total > 1) {
-                    Text(
+                    EtaText(
                         text = stringResource(R.string.sites_card_total, total),
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = Eta.typography.caption2,
+                        color = Eta.colors.mutedForeground,
                     )
                 }
             }
         }
 
         when {
-            message.status == ToolActivityStatusUi.Failed -> Text(
+            message.status == ToolActivityStatusUi.Failed -> EtaText(
                 text = message.resultSummary ?: "站点请求失败",
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.error,
+                style = Eta.typography.body2,
+                color = Eta.colors.destructive,
             )
 
             // 一张卡只走一种形态：gallery 只出图，其余只出文字。
@@ -189,10 +192,10 @@ internal fun SiteCardMessageCard(
         // 那句话跟卡片数据没有绑定关系，纯文字卡片上必然误报（"0 条带本地高清图"）。
         if (kind == "gallery") {
             card.optString("image_note").takeIf { it.isNotBlank() }?.let { note ->
-                Text(
+                EtaText(
                     text = note,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = Eta.typography.caption1,
+                    color = Eta.colors.mutedForeground,
                 )
             }
         }
@@ -225,8 +228,8 @@ private fun SiteGalleryCard(
     val haptics = LocalHapticFeedback.current
     // 按屏幕密度算解码尺寸：够显示即可，避免固定 1024 在 3x 屏上多解 40%。
     val density = LocalDensity.current
-    val heroPx = with(density) { 240.dp.roundToPx() }
-    val thumbPx = with(density) { 64.dp.roundToPx() }
+    val heroPx = with(density) { EtaSpacing.xxs * 120.roundToPx() }
+    val thumbPx = with(density) { EtaSpacing.xxs * 32.roundToPx() }
     // 反馈要在"滑过一张的瞬间"，不是松手后：currentPage 在中途越过中点时就会变。
     var lastHapticPage by remember(imagePaths.firstOrNull()) { mutableStateOf(-1) }
     LaunchedEffect(index) {
@@ -251,28 +254,28 @@ private fun SiteGalleryCard(
 
     var saving by remember { mutableStateOf(false) }
 
-    val surfaceBg = MiuixTheme.colorScheme.surfaceContainerHigh
-    val frameBg = MiuixTheme.colorScheme.surfaceContainer
-    val outline = MiuixTheme.colorScheme.outline.copy(alpha = 0.10f)
-    val titleColor = MiuixTheme.colorScheme.onSurface
-    val metaColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val chipBg = MiuixTheme.colorScheme.surfaceContainer
+    val surfaceBg = Eta.colors.muted
+    val frameBg = Eta.colors.muted
+    val outline = Eta.colors.border.copy(alpha = 0.10f)
+    val titleColor = Eta.colors.foreground
+    val metaColor = Eta.colors.mutedForeground
+    val chipBg = Eta.colors.muted
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(EtaSpacing.xxs * 10))
             .background(surfaceBg)
-            .border(width = 1.dp, color = outline, shape = RoundedCornerShape(20.dp))
-            .padding(8.dp),
+            .border(width = EtaDimens.border, color = outline, shape = RoundedCornerShape(EtaSpacing.xxs * 10))
+            .padding(EtaSpacing.xxs * 4),
     ) {
         Box {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(240.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .height(EtaSpacing.xxs * 120)
+                    .clip(RoundedCornerShape(EtaSpacing.xxs * 7))
                     .background(frameBg),
                 beyondViewportPageCount = 1,
             ) { page ->
@@ -286,7 +289,7 @@ private fun SiteGalleryCard(
                                 images = imagePaths,
                                 initialIndex = page,
                                 groupKey = messageId,
-                                sourceCornerRadius = 18.dp,
+                                sourceCornerRadius = EtaSpacing.xxs * 9,
                             )
                         },
                     contentAlignment = Alignment.Center,
@@ -311,26 +314,26 @@ private fun SiteGalleryCard(
                             modifier = Modifier.matchParentSize(),
                         )
                     } else {
-                        Icon(
-                            imageVector = Icons.Rounded.PhotoLibrary,
+                        EtaIcon(
+                            icon = Icons.Rounded.PhotoLibrary,
                             contentDescription = null,
                             tint = metaColor,
-                            modifier = Modifier.size(30.dp),
+                            modifier = Modifier.size(EtaSpacing.xxs * 15),
                         )
                     }
                 }
             }
             if (imagePaths.size > 1) {
-                Text(
+                EtaText(
                     text = "${index + 1} / ${imagePaths.size}",
-                    style = MiuixTheme.textStyles.footnote1,
+                    style = Eta.typography.caption1,
                     color = Color.White.copy(alpha = 0.92f),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(8.dp)
+                        .padding(EtaSpacing.xxs * 4)
                         .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(alpha = 0.38f))
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                        .padding(horizontal = EtaSpacing.xxs * 9 / 2, vertical = EtaSpacing.xxs * 3 / 2),
                 )
             }
         }
@@ -339,22 +342,22 @@ private fun SiteGalleryCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 6.dp, end = 6.dp, top = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(start = EtaSpacing.xxs * 3, end = EtaSpacing.xxs * 3, top = EtaSpacing.xxs * 5),
+                verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 2),
             ) {
                 if (title.isNotBlank()) {
-                    Text(
+                    EtaText(
                         text = title,
-                        style = MiuixTheme.textStyles.body1,
+                        style = Eta.typography.body1,
                         color = titleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (metaLine.isNotBlank()) {
-                    Text(
+                    EtaText(
                         text = metaLine,
-                        style = MiuixTheme.textStyles.footnote1,
+                        style = Eta.typography.caption1,
                         color = metaColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -403,25 +406,25 @@ private fun SiteGalleryCard(
                 flingBehavior = rememberSnapFlingBehavior(lazyListState = strip),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 1.dp),
+                    .padding(top = EtaSpacing.xxs * 5),
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 4),
+                contentPadding = PaddingValues(horizontal = EtaSpacing.xxs * 3, vertical = EtaDimens.border),
             ) {
                 items(count = imagePaths.size) { position ->
                     val selectedThumb = position == index
                     val thumbBorder by animateColorAsState(
-                        targetValue = if (selectedThumb) MiuixTheme.colorScheme.primary else outline,
+                        targetValue = if (selectedThumb) Eta.colors.brandForeground else outline,
                     )
                     val thumb = rememberChatImageBitmap(imagePaths[position], maxDimensionPx = thumbPx)
                     Box(
                         modifier = Modifier
-                            .size(width = 48.dp, height = 64.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .size(width = EtaSpacing.xxs * 24, height = EtaSpacing.xxs * 32)
+                            .clip(RoundedCornerShape(EtaSpacing.xxs * 5))
                             .background(frameBg)
                             .border(
-                                width = if (selectedThumb) 1.5.dp else 1.dp,
+                                width = if (selectedThumb) EtaDimens.border + EtaDimens.border / 2f else EtaDimens.border,
                                 color = thumbBorder,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(EtaSpacing.xxs * 5),
                             )
                             .clickable { scope.launch { pagerState.animateScrollToPage(position) } },
                         contentAlignment = Alignment.Center,
@@ -434,11 +437,11 @@ private fun SiteGalleryCard(
                                 modifier = Modifier.matchParentSize(),
                             )
                         } else {
-                            Icon(
-                                imageVector = Icons.Rounded.PhotoLibrary,
+                            EtaIcon(
+                                icon = Icons.Rounded.PhotoLibrary,
                                 contentDescription = null,
                                 tint = metaColor,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(EtaSpacing.xxs * 8),
                             )
                         }
                     }
@@ -447,8 +450,8 @@ private fun SiteGalleryCard(
         }
 
         Row(
-            modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(start = EtaSpacing.xxs * 3, end = EtaSpacing.xxs * 3, top = EtaSpacing.xxs * 5, bottom = EtaSpacing.xxs * 2),
+            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 4),
         ) {
             ImageCardChipButton(
                 icon = Icons.Rounded.Download,
@@ -515,10 +518,10 @@ private fun TextRows(
         visual
     }
     if (rows.isEmpty()) {
-        Text(
+        EtaText(
             text = message.resultSummary ?: "没有结果",
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = Eta.typography.body2,
+            color = Eta.colors.mutedForeground,
         )
         return
     }
@@ -528,12 +531,12 @@ private fun TextRows(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+            .clip(RoundedCornerShape(EtaSpacing.xxs * 10))
+            .background(Eta.colors.muted)
             .border(
-                width = 1.dp,
-                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.10f),
-                shape = RoundedCornerShape(20.dp),
+                width = EtaDimens.border,
+                color = Eta.colors.border.copy(alpha = 0.10f),
+                shape = RoundedCornerShape(EtaSpacing.xxs * 10),
             ),
     ) {
         shown.forEachIndexed { index, entry ->
@@ -561,52 +564,52 @@ private fun CardTextRow(rank: Int, item: JSONObject) {
             .then(
                 if (link != null) Modifier.clickable { openCardLink(context, link) } else Modifier,
             )
-            .padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 11.dp),
+            .padding(start = EtaSpacing.xxs * 7, end = EtaSpacing.xxs * 7, top = EtaSpacing.xxs * 11 / 2, bottom = EtaSpacing.xxs * 11 / 2),
         verticalAlignment = Alignment.Top,
     ) {
-        Text(
+        EtaText(
             text = rank.toString().padStart(2, '0'),
-            style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f),
-            modifier = Modifier.width(22.dp).padding(top = 2.dp),
+            style = Eta.typography.caption2,
+            color = Eta.colors.mutedForeground.copy(alpha = 0.55f),
+            modifier = Modifier.width(EtaSpacing.xxs * 11).padding(top = EtaSpacing.xxs * 1),
         )
         Column(modifier = Modifier.weight(1f)) {
             item.optString("title").takeIf { it.isNotBlank() }?.let {
-                Text(
+                EtaText(
                     text = it,
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurface,
+                    style = Eta.typography.body2,
+                    color = Eta.colors.foreground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             item.optString("subtitle").takeIf { it.isNotBlank() }?.let {
-                Text(
+                EtaText(
                     text = it,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = Eta.typography.caption1,
+                    color = Eta.colors.mutedForeground,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = EtaSpacing.xxs * 2),
                 )
             }
             item.optString("meta").takeIf { it.isNotBlank() }?.let {
-                Text(
+                EtaText(
                     text = it,
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
+                    style = Eta.typography.caption2,
+                    color = Eta.colors.mutedForeground.copy(alpha = 0.8f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 5.dp),
+                    modifier = Modifier.padding(top = EtaSpacing.xxs * 5 / 2),
                 )
             }
         }
         if (link != null) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+            EtaIcon(
+                icon = Icons.AutoMirrored.Rounded.OpenInNew,
                 contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.5f),
-                modifier = Modifier.padding(start = 8.dp, top = 2.dp).size(12.dp),
+                tint = Eta.colors.mutedForeground.copy(alpha = 0.5f),
+                modifier = Modifier.padding(start = EtaSpacing.xxs * 4, top = EtaSpacing.xxs * 1).size(EtaSpacing.xxs * 6),
             )
         }
     }
@@ -618,24 +621,24 @@ private fun CardTextAction(expanded: Boolean, remaining: Int, onToggle: () -> Un
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onToggle)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(horizontal = EtaSpacing.xxs * 7, vertical = EtaSpacing.xxs * 11 / 2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
+        EtaText(
             text = if (expanded) {
                 stringResource(R.string.sites_card_collapse)
             } else {
                 stringResource(R.string.sites_card_expand_more, remaining)
             },
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = Eta.typography.caption1,
+            color = Eta.colors.mutedForeground,
         )
-        Spacer(Modifier.width(4.dp))
-        Icon(
-            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+        Spacer(Modifier.width(EtaSpacing.xxs * 2))
+        EtaIcon(
+            icon = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
             contentDescription = null,
-            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            modifier = Modifier.size(16.dp),
+            tint = Eta.colors.mutedForeground,
+            modifier = Modifier.size(EtaSpacing.xxs * 8),
         )
     }
 }
@@ -645,9 +648,9 @@ private fun CardRowDivider() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp)
-            .height(1.dp)
-            .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.07f)),
+            .padding(horizontal = EtaSpacing.xxs * 7)
+            .height(EtaDimens.border)
+            .background(Eta.colors.border.copy(alpha = 0.07f)),
     )
 }
 

@@ -35,14 +35,12 @@ import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
 import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.core.safeLogType
-import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 挂载会话原有的 WebView，页面自身持有地址栏及系统栏 Insets。 */
 @Composable
@@ -116,7 +114,7 @@ internal fun AgentBrowserScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MiuixTheme.colorScheme.surface)
+            .background(Eta.colors.background)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .imePadding()
             .navigationBarsPadding(),
@@ -162,19 +160,14 @@ internal fun AgentBrowserScreen(
         BrowserWebViewHost(session = session, modifier = Modifier.weight(1f))
     }
 
-    GlassDialog(
+    EtaConfirmDialog(
         show = showClearDataDialog,
-        backdrop = currentGlassOverlayBackdrop(),
         title = stringResource(R.string.browser_clear_shared_data),
-        summary = stringResource(R.string.browser_clear_shared_data_message),
-        onDismissRequest = { showClearDataDialog = false },
-    ) {
-        DialogActions(
-            confirmText = stringResource(R.string.browser_clear_shared_data),
-            confirmEnabled = !actionPending,
-            destructive = true,
-            onCancel = { showClearDataDialog = false },
-            onConfirm = onConfirmClear,
-        )
-    }
+        description = stringResource(R.string.browser_clear_shared_data_message),
+        confirmText = stringResource(R.string.browser_clear_shared_data),
+        confirmEnabled = !actionPending,
+        destructive = true,
+        onConfirm = onConfirmClear,
+        onDismiss = { showClearDataDialog = false },
+    )
 }

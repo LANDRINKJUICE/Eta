@@ -179,6 +179,8 @@ TabList、Toast、Spinner、Skeleton、Field、Text、Textarea。
 （`EtaExpandableCard` / `EtaExpandableText` / `EtaHeroCard`，commit `ed3228e1`）。
 2026-12-20 追加：`providers` 9 个 UI 文件与 `voice` 9 个 UI 文件全量迁移；新增 `EtaInputField`、
 `EtaSecureTextField`、`EtaBottomSheet`、`EtaDropdownItemWithSummary`、`EtaStatusItem`。
+2026-12-20 第三批：chat/pane/home、terminal、characters、capabilities、scheduled、browser、tools、
+sites、imagegen、subagent、mcp、backup 共 56 个文件迁到 Eta UI；新增 `EtaActionTextField` / `EtaRichText`。
 **画布原型（合体 · 组件 浅色/深色）**：已把 Button/Card/Item/Switch/Checkbox/Radio/Slider/Tabs/Badge/
 Kbd/Avatar/Input/Field/Textarea/Select/Bubble/Message/Trace/Code Block/Attachment/Marker/InfoBar/
 Toast/Progress/Skeleton/Spinner/Empty/Dialog/Sheet/Menu/Tooltip 的形态画全，后续按表逐个落 Kotlin。

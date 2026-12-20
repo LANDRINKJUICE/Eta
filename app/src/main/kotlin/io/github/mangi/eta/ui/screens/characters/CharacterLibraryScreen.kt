@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.SportsBar
 import androidx.compose.runtime.Composable
@@ -18,31 +20,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.ImeAction
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.roleplay.CharacterProfile
-import io.github.mangi.eta.ui.state.CharacterLibraryStore
-import io.github.mangi.eta.ui.components.ListEmptyState
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.TopBarActionButton
+import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.EtaTextField
 import io.github.mangi.eta.ui.navigation.AppRoute
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.InputField
-import top.yukonga.miuix.kmp.basic.SearchBar
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.icon.glass.Import
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.state.CharacterLibraryStore
 
-internal val CharacterCardPadding = 12.dp
-private val CharacterGridSpacing = 12.dp
+internal val CharacterCardPadding = EtaSpacing.m
+private val CharacterGridSpacing = EtaSpacing.m
 
 @Composable
 internal fun CharacterLibraryScreen(
@@ -65,6 +64,7 @@ internal fun CharacterLibraryScreen(
         val tiles: List<CharacterProfile?> = store.filteredCharacters + if (showAddTile) listOf(null) else emptyList()
         tiles.chunked(2)
     }
+    val searchState = rememberDraftTextFieldState(store.query) { store.query = it }
 
     val libraryTitle = stringResource(R.string.character_library_title)
     val importCardDesc = stringResource(R.string.character_action_import_card)
@@ -79,19 +79,19 @@ internal fun CharacterLibraryScreen(
     val personaTitle = stringResource(R.string.character_persona_title)
     val personaSummary = stringResource(R.string.character_persona_entry_summary)
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = libraryTitle,
         onBack = onBack,
         actions = {
-            TopBarActionButton(
-                icon = MiuixIcons.Glass.Import,
+            EtaIconButton(
+                icon = Icons.Rounded.FileUpload,
                 contentDescription = importCardDesc,
                 enabled = !store.busy,
                 onClick = importCard,
             )
-            Spacer(Modifier.width(8.dp))
-            TopBarActionButton(
-                icon = MiuixIcons.Glass.Add,
+            Spacer(Modifier.width(EtaSpacing.s))
+            EtaIconButton(
+                icon = Icons.Rounded.Add,
                 contentDescription = createCharacterText,
                 enabled = !store.busy,
                 onClick = createCharacter,
@@ -99,55 +99,44 @@ internal fun CharacterLibraryScreen(
         },
     ) {
         item(key = "search") {
-            SearchBar(
+            EtaTextField(
+                state = searchState,
+                label = searchHint,
+                placeholder = searchHint,
+                imeAction = ImeAction.Search,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = CharacterCardPadding)
-                    .padding(top = 4.dp, bottom = 12.dp),
-                insideMargin = DpSize(0.dp, 0.dp),
-                expanded = false,
-                onExpandedChange = {},
-                inputField = {
-                    InputField(
-                        query = store.query,
-                        onQueryChange = { store.query = it },
-                        onSearch = { store.query = it },
-                        expanded = false,
-                        onExpandedChange = {},
-                        label = searchHint,
-                    )
-                },
-                content = {},
+                    .padding(top = EtaSpacing.xs, bottom = EtaSpacing.m),
             )
         }
         when {
             (store.isLoadingLibrary || store.busy) && store.characters.isEmpty() -> {
                 item(key = "loading") {
                     Box(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = EtaSpacing.xxxl),
                         contentAlignment = Alignment.Center,
                     ) {
-                        InfiniteProgressIndicator(size = 28.dp)
+                        EtaProgressIndicator()
                     }
                 }
             }
             store.characters.isEmpty() -> {
                 item(key = "empty-library") {
-                    ListEmptyState(
+                    EtaEmptyState(
                         title = emptyTitle,
-                        summary = emptySummary,
+                        description = emptySummary,
                         icon = Icons.Rounded.SportsBar,
                         action = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                TextButton(
+                            Row(horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m)) {
+                                EtaTextButton(
                                     text = restoreDefaultText,
                                     onClick = { store.restoreDefaultCharacter() },
                                     enabled = !store.busy,
                                 )
-                                TextButton(
+                                EtaButton(
                                     text = createCharacterText,
                                     onClick = createCharacter,
-                                    colors = ButtonDefaults.textButtonColorsPrimary(),
                                 )
                             }
                         },
@@ -156,9 +145,9 @@ internal fun CharacterLibraryScreen(
             }
             store.filteredCharacters.isEmpty() -> {
                 item(key = "empty-search") {
-                    ListEmptyState(
+                    EtaEmptyState(
                         title = noResultsTitle,
-                        summary = noResultsSummary,
+                        description = noResultsSummary,
                         icon = Icons.Rounded.SearchOff,
                     )
                 }
@@ -193,13 +182,9 @@ internal fun CharacterLibraryScreen(
             }
         }
         item(key = "persona") {
-            SmallTitle(mineSectionTitle)
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
-            ) {
-                ArrowPreference(
+            EtaSectionHeader(mineSectionTitle)
+            EtaCard(modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m)) {
+                EtaNavItem(
                     title = personaTitle,
                     summary = personaSummary,
                     onClick = { onNavigate(AppRoute.CharacterPersona) },
@@ -211,10 +196,10 @@ internal fun CharacterLibraryScreen(
 
 @Composable
 internal fun CharacterPageMessage(text: String) {
-    Text(
+    EtaText(
         text = text,
-        style = MiuixTheme.textStyles.body2,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp),
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = Eta.typography.body1,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = EtaSpacing.l).padding(bottom = EtaSpacing.m),
+        color = Eta.colors.mutedForeground,
     )
 }

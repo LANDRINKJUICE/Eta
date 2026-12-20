@@ -4,7 +4,6 @@ import android.content.Context
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,7 +15,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.terminal.linux.AlpineEnvironmentInstaller
 import io.github.mangi.eta.agent.terminal.linux.AlpineEnvironmentState
@@ -52,19 +50,18 @@ import io.github.mangi.eta.data.repository.LinuxEnvironmentSettingsRepository
 import io.github.mangi.eta.ui.app.launchForegroundExecution
 import io.github.mangi.eta.ui.state.rememberDeviceCapabilities
 import io.github.mangi.eta.ui.app.rememberExecutionNotificationRequest
-import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
-import io.github.mangi.eta.ui.components.ScaffoldPage
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.navigation.AppRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.glass.GlassDialog
 
 private enum class InstallTarget {
     BASE,
@@ -354,7 +351,7 @@ internal fun LinuxEnvironmentScreen(
         }
     }
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(R.string.ui_linux_tool_environment_314d22),
         onBack = onBack,
     ) {
@@ -405,7 +402,7 @@ internal fun LinuxEnvironmentScreen(
             )
         }
         item(key = "configuration-title") {
-            SmallTitle(stringResource(R.string.linux_environment_configuration))
+            EtaSectionHeader(stringResource(R.string.linux_environment_configuration))
         }
         item(key = "configuration-card") {
             LinuxEnvironmentConfiguration(
@@ -432,26 +429,26 @@ internal fun LinuxEnvironmentScreen(
             )
         }
         item(key = "files-title") {
-            SmallTitle(stringResource(R.string.linux_environment_files))
+            EtaSectionHeader(stringResource(R.string.linux_environment_files))
         }
         item(key = "files-card") {
-            Card(
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.m)
+                    .padding(bottom = EtaSpacing.m),
             ) {
-                ArrowPreference(
+                EtaNavItem(
                     title = stringResource(R.string.capability_workspace),
                     summary = stringResource(R.string.capability_workspace_summary),
                     onClick = { onNavigate(AppRoute.Workspace) },
                 )
                 if (selectedBaseReady) {
-                    ArrowPreference(
+                    EtaNavItem(
                         title = stringResource(R.string.shared_folders_entry_title),
                         summary = stringResource(R.string.linux_environment_shared_folders_summary),
                         onClick = { onNavigate(AppRoute.SharedFolders) },
                     )
-                    ArrowPreference(
+                    EtaNavItem(
                         title = stringResource(R.string.linux_files_entry_title),
                         summary = stringResource(R.string.linux_files_entry_summary),
                         onClick = { onNavigate(AppRoute.LinuxFiles(selectedDistribution.wireName)) },
@@ -462,14 +459,14 @@ internal fun LinuxEnvironmentScreen(
 
         if (selectedToolsReady) {
             item(key = "optional-tools-title") {
-                SmallTitle(stringResource(R.string.ui_optional_tools_3097d6), modifier = Modifier.animateItem())
+                EtaSectionHeader(stringResource(R.string.ui_optional_tools_3097d6))
             }
             item(key = "optional-tools-card") {
-                Card(
+                EtaCard(
                     modifier = Modifier
                         .animateItem()
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
+                        .padding(horizontal = EtaSpacing.m)
+                        .padding(bottom = EtaSpacing.m),
                 ) {
                     packageProfileUis.forEach { profileUi ->
                         val ready = profileReady[profileUi.target] == true
@@ -536,7 +533,7 @@ internal fun LinuxEnvironmentScreen(
                                 }
                             }
                         }
-                        BasicComponent(
+                        EtaInfoItem(
                             title = rowTitle,
                             summary = rowSummary,
                             endActions = {
@@ -544,48 +541,39 @@ internal fun LinuxEnvironmentScreen(
                                 if (profileUi.target == InstallTarget.MAGPIE &&
                                     (ready || InstallTarget.MAGPIE in runtimeRemovable)
                                 ) {
-                                    TextButton(
+                                    EtaTextButton(
                                         text = stringResource(R.string.magpie_uninstall),
                                         enabled = !magpieBusy,
-                                        minWidth = 0.dp,
-                                        minHeight = 32.dp,
-                                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        destructive = true,
                                         onClick = { if (!magpieBusy) magpieUninstallConfirm = true },
                                     )
                                 }
                                 if (profileUi.target == InstallTarget.DSH &&
                                     (ready || InstallTarget.DSH in runtimeRemovable)
                                 ) {
-                                    TextButton(
+                                    EtaTextButton(
                                         text = stringResource(R.string.dsh_uninstall),
                                         enabled = !dshBusy,
-                                        minWidth = 0.dp,
-                                        minHeight = 32.dp,
-                                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        destructive = true,
                                         onClick = { if (!dshBusy) dshUninstallConfirm = true },
                                     )
                                 }
                                 if (profileUi.target == InstallTarget.OPENCODE &&
                                     (ready || InstallTarget.OPENCODE in runtimeRemovable)
                                 ) {
-                                    TextButton(
+                                    EtaTextButton(
                                         text = stringResource(R.string.open_code_uninstall),
                                         enabled = !openCodeBusy,
-                                        minWidth = 0.dp,
-                                        minHeight = 32.dp,
-                                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        destructive = true,
                                         onClick = { if (!openCodeBusy) openCodeUninstallConfirm = true },
                                     )
                                 }
                                 // 已安装就不再显示「已安装」这个灰按钮：
                                 // 有「卸载」就说明装好了，多一个只读标签只会把行撑成两行。
                                 if (!ready) {
-                                    TextButton(
+                                    EtaTextButton(
                                         text = primaryText,
                                         enabled = primaryEnabled,
-                                        minWidth = 0.dp,
-                                        minHeight = 32.dp,
-                                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                         onClick = onPrimaryClick,
                                     )
                                 }
@@ -622,18 +610,15 @@ internal fun LinuxEnvironmentScreen(
                             }
                         }
                     }
-                    BasicComponent(
+                    EtaInfoItem(
                         title = stringResource(R.string.ui_apk_analysis_95ad17),
                         summary = apkSummary,
                         endActions = {
                             // 已安装就不再显示「已安装」灰按钮（和上面三个面板行同样处理）。
                             if (!apkAnalysisReady) {
-                                TextButton(
+                                EtaTextButton(
                                     text = apkButtonText,
                                     enabled = apkEnabled,
-                                    minWidth = 0.dp,
-                                    minHeight = 32.dp,
-                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     onClick = onApkInstall,
                                 )
                             }
@@ -645,123 +630,108 @@ internal fun LinuxEnvironmentScreen(
     }
 
     // 卸载会删掉二进制并停止网关，属于不可撤销操作，先让用户确认。
-    GlassDialog(
+    EtaConfirmDialog(
         show = magpieUninstallConfirm,
-        backdrop = currentGlassOverlayBackdrop(),
         title = stringResource(R.string.magpie_uninstall_confirm_title),
-        summary = stringResource(R.string.magpie_uninstall_confirm_message),
-        onDismissRequest = { magpieUninstallConfirm = false },
-    ) {
-        DialogActions(
-            confirmText = stringResource(R.string.magpie_uninstall),
-            destructive = true,
-            onCancel = { magpieUninstallConfirm = false },
-            onConfirm = {
-                magpieUninstallConfirm = false
-                magpieBusy = true
-                coroutineScope.launch {
-                    try {
-                        val removed = magpieManager.uninstall()
-                        profileReady = profileReady +
-                            (InstallTarget.MAGPIE to profileInstallers.getValue(InstallTarget.MAGPIE).isReady())
-                        refreshRuntimeRemovable()
-                        resultMessage = context.getString(
-                            if (removed) R.string.magpie_uninstalled else R.string.magpie_uninstall_failed,
-                        )
-                    } finally {
-                        // 异常也要解锁，否则按钮会一直灰着。
-                        magpieBusy = false
-                    }
+        description = stringResource(R.string.magpie_uninstall_confirm_message),
+        confirmText = stringResource(R.string.magpie_uninstall),
+        destructive = true,
+        onDismiss = { magpieUninstallConfirm = false },
+        onConfirm = {
+            magpieUninstallConfirm = false
+            magpieBusy = true
+            coroutineScope.launch {
+                try {
+                    val removed = magpieManager.uninstall()
+                    profileReady = profileReady +
+                        (InstallTarget.MAGPIE to profileInstallers.getValue(InstallTarget.MAGPIE).isReady())
+                    refreshRuntimeRemovable()
+                    resultMessage = context.getString(
+                        if (removed) R.string.magpie_uninstalled else R.string.magpie_uninstall_failed,
+                    )
+                } finally {
+                    // 异常也要解锁，否则按钮会一直灰着。
+                    magpieBusy = false
                 }
-            },
-        )
-    }
+            }
+        },
+    )
 
     // 卸载会删掉程序、数据与 pnpm，属于不可撤销操作，先让用户确认。
-    GlassDialog(
+    EtaConfirmDialog(
         show = dshUninstallConfirm,
-        backdrop = currentGlassOverlayBackdrop(),
         title = stringResource(R.string.dsh_uninstall_confirm_title),
-        summary = stringResource(R.string.dsh_uninstall_confirm_message),
-        onDismissRequest = { dshUninstallConfirm = false },
-    ) {
-        DialogActions(
-            confirmText = stringResource(R.string.dsh_uninstall),
-            destructive = true,
-            onCancel = { dshUninstallConfirm = false },
-            onConfirm = {
-                dshUninstallConfirm = false
-                dshBusy = true
-                coroutineScope.launch {
-                    try {
-                        val removed = dshManager.uninstall()
-                        if (removed) SettingsDataStore.setDshFirstRunConfirmed(false)
-                        profileReady = profileReady +
-                            (InstallTarget.DSH to profileInstallers.getValue(InstallTarget.DSH).isReady())
-                        refreshRuntimeRemovable()
-                        Toast.makeText(
-                            context,
-                            if (removed) {
-                                context.getString(R.string.action_done)
-                            } else {
-                                context.getString(
-                                    R.string.linux_profile_stage_failed,
-                                    context.getString(R.string.linux_dsh_tools),
-                                )
-                            },
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    } finally {
-                        // 异常也要解锁，否则按钮会一直灰着。
-                        dshBusy = false
-                    }
+        description = stringResource(R.string.dsh_uninstall_confirm_message),
+        confirmText = stringResource(R.string.dsh_uninstall),
+        destructive = true,
+        onDismiss = { dshUninstallConfirm = false },
+        onConfirm = {
+            dshUninstallConfirm = false
+            dshBusy = true
+            coroutineScope.launch {
+                try {
+                    val removed = dshManager.uninstall()
+                    if (removed) SettingsDataStore.setDshFirstRunConfirmed(false)
+                    profileReady = profileReady +
+                        (InstallTarget.DSH to profileInstallers.getValue(InstallTarget.DSH).isReady())
+                    refreshRuntimeRemovable()
+                    Toast.makeText(
+                        context,
+                        if (removed) {
+                            context.getString(R.string.action_done)
+                        } else {
+                            context.getString(
+                                R.string.linux_profile_stage_failed,
+                                context.getString(R.string.linux_dsh_tools),
+                            )
+                        },
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                } finally {
+                    // 异常也要解锁，否则按钮会一直灰着。
+                    dshBusy = false
                 }
-            },
-        )
-    }
+            }
+        },
+    )
 
     // 卸载 Opencode 会删掉程序与会话数据，属于不可撤销操作，先让用户确认。
-    GlassDialog(
+    EtaConfirmDialog(
         show = openCodeUninstallConfirm,
-        backdrop = currentGlassOverlayBackdrop(),
         title = stringResource(R.string.open_code_uninstall_confirm_title),
-        summary = stringResource(R.string.open_code_uninstall_confirm_message),
-        onDismissRequest = { openCodeUninstallConfirm = false },
-    ) {
-        DialogActions(
-            confirmText = stringResource(R.string.open_code_uninstall),
-            destructive = true,
-            onCancel = { openCodeUninstallConfirm = false },
-            onConfirm = {
-                openCodeUninstallConfirm = false
-                openCodeBusy = true
-                coroutineScope.launch {
-                    try {
-                        val removed = openCodeManager.uninstall()
-                        if (removed) SettingsDataStore.setOpenCodeFirstRunConfirmed(false)
-                        profileReady = profileReady +
-                            (InstallTarget.OPENCODE to profileInstallers.getValue(InstallTarget.OPENCODE).isReady())
-                        refreshRuntimeRemovable()
-                        Toast.makeText(
-                            context,
-                            if (removed) {
-                                context.getString(R.string.action_done)
-                            } else {
-                                context.getString(
-                                    R.string.linux_profile_stage_failed,
-                                    context.getString(R.string.linux_opencode_tools),
-                                )
-                            },
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    } finally {
-                        // 异常也要解锁，否则按钮会一直灰着。
-                        openCodeBusy = false
-                    }
+        description = stringResource(R.string.open_code_uninstall_confirm_message),
+        confirmText = stringResource(R.string.open_code_uninstall),
+        destructive = true,
+        onDismiss = { openCodeUninstallConfirm = false },
+        onConfirm = {
+            openCodeUninstallConfirm = false
+            openCodeBusy = true
+            coroutineScope.launch {
+                try {
+                    val removed = openCodeManager.uninstall()
+                    if (removed) SettingsDataStore.setOpenCodeFirstRunConfirmed(false)
+                    profileReady = profileReady +
+                        (InstallTarget.OPENCODE to profileInstallers.getValue(InstallTarget.OPENCODE).isReady())
+                    refreshRuntimeRemovable()
+                    Toast.makeText(
+                        context,
+                        if (removed) {
+                            context.getString(R.string.action_done)
+                        } else {
+                            context.getString(
+                                R.string.linux_profile_stage_failed,
+                                context.getString(R.string.linux_opencode_tools),
+                            )
+                        },
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                } finally {
+                    // 异常也要解锁，否则按钮会一直灰着。
+                    openCodeBusy = false
                 }
-            },
-        )
-    }
+            }
+        },
+    )
 }
 
 private fun Long.toReadableSize(context: Context): String = Formatter.formatShortFileSize(context, this)

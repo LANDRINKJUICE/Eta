@@ -1,23 +1,18 @@
 package io.github.mangi.eta.ui.screens.subagent
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.JoinLeft
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,10 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.subagent.SubagentProfile
@@ -45,33 +36,33 @@ import io.github.mangi.eta.data.model.enabledModel
 import io.github.mangi.eta.data.provider.BuiltinProviders
 import io.github.mangi.eta.data.repository.ProviderRepository
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
-import io.github.mangi.eta.ui.app.LocalAppearanceSettings
-import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.ListEmptyState
-import io.github.mangi.eta.ui.components.OptionalModelPickerContent
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.StatusError
-import io.github.mangi.eta.ui.components.TopBarActionButton
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaBadge
+import io.github.mangi.eta.ui.design.components.EtaBottomSheet
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
+import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDropdownItem
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaField
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaInputField
+import io.github.mangi.eta.ui.design.components.EtaModelPickerSheet
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaSwitchItem
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextArea
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.AgentModelPickerProjector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.glass.GlassBottomSheet
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.glass.GlassTextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private class CustomSubagentDraft(
     val originalName: String? = null,
@@ -305,12 +296,12 @@ internal fun SubagentSettingsScreen(
         stringResource(R.string.subagent_settings_follow_primary_current, it)
     } ?: stringResource(R.string.subagent_settings_follow_primary_hint)
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(R.string.ui_misc_route_subagents),
         onBack = onBack,
         actions = {
-            TopBarActionButton(
-                icon = MiuixIcons.Glass.Add,
+            EtaIconButton(
+                icon = Icons.Rounded.Add,
                 contentDescription = stringResource(R.string.subagent_settings_create),
                 onClick = {
                     editorError = null
@@ -319,37 +310,26 @@ internal fun SubagentSettingsScreen(
             )
         },
         overlay = {
-            val overlayBackdrop = currentGlassOverlayBackdrop()
-            GlassBottomSheet(
+            EtaModelPickerSheet(
                 show = showModelSheet,
-                backdrop = overlayBackdrop,
-                progressiveBlur = false,
                 title = stringResource(R.string.subagent_settings_model),
-                onDismissRequest = { showModelSheet = false },
-                insideMargin = DpSize(0.dp, 0.dp),
-            ) { _ ->
-                OptionalModelPickerContent(
-                    pickerState = pickerState,
-                    selectedSecondaryModelId = resolvedSecondary?.model?.id,
-                    followTitle = followPrimaryTitle,
-                    followSubtitle = followPrimarySubtitle,
-                    onSelectModel = onSelectModel,
-                )
-            }
+                pickerState = pickerState,
+                selectedModelId = resolvedSecondary?.model?.id,
+                followTitle = followPrimaryTitle,
+                followSubtitle = followPrimarySubtitle,
+                onSelectModel = onSelectModel,
+                onDismiss = { showModelSheet = false },
+            )
 
             val currentProfile = inspectedProfile ?: retainedProfile
-            GlassBottomSheet(
+            EtaBottomSheet(
                 show = inspectedProfile != null,
-                backdrop = overlayBackdrop,
-                progressiveBlur = LocalAppearanceSettings.current.progressiveBlurEnabled,
                 title = currentProfile?.name.orEmpty(),
                 onDismissRequest = { inspectedProfile = null },
-                onDismissFinished = { if (inspectedProfile == null) retainedProfile = null },
-            ) { innerPadding ->
+            ) {
                 if (currentProfile != null) {
                     SubagentProfileDetailContent(
                         profile = currentProfile,
-                        contentPadding = innerPadding,
                         onEdit = if (!currentProfile.builtin) {
                             { onStartEditProfile(currentProfile) }
                         } else {
@@ -365,131 +345,101 @@ internal fun SubagentSettingsScreen(
             }
 
             val activeDraft = editorDraft ?: retainedDraft
-            GlassDialog(
-                show = editorDraft != null,
-                backdrop = overlayBackdrop,
-                title = stringResource(
-                    if (activeDraft?.originalName != null) {
-                        R.string.subagent_settings_edit
-                    } else {
-                        R.string.subagent_settings_create
-                    },
-                ),
-                onDismissRequest = { editorDraft = null },
-                onDismissFinished = { if (editorDraft == null) retainedDraft = null },
-            ) {
-                if (activeDraft != null) {
-                    Column(modifier = Modifier.fillMaxWidth().heightIn(max = 540.dp)) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = false)
-                                .verticalScroll(rememberScrollState()),
-                        ) {
-                            GlassTextField(
-                                state = activeDraft.name,
-                                lineLimits = TextFieldLineLimits.SingleLine,
-                                label = stringResource(R.string.subagent_settings_field_name),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            GlassTextField(
-                                state = activeDraft.description,
-                                lineLimits = TextFieldLineLimits.SingleLine,
-                                label = stringResource(R.string.subagent_settings_field_description),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            GlassTextField(
-                                state = activeDraft.whenToUse,
-                                lineLimits = TextFieldLineLimits.SingleLine,
-                                label = stringResource(R.string.subagent_settings_field_when_to_use),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            GlassTextField(
-                                state = activeDraft.toolsText,
-                                lineLimits = TextFieldLineLimits.SingleLine,
-                                label = stringResource(R.string.subagent_settings_field_tools),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            GlassTextField(
-                                state = activeDraft.prompt,
-                                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 4, maxHeightInLines = 8),
-                                label = stringResource(R.string.subagent_settings_field_prompt),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            editorError?.let { err ->
-                                Text(
-                                    text = err,
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = StatusError,
-                                )
-                            }
+            if (editorDraft != null && activeDraft != null) {
+                EtaDialog(onDismissRequest = { editorDraft = null }) {
+                    EtaText(
+                        text = stringResource(
+                            if (activeDraft.originalName != null) {
+                                R.string.subagent_settings_edit
+                            } else {
+                                R.string.subagent_settings_create
+                            },
+                        ),
+                        style = Eta.typography.subtitle1,
+                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = EtaDimens.selectMaxHeight)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = EtaSpacing.l),
+                        verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
+                    ) {
+                        val nameLabel = stringResource(R.string.subagent_settings_field_name)
+                        val descriptionLabel = stringResource(R.string.subagent_settings_field_description)
+                        val whenToUseLabel = stringResource(R.string.subagent_settings_field_when_to_use)
+                        val toolsLabel = stringResource(R.string.subagent_settings_field_tools)
+                        val promptLabel = stringResource(R.string.subagent_settings_field_prompt)
+                        EtaField(label = nameLabel) {
+                            EtaInputField(state = activeDraft.name, label = nameLabel)
                         }
-                        Spacer(modifier = Modifier.height(16.dp))
-                        DialogActions(
-                            confirmText = stringResource(R.string.action_save),
-                            onCancel = { editorDraft = null },
-                            onConfirm = { editorDraft?.let(onSaveDraft) },
-                        )
+                        EtaField(label = descriptionLabel) {
+                            EtaInputField(state = activeDraft.description, label = descriptionLabel)
+                        }
+                        EtaField(label = whenToUseLabel) {
+                            EtaInputField(state = activeDraft.whenToUse, label = whenToUseLabel)
+                        }
+                        EtaField(label = toolsLabel) {
+                            EtaInputField(state = activeDraft.toolsText, label = toolsLabel)
+                        }
+                        EtaField(label = promptLabel) {
+                            EtaTextArea(state = activeDraft.prompt, label = "")
+                        }
+                        editorError?.let { err ->
+                            EtaText(
+                                text = err,
+                                style = Eta.typography.caption1,
+                                color = Eta.colors.destructive,
+                            )
+                        }
                     }
+                    DialogFooter(
+                        confirmText = stringResource(R.string.action_save),
+                        onCancel = { editorDraft = null },
+                        onConfirm = { editorDraft?.let(onSaveDraft) },
+                    )
                 }
             }
 
             val pendingDelete = deleteTargetProfile ?: retainedDeleteTarget
-            GlassDialog(
+            EtaConfirmDialog(
                 show = deleteTargetProfile != null,
-                backdrop = overlayBackdrop,
                 title = stringResource(R.string.subagent_settings_delete_title),
-                onDismissRequest = { deleteTargetProfile = null },
-                onDismissFinished = { if (deleteTargetProfile == null) retainedDeleteTarget = null },
-            ) {
-                if (pendingDelete != null) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = stringResource(
-                                R.string.subagent_settings_delete_confirm,
-                                pendingDelete.name,
-                            ),
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                        Spacer(modifier = Modifier.height(20.dp))
-                        DialogActions(
-                            confirmText = stringResource(R.string.action_delete),
-                            destructive = true,
-                            onCancel = { deleteTargetProfile = null },
-                            onConfirm = { deleteTargetProfile?.let(onConfirmDeleteProfile) },
-                        )
-                    }
-                }
-            }
+                description = pendingDelete?.let {
+                    stringResource(R.string.subagent_settings_delete_confirm, it.name)
+                },
+                confirmText = stringResource(R.string.action_delete),
+                destructive = true,
+                onConfirm = { deleteTargetProfile?.let(onConfirmDeleteProfile) },
+                onDismiss = { deleteTargetProfile = null },
+            )
         },
     ) {
         item(key = "config_group") {
-            SmallTitle(stringResource(R.string.subagent_settings_group_general))
-            Card(
+            EtaSectionHeader(text = stringResource(R.string.subagent_settings_group_general))
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.m)
+                    .padding(bottom = EtaSpacing.m),
             ) {
-                SwitchPreference(
+                EtaSwitchItem(
                     title = stringResource(R.string.subagent_settings_enable),
                     checked = subagentEnabled,
                     enabled = agentPrefs != null,
                     onCheckedChange = onToggleSubagent,
                 )
-                ArrowPreference(
+                EtaNavItem(
                     title = stringResource(R.string.subagent_settings_model),
                     summary = secondarySummary,
                     enabled = subagentEnabled,
                     onClick = { showModelSheet = true },
                 )
                 if (effortOptions.size > 1) {
-                    GlassDropdownPreference(
+                    EtaDropdownItem(
                         title = stringResource(R.string.subagent_settings_reasoning),
                         items = effortLabels,
                         selectedIndex = selectedEffortIndex,
-                        backdrop = currentGlassOverlayBackdrop(),
                         enabled = subagentEnabled,
                         onSelectedIndexChange = onEffortChange,
                     )
@@ -498,14 +448,14 @@ internal fun SubagentSettingsScreen(
         }
 
         item(key = "builtin_group") {
-            SmallTitle(stringResource(R.string.subagent_settings_group_builtin))
-            Card(
+            EtaSectionHeader(text = stringResource(R.string.subagent_settings_group_builtin))
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.m)
+                    .padding(bottom = EtaSpacing.m),
             ) {
                 SubagentProfile.BUILTIN_PROFILES.forEach { profile ->
-                    ArrowPreference(
+                    EtaNavItem(
                         title = profile.name,
                         summary = profile.summaryRes?.let { stringResource(it) } ?: profile.summary,
                         onClick = { inspectedProfile = profile },
@@ -515,19 +465,19 @@ internal fun SubagentSettingsScreen(
         }
 
         item(key = "custom_group") {
-            SmallTitle(stringResource(R.string.subagent_settings_group_custom))
-            Card(
+            EtaSectionHeader(text = stringResource(R.string.subagent_settings_group_custom))
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.m)
+                    .padding(bottom = EtaSpacing.m),
             ) {
                 if (customProfiles.isEmpty()) {
-                    ListEmptyState(
+                    EtaEmptyState(
                         title = stringResource(R.string.subagent_settings_empty_title),
-                        summary = stringResource(R.string.subagent_settings_empty_summary),
+                        description = stringResource(R.string.subagent_settings_empty_summary),
                         icon = Icons.Rounded.JoinLeft,
                         action = {
-                            TextButton(
+                            EtaTextButton(
                                 text = stringResource(R.string.subagent_settings_create),
                                 onClick = {
                                     editorError = null
@@ -538,7 +488,7 @@ internal fun SubagentSettingsScreen(
                     )
                 } else {
                     customProfiles.forEach { profile ->
-                        ArrowPreference(
+                        EtaNavItem(
                             title = profile.name,
                             summary = profile.summaryRes?.let { stringResource(it) } ?: profile.summary,
                             onClick = { inspectedProfile = profile },
@@ -550,11 +500,36 @@ internal fun SubagentSettingsScreen(
     }
 }
 
+@Composable
+private fun DialogFooter(
+    confirmText: String,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+    ) {
+        EtaButton(
+            text = stringResource(R.string.action_cancel),
+            onClick = onCancel,
+            variant = EtaButtonVariant.Secondary,
+            modifier = Modifier.weight(1f),
+        )
+        EtaButton(
+            text = confirmText,
+            onClick = onConfirm,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SubagentProfileDetailContent(
     profile: SubagentProfile,
-    contentPadding: PaddingValues,
     onEdit: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
 ) {
@@ -562,70 +537,51 @@ private fun SubagentProfileDetailContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(contentPadding)
-            .navigationBarsPadding()
-            .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(horizontal = EtaSpacing.l)
+            .padding(bottom = EtaSpacing.xxl),
+        verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
     ) {
-        Text(
+        EtaText(
             text = profile.summaryRes?.let { stringResource(it) } ?: profile.summary,
-            style = MiuixTheme.textStyles.body1,
-            fontWeight = FontWeight.Medium,
-            color = MiuixTheme.colorScheme.onSurface,
+            style = Eta.typography.body1Strong,
         )
-        Text(
+        EtaText(
             text = if (profile.builtin) profile.whenToUse else profile.roleInstruction,
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = Eta.typography.body1,
+            color = Eta.colors.mutedForeground,
         )
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
+        Column(verticalArrangement = Arrangement.spacedBy(EtaSpacing.s)) {
+            EtaText(
                 text = stringResource(R.string.subagent_settings_tools_label),
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = Eta.typography.caption1,
+                color = Eta.colors.mutedForeground,
             )
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
             ) {
                 profile.toolHighlights.forEach { toolName ->
-                    Box(
-                        modifier = Modifier
-                            .squircleSurface(
-                                color = MiuixTheme.colorScheme.surfaceContainer,
-                                cornerRadius = 8.dp,
-                            )
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    ) {
-                        Text(
-                            text = toolName,
-                            style = MiuixTheme.textStyles.footnote2.copy(fontFamily = FontFamily.Monospace),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
+                    EtaBadge(text = toolName)
                 }
             }
         }
         if (onEdit != null || onDelete != null) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = EtaSpacing.s),
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m),
             ) {
                 if (onDelete != null) {
-                    TextButton(
+                    EtaTextButton(
                         text = stringResource(R.string.action_delete),
                         onClick = onDelete,
-                        colors = ButtonDefaults.textButtonColors(
-                            textColor = StatusError,
-                        ),
+                        destructive = true,
                         modifier = Modifier.weight(1f),
                     )
                 }
                 if (onEdit != null) {
-                    TextButton(
+                    EtaTextButton(
                         text = stringResource(R.string.action_edit),
                         onClick = onEdit,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
                         modifier = Modifier.weight(1f),
                     )
                 }

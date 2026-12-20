@@ -38,7 +38,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.terminal.TerminalKey
 import io.github.mangi.eta.agent.terminal.TerminalModifiers
@@ -46,9 +45,11 @@ import io.github.mangi.eta.ui.state.ConsoleStore
 import io.github.mangi.eta.ui.state.ConsoleUiState
 import io.github.mangi.eta.ui.state.UserTerminalStore
 import io.github.mangi.eta.ui.components.EtaMonospace
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 终端入口：PTY 可用时默认进入交互式控制台，块式终端作为“跑一条命令看结果”的简洁模式。 */
 @Composable
@@ -69,7 +70,7 @@ internal fun TerminalEntryScreen(
         consoleState.ptySupported == null -> Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MiuixTheme.colorScheme.surface),
+                .background(Eta.colors.background),
         )
         consoleMode && consoleState.ptySupported == true -> ConsoleScreen(
             store = consoleStore,
@@ -128,8 +129,8 @@ internal fun ConsoleScreen(
         }
     }
     LaunchedEffect(keyboard) { keyboard.show() }
-    val themeForeground = MiuixTheme.colorScheme.onSurface
-    val themeBackground = MiuixTheme.colorScheme.surface
+    val themeForeground = Eta.colors.foreground
+    val themeBackground = Eta.colors.background
     LaunchedEffect(themeForeground, themeBackground) {
         store.setThemeColors(themeForeground.toArgb().toLong() and 0xFFFFFFFFL, themeBackground.toArgb().toLong() and 0xFFFFFFFFL)
     }
@@ -137,7 +138,7 @@ internal fun ConsoleScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MiuixTheme.colorScheme.surface)
+            .background(Eta.colors.background)
             .imePadding()
             .navigationBarsPadding(),
     ) {
@@ -169,8 +170,8 @@ internal fun ConsoleScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(0.5.dp)
-                .background(MiuixTheme.colorScheme.dividerLine),
+                .height(EtaDimens.border / 2)
+                .background(Eta.colors.borderSubtle),
         )
         ConsoleKeyBar(
             modifierKeys = modifierKeys,
@@ -217,7 +218,7 @@ internal fun ConsoleScreen(
     )
 }
 
-private val GRID_HORIZONTAL_PADDING = 8.dp
+private val GRID_HORIZONTAL_PADDING = EtaSpacing.s
 
 /** 软键盘动画期间网格高度逐帧变化；停稳后再同步尺寸，避免程序被连续的 SIGWINCH 反复重绘。 */
 private const val RESIZE_SETTLE_MS = 120L
@@ -233,15 +234,15 @@ private fun ConsoleGrid(
 ) {
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    val cellStyle = MiuixTheme.textStyles.footnote1.copy(fontFamily = EtaMonospace)
+    val cellStyle = Eta.typography.body1.copy(fontFamily = EtaMonospace)
     val glyphs = remember(textMeasurer, cellStyle) { ConsoleGlyphCache(textMeasurer, cellStyle) }
     val metrics = remember(glyphs) { glyphs.metrics() }
-    val colors = MiuixTheme.colorScheme
-    val palette = remember(colors.onSurface, colors.surface, colors.primary) {
+    val colors = Eta.colors
+    val palette = remember(colors.foreground, colors.background, colors.brandForeground) {
         ConsolePalette(
-            foreground = colors.onSurface,
-            background = colors.surface,
-            composing = colors.primary,
+            foreground = colors.foreground,
+            background = colors.background,
+            composing = colors.brandForeground,
         )
     }
     val currentOnGridSize by rememberUpdatedState(onGridSize)
@@ -302,7 +303,7 @@ private fun ConsoleGrid(
                 onAction = onReconnect,
                 secondaryActionText = state.failMessage?.let { stringResource(R.string.terminal_open_environment) },
                 onSecondaryAction = onOpenEnvironment,
-                modifier = Modifier.background(colors.surface),
+                modifier = Modifier.background(Eta.colors.background),
             )
         }
     }

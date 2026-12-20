@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.screens.terminal
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,22 +17,20 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
 import io.github.mangi.eta.ui.state.displayName
 import io.github.mangi.eta.ui.components.EtaMonospace
 import io.github.mangi.eta.ui.components.StatusSuccess
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.squircle.squircleBackground
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaText
 
 @Immutable
 internal data class SessionDialogRow(
@@ -53,24 +52,24 @@ internal fun SessionListDialog(
     onClose: (String) -> Unit,
     onNew: () -> Unit,
 ) {
-    GlassDialog(
-        show = show,
-        backdrop = currentGlassOverlayBackdrop(),
-        title = stringResource(R.string.terminal_sessions),
-        onDismissRequest = onDismiss,
-    ) {
+    if (!show) return
+    EtaDialog(onDismissRequest = onDismiss) {
+        EtaText(
+            text = stringResource(R.string.terminal_sessions),
+            style = Eta.typography.subtitle2,
+            modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+        )
         if (rows.isEmpty()) {
-            Text(
+            EtaText(
                 text = stringResource(R.string.terminal_session_empty),
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                textAlign = TextAlign.Center,
+                style = Eta.typography.caption1.copy(textAlign = TextAlign.Center),
+                color = Eta.colors.mutedForeground,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 24.dp),
+                    .padding(vertical = EtaSpacing.xxl),
             )
         } else {
-            LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+            LazyColumn(modifier = Modifier.heightIn(max = EtaDimens.selectMaxHeight)) {
                 items(items = rows, key = { it.id }) { row ->
                     SessionRow(
                         row = row,
@@ -81,18 +80,13 @@ internal fun SessionListDialog(
                 }
             }
         }
-        GlassDialogButton(
+        EtaButton(
+            text = stringResource(R.string.terminal_new_session),
             onClick = { onNew(); onDismiss() },
-            role = GlassDialogButtonRole.Primary,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 16.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.terminal_new_session),
-                style = MiuixTheme.textStyles.button,
-            )
-        }
+                .padding(top = EtaSpacing.l),
+        )
     }
 }
 
@@ -103,70 +97,72 @@ private fun SessionRow(
     onRestart: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val colors = MiuixTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp)
-            .squircleBackground(
-                if (row.active) colors.tertiaryContainer else colors.surfaceContainer,
-                14.dp,
-            )
-            .clickable(onClick = onSelect)
-            .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    EtaCard(
+        modifier = Modifier.padding(vertical = EtaSpacing.xxs + EtaDimens.border),
     ) {
-        StatusDot(
-            color = when {
-                !row.alive -> colors.error
-                row.running -> StatusSuccess
-                else -> colors.onSurfaceVariantSummary.copy(alpha = 0.5f)
-            },
-        )
-        Column(
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .padding(start = 12.dp),
+                .background(if (row.active) Eta.colors.primarySubtle else Eta.colors.card)
+                .clickable(onClick = onSelect)
+                .padding(
+                    start = EtaSpacing.m + EtaSpacing.xxs,
+                    end = EtaSpacing.xs,
+                    top = EtaSpacing.s + EtaSpacing.xxs,
+                    bottom = EtaSpacing.s + EtaSpacing.xxs,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = row.environment.displayName,
-                    style = MiuixTheme.textStyles.body2,
-                    fontWeight = FontWeight.Medium,
-                    color = if (row.active) colors.onTertiaryContainer else colors.onSurface,
-                )
-                Text(
-                    text = if (row.active) {
-                        stringResource(R.string.terminal_session_current) + " · " + sessionStateLabel(row)
-                    } else {
-                        sessionStateLabel(row)
-                    },
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = colors.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
+            StatusDot(
+                color = when {
+                    !row.alive -> Eta.colors.destructive
+                    row.running -> StatusSuccess
+                    else -> Eta.colors.mutedForeground.copy(alpha = 0.5f)
+                },
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = EtaSpacing.m),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    EtaText(
+                        text = row.environment.displayName,
+                        style = Eta.typography.body1Strong,
+                        color = if (row.active) Eta.colors.primarySubtleForeground else Eta.colors.foreground,
+                    )
+                    EtaText(
+                        text = if (row.active) {
+                            stringResource(R.string.terminal_session_current) + " · " + sessionStateLabel(row)
+                        } else {
+                            sessionStateLabel(row)
+                        },
+                        style = Eta.typography.caption1,
+                        color = Eta.colors.mutedForeground,
+                        modifier = Modifier.padding(start = EtaSpacing.s),
+                    )
+                }
+                if (row.subtitle.isNotEmpty()) {
+                    EtaText(
+                        text = row.subtitle,
+                        style = Eta.typography.caption1.copy(fontFamily = EtaMonospace),
+                        color = Eta.colors.mutedForeground,
+                        maxLines = 1,
+                        overflow = TextOverflow.StartEllipsis,
+                        modifier = Modifier.padding(top = EtaSpacing.xxs),
+                    )
+                }
             }
-            if (row.subtitle.isNotEmpty()) {
-                Text(
-                    text = row.subtitle,
-                    style = MiuixTheme.textStyles.footnote2.copy(fontFamily = EtaMonospace),
-                    color = colors.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    overflow = TextOverflow.StartEllipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
+            RowIconAction(
+                icon = Icons.Rounded.RestartAlt,
+                contentDescription = stringResource(R.string.terminal_restart_session),
+                onClick = onRestart,
+            )
+            RowIconAction(
+                icon = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.terminal_close_session),
+                onClick = onClose,
+            )
         }
-        RowIconAction(
-            icon = Icons.Rounded.RestartAlt,
-            contentDescription = stringResource(R.string.terminal_restart_session),
-            onClick = onRestart,
-        )
-        RowIconAction(
-            icon = Icons.Rounded.Close,
-            contentDescription = stringResource(R.string.terminal_close_session),
-            onClick = onClose,
-        )
     }
 }
 

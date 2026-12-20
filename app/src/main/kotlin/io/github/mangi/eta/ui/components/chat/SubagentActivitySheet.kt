@@ -1,4 +1,11 @@
 package io.github.mangi.eta.ui.components.chat
+import androidx.compose.material.icons.rounded.ChevronRight
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaBottomSheet
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -36,24 +43,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.subagent.SubagentActivitySnapshot
 import io.github.mangi.eta.agent.subagent.SubagentStepSnapshot
-import io.github.mangi.eta.ui.app.LocalAppearanceSettings
 import io.github.mangi.eta.ui.model.ToolActivityMessageUi
 import io.github.mangi.eta.ui.model.ToolActivityStatusUi
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassBottomSheet
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import io.github.mangi.eta.ui.components.StatusError
-import io.github.mangi.eta.ui.components.StatusSuccess
-import io.github.mangi.eta.ui.components.color
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
 import io.github.mangi.eta.ui.components.iconForTool
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -110,75 +105,73 @@ internal fun SubagentActivityRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = WorkRowHeight)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(EtaSpacing.xxs * 5))
                 .clickable { showInspector = true }
-                .padding(vertical = 6.dp),
+                .padding(vertical = EtaSpacing.xxs * 3),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SubagentTypeBadge(type = typeLabel, active = running)
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(EtaSpacing.xxs * 3))
                     ShimmerText(
                         text = taskTitle,
                         active = running,
-                        style = MiuixTheme.textStyles.body2,
+                        style = Eta.typography.body2,
                         color = if (running) {
-                            MiuixTheme.colorScheme.onSurface
+                            Eta.colors.foreground
                         } else {
-                            MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            Eta.colors.mutedForeground
                         },
                         modifier = Modifier.weight(1f, fill = false),
                     )
                 }
                 if (subtitle.isNotBlank()) {
-                    Text(
+                    EtaText(
                         text = subtitle,
-                        style = MiuixTheme.textStyles.footnote2,
+                        style = Eta.typography.caption2,
                         color = if (failed && !running) {
-                            StatusError
+                            Eta.colors.destructive
                         } else {
-                            MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f)
+                            Eta.colors.mutedForeground.copy(alpha = 0.75f)
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
+                        modifier = Modifier.padding(top = EtaSpacing.xxs * 1),
                     )
                 }
             }
             if (elapsedSeconds != null && elapsedSeconds >= 3) {
-                Text(
+                EtaText(
                     text = stringResource(R.string.tool_elapsed_seconds, elapsedSeconds),
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
-                    modifier = Modifier.padding(start = 8.dp),
+                    style = Eta.typography.caption2,
+                    color = Eta.colors.mutedForeground.copy(alpha = 0.75f),
+                    modifier = Modifier.padding(start = EtaSpacing.xxs * 4),
                 )
             }
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
+            EtaIcon(
+                icon = Icons.Rounded.ChevronRight,
                 contentDescription = stringResource(R.string.subagent_view_details),
                 modifier = Modifier
-                    .padding(start = 6.dp, end = 8.dp)
-                    .size(14.dp),
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.6f),
+                    .padding(start = EtaSpacing.xxs * 3, end = EtaSpacing.xxs * 4)
+                    .size(EtaSpacing.xxs * 7),
+                tint = Eta.colors.mutedForeground.copy(alpha = 0.6f),
             )
         }
     }
 
-    GlassBottomSheet(
+    EtaBottomSheet(
         show = showInspector,
-        backdrop = currentGlassOverlayBackdrop(),
-        progressiveBlur = LocalAppearanceSettings.current.progressiveBlurEnabled,
         title = taskTitle,
         onDismissRequest = { showInspector = false },
-    ) { innerPadding ->
+    ) {
         SubagentInspectorContent(
             messageId = message.id,
             snapshot = snapshot,
             running = running,
             cancelled = cancelled,
             failed = failed,
-            contentPadding = innerPadding,
+            contentPadding = PaddingValues(),
         )
     }
 }
@@ -190,26 +183,25 @@ private fun SubagentTypeBadge(
     modifier: Modifier = Modifier,
 ) {
     val containerColor = if (active) {
-        MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+        Eta.colors.brandForeground.copy(alpha = 0.12f)
     } else {
-        MiuixTheme.colorScheme.surfaceContainer
+        Eta.colors.muted
     }
     val contentColor = if (active) {
-        MiuixTheme.colorScheme.primary
+        Eta.colors.brandForeground
     } else {
-        MiuixTheme.colorScheme.onSurfaceVariantSummary
+        Eta.colors.mutedForeground
     }
     Box(
         modifier = modifier
-            .squircleSurface(color = containerColor, cornerRadius = 6.dp)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .clip(EtaShapes.large).background(color = containerColor)
+            .padding(horizontal = EtaSpacing.xxs * 3, vertical = EtaSpacing.xxs * 1),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
+        EtaText(
             text = type,
-            style = MiuixTheme.textStyles.footnote2.copy(
+            style = Eta.typography.caption2.copy(
                 fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Medium,
             ),
             color = contentColor,
             maxLines = 1,
@@ -239,42 +231,42 @@ private fun SubagentInspectorContent(
             .verticalScroll(rememberScrollState())
             .padding(contentPadding)
             .navigationBarsPadding()
-            .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(bottom = EtaSpacing.xxs * 12),
+        verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 8),
     ) {
         // 顶部状态与元信息横条：留白克制，只展示关键身份与实时状态
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 4),
         ) {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
+                    .size(EtaSpacing.xxs * 7 / 2)
                     .graphicsLayer { alpha = pulse?.value ?: 1f }
                     .clip(CircleShape)
                     .background(
                         when {
-                            running -> MiuixTheme.colorScheme.primary
-                            failed -> StatusError
-                            cancelled -> MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
-                            else -> StatusSuccess
+                            running -> Eta.colors.brandForeground
+                            failed -> Eta.colors.destructive
+                            cancelled -> Eta.colors.mutedForeground.copy(alpha = 0.55f)
+                            else -> Eta.colors.success
                         },
                     ),
             )
             SubagentTypeBadge(type = snapshot.subagentType.ifBlank { "subagent" }, active = running)
             if (snapshot.subagentId.isNotBlank()) {
-                Text(
+                EtaText(
                     text = snapshot.subagentId,
-                    style = MiuixTheme.textStyles.footnote2.copy(fontFamily = FontFamily.Monospace),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
+                    style = Eta.typography.caption2.copy(fontFamily = FontFamily.Monospace),
+                    color = Eta.colors.mutedForeground.copy(alpha = 0.75f),
                 )
             }
             if (snapshot.model.isNotBlank()) {
-                Text(
+                EtaText(
                     text = "· ${snapshot.model}",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
+                    style = Eta.typography.caption2,
+                    color = Eta.colors.mutedForeground.copy(alpha = 0.75f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -287,24 +279,21 @@ private fun SubagentInspectorContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .squircleSurface(
-                        color = MiuixTheme.colorScheme.surfaceContainer,
-                        cornerRadius = 12.dp,
-                    )
+                    .clip(EtaShapes.large).background(color = Eta.colors.muted)
                     .clickable { promptExpanded = !promptExpanded }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(horizontal = EtaSpacing.xxs * 7, vertical = EtaSpacing.xxs * 6),
+                verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 2),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
+                    EtaText(
                         text = stringResource(
                             if (snapshot.resumed) R.string.subagent_prompt_resumed_label else R.string.subagent_prompt_label,
                         ),
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
+                        style = Eta.typography.caption2,
+                        color = Eta.colors.mutedForeground.copy(alpha = 0.7f),
                         modifier = Modifier.weight(1f),
                     )
                     ExpandChevron(
@@ -312,10 +301,10 @@ private fun SubagentInspectorContent(
                         contentDescription = null,
                     )
                 }
-                Text(
+                EtaText(
                     text = snapshot.prompt,
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = Eta.typography.body2,
+                    color = Eta.colors.mutedForeground,
                     maxLines = if (promptExpanded) Int.MAX_VALUE else 3,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -326,11 +315,11 @@ private fun SubagentInspectorContent(
         if (snapshot.steps.isNotEmpty() || snapshot.omittedSteps > 0 || running) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (snapshot.omittedSteps > 0) {
-                    Text(
+                    EtaText(
                         text = stringResource(R.string.subagent_omitted_steps, snapshot.omittedSteps),
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.65f),
-                        modifier = Modifier.padding(bottom = 8.dp),
+                        style = Eta.typography.caption2,
+                        color = Eta.colors.mutedForeground.copy(alpha = 0.65f),
+                        modifier = Modifier.padding(bottom = EtaSpacing.xxs * 4),
                     )
                 }
                 snapshot.steps.forEachIndexed { index, step ->
@@ -365,14 +354,14 @@ private fun SubagentInspectorContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = WorkRowHeight)
-                                .padding(vertical = 6.dp),
+                                .padding(vertical = EtaSpacing.xxs * 3),
                             contentAlignment = Alignment.CenterStart,
                         ) {
                             ShimmerText(
                                 text = snapshot.currentAction.ifBlank { stringResource(R.string.subagent_status_running) },
                                 active = true,
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.onSurface,
+                                style = Eta.typography.body2,
+                                color = Eta.colors.foreground,
                             )
                         }
                     }
@@ -384,56 +373,47 @@ private fun SubagentInspectorContent(
         if (failed) {
             val error = snapshot.error?.takeIf { it.isNotBlank() }
                 ?: stringResource(R.string.subagent_status_incomplete)
-            Text(
+            EtaText(
                 text = error,
-                style = MiuixTheme.textStyles.footnote1,
-                color = StatusError,
+                style = Eta.typography.caption1,
+                color = Eta.colors.destructive,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .squircleSurface(
-                        color = StatusError.copy(alpha = 0.08f),
-                        cornerRadius = 12.dp,
-                    )
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .clip(EtaShapes.large).background(color = Eta.colors.destructive.copy(alpha = 0.08f))
+                    .padding(horizontal = EtaSpacing.xxs * 7, vertical = EtaSpacing.xxs * 5),
             )
         } else if (cancelled) {
-            Text(
+            EtaText(
                 text = snapshot.error?.takeIf { it.isNotBlank() }
                     ?: stringResource(R.string.subagent_status_stopped),
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = Eta.typography.caption1,
+                color = Eta.colors.mutedForeground,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .squircleSurface(
-                        color = MiuixTheme.colorScheme.surfaceContainer,
-                        cornerRadius = 12.dp,
-                    )
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .clip(EtaShapes.large).background(color = Eta.colors.muted)
+                    .padding(horizontal = EtaSpacing.xxs * 7, vertical = EtaSpacing.xxs * 5),
             )
         }
 
         // 实时或最终汇报（Output）
         if (snapshot.output.isNotBlank()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
+            Column(verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 3)) {
+                EtaText(
                     text = stringResource(
                         if (running) R.string.subagent_output_streaming_label else R.string.subagent_output_summary_label,
                     ),
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
+                    style = Eta.typography.caption2,
+                    color = Eta.colors.mutedForeground.copy(alpha = 0.7f),
                 )
                 SelectionContainer {
-                    Text(
+                    EtaText(
                         text = snapshot.output,
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurface,
+                        style = Eta.typography.body2,
+                        color = Eta.colors.foreground,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .squircleSurface(
-                                color = MiuixTheme.colorScheme.surfaceContainer,
-                                cornerRadius = 12.dp,
-                            )
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .clip(EtaShapes.large).background(color = Eta.colors.muted)
+                            .padding(horizontal = EtaSpacing.xxs * 7, vertical = EtaSpacing.xxs * 6),
                     )
                 }
             }
@@ -456,10 +436,10 @@ private fun SubagentInspectorContent(
                 }
             }
             if (usageParts.isNotEmpty()) {
-                Text(
+                EtaText(
                     text = usageParts.joinToString(" · "),
-                    style = MiuixTheme.textStyles.footnote2.copy(fontFamily = FontFamily.Monospace),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.65f),
+                    style = Eta.typography.caption2.copy(fontFamily = FontFamily.Monospace),
+                    color = Eta.colors.mutedForeground.copy(alpha = 0.65f),
                 )
             }
         }
@@ -482,19 +462,19 @@ private fun SubagentStepRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = WorkRowHeight)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(EtaSpacing.xxs * 4))
                 .then(if (hasDetail) Modifier.clickable { expanded = !expanded } else Modifier)
-                .padding(vertical = 5.dp),
+                .padding(vertical = EtaSpacing.xxs * 5 / 2),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ShimmerText(
                 text = step.title.ifBlank { step.toolName.ifBlank { stringResource(R.string.subagent_step_fallback) } },
                 active = running,
-                style = MiuixTheme.textStyles.body2,
+                style = Eta.typography.body2,
                 color = when {
-                    running -> MiuixTheme.colorScheme.onSurface
-                    failed -> StatusError
-                    else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    running -> Eta.colors.foreground
+                    failed -> Eta.colors.destructive
+                    else -> Eta.colors.mutedForeground
                 },
                 modifier = Modifier.weight(1f),
             )
@@ -502,7 +482,7 @@ private fun SubagentStepRow(
                 ExpandChevron(
                     expanded = expanded,
                     contentDescription = null,
-                    modifier = Modifier.padding(start = 6.dp, end = 4.dp),
+                    modifier = Modifier.padding(start = EtaSpacing.xxs * 3, end = EtaSpacing.xxs * 2),
                 )
             }
         }
@@ -512,24 +492,21 @@ private fun SubagentStepRow(
             exit = CollapseUpExit,
         ) {
             SelectionContainer {
-                Text(
+                EtaText(
                     text = step.detail,
                     style = if (step.kind == SubagentStepSnapshot.KIND_TOOL) {
-                        MiuixTheme.textStyles.footnote2.copy(fontFamily = FontFamily.Monospace)
+                        Eta.typography.caption2.copy(fontFamily = FontFamily.Monospace)
                     } else {
-                        MiuixTheme.textStyles.footnote2
+                        Eta.typography.caption2
                     },
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.85f),
+                    color = Eta.colors.mutedForeground.copy(alpha = 0.85f),
                     maxLines = 16,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 6.dp)
-                        .squircleSurface(
-                            color = MiuixTheme.colorScheme.surfaceContainer,
-                            cornerRadius = 10.dp,
-                        )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(bottom = EtaSpacing.xxs * 3)
+                        .clip(EtaShapes.large).background(color = Eta.colors.muted)
+                        .padding(horizontal = EtaSpacing.xxs * 6, vertical = EtaSpacing.xxs * 4),
                 )
             }
         }

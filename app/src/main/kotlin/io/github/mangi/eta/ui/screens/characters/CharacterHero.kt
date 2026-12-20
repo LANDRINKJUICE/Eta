@@ -1,8 +1,8 @@
 package io.github.mangi.eta.ui.screens.characters
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,43 +28,42 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.roleplay.CharacterMacros
 import io.github.mangi.eta.agent.roleplay.CharacterProfile
 import io.github.mangi.eta.ui.components.CharacterAvatar
 import io.github.mangi.eta.ui.components.monogramGradient
 import io.github.mangi.eta.ui.components.rememberCharacterImage
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleClip
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaBadge
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaText
 
-private val HeroAvatarWidth = 132.dp
-private val HeroAvatarHeight = HeroAvatarWidth / CharacterPortraitAspect
+private val HeroAvatarWidth = EtaDimens.dropdownValueMaxWidth + EtaSpacing.s
+private val HeroAvatarHeight = EtaDimens.textAreaMaxHeight + EtaSpacing.xl
+private val HeroBlurRadius = EtaSpacing.xxxl + EtaSpacing.xxxl
 
 /**
  * 角色详情主视觉：头像本身放大模糊作为氛围底色并渐隐到页面背景，前景是竖版头像与名字。
@@ -83,8 +82,8 @@ internal fun CharacterHero(
 ) {
     val card = profile.card
     val description = remember(card, userName) { CharacterMacros.expand(card.description, card, userName) }
-    val colors = MiuixTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
+    val colors = Eta.colors
+    val isDark = colors.isDark
     val image = rememberCharacterImage(profile.avatarPath, HeroAvatarHeight)
     val glowColor = remember(card.name) { monogramGradient(card.name).first() }
     Box(
@@ -94,7 +93,7 @@ internal fun CharacterHero(
             .then(
                 if (image == null) {
                     Modifier.drawBehind {
-                        val centerY = 12.dp.toPx() + HeroAvatarHeight.toPx() * 0.5f
+                        val centerY = EtaSpacing.m.toPx() + HeroAvatarHeight.toPx() * 0.5f
                         val radius = minOf(size.width * 0.52f, (size.height - centerY).coerceAtLeast(1f))
                         drawRect(
                             brush = Brush.radialGradient(
@@ -107,7 +106,7 @@ internal fun CharacterHero(
                         )
                         drawRect(
                             brush = Brush.verticalGradient(
-                                0f to colors.surface,
+                                0f to colors.background,
                                 0.22f to Color.Transparent,
                             ),
                         )
@@ -126,7 +125,7 @@ internal fun CharacterHero(
                 image = image,
                 modifier = Modifier
                     .matchParentSize()
-                    .blur(56.dp)
+                    .blur(HeroBlurRadius)
                     .alpha(0.36f),
             )
             Box(
@@ -135,10 +134,10 @@ internal fun CharacterHero(
                     .background(
                         // 上下两端都融回页面底色：顶部不在顶栏下切出硬边，底部自然接到下方分组。
                         Brush.verticalGradient(
-                            0f to colors.surface,
-                            0.20f to colors.surface.copy(alpha = 0f),
-                            0.68f to colors.surface.copy(alpha = 0.25f),
-                            1f to colors.surface,
+                            0f to colors.background,
+                            0.20f to colors.background.copy(alpha = 0f),
+                            0.68f to colors.background.copy(alpha = 0.25f),
+                            1f to colors.background,
                         ),
                     ),
             )
@@ -147,7 +146,7 @@ internal fun CharacterHero(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = CharacterCardPadding)
-                .padding(top = 12.dp, bottom = 20.dp),
+                .padding(top = EtaSpacing.m, bottom = EtaSpacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box {
@@ -160,48 +159,44 @@ internal fun CharacterHero(
                     modifier = Modifier
                         .width(HeroAvatarWidth)
                         .height(HeroAvatarHeight)
-                        .squircleClip(CharacterPortraitCorner),
+                        .clip(CharacterPortraitCorner),
                 )
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .offset(x = 10.dp, y = 10.dp)
-                        .size(36.dp)
-                        .squircleSurface(colors.surface, 18.dp)
-                        .squircleBorder(0.5.dp, colors.outline.copy(alpha = 0.5f), 18.dp)
+                        .offset(x = EtaSpacing.xs, y = EtaSpacing.xs)
+                        .size(EtaDimens.iconSmallButton + EtaDimens.iconSmallButton)
+                        .background(colors.card, EtaShapes.large)
+                        .border(EtaDimens.border, colors.border.copy(alpha = 0.5f), EtaShapes.large)
                         .clickable(enabled = !busy, onClick = onChangeAvatar),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PhotoCamera,
+                    EtaIcon(
+                        icon = Icons.Rounded.PhotoCamera,
                         contentDescription = stringResource(R.string.character_action_change_avatar),
-                        modifier = Modifier.size(18.dp),
-                        tint = colors.onSurface,
+                        size = EtaDimens.iconSmallButton,
+                        tint = colors.foreground,
                     )
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(EtaSpacing.xl))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                EtaText(
                     text = card.name,
-                    style = MiuixTheme.textStyles.title2,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onSurface,
+                    style = Eta.typography.title2.copy(textAlign = TextAlign.Center),
+                    color = colors.foreground,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                IconButton(onClick = onToggleFavorite, enabled = !busy, minWidth = 36.dp, minHeight = 36.dp) {
-                    Icon(
-                        imageVector = if (card.favorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                        contentDescription = stringResource(
-                            if (card.favorite) R.string.character_action_unfavorite else R.string.character_action_favorite,
-                        ),
-                        modifier = Modifier.size(20.dp),
-                        tint = if (card.favorite) FavoriteColor else colors.onSurfaceVariantSummary,
-                    )
-                }
+                EtaIconButton(
+                    icon = if (card.favorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                    contentDescription = stringResource(
+                        if (card.favorite) R.string.character_action_unfavorite else R.string.character_action_favorite,
+                    ),
+                    onClick = onToggleFavorite,
+                    enabled = !busy,
+                )
             }
             val creatorByline = card.creator.takeIf(String::isNotBlank)?.let {
                 stringResource(R.string.character_detail_creator_byline, it)
@@ -211,56 +206,46 @@ internal fun CharacterHero(
                 card.version.takeIf(String::isNotBlank)?.let { "v$it" },
             ).joinToString(" · ")
             if (byline.isNotEmpty()) {
-                Text(
+                EtaText(
                     text = byline,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = colors.onSurfaceVariantSummary,
+                    style = Eta.typography.caption1,
+                    color = colors.mutedForeground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             if (card.tags.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(EtaSpacing.m))
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(EtaSpacing.sm, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(EtaSpacing.sm),
                     maxLines = 2,
                 ) {
                     card.tags.forEach { tag ->
-                        Text(
-                            text = tag,
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = colors.onSurfaceVariantSummary,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .squircleSurface(colors.surfaceContainerHigh, 10.dp)
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
+                        EtaBadge(text = tag)
                     }
                 }
             }
             if (description.isNotBlank()) {
-                Spacer(Modifier.height(16.dp))
-                Text(
+                Spacer(Modifier.height(EtaSpacing.l))
+                EtaText(
                     text = description,
-                    style = MiuixTheme.textStyles.body2,
-                    color = colors.onSurface.copy(alpha = 0.86f),
+                    style = Eta.typography.body1,
+                    color = colors.foreground.copy(alpha = 0.86f),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
                     modifier = Modifier
-                        .squircleClip(12.dp)
+                        .clip(EtaShapes.xlarge)
                         .clickable(onClick = onReadDescription)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
                 )
             }
-            Spacer(Modifier.height(20.dp))
-            TextButton(
+            Spacer(Modifier.height(EtaSpacing.xl))
+            EtaButton(
                 text = stringResource(R.string.character_action_start_chat),
                 enabled = !busy,
                 onClick = onStart,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
             )
         }
     }
@@ -278,71 +263,67 @@ internal fun GreetingPager(
     onSelect: (Int) -> Unit,
     onRead: (Int) -> Unit,
 ) {
-    val colors = MiuixTheme.colorScheme
+    val colors = Eta.colors
     val pagerState = rememberPagerState(initialPage = selected.coerceIn(0, greetings.lastIndex)) { greetings.size }
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect(onSelect)
     }
-    Column(modifier = Modifier.padding(bottom = 16.dp)) {
+    Column(modifier = Modifier.padding(bottom = EtaSpacing.l)) {
         HorizontalPager(
             state = pagerState,
             contentPadding = PaddingValues(horizontal = CharacterCardPadding),
-            pageSpacing = 10.dp,
+            pageSpacing = EtaSpacing.m,
         ) { page ->
             val text = greetings[page]
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(GreetingCardHeight)
-                    .squircleSurface(colors.surfaceContainer, 20.dp)
-                    .clickable(enabled = text.isNotBlank()) { onRead(page) }
-                    .padding(16.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = greetingTitle(page),
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.Medium,
-                        color = colors.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (greetings.size > 1) {
-                        val badge by animateColorAsState(
-                            if (page == pagerState.settledPage) colors.primary else Color.Transparent,
-                            label = "greeting_selected",
+            EtaCard(modifier = Modifier.fillMaxWidth().height(GreetingCardHeight)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = text.isNotBlank()) { onRead(page) }
+                        .padding(EtaSpacing.l),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        EtaText(
+                            text = greetingTitle(page),
+                            style = Eta.typography.caption1Strong,
+                            color = colors.brandForeground,
+                            modifier = Modifier.weight(1f),
                         )
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .background(badge, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (page == pagerState.settledPage) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = stringResource(R.string.character_greeting_selected),
-                                    modifier = Modifier.size(12.dp),
-                                    tint = colors.onPrimary,
-                                )
+                        if (greetings.size > 1) {
+                            val selectedPage = page == pagerState.settledPage
+                            Box(
+                                modifier = Modifier
+                                    .size(EtaDimens.iconSmallButton)
+                                    .background(if (selectedPage) colors.brandCompound else Color.Transparent, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (selectedPage) {
+                                    EtaIcon(
+                                        icon = Icons.Rounded.Check,
+                                        contentDescription = stringResource(R.string.character_greeting_selected),
+                                        size = EtaDimens.checkboxGlyph,
+                                        tint = colors.onCompound,
+                                    )
+                                }
                             }
                         }
                     }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = text.ifBlank { stringResource(R.string.character_greeting_empty) },
-                    style = MiuixTheme.textStyles.body2,
-                    color = if (text.isBlank()) colors.onSurfaceVariantSummary else colors.onSurface,
-                    maxLines = 6,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (text.isNotBlank()) {
-                    Text(
-                        text = stringResource(R.string.character_greeting_read_full),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = colors.primary,
+                    Spacer(Modifier.height(EtaSpacing.s))
+                    EtaText(
+                        text = text.ifBlank { stringResource(R.string.character_greeting_empty) },
+                        style = Eta.typography.body1,
+                        color = if (text.isBlank()) colors.mutedForeground else colors.foreground,
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (text.isNotBlank()) {
+                        EtaText(
+                            text = stringResource(R.string.character_greeting_read_full),
+                            style = Eta.typography.caption1Strong,
+                            color = colors.brandForeground,
+                        )
+                    }
                 }
             }
         }
@@ -354,21 +335,21 @@ internal fun GreetingPager(
 
 @Composable
 private fun PagerDots(count: Int, current: Int) {
-    val colors = MiuixTheme.colorScheme
+    val colors = Eta.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            .padding(top = EtaSpacing.s),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.sm, Alignment.CenterHorizontally),
     ) {
         repeat(count.coerceAtMost(MaxDots)) { index ->
             val active = index == current.coerceAtMost(MaxDots - 1)
             Box(
                 modifier = Modifier
-                    .height(6.dp)
-                    .width(if (active) 16.dp else 6.dp)
+                    .height(EtaDimens.progressTrackHeight)
+                    .width(if (active) EtaDimens.iconSmall else EtaDimens.progressTrackHeight)
                     .background(
-                        if (active) colors.primary else colors.onSurfaceVariantSummary.copy(alpha = 0.3f),
+                        if (active) colors.brandCompound else colors.mutedForeground.copy(alpha = 0.3f),
                         CircleShape,
                     ),
             )
@@ -376,5 +357,5 @@ private fun PagerDots(count: Int, current: Int) {
     }
 }
 
-private val GreetingCardHeight = 200.dp
+private val GreetingCardHeight = EtaDimens.textAreaMaxHeight + EtaSpacing.m
 private const val MaxDots = 9

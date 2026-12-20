@@ -4,30 +4,23 @@ import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
@@ -45,11 +38,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.mcp.McpServerManager
 import io.github.mangi.eta.agent.mcp.validateMcpEndpoint
@@ -59,14 +49,26 @@ import io.github.mangi.eta.data.model.McpProtocolMode
 import io.github.mangi.eta.data.model.McpServerSetting
 import io.github.mangi.eta.data.model.McpToolDefinition
 import io.github.mangi.eta.data.repository.McpServerRepository
-import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.ListEmptyState
-import io.github.mangi.eta.ui.components.PreferenceGroupItem
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.SecureTextField
-import io.github.mangi.eta.ui.components.TopBarActionButton
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
-import io.github.mangi.eta.ui.components.glassOverlayTextFieldColors
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
+import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaField
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaInputField
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaSecureTextField
+import io.github.mangi.eta.ui.design.components.EtaSwitchIndicator
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.markdown.MarkdownTone
 import io.github.mangi.eta.ui.markdown.StaticMarkdown
 import io.github.mangi.eta.ui.navigation.AppRoute
@@ -74,22 +76,6 @@ import io.github.mangi.eta.ui.screens.tools.GroupBatchTogglePill
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassTextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.icon.glass.Refresh
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun McpServersScreen(
@@ -182,73 +168,82 @@ internal fun McpServersScreen(
         }
     }
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(R.string.route_mcp_servers),
         onBack = onBack,
         actions = {
-            TopBarActionButton(
-                icon = MiuixIcons.Glass.Add,
+            EtaIconButton(
+                icon = Icons.Rounded.Add,
                 contentDescription = stringResource(R.string.mcp_add_server),
                 onClick = { showAdd = true },
             )
         },
         overlay = {
-            GlassDialog(
-                show = showAdd,
-                backdrop = currentGlassOverlayBackdrop(),
-                title = stringResource(R.string.mcp_add_server),
-                onDismissRequest = { if (!working) showAdd = false },
-            ) {
-                Column(modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
+            if (showAdd) {
+                EtaDialog(onDismissRequest = { if (!working) showAdd = false }) {
+                    EtaText(
+                        text = stringResource(R.string.mcp_add_server),
+                        style = Eta.typography.subtitle1,
+                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+                    )
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState()),
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = EtaSpacing.l),
+                        verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
                     ) {
-                        GlassTextField(
-                            state = nameState,
-                            lineLimits = TextFieldLineLimits.SingleLine,
-                            label = stringResource(R.string.mcp_server_name),
-                            enabled = !working,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        GlassTextField(
-                            state = urlState,
-                            lineLimits = TextFieldLineLimits.SingleLine,
-                            label = stringResource(R.string.mcp_server_url),
-                            enabled = !working,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        SecureTextField(
-                            state = tokenState,
-                            label = stringResource(R.string.mcp_bearer_optional),
-                            colors = glassOverlayTextFieldColors(),
-                            enabled = !working,
-                            visible = false,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        EtaField(label = stringResource(R.string.mcp_server_name)) {
+                            EtaInputField(state = nameState, label = stringResource(R.string.mcp_server_name), enabled = !working)
+                        }
+                        EtaField(label = stringResource(R.string.mcp_server_url)) {
+                            EtaInputField(
+                                state = urlState,
+                                label = stringResource(R.string.mcp_server_url),
+                                enabled = !working,
+                                keyboardType = KeyboardType.Uri,
+                            )
+                        }
+                        EtaField(label = stringResource(R.string.mcp_bearer_optional)) {
+                            EtaSecureTextField(
+                                state = tokenState,
+                                label = stringResource(R.string.mcp_bearer_optional),
+                                enabled = !working,
+                                visible = false,
+                                onVisibleChange = {},
+                            )
+                        }
                         error?.let {
-                            Text(
+                            EtaText(
                                 text = it,
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.error,
+                                style = Eta.typography.caption1,
+                                color = Eta.colors.destructive,
                             )
                         }
                     }
-                    DialogActions(
-                        modifier = Modifier.padding(top = 16.dp),
-                        confirmText = if (working) {
-                            stringResource(R.string.mcp_connecting)
-                        } else {
-                            stringResource(R.string.mcp_add_server)
-                        },
-                        confirmEnabled = !working,
-                        onCancel = { showAdd = false },
-                        onConfirm = onConfirmAdd,
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+                        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                    ) {
+                        EtaButton(
+                            text = stringResource(R.string.action_cancel),
+                            onClick = { showAdd = false },
+                            variant = EtaButtonVariant.Secondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        EtaButton(
+                            text = if (working) {
+                                stringResource(R.string.mcp_connecting)
+                            } else {
+                                stringResource(R.string.mcp_add_server)
+                            },
+                            onClick = onConfirmAdd,
+                            enabled = !working,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         },
@@ -257,11 +252,11 @@ internal fun McpServersScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(end = 20.dp),
+                    .padding(end = EtaSpacing.xl),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(modifier = Modifier.weight(1f)) {
-                    SmallTitle(stringResource(R.string.mcp_configured_servers, servers.size))
+                    EtaSectionHeader(text = stringResource(R.string.mcp_configured_servers, servers.size))
                 }
                 if (totalTools > 0) {
                     GroupBatchTogglePill(
@@ -270,18 +265,18 @@ internal fun McpServersScreen(
                     )
                 }
             }
-            Card(
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.s)
+                    .padding(bottom = EtaSpacing.m),
             ) {
                 if (servers.isEmpty()) {
-                    ListEmptyState(
+                    EtaEmptyState(
                         title = stringResource(R.string.mcp_empty_title),
-                        summary = stringResource(R.string.mcp_empty_summary),
+                        description = stringResource(R.string.mcp_empty_summary),
                         icon = Icons.Rounded.Hub,
                         action = {
-                            TextButton(
+                            EtaTextButton(
                                 text = stringResource(R.string.mcp_add_server),
                                 onClick = { showAdd = true },
                             )
@@ -294,7 +289,7 @@ internal fun McpServersScreen(
                         } else {
                             R.string.mcp_server_row_summary
                         }
-                        ArrowPreference(
+                        EtaNavItem(
                             title = server.name,
                             summary = stringResource(
                                 summaryRes,
@@ -446,83 +441,98 @@ internal fun McpServerDetailScreen(
         }
     }
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = server?.name ?: stringResource(R.string.route_mcp_server_detail),
         onBack = onBack,
         actions = {
-            TopBarActionButton(
-                icon = MiuixIcons.Glass.Refresh,
+            EtaIconButton(
+                icon = Icons.Rounded.Refresh,
                 contentDescription = stringResource(R.string.mcp_refresh_tools),
                 enabled = server != null && !working,
                 onClick = onRefresh,
             )
         },
         overlay = {
-            val overlayBackdrop = currentGlassOverlayBackdrop()
-            GlassDialog(
-                show = showToken,
-                backdrop = overlayBackdrop,
-                title = stringResource(R.string.mcp_update_token),
-                summary = stringResource(R.string.mcp_update_token_summary),
-                onDismissRequest = { showToken = false },
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    SecureTextField(
-                        state = tokenState,
-                        label = stringResource(R.string.mcp_bearer_token),
-                        colors = glassOverlayTextFieldColors(),
-                        visible = false,
-                        modifier = Modifier.fillMaxWidth(),
+            if (showToken) {
+                EtaDialog(onDismissRequest = { showToken = false }) {
+                    EtaText(
+                        text = stringResource(R.string.mcp_update_token),
+                        style = Eta.typography.subtitle1,
+                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
                     )
-                    DialogActions(
-                        confirmText = stringResource(R.string.action_save),
-                        onCancel = { showToken = false },
-                        onConfirm = saveToken,
+                    EtaText(
+                        text = stringResource(R.string.mcp_update_token_summary),
+                        style = Eta.typography.caption1,
+                        color = Eta.colors.mutedForeground,
+                        modifier = Modifier.padding(horizontal = EtaSpacing.l),
                     )
+                    EtaField(label = stringResource(R.string.mcp_bearer_token)) {
+                        EtaSecureTextField(
+                            state = tokenState,
+                            label = stringResource(R.string.mcp_bearer_token),
+                            visible = false,
+                            onVisibleChange = {},
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+                        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                    ) {
+                        EtaButton(
+                            text = stringResource(R.string.action_cancel),
+                            onClick = { showToken = false },
+                            variant = EtaButtonVariant.Secondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        EtaButton(
+                            text = stringResource(R.string.action_save),
+                            onClick = saveToken,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
-
-            GlassDialog(
+            EtaConfirmDialog(
                 show = showDelete,
-                backdrop = overlayBackdrop,
                 title = stringResource(R.string.mcp_delete_server),
-                summary = stringResource(R.string.mcp_delete_confirm, server?.name.orEmpty()),
-                onDismissRequest = { showDelete = false },
-            ) {
-                DialogActions(
-                    confirmText = stringResource(R.string.ui_delete_3755f5),
-                    destructive = true,
-                    onCancel = { showDelete = false },
-                    onConfirm = {
-                        scope.launch {
-                            withContext(Dispatchers.IO) { McpServerRepository.delete(serverId) }
-                            onBack()
-                        }
-                    },
-                )
-            }
+                description = stringResource(R.string.mcp_delete_confirm, server?.name.orEmpty()),
+                confirmText = stringResource(R.string.ui_delete_3755f5),
+                destructive = true,
+                onConfirm = {
+                    scope.launch {
+                        withContext(Dispatchers.IO) { McpServerRepository.delete(serverId) }
+                        onBack()
+                    }
+                },
+                onDismiss = { showDelete = false },
+            )
         },
     ) {
         if (server == null) {
             item(key = "missing") {
-                ListEmptyState(title = stringResource(R.string.mcp_server_missing))
+                EtaEmptyState(
+                    title = stringResource(R.string.mcp_server_missing),
+                    icon = Icons.Rounded.Hub,
+                )
             }
-            return@ScaffoldPage
+            return@EtaScaffoldPage
         }
         item(key = "server") {
-            SmallTitle(stringResource(R.string.mcp_server_settings))
-            Card(
+            EtaSectionHeader(text = stringResource(R.string.mcp_server_settings))
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.s)
+                    .padding(bottom = EtaSpacing.m),
             ) {
-                SwitchPreference(
+                EtaSwitchItem(
                     title = stringResource(R.string.mcp_enable_server),
                     summary = server.url,
                     checked = optimisticServerEnabled,
                     onCheckedChange = onToggleServerEnabled,
                 )
-                ArrowPreference(
+                EtaNavItem(
                     title = stringResource(R.string.mcp_update_token),
                     summary = stringResource(
                         if (server.authorizationType == McpAuthorizationType.BEARER) {
@@ -542,12 +552,12 @@ internal fun McpServerDetailScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(end = 20.dp),
+                    .padding(end = EtaSpacing.xl),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(modifier = Modifier.weight(1f)) {
-                    SmallTitle(
-                        stringResource(
+                    EtaSectionHeader(
+                        text = stringResource(
                             R.string.ui_misc_mcp_tools_enabled_header,
                             stringResource(R.string.mcp_tools_count, server.tools.size),
                             enabledCount,
@@ -565,14 +575,13 @@ internal fun McpServerDetailScreen(
 
         server.toolsTruncationReason?.let { reason ->
             item(key = "tools-truncated") {
-                Card(
+                EtaCard(
                     modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
+                        .padding(horizontal = EtaSpacing.s)
+                        .padding(bottom = EtaSpacing.m),
                 ) {
-                    BasicComponent(
+                    EtaInfoItem(
                         title = stringResource(R.string.mcp_tools_truncated_title, server.tools.size),
-                        titleColor = BasicComponentDefaults.titleColor(color = MiuixTheme.colorScheme.error),
                         summary = stringResource(reason.summaryRes()),
                     )
                 }
@@ -581,14 +590,14 @@ internal fun McpServerDetailScreen(
 
         if (server.tools.isEmpty()) {
             item(key = "tools-empty") {
-                Card(
+                EtaCard(
                     modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
+                        .padding(horizontal = EtaSpacing.s)
+                        .padding(bottom = EtaSpacing.m),
                 ) {
-                    ListEmptyState(
+                    EtaEmptyState(
                         title = stringResource(R.string.mcp_no_tools),
-                        summary = stringResource(R.string.mcp_refresh_tools_hint),
+                        description = stringResource(R.string.mcp_refresh_tools_hint),
                         icon = Icons.Rounded.Refresh,
                     )
                 }
@@ -597,10 +606,11 @@ internal fun McpServerDetailScreen(
             itemsIndexed(
                 items = server.tools,
                 key = { _, tool -> "mcp-tool-${tool.name}" },
-            ) { index, tool ->
-                PreferenceGroupItem(
-                    isFirst = index == 0,
-                    isLast = index == server.tools.lastIndex,
+            ) { _, tool ->
+                EtaCard(
+                    modifier = Modifier
+                        .padding(horizontal = EtaSpacing.s)
+                        .padding(bottom = EtaSpacing.xs),
                 ) {
                     McpToolSwitchRow(
                         tool = tool,
@@ -612,14 +622,13 @@ internal fun McpServerDetailScreen(
         }
 
         item(key = "delete") {
-            Card(
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(top = 4.dp, bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.s)
+                    .padding(top = EtaSpacing.xs, bottom = EtaSpacing.m),
             ) {
-                BasicComponent(
+                EtaInfoItem(
                     title = stringResource(R.string.mcp_delete_server),
-                    titleColor = BasicComponentDefaults.titleColor(color = MiuixTheme.colorScheme.error),
                     summary = stringResource(R.string.mcp_delete_server_summary),
                     onClick = { showDelete = true },
                 )
@@ -658,20 +667,17 @@ private fun McpToolSwitchRow(
     var expanded by rememberSaveable(tool.name) { mutableStateOf(false) }
     val canExpand = rawDescription.isNotBlank() && (isinherentlyMultiLine || hasVisualOverflow || expanded)
 
-    val headerInteraction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize()
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .toggleable(
                     value = checked,
-                    interactionSource = headerInteraction,
-                    indication = null,
                     enabled = true,
                     role = Role.Switch,
                     onValueChange = onCheckedChange,
@@ -679,38 +685,40 @@ private fun McpToolSwitchRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                EtaText(
                     text = displayTitle,
-                    fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                    fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onBackground,
+                    style = Eta.typography.body1Strong,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (showRawName) {
-                    Text(
+                    EtaText(
                         text = tool.name,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.78f),
+                        style = Eta.typography.caption1,
+                        color = Eta.colors.mutedForeground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            Spacer(Modifier.width(12.dp))
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-            )
+            Spacer(Modifier.width(EtaSpacing.m))
+            Box(
+                modifier = Modifier.toggleable(
+                    value = checked,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange,
+                ),
+            ) {
+                EtaSwitchIndicator(checked = checked)
+            }
         }
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(EtaSpacing.xs))
 
         if (!expanded) {
-            Text(
+            BasicText(
                 text = collapsedPreview,
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = Eta.typography.caption1.copy(color = Eta.colors.mutedForeground),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 onTextLayout = { result ->
@@ -722,10 +730,7 @@ private fun McpToolSwitchRow(
                     .fillMaxWidth()
                     .then(
                         if (canExpand) {
-                            Modifier.clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) { expanded = true }
+                            Modifier.clickable { expanded = true }
                         } else {
                             Modifier
                         },
@@ -735,10 +740,10 @@ private fun McpToolSwitchRow(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.04f))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(top = EtaSpacing.xs)
+                    .clip(EtaShapes.medium)
+                    .background(Eta.colors.muted)
+                    .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s),
             ) {
                 StaticMarkdown(
                     content = rawDescription,
@@ -748,39 +753,17 @@ private fun McpToolSwitchRow(
         }
 
         if (canExpand) {
-            Row(
-                modifier = Modifier
-                    .padding(top = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(role = Role.Button) { expanded = !expanded }
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (expanded) R.string.ui_misc_collapse_description else R.string.ui_misc_expand_description,
-                    ),
-                    style = MiuixTheme.textStyles.footnote1.copy(
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    color = MiuixTheme.colorScheme.primary,
-                )
-                Icon(
-                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    modifier = Modifier.size(15.dp),
-                    tint = MiuixTheme.colorScheme.primary,
-                )
-            }
+            EtaTextButton(
+                text = stringResource(
+                    if (expanded) R.string.ui_misc_collapse_description else R.string.ui_misc_expand_description,
+                ),
+                onClick = { expanded = !expanded },
+            )
         }
     }
 }
 
-/**
- * 将可能带大量换行、标题井号与列表前缀的 MCP 工具原始说明收敛为紧凑的折叠态预览文本。
- */
+/** 将可能带大量换行、标题井号与列表前缀的 MCP 工具原始说明收敛为紧凑的折叠态预览文本。 */
 internal fun collapseDescriptionPreview(raw: String): String =
     raw.lineSequence()
         .map { line ->

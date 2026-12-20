@@ -1,13 +1,15 @@
 package io.github.mangi.eta.ui.screens.sites
 
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -16,49 +18,52 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
-import io.github.mangi.eta.data.repository.SiteAuthHealthRepository
 import io.github.mangi.eta.agent.site.SiteArguments
 import io.github.mangi.eta.agent.site.SiteCatalog
 import io.github.mangi.eta.agent.site.SiteDefinition
 import io.github.mangi.eta.agent.site.SiteJson
-import io.github.mangi.eta.agent.site.SiteSessions
 import io.github.mangi.eta.agent.site.SiteOperation
 import io.github.mangi.eta.agent.site.SiteOverrides
-import io.github.mangi.eta.agent.site.SiteStore
-import io.github.mangi.eta.agent.site.SiteTester
 import io.github.mangi.eta.agent.site.SiteRuntimeStore
 import io.github.mangi.eta.agent.site.SiteSecrets
+import io.github.mangi.eta.agent.site.SiteSessions
+import io.github.mangi.eta.agent.site.SiteStore
+import io.github.mangi.eta.agent.site.SiteTester
+import io.github.mangi.eta.data.repository.SiteAuthHealthRepository
 import io.github.mangi.eta.data.repository.SiteSettingsRepository
-import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.ListEmptyState
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.TopBarActionButton
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaBadge
+import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
+import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaField
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaInputField
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaNoticeDialog
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaSwitchItem
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextArea
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassTextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Refresh
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 站点详情：启停、登录、能力清单、试跑、网络信息、删除（仅导入站点）。
@@ -148,13 +153,14 @@ internal fun SiteDetailScreen(
     val secretFieldStates = remember(current?.id, secretKeys) {
         secretKeys.associateWith { TextFieldState(secretValues[it].orEmpty()) }
     }
-    ScaffoldPage(
+
+    EtaScaffoldPage(
         title = current?.name ?: stringResource(R.string.route_site_detail),
         onBack = onBack,
         actions = {
             if (current != null && current.operations.isNotEmpty()) {
-                TopBarActionButton(
-                    icon = MiuixIcons.Glass.Refresh,
+                EtaIconButton(
+                    icon = Icons.Rounded.Refresh,
                     contentDescription = stringResource(R.string.sites_test),
                     enabled = testing == null,
                     onClick = {
@@ -172,25 +178,33 @@ internal fun SiteDetailScreen(
             }
         },
         overlay = {
-            val backdrop = currentGlassOverlayBackdrop()
-            // 密钥弹窗：每个需要的密钥一个输入框，保存后即生效。
-            GlassDialog(
-                show = showSecrets,
-                backdrop = backdrop,
-                title = stringResource(R.string.sites_secrets_title),
-                summary = stringResource(R.string.sites_secrets_hint),
-                onDismissRequest = { showSecrets = false },
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    secretKeys.forEach { key ->
-                        GlassTextField(
-                            state = secretFieldStates.getValue(key),
-                            lineLimits = TextFieldLineLimits.SingleLine,
-                            label = key,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+            if (showSecrets) {
+                EtaDialog(onDismissRequest = { showSecrets = false }) {
+                    EtaText(
+                        text = stringResource(R.string.sites_secrets_title),
+                        style = Eta.typography.subtitle1,
+                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+                    )
+                    EtaText(
+                        text = stringResource(R.string.sites_secrets_hint),
+                        style = Eta.typography.caption1,
+                        color = Eta.colors.mutedForeground,
+                        modifier = Modifier.padding(horizontal = EtaSpacing.l),
+                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+                        verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                    ) {
+                        secretKeys.forEach { key ->
+                            EtaField(label = key) {
+                                EtaInputField(
+                                    state = secretFieldStates.getValue(key),
+                                    label = key,
+                                )
+                            }
+                        }
                     }
-                    DialogActions(
+                    DialogFooter(
                         confirmText = stringResource(R.string.action_save),
                         onCancel = { showSecrets = false },
                         onConfirm = {
@@ -216,63 +230,60 @@ internal fun SiteDetailScreen(
                     )
                 }
             }
-            GlassDialog(
+            EtaConfirmDialog(
                 show = showDelete,
-                backdrop = backdrop,
                 title = stringResource(R.string.sites_delete),
-                summary = stringResource(R.string.sites_delete_confirm, current?.name.orEmpty()),
-                onDismissRequest = { showDelete = false },
-            ) {
-                DialogActions(
-                    confirmText = stringResource(R.string.sites_delete),
-                    destructive = true,
-                    onCancel = { showDelete = false },
-                    onConfirm = {
-                        showDelete = false
-                        scope.launch {
-                            val removed = withContext(Dispatchers.IO) {
-                                if (current?.builtin == true) {
-                                    SiteOverrides.removeBuiltin(context, siteId)
-                                } else {
-                                    SiteStore.remove(context, siteId)
-                                }
-                            }
-                            if (removed) {
-                                onBack()
+                description = stringResource(R.string.sites_delete_confirm, current?.name.orEmpty()),
+                confirmText = stringResource(R.string.sites_delete),
+                destructive = true,
+                onConfirm = {
+                    showDelete = false
+                    scope.launch {
+                        val removed = withContext(Dispatchers.IO) {
+                            if (current?.builtin == true) {
+                                SiteOverrides.removeBuiltin(context, siteId)
                             } else {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    context.getString(R.string.sites_delete_failed),
-                                    android.widget.Toast.LENGTH_SHORT,
-                                ).show()
+                                SiteStore.remove(context, siteId)
                             }
                         }
-                    },
-                )
-            }
-            // 编辑定义：内置站点也能改。接口失效时这是唯一不用等发版的自救手段。
-            GlassDialog(
-                show = showEditor,
-                backdrop = backdrop,
-                title = stringResource(R.string.sites_edit_definition),
-                summary = stringResource(R.string.sites_edit_definition_hint),
-                onDismissRequest = { if (!savingEditor) showEditor = false },
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    GlassTextField(
-                        state = editorState,
-                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 12),
-                        label = stringResource(R.string.sites_edit_definition_hint),
-                        modifier = Modifier.fillMaxWidth(),
+                        if (removed) {
+                            onBack()
+                        } else {
+                            android.widget.Toast.makeText(
+                                context,
+                                context.getString(R.string.sites_delete_failed),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                },
+                onDismiss = { showDelete = false },
+            )
+            if (showEditor) {
+                EtaDialog(onDismissRequest = { if (!savingEditor) showEditor = false }) {
+                    EtaText(
+                        text = stringResource(R.string.sites_edit_definition),
+                        style = Eta.typography.subtitle1,
+                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
                     )
+                    EtaText(
+                        text = stringResource(R.string.sites_edit_definition_hint),
+                        style = Eta.typography.caption1,
+                        color = Eta.colors.mutedForeground,
+                        modifier = Modifier.padding(horizontal = EtaSpacing.l),
+                    )
+                    EtaField(label = stringResource(R.string.sites_edit_definition_hint)) {
+                        EtaTextArea(state = editorState, label = "")
+                    }
                     editorError?.let { message ->
-                        Text(
+                        EtaText(
                             text = message,
-                            color = MiuixTheme.colorScheme.error,
-                            style = MiuixTheme.textStyles.body2,
+                            style = Eta.typography.caption1,
+                            color = Eta.colors.destructive,
+                            modifier = Modifier.padding(horizontal = EtaSpacing.l, top = EtaSpacing.s),
                         )
                     }
-                    DialogActions(
+                    DialogFooter(
                         confirmText = stringResource(R.string.action_save),
                         confirmEnabled = !savingEditor,
                         onCancel = { showEditor = false },
@@ -304,68 +315,63 @@ internal fun SiteDetailScreen(
                     )
                 }
             }
-
-            GlassDialog(
+            EtaConfirmDialog(
                 show = showRestore,
-                backdrop = backdrop,
                 title = stringResource(R.string.sites_restore),
-                summary = stringResource(R.string.sites_restore_confirm, current?.name.orEmpty()),
-                onDismissRequest = { showRestore = false },
-            ) {
-                DialogActions(
-                    confirmText = stringResource(R.string.sites_restore),
-                    destructive = true,
-                    onCancel = { showRestore = false },
-                    onConfirm = {
-                        showRestore = false
-                        scope.launch {
-                            val ok = withContext(Dispatchers.IO) {
-                                SiteStore.remove(context, siteId) &&
-                                    SiteOverrides.restoreBuiltin(context, siteId)
-                            }
-                            if (ok) {
-                                refresh()
-                            } else {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    context.getString(R.string.sites_restore_failed),
-                                    android.widget.Toast.LENGTH_SHORT,
-                                ).show()
-                            }
+                description = stringResource(R.string.sites_restore_confirm, current?.name.orEmpty()),
+                confirmText = stringResource(R.string.sites_restore),
+                destructive = true,
+                onConfirm = {
+                    showRestore = false
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            SiteStore.remove(context, siteId) &&
+                                SiteOverrides.restoreBuiltin(context, siteId)
                         }
-                    },
-                )
-            }
-
-            // 试跑参数：有必填参数的操作先在这里填，填错也当场说清楚。
+                        if (ok) {
+                            refresh()
+                        } else {
+                            android.widget.Toast.makeText(
+                                context,
+                                context.getString(R.string.sites_restore_failed),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                },
+                onDismiss = { showRestore = false },
+            )
             val target = testTarget
-            GlassDialog(
-                show = target != null,
-                backdrop = backdrop,
-                title = target?.title.orEmpty(),
-                summary = stringResource(R.string.sites_test_args_hint),
-                onDismissRequest = { testTarget = null },
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    GlassTextField(
-                        state = testArgsState,
-                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-                        label = stringResource(R.string.sites_test_args_label),
-                        modifier = Modifier.fillMaxWidth(),
+            if (target != null) {
+                EtaDialog(onDismissRequest = { testTarget = null }) {
+                    EtaText(
+                        text = target.title,
+                        style = Eta.typography.subtitle1,
+                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
                     )
+                    EtaText(
+                        text = stringResource(R.string.sites_test_args_hint),
+                        style = Eta.typography.caption1,
+                        color = Eta.colors.mutedForeground,
+                        modifier = Modifier.padding(horizontal = EtaSpacing.l),
+                    )
+                    EtaField(label = stringResource(R.string.sites_test_args_label)) {
+                        EtaTextArea(state = testArgsState, label = "")
+                    }
                     testArgsError?.let { message ->
-                        Text(
+                        EtaText(
                             text = message,
-                            color = MiuixTheme.colorScheme.error,
-                            style = MiuixTheme.textStyles.body2,
+                            style = Eta.typography.caption1,
+                            color = Eta.colors.destructive,
+                            modifier = Modifier.padding(horizontal = EtaSpacing.l, top = EtaSpacing.s),
                         )
                     }
-                    DialogActions(
+                    DialogFooter(
                         confirmText = stringResource(R.string.sites_test),
                         confirmEnabled = testing == null,
                         onCancel = { testTarget = null },
                         onConfirm = {
-                            // DialogActions 不是 inline，这里不能用 return@ 做提前退出，
+                            // DialogFooter 不是 inline，这里不能用 return@ 做提前退出，
                             // 所以把失败路径写成 if/else。
                             val operation = target
                             val parsed = runCatching { JSONObject(testArgsState.text.toString()) }
@@ -394,44 +400,40 @@ internal fun SiteDetailScreen(
                     )
                 }
             }
-
-            val result = testResult
-            GlassDialog(
-                show = result != null,
-                backdrop = backdrop,
+            EtaNoticeDialog(
+                show = testResult != null,
                 title = stringResource(
-                    if (result?.optBoolean("ok", false) == true) {
+                    if (testResult?.optBoolean("ok", false) == true) {
                         R.string.sites_test_ok
                     } else {
                         R.string.sites_test_failed
                     },
                 ),
-                summary = testSummary(result),
-                onDismissRequest = { testResult = null },
-            ) {
-                DialogActions(
-                    confirmText = stringResource(R.string.action_save),
-                    onCancel = { testResult = null },
-                    onConfirm = { testResult = null },
-                )
-            }
+                description = testSummary(testResult),
+                confirmText = stringResource(R.string.action_save),
+                onConfirm = { testResult = null },
+                onDismiss = { testResult = null },
+            )
         },
     ) {
         if (current == null) {
             item(key = "missing") {
-                ListEmptyState(title = stringResource(R.string.sites_missing))
+                EtaEmptyState(
+                    title = stringResource(R.string.sites_missing),
+                    icon = Icons.Rounded.Language,
+                )
             }
-            return@ScaffoldPage
+            return@EtaScaffoldPage
         }
 
         item(key = "overview") {
-            SmallTitle(current.domains.joinToString("、"))
-            Card(
+            EtaSectionHeader(text = current.domains.joinToString("、"))
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.m)
+                    .padding(bottom = EtaSpacing.m),
             ) {
-                SwitchPreference(
+                EtaSwitchItem(
                     title = stringResource(R.string.sites_enable),
                     summary = stringResource(R.string.sites_enable_summary),
                     checked = enabled,
@@ -449,7 +451,7 @@ internal fun SiteDetailScreen(
                 )
                 // 只有配了网页登录地址的站点才显示"登录"入口；哔咔这类纯 API 鉴权的站点没有网页登录页。
                 if (current.loginUrl.isNotBlank()) {
-                    ArrowPreference(
+                    EtaNavItem(
                         title = stringResource(R.string.sites_login),
                         summary = stringResource(
                             if (loggedIn) R.string.sites_login_state else R.string.sites_logout_state,
@@ -458,14 +460,14 @@ internal fun SiteDetailScreen(
                     )
                 }
                 loginHint?.let { hint ->
-                    BasicComponent(
+                    EtaInfoItem(
                         title = stringResource(R.string.sites_login_hint_title),
                         summary = hint,
                     )
                 }
                 // 需要密钥的站点（如哔咔）这里给入口，填了就能用。
                 if (secretKeys.isNotEmpty()) {
-                    ArrowPreference(
+                    EtaNavItem(
                         title = stringResource(R.string.sites_secrets_title),
                         summary = stringResource(R.string.sites_secrets_summary),
                         onClick = { showSecrets = true },
@@ -475,18 +477,16 @@ internal fun SiteDetailScreen(
         }
 
         item(key = "capabilities_title") {
-            SmallTitle(stringResource(R.string.sites_capabilities))
+            EtaSectionHeader(text = stringResource(R.string.sites_capabilities))
         }
         item(key = "capabilities") {
-            Card(
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.m)
+                    .padding(bottom = EtaSpacing.m),
             ) {
                 if (current.operations.isEmpty()) {
-                    // 小标题已经写了「能力」，这里再写一次就成了重复标题；空状态该说的是"怎么加"。
-                    // 内置站点与自定义站点的下一步不一样，分开说，别让人以为内置的也要自己写 JSON。
-                    BasicComponent(
+                    EtaInfoItem(
                         title = stringResource(R.string.sites_no_capabilities_title),
                         summary = stringResource(
                             if (current.builtin) R.string.sites_no_capabilities_builtin
@@ -495,37 +495,35 @@ internal fun SiteDetailScreen(
                     )
                 } else {
                     current.operations.forEach { operation ->
-                        ArrowPreference(
+                        EtaNavItem(
                             title = operation.title,
                             summary = operation.description,
+                            enabled = testing == null,
                             endActions = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                     if (operation.writes) {
-                                        Text(
+                                        EtaBadge(
                                             text = stringResource(R.string.sites_writes_badge),
-                                            style = MiuixTheme.textStyles.footnote2,
-                                            color = MiuixTheme.colorScheme.error,
-                                            modifier = Modifier.padding(end = 8.dp),
+                                            variant = EtaBadgeVariant.Destructive,
                                         )
                                     }
                                     if (testing == operation.name) {
-                                        Text(
+                                        EtaText(
                                             text = stringResource(R.string.sites_test_running),
-                                            style = MiuixTheme.textStyles.footnote1,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                            style = Eta.typography.caption1,
+                                            color = Eta.colors.mutedForeground,
                                         )
                                     } else {
-                                        Text(
+                                        EtaText(
                                             text = stringResource(R.string.sites_test),
-                                            style = MiuixTheme.textStyles.footnote1,
-                                            color = MiuixTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 4.dp),
+                                            style = Eta.typography.caption1,
+                                            color = Eta.colors.brandForeground,
                                         )
                                     }
                                 }
                             },
                             onClick = {
-                                if (testing != null) return@ArrowPreference
+                                if (testing != null) return@EtaNavItem
                                 val required = SiteArguments.required(operation)
                                 val defaults = SiteArguments.defaults(operation)
                                 if (required.isEmpty()) {
@@ -556,23 +554,23 @@ internal fun SiteDetailScreen(
         }
 
         item(key = "network_title") {
-            SmallTitle(stringResource(R.string.sites_network))
+            EtaSectionHeader(text = stringResource(R.string.sites_network))
         }
         item(key = "network") {
-            Card(
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.m)
+                    .padding(bottom = EtaSpacing.m),
             ) {
-                BasicComponent(
+                EtaInfoItem(
                     title = stringResource(R.string.sites_domains),
                     summary = current.domains.joinToString("、"),
                 )
-                BasicComponent(
+                EtaInfoItem(
                     title = stringResource(R.string.sites_referer),
                     summary = current.referer,
                 )
-                BasicComponent(
+                EtaInfoItem(
                     title = stringResource(R.string.sites_source),
                     summary = when {
                         // 内置站点被改过时要说清楚，否则用户以为还在用代码里那份。
@@ -586,12 +584,12 @@ internal fun SiteDetailScreen(
 
         // 编辑定义：内置站点也能改——接口失效时这是唯一不用等发版的自救手段。
         item(key = "edit") {
-            Card(
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.m)
+                    .padding(bottom = EtaSpacing.m),
             ) {
-                BasicComponent(
+                EtaInfoItem(
                     title = stringResource(R.string.sites_edit_definition),
                     summary = stringResource(
                         if (current.builtin) R.string.sites_edit_definition_builtin
@@ -604,7 +602,7 @@ internal fun SiteDetailScreen(
                     },
                 )
                 if (current.builtin) {
-                    BasicComponent(
+                    EtaInfoItem(
                         title = stringResource(R.string.sites_restore),
                         summary = stringResource(R.string.sites_restore_summary),
                         onClick = { showRestore = true },
@@ -614,35 +612,68 @@ internal fun SiteDetailScreen(
         }
 
         item(key = "delete") {
-            Card(
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.m)
+                    .padding(bottom = EtaSpacing.m),
             ) {
-                BasicComponent(
+                EtaInfoItem(
                     title = stringResource(R.string.sites_delete),
-                    titleColor = BasicComponentDefaults.titleColor(
-                        color = MiuixTheme.colorScheme.error,
-                    ),
-                    // 完整确认语放在弹窗里（点删除才看得到），这里再写一遍就是重复。
                     summary = stringResource(R.string.sites_delete_summary),
                     onClick = { showDelete = true },
+                    endActions = {
+                        EtaText(
+                            text = stringResource(R.string.sites_delete),
+                            style = Eta.typography.caption1.copy(textAlign = TextAlign.End),
+                            color = Eta.colors.destructive,
+                        )
+                    },
                 )
             }
         }
 
         loadError?.let { message ->
             item(key = "load_error") {
-                Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
-                    BasicComponent(
+                EtaCard(
+                    modifier = Modifier
+                        .padding(horizontal = EtaSpacing.m)
+                        .padding(bottom = EtaSpacing.m),
+                ) {
+                    EtaInfoItem(
                         title = stringResource(R.string.sites_load_failed),
-                        titleColor = BasicComponentDefaults.titleColor(color = MiuixTheme.colorScheme.error),
                         summary = message,
                     )
                 }
             }
         }
+    }
+}
 
+@Composable
+private fun DialogFooter(
+    confirmText: String,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+    confirmEnabled: Boolean = true,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+    ) {
+        EtaButton(
+            text = stringResource(R.string.action_cancel),
+            onClick = onCancel,
+            variant = EtaButtonVariant.Secondary,
+            modifier = Modifier.weight(1f),
+        )
+        EtaButton(
+            text = confirmText,
+            onClick = onConfirm,
+            enabled = confirmEnabled,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

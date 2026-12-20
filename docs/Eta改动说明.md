@@ -2722,3 +2722,13 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 新增 `EtaInputField` / `EtaSecureTextField` / `EtaBottomSheet` / `EtaDropdownItemWithSummary` /
   `EtaStatusItem` 五个组件（均有调用者）。
 - 本批提交见下一条。
+
+## 2026-12-20：第三批页面全量迁到 Eta UI（对话 / 终端 / 角色 / 杂项）
+
+- `ui/components/chat` 13 文件、`ui/components/pane` 3 文件、`ui/screens/home/AgentHomeScreen`；
+  `ui/screens/terminal` 11 文件；`ui/screens/characters` 7 文件；以及 capabilities/scheduled/browser/
+  tools/sites/imagegen/subagent/mcp/backup 共 21 个 UI 文件迁到 Eta UI，Miuix 引用清零。
+- 新增 `EtaActionTextField` / `EtaRichText`（终端键盘动作与 AnnotatedString 富文本需要）。
+- `EtaText` 增 `textAlign` 参数；修上一批 CI 的 `rememberSaveable` 导入、`setValue` 委托、
+  `EtaEmptyState`/`heightIn` 导入与 `EtaText` textAlign 调用。
+- 本批提交见下。

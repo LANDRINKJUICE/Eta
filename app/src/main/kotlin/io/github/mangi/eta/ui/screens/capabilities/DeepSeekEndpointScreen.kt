@@ -19,8 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -29,19 +27,14 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.DeepSeekWebConfig
-import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.ListEmptyState
-import io.github.mangi.eta.ui.components.FooterHint
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.StatusError
-import io.github.mangi.eta.ui.components.StatusSuccess
-import io.github.mangi.eta.ui.components.StatusWarning
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaText
 
 /**
  * DeepSeek 设置：只有地址与密钥。
@@ -89,7 +82,7 @@ internal fun DeepSeekEndpointScreen(
         onBackCompleted = { discardConfirmVisible = !discardConfirmVisible },
     )
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(R.string.capability_row_deepseek),
         onBack = {
             // 写盘飞行中按返回什么都不做：此时既不该弹"未保存"，也不该直接丢掉正在写的结果。
@@ -100,52 +93,47 @@ internal fun DeepSeekEndpointScreen(
             }
         },
         overlay = {
-            GlassDialog(
+            EtaConfirmDialog(
                 show = discardConfirmVisible,
-                backdrop = currentGlassOverlayBackdrop(),
                 title = stringResource(R.string.capability_endpoint_discard_title),
-                summary = stringResource(R.string.capability_endpoint_leave_message),
-                onDismissRequest = { discardConfirmVisible = false },
-            ) {
-                DialogActions(
-                    confirmText = stringResource(R.string.capability_endpoint_discard_confirm),
-                    destructive = true,
-                    onCancel = { discardConfirmVisible = false },
-                    onConfirm = {
-                        discardConfirmVisible = false
-                        onBack()
-                    },
-                )
-            }
+                description = stringResource(R.string.capability_endpoint_leave_message),
+                confirmText = stringResource(R.string.capability_endpoint_discard_confirm),
+                destructive = true,
+                onConfirm = {
+                    discardConfirmVisible = false
+                    onBack()
+                },
+                onDismiss = { discardConfirmVisible = false },
+            )
         },
     ) {
         if (!form.loaded && form.readFailure == null) {
             item(key = "loading") {
                 Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = EtaSpacing.xxxl),
                     contentAlignment = Alignment.Center,
                 ) {
-                    InfiniteProgressIndicator(size = 24.dp)
+                    EtaProgressIndicator()
                 }
             }
-            return@ScaffoldPage
+            return@EtaScaffoldPage
         }
         if (!form.loaded) {
             // 设置读不出来时不给表单：拿默认值填出来的界面一保存就把磁盘上的真配置盖掉了。
             item(key = "load_failure") {
-                ListEmptyState(
+                EtaEmptyState(
                     title = form.readFailure.orEmpty(),
                     icon = Icons.Rounded.ErrorOutline,
                 )
             }
-            return@ScaffoldPage
+            return@EtaScaffoldPage
         }
 
         item(key = "connection_title") {
-            SmallTitle(stringResource(R.string.capability_section_connection))
+            EtaSectionHeader(text = stringResource(R.string.capability_section_connection))
         }
         item(key = "connection_group") {
-            CapabilityGroup(modifier = Modifier.padding(horizontal = 12.dp)) {
+            CapabilityGroup(modifier = Modifier.padding(horizontal = EtaSpacing.m)) {
                 CapabilityFormColumn {
                     CapabilityField(
                         label = stringResource(R.string.capability_field_address),
@@ -172,7 +160,7 @@ internal fun DeepSeekEndpointScreen(
                     )
                     // 清空密钥后运行时会回落到模型提供商那把：不说清楚，用户会以为"清不掉"。
                     if (form.credentials.deepSeekApiKey.isBlank()) {
-                        FooterHint(
+                        EtaText(
                             stringResource(
                                 if (form.providerDeepSeekAvailable) {
                                     R.string.capability_deepseek_uses_provider_key
@@ -180,6 +168,9 @@ internal fun DeepSeekEndpointScreen(
                                     R.string.capability_deepseek_key_missing_note
                                 },
                             ),
+                            style = Eta.typography.caption1,
+                            color = Eta.colors.mutedForeground,
+                            modifier = Modifier.padding(vertical = EtaSpacing.s),
                         )
                     }
                 }
@@ -190,8 +181,8 @@ internal fun DeepSeekEndpointScreen(
             item(key = "read_failure") {
                 CapabilityNotice(
                     text = message,
-                    color = StatusError,
-                    modifier = Modifier.padding(horizontal = 12.dp).padding(top = 12.dp),
+                    color = Eta.colors.destructive,
+                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
                 )
             }
         }
@@ -199,8 +190,8 @@ internal fun DeepSeekEndpointScreen(
             item(key = "conflict") {
                 CapabilityNotice(
                     text = message,
-                    color = StatusWarning,
-                    modifier = Modifier.padding(horizontal = 12.dp).padding(top = 12.dp),
+                    color = Eta.colors.warning,
+                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
                 )
             }
         }
@@ -208,8 +199,8 @@ internal fun DeepSeekEndpointScreen(
             item(key = "test_blocked") {
                 CapabilityNotice(
                     text = stringResource(res),
-                    color = StatusWarning,
-                    modifier = Modifier.padding(horizontal = 12.dp).padding(top = 12.dp),
+                    color = Eta.colors.warning,
+                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
                 )
             }
         }
@@ -218,16 +209,15 @@ internal fun DeepSeekEndpointScreen(
                 if (form.messageIsError) {
                     CapabilityNotice(
                         text = message,
-                        color = StatusError,
-                        modifier = Modifier.padding(horizontal = 12.dp).padding(top = 12.dp),
+                        color = Eta.colors.destructive,
+                        modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
                     )
                 } else {
-                    Text(
+                    EtaText(
                         text = message,
-                        style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, lineHeight = 18.sp),
-                        color = StatusSuccess,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp),
+                        style = Eta.typography.caption1.copy(textAlign = TextAlign.Center),
+                        color = Eta.colors.success,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.s),
                     )
                 }
             }
@@ -235,8 +225,8 @@ internal fun DeepSeekEndpointScreen(
 
         item(key = "actions") {
             Column(
-                modifier = Modifier.padding(horizontal = 12.dp).padding(top = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.l),
+                verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
             ) {
                 CapabilitySaveButton(
                     hue = hue,
@@ -268,7 +258,7 @@ internal fun DeepSeekEndpointScreen(
                     sourceLabel = stringResource(R.string.capability_row_deepseek),
                     testedAtEpochMs = outcome.testedAtEpochMs,
                     hint = outcome.failure?.text() ?: outcome.result.hint,
-                    modifier = Modifier.padding(horizontal = 12.dp).padding(top = 14.dp),
+                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.l),
                 )
             }
         }

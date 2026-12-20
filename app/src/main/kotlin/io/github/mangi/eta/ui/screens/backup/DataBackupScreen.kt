@@ -14,15 +14,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.core.safeLogType
 import io.github.mangi.eta.core.safeStackTrace
 import io.github.mangi.eta.data.repository.backup.EtaBackupSummary
-import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import java.io.InputStream
 import java.io.OutputStream
 import java.text.SimpleDateFormat
@@ -30,12 +34,6 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 
 @Composable
 internal fun DataBackupScreen(
@@ -135,61 +133,55 @@ internal fun DataBackupScreen(
         }
     }
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(R.string.data_backup_title),
         onBack = onBack,
         overlay = {
-            GlassDialog(
+            EtaConfirmDialog(
                 show = showImportDialog,
-                backdrop = currentGlassOverlayBackdrop(),
                 title = stringResource(R.string.data_backup_import_confirm_title),
-                summary = stringResource(R.string.data_backup_import_confirm_summary),
-                onDismissRequest = onDismissImport,
-            ) {
-                DialogActions(
-                    confirmText = confirmImportText,
-                    destructive = true,
-                    cancelEnabled = !busy,
-                    confirmEnabled = !busy,
-                    onCancel = onDismissImport,
-                    onConfirm = onConfirmImport,
-                )
-            }
+                description = stringResource(R.string.data_backup_import_confirm_summary),
+                confirmText = confirmImportText,
+                confirmEnabled = !busy,
+                destructive = true,
+                onConfirm = onConfirmImport,
+                onDismiss = onDismissImport,
+            )
         },
     ) {
         item(key = "warning") {
-            Card(
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(top = 8.dp, bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.m)
+                    .padding(top = EtaSpacing.s, bottom = EtaSpacing.m),
             ) {
-                BasicComponent(
+                EtaInfoItem(
                     title = stringResource(R.string.data_backup_warning_title),
                     summary = stringResource(R.string.data_backup_warning_summary),
                 )
             }
         }
         item(key = "actions") {
-            SmallTitle(stringResource(R.string.data_backup_actions))
-            Card(
+            EtaSectionHeader(text = stringResource(R.string.data_backup_actions))
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.m)
+                    .padding(bottom = EtaSpacing.m),
             ) {
-                ArrowPreference(
+                EtaNavItem(
                     title = stringResource(R.string.data_backup_export),
                     summary = if (busy) stringResource(R.string.data_backup_working) else null,
                     enabled = !busy,
                     endActions = {
                         if (busy) {
-                            InfiniteProgressIndicator(size = 20.dp)
+                            EtaProgressIndicator()
                         }
                     },
                     onClick = {
                         exportLauncher.launch(defaultBackupFileName())
                     },
                 )
-                ArrowPreference(
+                EtaNavItem(
                     title = stringResource(R.string.data_backup_import),
                     enabled = !busy,
                     onClick = {

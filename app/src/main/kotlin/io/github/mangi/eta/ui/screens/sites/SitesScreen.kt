@@ -1,11 +1,7 @@
 package io.github.mangi.eta.ui.screens.sites
 
 import android.content.Context
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,10 +9,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,45 +26,41 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
-import io.github.mangi.eta.data.repository.SiteAuthHealthRepository
 import io.github.mangi.eta.agent.site.SiteCatalog
 import io.github.mangi.eta.agent.site.SiteDefinition
 import io.github.mangi.eta.agent.site.SiteSessions
 import io.github.mangi.eta.agent.site.SiteStore
+import io.github.mangi.eta.data.repository.SiteAuthHealthRepository
 import io.github.mangi.eta.data.repository.SiteSettingsRepository
-import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.FooterHint
-import io.github.mangi.eta.ui.components.ListEmptyState
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.TopBarActionButton
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaField
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaSwitchIndicator
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextArea
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.screens.browser.AgentBrowserActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassTextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.icon.glass.ChevronForward
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 站点页：分「内置」「导入」两组，一行一站。
@@ -92,7 +86,11 @@ internal fun SitesScreen(
     suspend fun refresh() {
         val loaded = withContext(Dispatchers.IO) {
             runCatching {
-                Triple(loadRows(context), SiteSessions.load(SiteCatalog.all(context), SiteAuthHealthRepository.expiredSiteIds(context)).readFailure(), SiteStore.broken(context))
+                Triple(
+                    loadRows(context),
+                    SiteSessions.load(SiteCatalog.all(context), SiteAuthHealthRepository.expiredSiteIds(context)).readFailure(),
+                    SiteStore.broken(context),
+                )
             }
         }
         loaded.onSuccess { (loadedRows, readFailure, broken) ->
@@ -117,12 +115,12 @@ internal fun SitesScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(R.string.route_sites),
         onBack = onBack,
         actions = {
-            TopBarActionButton(
-                icon = MiuixIcons.Glass.Add,
+            EtaIconButton(
+                icon = Icons.Rounded.Add,
                 contentDescription = stringResource(R.string.sites_import),
                 onClick = {
                     importError = null
@@ -132,42 +130,55 @@ internal fun SitesScreen(
             )
         },
         overlay = {
-            GlassDialog(
-                show = showImport,
-                backdrop = currentGlassOverlayBackdrop(),
-                title = stringResource(R.string.sites_import),
-                summary = stringResource(R.string.sites_import_hint),
-                onDismissRequest = { showImport = false },
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    GlassTextField(
-                        state = importText,
-                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
-                        label = stringResource(R.string.sites_import_hint),
-                        modifier = Modifier.fillMaxWidth(),
+            if (showImport) {
+                EtaDialog(onDismissRequest = { showImport = false }) {
+                    EtaText(
+                        text = stringResource(R.string.sites_import),
+                        style = Eta.typography.subtitle1,
+                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
                     )
+                    EtaField(label = stringResource(R.string.sites_import_hint)) {
+                        EtaTextArea(state = importText, label = "")
+                    }
                     importError?.let { message ->
-                        Text(
+                        EtaText(
                             text = stringResource(R.string.sites_import_failed, message),
-                            color = MiuixTheme.colorScheme.error,
-                            style = MiuixTheme.textStyles.body2,
+                            style = Eta.typography.caption1,
+                            color = Eta.colors.destructive,
+                            modifier = Modifier.padding(
+                                horizontal = EtaSpacing.l,
+                                top = EtaSpacing.s,
+                            ),
                         )
                     }
-                    DialogActions(
-                        confirmText = stringResource(R.string.sites_import_confirm),
-                        onCancel = { showImport = false },
-                        onConfirm = {
-                            SiteStore.import(context, importText.text.toString())
-                                .onSuccess {
-                                    showImport = false
-                                    scope.launch { refresh() }
-                                }
-                                .onFailure { failure ->
-                                    importError = failure.message
-                                        ?: context.getString(R.string.sites_import_failed, "")
-                                }
-                        },
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+                        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                    ) {
+                        EtaButton(
+                            text = stringResource(R.string.action_cancel),
+                            onClick = { showImport = false },
+                            variant = EtaButtonVariant.Secondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        EtaButton(
+                            text = stringResource(R.string.sites_import_confirm),
+                            onClick = {
+                                SiteStore.import(context, importText.text.toString())
+                                    .onSuccess {
+                                        showImport = false
+                                        scope.launch { refresh() }
+                                    }
+                                    .onFailure { failure ->
+                                        importError = failure.message
+                                            ?: context.getString(R.string.sites_import_failed, "")
+                                    }
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         },
@@ -177,27 +188,18 @@ internal fun SitesScreen(
 
         if (builtin.isNotEmpty()) {
             item(key = "builtin_title") {
-                SmallTitle(stringResource(R.string.sites_section_builtin))
+                EtaSectionHeader(text = stringResource(R.string.sites_section_builtin))
             }
             item(key = "builtin_list") {
-                Card(
+                EtaCard(
                     modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
+                        .padding(horizontal = EtaSpacing.m)
+                        .padding(bottom = EtaSpacing.m),
                 ) {
                     builtin.forEach { row ->
                         SiteRowItem(
                             row = row,
-                            onToggle = { enabled ->
-                                if (!SiteSettingsRepository.setEnabled(context, row.site.id, enabled)) {
-                                    android.widget.Toast.makeText(
-                                        context,
-                                        context.getString(R.string.sites_toggle_failed),
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
-                                scope.launch { refresh() }
-                            },
+                            onToggle = { enabled -> toggleSite(context, row, enabled, scope) { refresh() } },
                             onClick = { onOpenDetail(row.site.id) },
                         )
                     }
@@ -206,21 +208,21 @@ internal fun SitesScreen(
         }
 
         item(key = "custom_title") {
-            SmallTitle(stringResource(R.string.sites_section_custom))
+            EtaSectionHeader(text = stringResource(R.string.sites_section_custom))
         }
         item(key = "custom_list") {
-            Card(
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.m)
+                    .padding(bottom = EtaSpacing.m),
             ) {
                 if (custom.isEmpty()) {
-                    ListEmptyState(
+                    EtaEmptyState(
                         title = stringResource(R.string.sites_empty_title),
-                        summary = stringResource(R.string.sites_empty_summary),
+                        description = stringResource(R.string.sites_empty_summary),
                         icon = Icons.Rounded.Language,
                         action = {
-                            TextButton(
+                            EtaTextButton(
                                 text = stringResource(R.string.sites_import),
                                 onClick = {
                                     importError = null
@@ -234,16 +236,7 @@ internal fun SitesScreen(
                     custom.forEach { row ->
                         SiteRowItem(
                             row = row,
-                            onToggle = { enabled ->
-                                if (!SiteSettingsRepository.setEnabled(context, row.site.id, enabled)) {
-                                    android.widget.Toast.makeText(
-                                        context,
-                                        context.getString(R.string.sites_toggle_failed),
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
-                                scope.launch { refresh() }
-                            },
+                            onToggle = { enabled -> toggleSite(context, row, enabled, scope) { refresh() } },
                             onClick = { onOpenDetail(row.site.id) },
                         )
                     }
@@ -253,39 +246,32 @@ internal fun SitesScreen(
 
         loadError?.let { message ->
             item(key = "load_error") {
-                Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
-                    BasicComponent(
-                        title = stringResource(R.string.sites_load_failed),
-                        titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(
-                            color = MiuixTheme.colorScheme.error,
-                        ),
-                        summary = message,
-                    )
-                }
+                ErrorCard(
+                    title = stringResource(R.string.sites_load_failed),
+                    summary = message,
+                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m),
+                )
             }
         }
         sessionError?.let { message ->
             item(key = "session_error") {
-                Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
-                    BasicComponent(
-                        title = stringResource(R.string.sites_session_read_failed),
-                        titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(
-                            color = MiuixTheme.colorScheme.error,
-                        ),
-                        summary = message,
-                    )
-                }
+                ErrorCard(
+                    title = stringResource(R.string.sites_session_read_failed),
+                    summary = message,
+                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m),
+                )
             }
         }
         if (brokenFiles.isNotEmpty()) {
             item(key = "broken_files") {
-                Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+                EtaCard(
+                    modifier = Modifier
+                        .padding(horizontal = EtaSpacing.m)
+                        .padding(bottom = EtaSpacing.m),
+                ) {
                     brokenFiles.forEach { (fileName, reason) ->
-                        BasicComponent(
+                        ErrorCard(
                             title = fileName,
-                            titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(
-                                color = MiuixTheme.colorScheme.error,
-                            ),
                             summary = stringResource(R.string.sites_broken_file, reason),
                         )
                     }
@@ -293,98 +279,116 @@ internal fun SitesScreen(
             }
         }
         item(key = "sites_hint") {
-            FooterHint(stringResource(R.string.sites_hint))
+            EtaText(
+                text = stringResource(R.string.sites_hint),
+                style = Eta.typography.caption1,
+                color = Eta.colors.mutedForeground,
+                modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+            )
+        }
+    }
+}
+
+private fun toggleSite(
+    context: Context,
+    row: SiteRow,
+    enabled: Boolean,
+    scope: kotlinx.coroutines.CoroutineScope,
+    refresh: suspend () -> Unit,
+) {
+    if (!SiteSettingsRepository.setEnabled(context, row.site.id, enabled)) {
+        android.widget.Toast.makeText(
+            context,
+            context.getString(R.string.sites_toggle_failed),
+            android.widget.Toast.LENGTH_SHORT,
+        ).show()
+    }
+    scope.launch { refresh() }
+}
+
+@Composable
+private fun ErrorCard(
+    title: String,
+    summary: String,
+    modifier: Modifier = Modifier,
+) {
+    EtaCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+        ) {
+            EtaText(text = title, style = Eta.typography.body1Strong, color = Eta.colors.destructive)
+            EtaText(
+                text = summary,
+                style = Eta.typography.caption1,
+                color = Eta.colors.mutedForeground,
+                modifier = Modifier.padding(top = EtaSpacing.xs),
+            )
         }
     }
 }
 
 /** 一行：站点图标 + 名字 + 状态摘要 + 开关 + 右箭头。 */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SiteRowItem(
     row: SiteRow,
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit,
 ) {
-    BasicComponent(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = onClick),
-        startAction = { SiteAvatar(row.site) },
-        endActions = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = row.enabled, onCheckedChange = onToggle)
-                Icon(
-                    imageVector = MiuixIcons.Glass.ChevronForward,
-                    contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier
-                        .padding(start = 4.dp)
-                        .size(16.dp),
-                )
-            }
-        },
-    ) {
-        Column {
-            Text(
-                text = row.site.name,
-                style = MiuixTheme.textStyles.body1,
-                color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(
-                        if (row.loggedIn) R.string.sites_login_state else R.string.sites_logout_state,
-                    ),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = if (row.loggedIn) {
-                        MiuixTheme.colorScheme.primary
-                    } else {
-                        MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    },
-                )
-                if (row.site.operations.isNotEmpty()) {
-                    Text(
-                        text = "·",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    Text(
-                        text = stringResource(R.string.sites_capabilities_count, row.site.operations.size),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-            }
+    val summary = buildString {
+        append(stringResource(if (row.loggedIn) R.string.sites_login_state else R.string.sites_logout_state))
+        if (row.site.operations.isNotEmpty()) {
+            append(" · ")
+            append(stringResource(R.string.sites_capabilities_count, row.site.operations.size))
         }
     }
+    EtaNavItem(
+        title = row.site.name,
+        summary = summary,
+        onClick = onClick,
+        startAction = {
+            Box(modifier = Modifier.padding(end = EtaSpacing.s)) { SiteAvatar(row.site) }
+        },
+        endActions = {
+            Box(
+                modifier = Modifier.toggleable(
+                    value = row.enabled,
+                    role = Role.Switch,
+                    onValueChange = onToggle,
+                ),
+            ) {
+                EtaSwitchIndicator(checked = row.enabled)
+            }
+        },
+    )
 }
 
 /** 站点头像：用域名首字母，颜色由 id 稳定散列，不依赖外部图片。 */
 @Composable
 internal fun SiteAvatar(site: SiteDefinition) {
+    val colors = Eta.colors
     val palette = listOf(
-        Color(0xFF5B8DEF),
-        Color(0xFFEF6C77),
-        Color(0xFF2FB6A6),
-        Color(0xFFF2A83B),
-        Color(0xFF8E7CF0),
+        colors.brandForeground,
+        colors.destructive,
+        colors.success,
+        colors.warning,
+        colors.primarySubtleForeground,
     )
     val color = palette[(site.id.hashCode() and 0x7FFFFFFF) % palette.size]
     Box(
         modifier = Modifier
-            .padding(end = 10.dp)
-            .size(40.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .size(EtaSpacing.xxxl + EtaSpacing.s)
+            .clip(EtaShapes.large)
             .background(color.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
+        EtaText(
             text = site.name.take(1).uppercase(),
-            style = MiuixTheme.textStyles.title4,
+            style = Eta.typography.subtitle2,
             color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

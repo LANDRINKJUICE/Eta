@@ -2,7 +2,6 @@ package io.github.mangi.eta.ui.screens.characters
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,25 +11,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.roleplay.CharacterCardFormat
 import io.github.mangi.eta.agent.roleplay.CharacterMacros
 import io.github.mangi.eta.agent.roleplay.RoleplayBinding
-import io.github.mangi.eta.ui.state.CharacterLibraryStore
-import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.ItemDescriptionDialog
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaNoticeDialog
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaSwitchItem
+import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.navigation.AppRoute
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.state.CharacterLibraryStore
 
 @Composable
 internal fun greetingTitle(index: Int): String =
@@ -100,46 +96,43 @@ internal fun CharacterDetailScreen(
     } else ""
     val deleteCharacterTitle = stringResource(R.string.character_action_delete)
     val deleteConfirmText = stringResource(R.string.action_delete)
+    val closeText = stringResource(R.string.action_close)
     val deleteMessage = profile?.let {
         stringResource(R.string.character_delete_confirm_message, it.card.name)
     }.orEmpty()
     val activePreview = preview ?: retainedPreview
     val activePreviewTitle = activePreview?.title?.resolve().orEmpty()
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = "",
         onBack = onBack,
-        compactTitle = true,
         overlay = {
-            GlassDialog(
+            EtaConfirmDialog(
                 show = showDeleteConfirm && profile != null,
-                backdrop = currentGlassOverlayBackdrop(),
                 title = deleteCharacterTitle,
-                summary = deleteMessage,
-                onDismissRequest = { showDeleteConfirm = false },
-            ) {
-                DialogActions(
-                    confirmText = deleteConfirmText,
-                    destructive = true,
-                    confirmEnabled = !store.busy && profile != null,
-                    onCancel = { showDeleteConfirm = false },
-                    onConfirm = {
-                        showDeleteConfirm = false
-                        store.delete(id) { onBack() }
-                    },
-                )
-            }
-            ItemDescriptionDialog(
+                description = deleteMessage,
+                confirmText = deleteConfirmText,
+                onConfirm = {
+                    showDeleteConfirm = false
+                    store.delete(id) { onBack() }
+                },
+                onDismiss = { showDeleteConfirm = false },
+                confirmEnabled = !store.busy && profile != null,
+                destructive = true,
+            )
+            EtaNoticeDialog(
                 show = preview != null,
                 title = activePreviewTitle,
                 description = activePreview?.text.orEmpty(),
+                confirmText = closeText,
+                onConfirm = { preview = null },
                 onDismiss = { preview = null },
             )
         },
     ) {
         if (profile == null) {
             item { CharacterPageMessage(loadStateText) }
-            return@ScaffoldPage
+            return@EtaScaffoldPage
         }
         item(key = "hero") {
             CharacterHero(
@@ -158,22 +151,18 @@ internal fun CharacterDetailScreen(
             )
         }
         item(key = "persona") {
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
-            ) {
-                SwitchPreference(
+            EtaCard(modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m)) {
+                EtaSwitchItem(
                     title = usePersonaTitle,
                     summary = personaNameSummary,
                     checked = store.usePersona,
                     onCheckedChange = { store.usePersona = it },
                 )
-                ArrowPreference(title = editPersonaTitle, onClick = { onNavigate(AppRoute.CharacterPersona) })
+                EtaNavItem(title = editPersonaTitle, onClick = { onNavigate(AppRoute.CharacterPersona) })
             }
         }
         item(key = "greetings") {
-            SmallTitle(greetingsSectionTitle)
+            EtaSectionHeader(greetingsSectionTitle)
             val greetings = remember(profile.card, userName) {
                 (listOf(profile.card.firstMessage) + profile.card.alternateGreetings)
                     .map { CharacterMacros.expand(it, profile.card, userName) }
@@ -186,28 +175,24 @@ internal fun CharacterDetailScreen(
             )
         }
         item(key = "management") {
-            SmallTitle(manageSectionTitle)
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
-            ) {
-                ArrowPreference(title = editCharacterTitle, enabled = !store.busy, onClick = {
+            EtaSectionHeader(manageSectionTitle)
+            EtaCard(modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m)) {
+                EtaNavItem(title = editCharacterTitle, enabled = !store.busy, onClick = {
                     store.prepareEditor(id)
                     onNavigate(AppRoute.CharacterEditor(id))
                 })
-                ArrowPreference(title = memoryTitle, summary = memorySummary, onClick = {
+                EtaNavItem(title = memoryTitle, summary = memorySummary, onClick = {
                     onNavigate(AppRoute.CharacterMemory(id))
                 })
-                ArrowPreference(title = duplicateTitle, enabled = !store.busy, onClick = {
+                EtaNavItem(title = duplicateTitle, enabled = !store.busy, onClick = {
                     store.duplicate(id) { onNavigate(AppRoute.CharacterDetail(it)) }
                 })
-                ArrowPreference(
+                EtaNavItem(
                     title = exportPngTitle,
                     enabled = !store.busy,
                     onClick = { pngExporter.launch(characterExportName(profile.card.name, "png", exportFallbackName)) },
                 )
-                ArrowPreference(
+                EtaNavItem(
                     title = exportJsonTitle,
                     enabled = !store.busy,
                     onClick = { jsonExporter.launch(characterExportName(profile.card.name, "json", exportFallbackName)) },
@@ -216,23 +201,19 @@ internal fun CharacterDetailScreen(
         }
         if (store.compatibilityWarnings.isNotEmpty()) {
             item(key = "compatibility") {
-                Card(
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
-                ) {
-                    ArrowPreference(
+                EtaCard(modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m)) {
+                    EtaNavItem(
                         title = compatibilityTitle,
                         summary = compatibilitySummary,
                         onClick = { showCompatibility = !showCompatibility },
                     )
                     if (showCompatibility) {
                         store.compatibilityWarnings.forEach { warning ->
-                            Text(
+                            EtaText(
                                 text = warning,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                style = Eta.typography.body1,
+                                color = Eta.colors.mutedForeground,
+                                modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
                             )
                         }
                     }
@@ -240,14 +221,9 @@ internal fun CharacterDetailScreen(
             }
         }
         item(key = "danger") {
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
-            ) {
-                ArrowPreference(
+            EtaCard(modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m)) {
+                EtaNavItem(
                     title = deleteCharacterTitle,
-                    titleColor = BasicComponentDefaults.titleColor(color = MiuixTheme.colorScheme.error),
                     enabled = !store.busy,
                     onClick = { showDeleteConfirm = true },
                 )

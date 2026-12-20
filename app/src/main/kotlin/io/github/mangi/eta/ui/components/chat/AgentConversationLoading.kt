@@ -11,14 +11,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.ConversationHistoryLoadState
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import io.github.mangi.eta.ui.components.color
 
 @Composable
 internal fun AgentConversationLoadState(
@@ -29,19 +29,23 @@ internal fun AgentConversationLoadState(
 ) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
-            modifier = Modifier.padding(24.dp),
+            modifier = Modifier.padding(EtaSpacing.xxl),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(EtaSpacing.l),
         ) {
             if (isLoading || !failed) {
-                CircularProgressIndicator()
-                Text(
+                EtaProgressIndicator()
+                EtaText(
                     text = stringResource(R.string.conversation_loading),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = Eta.typography.body2,
+                    color = Eta.colors.mutedForeground,
                 )
             } else {
-                Text(text = stringResource(R.string.conversation_load_failed))
-                TextButton(
+                EtaText(
+                    text = stringResource(R.string.conversation_load_failed),
+                    style = Eta.typography.body2,
+                )
+                EtaTextButton(
                     text = stringResource(R.string.action_retry),
                     onClick = onRetry,
                 )
@@ -57,12 +61,12 @@ internal fun AgentHistoryLoadStatus(
     onRetry: () -> Unit,
 ) {
     Box(
-        modifier = Modifier.fillMaxWidth().height(48.dp),
+        modifier = Modifier.fillMaxWidth().height(EtaDimens.touchTarget),
         contentAlignment = Alignment.Center,
     ) {
         when (state) {
-            ConversationHistoryLoadState.Loading -> CircularProgressIndicator(size = 20.dp)
-            ConversationHistoryLoadState.Failed -> TextButton(
+            ConversationHistoryLoadState.Loading -> EtaProgressIndicator()
+            ConversationHistoryLoadState.Failed -> EtaTextButton(
                 text = stringResource(R.string.conversation_retry_earlier_messages),
                 enabled = enabled,
                 onClick = onRetry,

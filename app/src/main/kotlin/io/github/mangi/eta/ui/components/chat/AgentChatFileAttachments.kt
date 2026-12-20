@@ -1,4 +1,19 @@
 package io.github.mangi.eta.ui.components.chat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FolderOpen
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaTextField
+import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
 
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,21 +31,15 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
@@ -40,7 +49,6 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,143 +57,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.model.AgentFileReference
 import io.github.mangi.eta.agent.model.AgentFileReferenceKind
 import io.github.mangi.eta.ui.model.PendingFileReferenceUi
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
-import top.yukonga.miuix.kmp.glass.GlassPopupSizing
-import top.yukonga.miuix.kmp.glass.GlassTextField
-import top.yukonga.miuix.kmp.glass.GlassTransformPopup
-import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.icon.glass.Edit
-import top.yukonga.miuix.kmp.icon.glass.File
-import top.yukonga.miuix.kmp.icon.glass.FolderOutline
-import top.yukonga.miuix.kmp.icon.glass.ImageOutline
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.TopLayer
-import io.github.mangi.eta.ui.components.color
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
-import io.github.mangi.eta.ui.components.label
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-internal val ChatInputPopupMargin = 8.dp
-internal val ChatInputActionSize = 40.dp
-internal val ChatInputActionIconSize = 24.dp
-
-internal data class InputBarPopupLayout(
-    val gap: Dp,
-    val maxHeight: Dp,
-)
-
-/**
- * 底部输入区弹窗需悬浮在整块输入容器上方，避免回退向上展开时压住按钮与输入栏本身。
- *
- * `GlassTransformPopup` 内部按无 `ime` 的窗口底边判断是否向下展开；当软键盘抬高输入栏时，
- * 下方看似空余极大而触发向下对齐，导致菜单压回输入框并被键盘裁切。这里按相同的窗口底边
- * 提前判定实际对齐方向，并在向下对齐分支反推 `gap`，让菜单底边始终停在输入栏上方 [ChatInputPopupMargin]。
- */
-internal fun calculateInputBarPopupLayout(
-    inputContainerTopPx: Float,
-    anchorTopPx: Float,
-    anchorBottomPx: Float,
-    measuredHeightPx: Float,
-    statusBarTopPx: Float,
-    windowBottomPx: Float,
-    safeMarginPx: Float,
-    marginPx: Float,
-    density: Float,
-    defaultMaxHeightDp: Dp = GlassPopupDefaults.MaxHeight,
-): InputBarPopupLayout {
-    val maxHeightDp = if (inputContainerTopPx > statusBarTopPx) {
-        ((inputContainerTopPx - statusBarTopPx - marginPx - safeMarginPx) / density).dp
-    } else {
-        defaultMaxHeightDp
-    }.coerceIn(96.dp, defaultMaxHeightDp)
-
-    if (inputContainerTopPx <= 0f || anchorBottomPx <= 0f) {
-        return InputBarPopupLayout(gap = 0.dp, maxHeight = maxHeightDp)
-    }
-
-    val targetBottomPx = inputContainerTopPx - marginPx
-    val baseGapPx = (targetBottomPx - anchorBottomPx).coerceAtMost(0f)
-    val gapPx = if (measuredHeightPx > 0f && anchorTopPx > 0f) {
-        val minTopPx = statusBarTopPx + safeMarginPx
-        val shiftedTop = anchorTopPx + baseGapPx
-        val below = windowBottomPx - safeMarginPx - shiftedTop
-        val above = targetBottomPx - minTopPx
-        val willAlignTop = measuredHeightPx <= below || below >= above
-        if (willAlignTop) {
-            ((targetBottomPx - measuredHeightPx) - anchorTopPx).coerceAtMost(0f)
-        } else {
-            baseGapPx
-        }
-    } else {
-        baseGapPx
-    }
-    return InputBarPopupLayout(gap = (gapPx / density).dp, maxHeight = maxHeightDp)
-}
-
-@Composable
-internal fun rememberInputBarPopupLayout(
-    inputContainerTopPx: Float,
-    anchorTopPx: Float,
-    anchorBottomPx: Float,
-    measuredHeightPx: Float,
-): InputBarPopupLayout {
-    val density = LocalDensity.current
-    val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
-    val navBarBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
-    val captionBarBottomPx = WindowInsets.captionBar.getBottom(density).toFloat()
-    val windowBottomPx = LocalWindowInfo.current.containerSize.height - navBarBottomPx - captionBarBottomPx
-    return with(density) {
-        calculateInputBarPopupLayout(
-            inputContainerTopPx = inputContainerTopPx,
-            anchorTopPx = anchorTopPx,
-            anchorBottomPx = anchorBottomPx,
-            measuredHeightPx = measuredHeightPx,
-            statusBarTopPx = statusBarTopPx,
-            windowBottomPx = windowBottomPx,
-            safeMarginPx = GlassPopupDefaults.SafeMargin.toPx(),
-            marginPx = ChatInputPopupMargin.toPx(),
-            density = this.density,
-        )
-    }
-}
+internal val ChatInputPopupMargin = EtaSpacing.xxs * 4
 
 @Composable
 internal fun AgentAttachmentPickerButton(
-    glassBackdrop: Backdrop?,
-    inputContainerTopPx: Float,
     onAttachImage: (String) -> Unit,
     onAttachFiles: (List<String>) -> Unit,
     onAttachFolder: (String) -> Unit,
@@ -196,10 +86,6 @@ internal fun AgentAttachmentPickerButton(
     var showPopup by remember { mutableStateOf(false) }
     var showPathDialog by remember { mutableStateOf(false) }
     val pathInputState = remember { TextFieldState() }
-    var buttonTopPx by remember { mutableFloatStateOf(0f) }
-    var buttonBottomPx by remember { mutableFloatStateOf(0f) }
-    var measuredPopupHeightPx by remember { mutableFloatStateOf(0f) }
-    val popupAnchor = rememberGlassPopupAnchor()
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(),
     ) { uris ->
@@ -244,105 +130,56 @@ internal fun AgentAttachmentPickerButton(
         }
     }
 
-    val popupLayout = rememberInputBarPopupLayout(
-        inputContainerTopPx = inputContainerTopPx,
-        anchorTopPx = buttonTopPx,
-        anchorBottomPx = buttonBottomPx,
-        measuredHeightPx = measuredPopupHeightPx,
-    )
     Box(modifier = modifier) {
-        IconButton(
+        EtaIconButton(
+            icon = Icons.Rounded.Add,
+            contentDescription = stringResource(R.string.ui_add_attachment_dba9e8),
             onClick = { showPopup = true },
-            minWidth = 34.dp,
-            minHeight = 34.dp,
-            modifier = Modifier
-                .glassPopupAnchor(
-                    anchor = popupAnchor,
-                    cornerRadius = 17.dp,
-                )
-                .onGloballyPositioned {
-                    val bounds = it.boundsInWindow()
-                    buttonTopPx = bounds.top
-                    buttonBottomPx = bounds.bottom
-                },
-        ) {
-            Icon(
-                imageVector = MiuixIcons.Glass.Add,
-                contentDescription = stringResource(R.string.ui_add_attachment_dba9e8),
-                modifier = Modifier
-                    .size(23.dp)
-                    .glassPopupAnchorContent(popupAnchor),
-                tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-            )
-        }
-        val overlayBackdrop = currentGlassOverlayBackdrop() ?: glassBackdrop
-        val optionIcons = remember {
-            listOf(
-                MiuixIcons.Glass.ImageOutline,
-                MiuixIcons.Glass.File,
-                MiuixIcons.Glass.FolderOutline,
-                MiuixIcons.Glass.Edit,
-            )
-        }
-        TopLayer {
-            GlassTransformPopup(
-                show = showPopup,
-                onDismissRequest = { showPopup = false },
-                anchor = popupAnchor,
-                backdrop = overlayBackdrop,
-                gap = popupLayout.gap,
-                sizing = GlassPopupSizing(maxHeight = popupLayout.maxHeight),
-                onMeasured = { measuredPopupHeightPx = it.height },
-                anchorContent = {
-                    Icon(
-                        imageVector = MiuixIcons.Glass.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(23.dp),
-                        tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-                    )
-                },
-            ) {
-                options.forEachIndexed { index, option ->
-                    GlassPopupItem(
-                        text = option,
-                        icon = optionIcons[index],
-                        onClick = {
-                            showPopup = false
-                            onSelectOption(index)
-                        },
-                    )
-                }
-            }
-        }
+        )
+        EtaActionMenu(
+            show = showPopup,
+            title = null,
+            items = options.map { EtaActionMenuItem(text = it) },
+            onSelect = { index ->
+                showPopup = false
+                onSelectOption(index)
+            },
+            onDismiss = { showPopup = false },
+        )
     }
 
-    GlassDialog(
-        show = showPathDialog,
-        backdrop = currentGlassOverlayBackdrop() ?: glassBackdrop,
-        title = stringResource(R.string.ui_input_file_path_36d474),
-        summary = stringResource(R.string.ui_supports_files_and_folders_under_internal_storage_or_520786),
-        onDismissRequest = { showPathDialog = false },
-    ) {
-        Column {
-            GlassTextField(
-                state = pathInputState,
-                lineLimits = TextFieldLineLimits.SingleLine,
-                label = stringResource(R.string.ui_absolute_path_9ac6fc),
-                useLabelAsPlaceholder = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                modifier = Modifier.fillMaxWidth(),
+    if (showPathDialog) {
+        EtaDialog(onDismissRequest = { showPathDialog = false }) {
+            EtaText(
+                text = stringResource(R.string.ui_input_file_path_36d474),
+                style = Eta.typography.subtitle1,
             )
-            DialogActions(
-                confirmText = stringResource(R.string.attachment_add),
-                confirmEnabled = pathInputState.text.toString().trim().startsWith('/'),
-                onCancel = { showPathDialog = false },
-                onConfirm = {
-                    val path = pathInputState.text.toString().trim()
-                    showPathDialog = false
-                    onAttachFilePath(path)
-                },
-                modifier = Modifier.padding(top = 16.dp),
+            EtaText(
+                text = stringResource(R.string.ui_supports_files_and_folders_under_internal_storage_or_520786),
+                style = Eta.typography.body1,
+                color = Eta.colors.mutedForeground,
+                modifier = Modifier.padding(top = EtaSpacing.xs),
             )
+            Column(modifier = Modifier.padding(top = EtaSpacing.m)) {
+                EtaTextField(
+                    state = pathInputState,
+                    label = stringResource(R.string.ui_absolute_path_9ac6fc),
+                    placeholder = stringResource(R.string.ui_absolute_path_9ac6fc),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                DialogActions(
+                    confirmText = stringResource(R.string.attachment_add),
+                    confirmEnabled = pathInputState.text.toString().trim().startsWith('/'),
+                    onCancel = { showPathDialog = false },
+                    onConfirm = {
+                        val path = pathInputState.text.toString().trim()
+                        showPathDialog = false
+                        onAttachFilePath(path)
+                    },
+                    modifier = Modifier.padding(top = EtaSpacing.xxs * 8),
+                )
+            }
         }
     }
 }
@@ -364,7 +201,7 @@ internal fun PendingFileReferenceStrip(
     LazyRow(
         state = listState,
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 4),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items(
@@ -383,52 +220,45 @@ internal fun PendingFileReferenceStrip(
                         fadeOutSpec = tween(durationMillis = 120),
                     )
                     .attachmentItemEntrance()
-                    .height(42.dp)
-                    .widthIn(max = 250.dp)
-                    .squircleSurface(
-                        color = MiuixTheme.colorScheme.surfaceContainerHigh,
-                        cornerRadius = 12.dp,
-                    )
-                    .squircleBorder(
-                        width = 0.5.dp,
-                        color = MiuixTheme.colorScheme.outline.copy(alpha = 0.5f),
-                        cornerRadius = 12.dp,
-                    )
-                    .padding(start = 12.dp, end = 4.dp),
+                    .height(EtaSpacing.xxs * 21)
+                    .widthIn(max = EtaSpacing.xxs * 125)
+                    .clip(EtaShapes.large).background(color = Eta.colors.muted)
+                    .border(width = EtaDimens.border / 2f, color = Eta.colors.border.copy(alpha = 0.5f), EtaShapes.large)
+                    .padding(start = EtaSpacing.xxs * 6, end = EtaSpacing.xxs * 2),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 4),
             ) {
-                Icon(
-                    imageVector = if (reference.kind == AgentFileReferenceKind.Directory) {
+                EtaIcon(
+                    icon = if (reference.kind == AgentFileReferenceKind.Directory) {
                         Icons.Rounded.FolderOpen
                     } else {
                         Icons.Rounded.Description
                     },
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.size(EtaSpacing.xxs * 9),
+                    tint = Eta.colors.brandForeground,
                 )
-                Text(
+                EtaText(
                     text = reference.displayName +
                         if (reference.kind == AgentFileReferenceKind.Directory) "/" else "",
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurface,
+                    style = Eta.typography.body2,
+                    color = Eta.colors.foreground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(EtaSpacing.xxs * 16)
                         .clip(CircleShape)
                         .clickable { onRemoveReference(pending.id) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
+                    EtaIcon(
+                        icon = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.ui_remove_file_reference_04bbfc),
-                        modifier = Modifier.size(15.dp),
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                        modifier = Modifier.size(EtaSpacing.xxs * 15 / 2),
+                        tint = Eta.colors.mutedForeground,
                     )
                 }
             }
@@ -456,7 +286,7 @@ internal fun Modifier.attachmentItemEntrance(): Modifier = composed {
         val scale = 0.9f + 0.1f * p
         scaleX = scale
         scaleY = scale
-        translationY = (1f - p) * 6.dp.toPx()
+        translationY = (1f - p) * (EtaSpacing.xxs * 3).toPx()
     }
 }
 
@@ -468,42 +298,35 @@ internal fun SentFileReferenceFlow(
 ) {
     FlowRow(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 3),
+        verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 3),
     ) {
         references.forEach { reference ->
             Row(
                 modifier = Modifier
-                    .height(38.dp)
-                    .widthIn(max = 280.dp)
-                    .squircleSurface(
-                        color = MiuixTheme.colorScheme.surface,
-                        cornerRadius = 12.dp,
-                    )
-                    .squircleBorder(
-                        width = 0.5.dp,
-                        color = MiuixTheme.colorScheme.outline.copy(alpha = 0.45f),
-                        cornerRadius = 12.dp,
-                    )
-                    .padding(horizontal = 11.dp),
+                    .height(EtaSpacing.xxs * 19)
+                    .widthIn(max = EtaSpacing.xxs * 140)
+                    .clip(EtaShapes.large).background(color = Eta.colors.card)
+                    .border(width = EtaDimens.border / 2f, color = Eta.colors.border.copy(alpha = 0.45f), EtaShapes.large)
+                    .padding(horizontal = EtaSpacing.xxs * 11 / 2),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 4),
             ) {
-                Icon(
-                    imageVector = if (reference.kind == AgentFileReferenceKind.Directory) {
+                EtaIcon(
+                    icon = if (reference.kind == AgentFileReferenceKind.Directory) {
                         Icons.Rounded.FolderOpen
                     } else {
                         Icons.Rounded.Description
                     },
                     contentDescription = null,
-                    modifier = Modifier.size(17.dp),
-                    tint = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.size(EtaSpacing.xxs * 17 / 2),
+                    tint = Eta.colors.brandForeground,
                 )
-                Text(
+                EtaText(
                     text = reference.displayName +
                         if (reference.kind == AgentFileReferenceKind.Directory) "/" else "",
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurface,
+                    style = Eta.typography.body2,
+                    color = Eta.colors.foreground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

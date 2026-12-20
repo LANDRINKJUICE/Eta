@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui.screens.terminal
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,17 +32,20 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
 import io.github.mangi.eta.ui.state.displayName
 import io.github.mangi.eta.ui.components.StatusSuccess
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.squircle.squircleBackground
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaBadge
+import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaText
 
 /** 终端两种视图互相切换的目标；工具栏只显示目标模式的图标，避免文字按钮挤占空间。 */
 internal enum class TerminalModeTarget { CONSOLE, BLOCKS }
@@ -66,8 +70,8 @@ internal fun TerminalToolbar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
-            .padding(horizontal = 12.dp),
+            .height(EtaDimens.topBarHeight)
+            .padding(horizontal = EtaSpacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EnvironmentSegments(
@@ -77,7 +81,7 @@ internal fun TerminalToolbar(
         )
         Spacer(modifier = Modifier.weight(1f))
         Row(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ToolbarIcon(
@@ -111,22 +115,24 @@ private fun EnvironmentSegments(
     selected: TerminalEnvironment,
     onSelect: (TerminalEnvironment) -> Unit,
 ) {
-    val colors = MiuixTheme.colorScheme
     Row(
         modifier = Modifier
-            .squircleBackground(colors.surfaceContainer, 12.dp)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+            .clip(EtaShapes.large)
+            .background(Eta.colors.secondary)
+            .padding(EtaDimens.border * 3),
+        horizontalArrangement = Arrangement.spacedBy(EtaDimens.border),
     ) {
         options.forEach { option ->
             val isSelected = option == selected
             val background by animateColorAsState(
-                targetValue = if (isSelected) colors.surface else Color.Transparent,
+                targetValue = if (isSelected) Eta.colors.card else Color.Transparent,
+                animationSpec = tween(durationMillis = EtaMotion.fast, easing = EtaMotion.ease),
                 label = "segmentBackground",
             )
             Box(
                 modifier = Modifier
-                    .squircleBackground(background, 9.dp)
+                    .clip(EtaShapes.medium)
+                    .background(background)
                     .semantics {
                         role = Role.Tab
                         this.selected = isSelected
@@ -136,14 +142,16 @@ private fun EnvironmentSegments(
                         indication = null,
                         onClick = { onSelect(option) },
                     )
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(
+                        horizontal = EtaSpacing.m + EtaSpacing.xxs,
+                        vertical = EtaSpacing.sm,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
+                EtaText(
                     text = option.displayName,
-                    style = MiuixTheme.textStyles.footnote1,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isSelected) colors.onSurface else colors.onSurfaceVariantSummary,
+                    style = if (isSelected) Eta.typography.body1Strong else Eta.typography.body1,
+                    color = if (isSelected) Eta.colors.foreground else Eta.colors.mutedForeground,
                 )
             }
         }
@@ -158,38 +166,27 @@ private fun ToolbarIcon(
     badge: String? = null,
     dot: Boolean = false,
 ) {
-    IconButton(onClick = onClick, minWidth = 40.dp, minHeight = 40.dp) {
-        Box {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                modifier = Modifier.size(20.dp),
-                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+    Box {
+        EtaIconButton(
+            icon = icon,
+            contentDescription = contentDescription,
+            onClick = onClick,
+        )
+        when {
+            badge != null -> EtaBadge(
+                text = badge,
+                variant = EtaBadgeVariant.Default,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = EtaSpacing.xxs, y = EtaDimens.zero - EtaDimens.border),
             )
-            when {
-                badge != null -> Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 6.dp, y = (-4).dp)
-                        .squircleBackground(MiuixTheme.colorScheme.primary, 6.dp)
-                        .padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = badge,
-                        style = MiuixTheme.textStyles.footnote2,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.onPrimary,
-                    )
-                }
-                dot -> Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 2.dp, y = (-1).dp)
-                        .size(6.dp)
-                        .background(StatusSuccess, CircleShape),
-                )
-            }
+            dot -> Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = EtaSpacing.xxs, y = EtaDimens.zero - EtaDimens.border)
+                    .size(EtaDimens.border + EtaSpacing.sm)
+                    .background(StatusSuccess, CircleShape),
+            )
         }
     }
 }
@@ -199,7 +196,7 @@ private fun ToolbarIcon(
 internal fun StatusDot(color: Color, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .size(7.dp)
+            .size(EtaDimens.border + EtaSpacing.sm)
             .background(color, CircleShape),
     )
 }
@@ -210,15 +207,24 @@ internal fun RowIconAction(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
-    tint: Color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+    tint: Color = Eta.colors.mutedForeground,
 ) {
-    IconButton(onClick = onClick, minWidth = 36.dp, minHeight = 36.dp) {
-        Icon(
-            imageVector = icon,
+    Box(
+        modifier = Modifier
+            .size(EtaDimens.touchTarget)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        EtaIcon(
+            icon = icon,
             contentDescription = contentDescription,
-            modifier = Modifier.size(19.dp),
             tint = tint,
+            size = EtaDimens.iconSmallButton,
         )
     }
 }
-

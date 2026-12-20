@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui.screens.characters
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,21 +30,24 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.roleplay.CharacterProfile
 import io.github.mangi.eta.ui.components.CharacterAvatar
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleClip
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaText
 
 /** 角色卡竖版比例与原版角色卡图一致（2:3），裁剪时保留人物上半身。 */
 internal const val CharacterPortraitAspect = 2f / 3f
-internal val CharacterPortraitCorner = 20.dp
+internal val CharacterPortraitCorner = EtaShapes.xlarge
+private val FavoriteOverlaySize = EtaDimens.iconSmallButton + EtaDimens.iconSmallButton
+
+@Composable
+internal fun CharacterFavoriteColor(): Color = Eta.colors.warning
 
 /**
  * 角色库卡片：整张图铺满，底部渐暗承载名字与标签，避免图文分栏显得像设置项。
@@ -57,11 +61,12 @@ internal fun CharacterPortraitCard(
     modifier: Modifier = Modifier,
 ) {
     val card = profile.card
+    val colors = Eta.colors
     BoxWithConstraints(
         modifier = modifier
             .aspectRatio(CharacterPortraitAspect)
-            .squircleClip(CharacterPortraitCorner)
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+            .clip(CharacterPortraitCorner)
+            .background(colors.card)
             .clickable(onClick = onClick),
     ) {
         CharacterAvatar(
@@ -84,25 +89,25 @@ internal fun CharacterPortraitCard(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(6.dp)
-                .size(36.dp)
+                .padding(EtaSpacing.sm)
+                .size(FavoriteOverlaySize)
                 .clip(CircleShape)
                 .clickable(onClick = onToggleFavorite),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(EtaDimens.emptyIconGlyph)
                     .background(Color.Black.copy(alpha = 0.28f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = if (card.favorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                EtaIcon(
+                    icon = if (card.favorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                     contentDescription = stringResource(
                         if (card.favorite) R.string.character_action_unfavorite else R.string.character_action_favorite,
                     ),
-                    modifier = Modifier.size(16.dp),
-                    tint = if (card.favorite) FavoriteColor else Color.White,
+                    size = EtaDimens.iconSmall,
+                    tint = if (card.favorite) CharacterFavoriteColor() else Color.White,
                 )
             }
         }
@@ -110,19 +115,18 @@ internal fun CharacterPortraitCard(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.m),
+            verticalArrangement = Arrangement.spacedBy(EtaSpacing.xs),
         ) {
-            Text(
+            EtaText(
                 text = card.name,
-                style = MiuixTheme.textStyles.body1,
-                fontWeight = FontWeight.SemiBold,
+                style = Eta.typography.body1Strong,
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (card.tags.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xs)) {
                     card.tags.take(2).forEach { tag -> PortraitTag(tag) }
                 }
             }
@@ -132,21 +136,18 @@ internal fun CharacterPortraitCard(
 
 @Composable
 private fun PortraitTag(text: String) {
-    Text(
+    EtaText(
         text = text,
-        style = MiuixTheme.textStyles.footnote2,
+        style = Eta.typography.caption2,
         color = Color.White.copy(alpha = 0.92f),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .clip(CircleShape)
+            .clip(EtaShapes.full)
             .background(Color.White.copy(alpha = 0.18f))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xxs),
     )
 }
-
-/** 收藏星标的暖金色，固定值保证落在任意头像上都可辨认。 */
-internal val FavoriteColor = Color(0xFFFFC94D)
 
 /**
  * 网格末尾的新建卡：与角色卡同尺寸的描边占位，上半区新建、下方导入两个入口，
@@ -159,13 +160,13 @@ internal fun CharacterAddTile(
     onImport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MiuixTheme.colorScheme
+    val colors = Eta.colors
     Column(
         modifier = modifier
             .aspectRatio(CharacterPortraitAspect)
-            .squircleClip(CharacterPortraitCorner)
-            .background(colors.surfaceContainer)
-            .squircleBorder(0.5.dp, colors.outline.copy(alpha = 0.5f), CharacterPortraitCorner),
+            .clip(CharacterPortraitCorner)
+            .background(colors.muted)
+            .border(EtaDimens.border, colors.border.copy(alpha = 0.5f), CharacterPortraitCorner),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
@@ -178,32 +179,50 @@ internal fun CharacterAddTile(
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .background(colors.primary.copy(alpha = 0.1f), CircleShape),
+                    .size(EtaDimens.touchTarget)
+                    .background(colors.primarySubtle, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(24.dp), tint = colors.primary)
+                EtaIcon(
+                    icon = Icons.Rounded.Add,
+                    contentDescription = null,
+                    size = EtaDimens.emptyIconGlyph,
+                    tint = colors.brandForeground,
+                )
             }
-            Spacer(Modifier.height(12.dp))
-            Text(stringResource(R.string.character_action_new), style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium, color = colors.onSurface)
+            Spacer(Modifier.height(EtaSpacing.m))
+            EtaText(
+                text = stringResource(R.string.character_action_new),
+                style = Eta.typography.body1Strong,
+                color = colors.foreground,
+            )
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(0.5.dp)
-                .background(colors.outline.copy(alpha = 0.4f)),
+                .height(EtaDimens.border)
+                .background(colors.border.copy(alpha = 0.4f)),
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(enabled = enabled, onClick = onImport)
-                .padding(vertical = 14.dp),
+                .padding(vertical = EtaSpacing.m),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.onSurfaceVariantSummary)
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.character_action_import_card), style = MiuixTheme.textStyles.footnote1, color = colors.onSurfaceVariantSummary)
+            EtaIcon(
+                icon = Icons.Rounded.FileUpload,
+                contentDescription = null,
+                size = EtaDimens.iconSmall,
+                tint = colors.mutedForeground,
+            )
+            Spacer(Modifier.width(EtaSpacing.xs))
+            EtaText(
+                text = stringResource(R.string.character_action_import_card),
+                style = Eta.typography.caption1,
+                color = colors.mutedForeground,
+            )
         }
     }
 }
