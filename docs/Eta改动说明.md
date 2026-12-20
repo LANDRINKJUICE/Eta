@@ -2830,3 +2830,7 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 
 - 侧栏 dock 高度对齐 48dp 触控；section 标题改 mutedForeground 降噪。
 - 输入区 ThinkingEffortChip/PresetChip 的激活色由 primary 蓝改中性 foreground/muted（不再大面积蓝）。
+
+### 第六轮：模型列表真正懒加载（设计评审 P0）
+
+- ProviderModelsTab 的 `filteredModels.forEach` 一次组合全部模型行 → 改为 LazyColumn `items(items=filteredModels, key, contentType)`，每行独立 EtaCard。直接消除配置→模型切换的卡顿根因。

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
@@ -378,53 +379,59 @@ internal fun ProviderModelsTab(
                         EtaSectionHeader(text = modelListTitle)
                     }
                 }
-                item(key = "model_results", contentType = "models") {
-                    EtaCard {
-                        filteredModels.forEach { model ->
-                            ModelListItem(
-                                model = model,
-                                enabled = !isFetching,
-                                isSelected = model.id == selectedModelId,
-                                selectionMode = selectionMode,
-                                checked = model.id in selectedModelIds,
-                                onToggleChecked = {
-                                    selectedModelIds = if (model.id in selectedModelIds) {
-                                        selectedModelIds - model.id
-                                    } else {
-                                        selectedModelIds + model.id
-                                    }
-                                },
-                                onEnterSelection = {
-                                    selectionMode = true
-                                    selectedModelIds = setOf(model.id)
-                                },
-                                onEdit = {
-                                    editorError = null
-                                    isCreatingModel = false
-                                    editingModel = model
-                                },
-                                onSetCurrent = {
-                                    scope.launch {
-                                        try {
-                                            RuntimeConfigRepository.setSelectedModelId(model.id)
-                                            RuntimeConfigRepository.syncToRemotePreferences(EtaApp.serviceInstance)
-                                        } catch (cancelled: CancellationException) {
-                                            throw cancelled
-                                        } catch (failure: ProviderAuthException) {
-                                            message = context.getString(
-                                                R.string.provider_error,
-                                                failure.message ?: context.getString(R.string.state_ui_model_switching_failed_please_try_again_later_4af439),
-                                            )
-                                        } catch (_: Exception) {
-                                            message = context.getString(
-                                                R.string.provider_error,
-                                                context.getString(R.string.state_ui_model_switching_failed_please_try_again_later_4af439),
-                                            )
+                items(
+                    items = filteredModels,
+                    key = { it.id },
+                    contentType = { "model" },
+                ) { model ->
+                    EtaCard(
+                        modifier = Modifier
+                            .padding(horizontal = EtaSpacing.m)
+                            .padding(bottom = EtaSpacing.xxs),
+                    ) {
+                                ModelListItem(
+                                    model = model,
+                                    enabled = !isFetching,
+                                    isSelected = model.id == selectedModelId,
+                                    selectionMode = selectionMode,
+                                    checked = model.id in selectedModelIds,
+                                    onToggleChecked = {
+                                        selectedModelIds = if (model.id in selectedModelIds) {
+                                            selectedModelIds - model.id
+                                        } else {
+                                            selectedModelIds + model.id
                                         }
-                                    }
-                                },
-                            )
-                        }
+                                    },
+                                    onEnterSelection = {
+                                        selectionMode = true
+                                        selectedModelIds = setOf(model.id)
+                                    },
+                                    onEdit = {
+                                        editorError = null
+                                        isCreatingModel = false
+                                        editingModel = model
+                                    },
+                                    onSetCurrent = {
+                                        scope.launch {
+                                            try {
+                                                RuntimeConfigRepository.setSelectedModelId(model.id)
+                                                RuntimeConfigRepository.syncToRemotePreferences(EtaApp.serviceInstance)
+                                            } catch (cancelled: CancellationException) {
+                                                throw cancelled
+                                            } catch (failure: ProviderAuthException) {
+                                                message = context.getString(
+                                                    R.string.provider_error,
+                                                    failure.message ?: context.getString(R.string.state_ui_model_switching_failed_please_try_again_later_4af439),
+                                                )
+                                            } catch (_: Exception) {
+                                                message = context.getString(
+                                                    R.string.provider_error,
+                                                    context.getString(R.string.state_ui_model_switching_failed_please_try_again_later_4af439),
+                                                )
+                                            }
+                                        }
+                                    },
+                                )
                     }
                 }
             }
