@@ -1,0 +1,183 @@
+package io.github.mangi.eta.ui.design.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import io.github.mangi.eta.R
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.layout.WidePageContent
+import io.github.mangi.eta.ui.layout.horizontalCutoutPadding
+
+/**
+ * 新 UI 的二级列表页骨架：顶部返回/操作栏 + 滚动内容 + 大标题。
+ * 不依赖 Miuix；状态栏与导航栏由这里按 edge-to-edge 处理。
+ */
+@Composable
+fun EtaScaffoldPage(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    overlay: @Composable () -> Unit = {},
+    content: LazyListScope.() -> Unit,
+) {
+    val colors = Eta.colors
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .horizontalCutoutPadding()
+                    .height(EtaDimens.topBarHeight)
+                    .padding(horizontal = EtaSpacing.s),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onBack != null) {
+                    EtaIconButton(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.action_back),
+                        onClick = onBack,
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                actions()
+            }
+            WidePageContent(modifier = Modifier.weight(1f)) { sidePadding ->
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .horizontalCutoutPadding(),
+                    contentPadding = PaddingValues(
+                        start = sidePadding,
+                        end = sidePadding,
+                        bottom = EtaSpacing.xxl,
+                    ),
+                ) {
+                    item(key = "eta_page_header") {
+                        EtaPageHeader(title = title)
+                    }
+                    content()
+                    item(key = "eta_bottom_spacer") {
+                        Spacer(
+                            modifier = Modifier
+                                .navigationBarsPadding()
+                                .height(EtaSpacing.xxl),
+                        )
+                    }
+                }
+            }
+        }
+        overlay()
+    }
+}
+
+@Composable
+fun EtaPageHeader(
+    title: String,
+    subtitle: String? = null,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = EtaSpacing.l)
+            .padding(top = EtaSpacing.xs, bottom = EtaSpacing.m),
+    ) {
+        EtaText(text = title, style = Eta.typography.title2)
+        if (subtitle != null) {
+            EtaText(
+                text = subtitle,
+                style = Eta.typography.body1,
+                color = Eta.colors.mutedForeground,
+                modifier = Modifier.padding(top = EtaSpacing.xs),
+            )
+        }
+    }
+}
+
+@Composable
+fun EtaSectionHeader(text: String) {
+    EtaText(
+        text = text,
+        style = Eta.typography.caption1Strong,
+        color = Eta.colors.mutedForeground,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = EtaSpacing.l + EtaSpacing.xxs,
+                end = EtaSpacing.l,
+                top = EtaSpacing.xl,
+                bottom = EtaSpacing.s,
+            ),
+    )
+}
+
+@Composable
+fun EtaIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    Box(
+        modifier = modifier
+            .size(EtaDimens.touchTarget)
+            .clip(EtaShapes.medium)
+            .background(if (pressed) Eta.colors.accent else Color.Transparent)
+            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        EtaIcon(
+            icon = icon,
+            contentDescription = contentDescription,
+            tint = Eta.colors.foreground,
+            size = EtaDimens.iconSmallButton,
+        )
+    }
+}

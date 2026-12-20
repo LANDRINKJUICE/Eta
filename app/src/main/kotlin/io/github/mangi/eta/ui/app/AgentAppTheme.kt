@@ -24,6 +24,7 @@ import io.github.mangi.eta.ui.components.TopLayerHost
 import io.github.mangi.eta.ui.components.TopLayerState
 import io.github.mangi.eta.ui.components.captureGlassBackdrop
 import io.github.mangi.eta.ui.components.rememberGlassBackdrop
+import io.github.mangi.eta.ui.design.EtaTheme
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -82,6 +83,13 @@ fun AgentAppTheme(
 
     LaunchedEffect(isDark) { onResolvedDarkModeChange(isDark) }
 
+    val etaAccentSeed = when {
+        appearance.monetEnabled && appearance.accentColor == AppearanceAccentColor.SYSTEM ->
+            platformDynamicColors(isDark).primary
+        appearance.accentColor == AppearanceAccentColor.SYSTEM -> Color(0xFF0F6CBD)
+        else -> appearance.accentColor.seedColor()
+    }
+
     MiuixTheme(controller = controller) {
         val baseColors = MiuixTheme.colorScheme
         val pureBlack = appearance.monetEnabled && appearance.pureBlackEnabled && isDark
@@ -97,11 +105,16 @@ fun AgentAppTheme(
         }
 
         MiuixTheme(colors = themedColors) {
-            CompositionLocalProvider(
-                LocalContentColor provides themedColors.onBackground,
-                LocalAppearanceSettings provides appearance,
+            EtaTheme(
+                dark = isDark,
+                accentSeed = etaAccentSeed,
+                pureBlack = pureBlack,
             ) {
-                if (provideGlassHost) {
+                CompositionLocalProvider(
+                    LocalContentColor provides themedColors.onBackground,
+                    LocalAppearanceSettings provides appearance,
+                ) {
+                    if (provideGlassHost) {
                     val surfaceColor = themedColors.surface
                     val delegateBackdrop = rememberGlassBackdrop(surfaceColor)
                     val sceneBackdrop = remember(delegateBackdrop, surfaceColor) {
@@ -159,8 +172,9 @@ fun AgentAppTheme(
                             }
                         }
                     }
-                } else {
-                    content()
+                    } else {
+                        content()
+                    }
                 }
             }
         }

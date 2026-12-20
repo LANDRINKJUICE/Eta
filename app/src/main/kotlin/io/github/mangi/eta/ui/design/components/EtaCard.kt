@@ -1,0 +1,333 @@
+package io.github.mangi.eta.ui.design.components
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+
+/**
+ * 分组卡片：卡内行之间用 1dp 的 borderSubtle 做发丝线。
+ * 行背景用 card，所以卡片的 borderSubtle 底色只在行间露出 1dp。
+ */
+@Composable
+fun EtaCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = Eta.colors
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(EtaShapes.large)
+            .background(colors.borderSubtle)
+            .border(EtaDimens.border, colors.border, EtaShapes.large),
+        verticalArrangement = Arrangement.spacedBy(EtaDimens.border),
+        content = content,
+    )
+}
+
+@Composable
+private fun EtaItemLayout(
+    title: String,
+    summary: String?,
+    enabled: Boolean,
+    pressed: Boolean,
+    focused: Boolean,
+    modifier: Modifier = Modifier,
+    startAction: (@Composable () -> Unit)? = null,
+    endActions: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val colors = Eta.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(if (pressed && enabled) colors.accent else colors.card)
+            .then(Modifier.etaFocusRing(focused))
+            .heightIn(
+                min = if (summary != null) EtaDimens.itemMinHeightTwoLine else EtaDimens.itemMinHeight,
+            )
+            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (startAction != null) startAction()
+        Column(modifier = Modifier.weight(1f)) {
+            EtaText(
+                text = title,
+                style = Eta.typography.body1Strong,
+                color = if (enabled) colors.foreground else colors.disabled,
+                maxLines = 2,
+            )
+            if (summary != null) {
+                EtaText(
+                    text = summary,
+                    style = Eta.typography.caption1,
+                    color = colors.mutedForeground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = EtaSpacing.xxs),
+                )
+            }
+        }
+        if (endActions != null) {
+            Box(modifier = Modifier.padding(start = EtaSpacing.s)) {
+                endActions()
+            }
+        }
+        if (trailing != null) {
+            Box(modifier = Modifier.padding(start = EtaSpacing.s)) {
+                trailing()
+            }
+        }
+    }
+}
+
+@Composable
+fun EtaNavItem(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    startAction: (@Composable () -> Unit)? = null,
+    endActions: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    EtaItemLayout(
+        title = title,
+        summary = summary,
+        enabled = enabled,
+        pressed = pressed,
+        focused = focused,
+        modifier = modifier.clickable(
+            interactionSource = interaction,
+            indication = null,
+            enabled = enabled,
+            role = Role.Button,
+            onClick = onClick,
+        ),
+        startAction = startAction,
+        endActions = endActions,
+        trailing = {
+            EtaIcon(
+                icon = Icons.Rounded.ChevronRight,
+                tint = if (enabled) Eta.colors.mutedForeground else Eta.colors.disabled,
+                size = EtaDimens.iconSmall,
+            )
+        },
+    )
+}
+
+@Composable
+fun EtaSwitchItem(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    startAction: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    EtaItemLayout(
+        title = title,
+        summary = summary,
+        enabled = enabled,
+        pressed = pressed,
+        focused = focused,
+        modifier = modifier.toggleable(
+            value = checked,
+            interactionSource = interaction,
+            indication = null,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = onCheckedChange,
+        ),
+        startAction = startAction,
+        trailing = {
+            EtaSwitchIndicator(checked = checked, enabled = enabled)
+        },
+    )
+}
+
+@Composable
+fun EtaInfoItem(
+    title: String,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    startAction: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+) {
+    EtaItemLayout(
+        title = title,
+        summary = summary,
+        enabled = enabled,
+        pressed = false,
+        focused = false,
+        modifier = modifier,
+        startAction = startAction,
+    )
+}
+
+@Composable
+fun EtaDropdownItem(
+    title: String,
+    items: List<String>,
+    selectedIndex: Int,
+    onSelectedIndexChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    startAction: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val selectedLabel = items.getOrNull(selectedIndex).orEmpty()
+    Box(modifier = modifier) {
+        EtaItemLayout(
+            title = title,
+            summary = summary,
+            enabled = enabled,
+            pressed = pressed,
+            focused = focused,
+            modifier = Modifier.clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled && items.isNotEmpty(),
+                role = Role.Button,
+                onClick = { expanded = true },
+            ),
+            startAction = startAction,
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (selectedLabel.isNotEmpty()) {
+                        EtaText(
+                            text = selectedLabel,
+                            style = Eta.typography.caption1,
+                            color = Eta.colors.mutedForeground,
+                            maxLines = 1,
+                            modifier = Modifier.widthIn(max = EtaDimens.dropdownValueMaxWidth),
+                        )
+                        Spacer(modifier = Modifier.width(EtaSpacing.xs))
+                    }
+                    EtaIcon(
+                        icon = Icons.Rounded.ExpandMore,
+                        tint = if (enabled) Eta.colors.mutedForeground else Eta.colors.disabled,
+                        size = EtaDimens.iconSmall,
+                    )
+                }
+            },
+        )
+        if (expanded) {
+            EtaSelectDialog(
+                title = title,
+                items = items,
+                selectedIndex = selectedIndex,
+                onSelect = { index ->
+                    expanded = false
+                    onSelectedIndexChange(index)
+                },
+                onDismiss = { expanded = false },
+            )
+        }
+    }
+}
+
+@Composable
+fun EtaSwitchIndicator(
+    checked: Boolean,
+    enabled: Boolean = true,
+) {
+    val colors = Eta.colors
+    val trackColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> colors.disabledBackground
+            checked -> colors.brandCompound
+            else -> Color.Transparent
+        },
+        animationSpec = tween(durationMillis = EtaMotion.fast, easing = EtaMotion.ease),
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> colors.disabled
+            checked -> colors.onCompound
+            else -> colors.mutedForeground
+        },
+        animationSpec = tween(durationMillis = EtaMotion.fast, easing = EtaMotion.ease),
+    )
+    val offset by animateDpAsState(
+        targetValue = if (checked) EtaDimens.switchTravel else EtaDimens.zero,
+        animationSpec = tween(durationMillis = EtaMotion.fast, easing = EtaMotion.ease),
+    )
+    val borderColor = when {
+        !enabled -> colors.disabled
+        checked -> colors.brandCompound
+        else -> colors.mutedForeground
+    }
+    Box(
+        modifier = Modifier
+            .size(width = EtaDimens.switchWidth, height = EtaDimens.switchHeight)
+            .clip(EtaShapes.full)
+            .background(trackColor)
+            .border(EtaDimens.border, borderColor, EtaShapes.full),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(EtaDimens.border),
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset(x = offset)
+                    .size(EtaDimens.switchThumb)
+                    .clip(EtaShapes.full)
+                    .background(thumbColor),
+            )
+        }
+    }
+}

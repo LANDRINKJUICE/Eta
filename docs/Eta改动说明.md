@@ -2673,3 +2673,22 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - Dsh / OpenCode 的 `runningTask()`：记录探活失败时再调 `anyAlive`，有就取最近那条
   `dsh-runtime` / `opencode-runtime` 记录继续从它日志取地址；`running()` 同样兜底。
 - Magpie 的 `running()` 同样兜底（它 start 先看 reachable，本身不受影响）。
+
+## 2026-12-20：Eta 新 UI 设计系统与设置页迁移（第一刀）
+
+设计语言定为 **shadcn 结构 × Fluent UI v9 标准**，规范见 `docs/UI合体规范.md`；
+画布原型是 `合体 · 设置 / 对话 / 组件` 浅色、深色各一页。
+
+- 新增 `ui/design/EtaTheme.kt`：`EtaColors`（浅/深色语义色，命名沿用 shadcn，数值取 Fluent UI v9）、
+  `EtaTypography`（Fluent type ramp）、`EtaShapes` / `EtaSpacing` / `EtaDimens` / `EtaMotion`、
+  `EtaAccentPalette`（Monet/自定义强调色按对比度自动校正）、`EtaTheme`。
+- `AgentAppTheme` 在 `MiuixTheme` 内层挂 `EtaTheme`：旧页面继续用 Miuix，新页面/新组件只读新 token。
+- 新增 `ui/design/components/`：`EtaScaffoldPage` / `EtaPageHeader` / `EtaSectionHeader` /
+  `EtaIconButton` / `EtaCard` / `EtaNavItem` / `EtaSwitchItem` / `EtaInfoItem` / `EtaDropdownItem` /
+  `EtaSwitchIndicator` / `EtaButton` / `EtaDialog` / `EtaConfirmDialog` / `EtaSelectDialog` /
+  `EtaLanguageItem` / `EtaText` / `EtaIcon`。组件层不直接写 `Color(0x…)` / `dp`，全部消费 token。
+- `SettingsScreen` 与 `AppearanceSettingsScreen` 迁移到新组件；这两页不再 import Miuix 组件。
+  旧 `GlassDialog` / `GlassDropdownPreference` / `SwitchPreference` / `ArrowPreference` /
+  `BasicComponent` / `SmallTitle` / `Card` / `LanguagePreference` 仍留给其余未迁移页面。
+- 新增 `EtaAccentTest`：默认蓝与 8 个自定义强调色在浅/深色下的对比度断言。
+- 未做：其余 90+ screen 仍用 Miuix；本机不编译，等 CI；视觉要真机/截图确认。

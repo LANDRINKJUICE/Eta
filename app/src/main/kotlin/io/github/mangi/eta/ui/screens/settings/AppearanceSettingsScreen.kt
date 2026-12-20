@@ -5,6 +5,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -12,7 +14,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.AppearanceAccentColor
 import io.github.mangi.eta.data.model.AppearancePaletteStyle
@@ -20,14 +21,15 @@ import io.github.mangi.eta.data.model.AppearanceSettings
 import io.github.mangi.eta.data.model.AppearanceThemeMode
 import io.github.mangi.eta.data.repository.AppearanceSettingsRepository
 import io.github.mangi.eta.ui.app.LocalAppearanceSettings
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaDropdownItem
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 @Composable
 internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
@@ -72,30 +74,28 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
         stringResource(R.string.appearance_accent_teal),
     )
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(R.string.appearance_title),
         onBack = onBack,
     ) {
         item(key = "appearance_color") {
-            val backdrop = currentGlassOverlayBackdrop()
-            SmallTitle(text = stringResource(R.string.appearance_group_color))
-            Card(
+            EtaSectionHeader(text = stringResource(R.string.appearance_group_color))
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.l)
+                    .padding(bottom = EtaSpacing.m),
             ) {
-                GlassDropdownPreference(
+                EtaDropdownItem(
                     title = stringResource(R.string.appearance_theme_mode),
                     items = themeModeLabels,
                     selectedIndex = appearance.themeMode.ordinal,
-                    backdrop = backdrop,
                     onSelectedIndexChange = { index ->
                         themeModes.getOrNull(index)?.let { mode ->
                             update { current -> current.copy(themeMode = mode) }
                         }
                     },
                 )
-                SwitchPreference(
+                EtaSwitchItem(
                     title = stringResource(R.string.appearance_monet),
                     checked = appearance.monetEnabled,
                     onCheckedChange = { enabled ->
@@ -107,30 +107,31 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
                     enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
                     exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
                 ) {
-                    Column {
-                        GlassDropdownPreference(
+                    Column(
+                        modifier = Modifier.background(Eta.colors.borderSubtle),
+                        verticalArrangement = Arrangement.spacedBy(EtaDimens.border),
+                    ) {
+                        EtaDropdownItem(
                             title = stringResource(R.string.appearance_palette_style),
                             items = paletteLabels,
                             selectedIndex = appearance.paletteStyle.ordinal,
-                            backdrop = backdrop,
                             onSelectedIndexChange = { index ->
                                 paletteStyles.getOrNull(index)?.let { style ->
                                     update { current -> current.copy(paletteStyle = style) }
                                 }
                             },
                         )
-                        GlassDropdownPreference(
+                        EtaDropdownItem(
                             title = stringResource(R.string.appearance_accent_color),
                             items = accentLabels,
                             selectedIndex = appearance.accentColor.ordinal,
-                            backdrop = backdrop,
                             onSelectedIndexChange = { index ->
                                 accentColors.getOrNull(index)?.let { accent ->
                                     update { current -> current.copy(accentColor = accent) }
                                 }
                             },
                         )
-                        SwitchPreference(
+                        EtaSwitchItem(
                             title = stringResource(R.string.appearance_pure_black),
                             checked = appearance.pureBlackEnabled,
                             onCheckedChange = { enabled ->
@@ -143,36 +144,34 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
         }
 
         item(key = "appearance_interface") {
-            SmallTitle(text = stringResource(R.string.appearance_group_interface))
-            Card(
+            EtaSectionHeader(text = stringResource(R.string.appearance_group_interface))
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.l)
+                    .padding(bottom = EtaSpacing.m),
             ) {
-                SwitchPreference(
+                EtaSwitchItem(
                     title = stringResource(R.string.appearance_swipe_dismiss),
                     checked = appearance.swipeDismissEnabled,
                     onCheckedChange = { enabled ->
                         update { current -> current.copy(swipeDismissEnabled = enabled) }
                     },
                 )
-                SwitchPreference(
+                EtaSwitchItem(
                     title = stringResource(R.string.appearance_predictive_back),
                     checked = appearance.predictiveBackEnabled,
                     onCheckedChange = { enabled ->
                         update { current -> current.copy(predictiveBackEnabled = enabled) }
                     },
                 )
-                if (isRuntimeShaderSupported()) {
-                    SwitchPreference(
-                        title = stringResource(R.string.appearance_progressive_blur),
-                        summary = stringResource(R.string.appearance_progressive_blur_summary),
-                        checked = appearance.progressiveBlurEnabled,
-                        onCheckedChange = { enabled ->
-                            update { current -> current.copy(progressiveBlurEnabled = enabled) }
-                        },
-                    )
-                }
+                EtaSwitchItem(
+                    title = stringResource(R.string.appearance_progressive_blur),
+                    summary = stringResource(R.string.appearance_progressive_blur_summary),
+                    checked = appearance.progressiveBlurEnabled,
+                    onCheckedChange = { enabled ->
+                        update { current -> current.copy(progressiveBlurEnabled = enabled) }
+                    },
+                )
             }
         }
     }
