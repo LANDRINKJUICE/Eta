@@ -510,7 +510,7 @@ private fun CapabilityMetricRow(label: String, value: String) {
     }
 }
 
-/** 宫格卡片：图标徽标 + 状态 Badge + 名称 + 来源，一张卡的信息有清晰层级。 */
+/** 联网能力行：安静的单行列表（图标 + 名称/来源 + 状态 + chevron），不用整块彩色卡片。 */
 @Composable
 internal fun CapabilityTile(
     hue: Color,
@@ -523,60 +523,28 @@ internal fun CapabilityTile(
     modifier: Modifier = Modifier,
     featured: Boolean = false,
 ) {
-    EtaCard(
-        modifier = modifier
-            .heightIn(min = if (featured) EtaDimens.touchTarget * 3 else EtaDimens.touchTarget * 5 / 2)
-            .clickable(onClick = onClick),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(EtaSpacing.l),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(EtaDimens.touchTarget - EtaSpacing.xs)
-                        .clip(EtaShapes.large)
-                        .background(Eta.colors.primarySubtle),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    EtaIcon(icon = icon, tint = Eta.colors.brandForeground, size = EtaDimens.icon)
-                }
-                EtaBadge(
-                    text = state,
-                    variant = if (stateWarn) EtaBadgeVariant.Warning else EtaBadgeVariant.Secondary,
-                )
-            }
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    EtaText(
-                        text = name,
-                        style = if (featured) Eta.typography.title3 else Eta.typography.subtitle2,
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f),
-                    )
-                    EtaIcon(
-                        icon = Icons.Rounded.ChevronRight,
-                        tint = Eta.colors.mutedForeground,
-                        size = EtaDimens.iconSmall,
-                    )
-                }
-                EtaText(
-                    text = source,
-                    style = Eta.typography.caption1,
-                    color = Eta.colors.mutedForeground,
-                    maxLines = 2,
-                    modifier = Modifier.padding(top = EtaSpacing.xxs),
-                )
-            }
-        }
-    }
+    EtaNavItem(
+        title = name,
+        summary = source,
+        onClick = onClick,
+        modifier = modifier,
+        startAction = {
+            EtaIcon(
+                icon = icon,
+                tint = if (stateWarn) Eta.colors.warning else Eta.colors.mutedForeground,
+                size = EtaDimens.icon,
+                modifier = Modifier.padding(end = EtaSpacing.s),
+            )
+        },
+        endActions = {
+            EtaText(
+                text = state,
+                style = Eta.typography.caption1,
+                color = if (stateWarn) Eta.colors.warning else Eta.colors.mutedForeground,
+                maxLines = 1,
+            )
+        },
+    )
 }
 
 @Composable

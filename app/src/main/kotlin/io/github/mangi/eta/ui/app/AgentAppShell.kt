@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +29,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.Popup
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -55,6 +64,7 @@ import io.github.mangi.eta.ui.model.ConversationSummaryUi
 import io.github.mangi.eta.ui.navigation.AppRoute
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBackdrop
 import io.github.mangi.eta.ui.design.components.EtaDialog
@@ -370,7 +380,7 @@ private fun TopBarOverflowMenu(
 
     if (isCurrentRoute) {
         if (showMenu && subMenuEntry == null) {
-            EtaDialog(onDismissRequest = { showMenu = false }) {
+            AnchoredOverflowMenu(onDismissRequest = { showMenu = false }) {
                 EtaText(
                     text = stringResource(R.string.action_more),
                     style = Eta.typography.subtitle2,
@@ -426,7 +436,7 @@ private fun TopBarOverflowMenu(
             }
         }
         if (showMenu && subMenuEntry != null) {
-            EtaDialog(onDismissRequest = { subMenuEntry = null; showMenu = false }) {
+            AnchoredOverflowMenu(onDismissRequest = { subMenuEntry = null; showMenu = false }) {
                 EtaText(
                     text = stringResource(R.string.action_more),
                     style = Eta.typography.subtitle2,
@@ -475,6 +485,33 @@ private fun TopBarOverflowMenu(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AnchoredOverflowMenu(
+    onDismissRequest: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val density = LocalDensity.current
+    Popup(
+        alignment = Alignment.TopEnd,
+        offset = IntOffset(
+            x = with(density) { EtaSpacing.s.roundToPx() },
+            y = with(density) { (EtaDimens.topBarHeight + EtaSpacing.xxxl).roundToPx() },
+        ),
+        onDismissRequest = onDismissRequest,
+        properties = PopupProperties(focusable = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .width(EtaSpacing.xxs * 130)
+                .shadow(EtaDimens.cardShadow, EtaShapes.large, clip = false)
+                .clip(EtaShapes.large)
+                .background(Eta.colors.popover)
+                .padding(vertical = EtaSpacing.xs),
+            content = content,
+        )
     }
 }
 

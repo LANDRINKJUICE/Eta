@@ -61,7 +61,7 @@ fun EtaSecureTextField(
                 when {
                     isError -> colors.destructive
                     focused -> colors.ring
-                    else -> colors.input
+                    else -> colors.input.copy(alpha = 0.55f)
                 },
                 EtaShapes.medium,
             )

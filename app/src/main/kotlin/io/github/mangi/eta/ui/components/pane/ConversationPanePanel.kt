@@ -322,7 +322,7 @@ private fun WorkbenchRow(entry: WorkbenchEntry) {
         Spacer(Modifier.width(ConversationPanelMetrics.WorkbenchIconGap))
         EtaText(
             text = entry.title,
-            style = Eta.typography.body1.copy(fontSize = Eta.typography.subtitle2.fontSize),
+            style = Eta.typography.body1,
             color = colors.foreground,
             modifier = Modifier.weight(1f),
             maxLines = 1,

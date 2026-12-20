@@ -62,7 +62,7 @@ fun EtaTextField(
                 when {
                     isError -> colors.destructive
                     focused -> colors.ring
-                    else -> colors.input
+                    else -> colors.input.copy(alpha = 0.55f)
                 },
                 EtaShapes.medium,
             )
@@ -123,7 +123,7 @@ fun EtaTextArea(
                 when {
                     isError -> colors.destructive
                     focused -> colors.ring
-                    else -> colors.input
+                    else -> colors.input.copy(alpha = 0.55f)
                 },
                 EtaShapes.medium,
             )

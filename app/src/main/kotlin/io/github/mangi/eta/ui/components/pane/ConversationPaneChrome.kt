@@ -159,17 +159,6 @@ internal fun ConversationPaneTopBar(
 
 @Composable
 private fun PaneBrandHeader(modifier: Modifier = Modifier) {
-    val dark = Eta.colors.card.luminance() < 0.5f
-    val accent = Eta.colors.brandForeground
-    val badgeBrush = remember(accent, dark) {
-        Brush.linearGradient(
-            colors = listOf(
-                accent,
-                lerp(accent, if (dark) Color.White else Color.Black, 0.12f),
-            ),
-        )
-    }
-
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -178,14 +167,14 @@ private fun PaneBrandHeader(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .size(ConversationPanelMetrics.BrandBadgeSize)
                 .clip(CircleShape)
-                .background(badgeBrush, CircleShape),
+                .background(Eta.colors.primarySubtle, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             EtaIcon(
                 icon = ConversationPaneIcons.BrandEta,
                 contentDescription = null,
                 modifier = Modifier.size(ConversationPanelMetrics.BrandIconSize),
-                tint = Color.White,
+                tint = Eta.colors.brandForeground,
             )
         }
         Spacer(Modifier.width(EtaSpacing.xxs * 5))

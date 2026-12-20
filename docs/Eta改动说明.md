@@ -2813,3 +2813,10 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 
 - 加载 frontend-design / anti-slop-design / android-m3-expressive-review；GitHub 安装 ui-design-review（mastepanoski + microsoft）与 motion-design（已装）。
 - 联网能力改不对称层次：搜索 Hero 主卡 + 阅读/搜图两小卡 + 站点宽卡；EtaCard 加 2dp 轻阴影恢复卡片质感。
+
+### 第五轮：按 05:15 截图做减法与预测性返回真预览
+
+- EtaNavDisplay：PredictiveBackHandler 时把上一页画在底层，当前页随 progress 缩到 0.94 并圆角裁切——真预览、不僵硬。
+- 联网能力：撤掉蓝 InfoBar/彩色 badge/hero 大卡，改回安静的单卡 EtaNavItem 列表（icon+名称/来源+状态+chevron）。
+- 顶部“更多选项”：从居中 EtaDialog 改为右上锚定的 Popup 下拉菜单（popover 表面、轻阴影、限宽 260）。
+- 侧栏：品牌徽标改 primarySubtle 中性底，工作台行字阶收回 body1；输入框边框 alpha 0.55。

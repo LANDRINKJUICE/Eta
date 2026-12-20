@@ -13,6 +13,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.shape.RoundedCornerShape
+import io.github.mangi.eta.ui.design.EtaSpacing
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,8 +75,18 @@ fun EtaNavDisplay(
         }
     }
 
-    AnimatedContent(
-        targetState = current,
+    val previous = if (backProgress > 0f) backStack.getOrNull(backStack.size - 2) else null
+    Box(modifier = modifier.fillMaxSize()) {
+        if (previous != null) {
+            @Suppress("UNCHECKED_CAST")
+            val previousEntry = scope.entries.entries.firstOrNull { it.key.isInstance(previous) }?.value
+                as? EtaNavEntry<EtaNavKey>
+            if (previousEntry != null) {
+                Box(modifier = Modifier.fillMaxSize()) { previousEntry.content(previous) }
+            }
+        }
+        AnimatedContent(
+            targetState = current,
         transitionSpec = {
             // 大表面不弹：淡入 280ms easeOut / 退出 160ms easeIn；不做位移，避免转场闪白。
             fadeIn(tween(EtaMotion.pageMs, easing = EtaMotion.easeOut)) togetherWith
@@ -101,17 +113,20 @@ fun EtaNavDisplay(
             }
             return@AnimatedContent
         }
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val scale = 1f - 0.06f * backProgress
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = 1f - 0.12f * backProgress
-                },
-        ) {
-            entry.content(route)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val scale = 1f - 0.06f * backProgress
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = 1f - 0.12f * backProgress
+                        shape = RoundedCornerShape(EtaSpacing.xxl)
+                        clip = true
+                    },
+            ) {
+                entry.content(route)
+            }
         }
     }
 }

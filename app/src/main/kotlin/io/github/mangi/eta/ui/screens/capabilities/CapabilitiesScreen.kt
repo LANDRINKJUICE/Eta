@@ -24,6 +24,7 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.WebToolBackend
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaInfoBar
@@ -75,10 +76,13 @@ internal fun CapabilitiesScreen(
         }
 
         item(key = "capability_intro") {
-            EtaInfoBar(
+            EtaText(
                 text = stringResource(R.string.tool_capability_list_desc),
-                tone = EtaInfoTone.Info,
-                modifier = Modifier.padding(horizontal = EtaSpacing.l),
+                style = Eta.typography.caption1,
+                color = Eta.colors.mutedForeground,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
             )
         }
         item(key = "grid") {
@@ -92,12 +96,11 @@ internal fun CapabilitiesScreen(
                     (snapshot.fetchBackend == WebToolBackend.CUSTOM && !snapshot.customFetchConfigured)
             val expired = snapshot.expiredCount > 0
 
-            Column(
+            EtaCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = EtaSpacing.l)
-                    .padding(top = EtaSpacing.m),
-                verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
+                    .padding(top = EtaSpacing.xs),
             ) {
                 CapabilityTile(
                     hue = CapabilityKind.Search.hue(),
@@ -107,31 +110,25 @@ internal fun CapabilitiesScreen(
                     state = if (searchUnconfigured) unconfigured else available,
                     stateWarn = searchUnconfigured,
                     onClick = { onOpenCapability(CapabilityKind.Search) },
-                    modifier = Modifier.fillMaxWidth(),
-                    featured = true,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m)) {
-                    CapabilityTile(
-                        hue = CapabilityKind.Read.hue(),
-                        icon = CapabilityKind.Read.icon,
-                        name = stringResource(CapabilityKind.Read.titleRes),
-                        source = readSource(snapshot),
-                        state = if (readUnconfigured) unconfigured else available,
-                        stateWarn = readUnconfigured,
-                        onClick = { onOpenCapability(CapabilityKind.Read) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    CapabilityTile(
-                        hue = CapabilityKind.Image.hue(),
-                        icon = CapabilityKind.Image.icon,
-                        name = stringResource(CapabilityKind.Image.titleRes),
-                        source = imageSource(snapshot),
-                        state = available,
-                        stateWarn = false,
-                        onClick = { onOpenCapability(CapabilityKind.Image) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                CapabilityTile(
+                    hue = CapabilityKind.Read.hue(),
+                    icon = CapabilityKind.Read.icon,
+                    name = stringResource(CapabilityKind.Read.titleRes),
+                    source = readSource(snapshot),
+                    state = if (readUnconfigured) unconfigured else available,
+                    stateWarn = readUnconfigured,
+                    onClick = { onOpenCapability(CapabilityKind.Read) },
+                )
+                CapabilityTile(
+                    hue = CapabilityKind.Image.hue(),
+                    icon = CapabilityKind.Image.icon,
+                    name = stringResource(CapabilityKind.Image.titleRes),
+                    source = imageSource(snapshot),
+                    state = available,
+                    stateWarn = false,
+                    onClick = { onOpenCapability(CapabilityKind.Image) },
+                )
                 CapabilityTile(
                     hue = SitesHue(),
                     icon = Icons.Rounded.Language,
@@ -148,7 +145,6 @@ internal fun CapabilitiesScreen(
                     },
                     stateWarn = expired,
                     onClick = onOpenSites,
-                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
