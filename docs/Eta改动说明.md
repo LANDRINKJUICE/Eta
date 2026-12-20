@@ -2783,3 +2783,8 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 ### 第二轮追加 2（2026-12-21）
 
 - 删除全部显式 `EtaDivider(` 调用（AgentModelPicker、ConversationPanePanel、CapabilityComponents、AgentMemoryScreen、ProviderModelsTab、ScheduledTaskEditor），并删 `CapabilityDivider` 包装；卡片靠色阶和留白分组。
+
+### 第二轮 CI 记录（2026-12-21）
+
+- 38ccaee3 首跑 50666303456 failure（2 个 import 错误），修后 50667238111 success；
+  去线收尾 e4757e40 跑 50668769363 success。第二轮总改动 33 files / +309 −95。
