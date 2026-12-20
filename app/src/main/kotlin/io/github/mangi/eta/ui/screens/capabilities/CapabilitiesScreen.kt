@@ -87,7 +87,7 @@ internal fun CapabilitiesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = EtaSpacing.l)
-                    .padding(top = EtaSpacing.xxl),
+                    .padding(top = EtaSpacing.m),
                 verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m)) {

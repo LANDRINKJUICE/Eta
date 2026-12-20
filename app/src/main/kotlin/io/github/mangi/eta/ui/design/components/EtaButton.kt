@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,7 @@ fun EtaButton(
     modifier: Modifier = Modifier,
     variant: EtaButtonVariant = EtaButtonVariant.Primary,
     enabled: Boolean = true,
+    fillWidth: Boolean = false,
 ) {
     val colors = Eta.colors
     val interaction = remember { MutableInteractionSource() }
@@ -76,7 +78,7 @@ fun EtaButton(
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = Modifier
+            modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier)
                 .heightIn(min = EtaDimens.controlHeight)
                 .clip(EtaShapes.medium)
                 .background(background)

@@ -3,7 +3,6 @@ package io.github.mangi.eta.ui.design.components
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
@@ -20,9 +19,8 @@ fun EtaTabs(
     enabled: Boolean = true,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(modifier)
+        // 不再强制 fillMaxWidth：放在 Row 的 weight 列里时会把相邻列挤成 0 宽（记忆页竖排文字）。
+        modifier = modifier
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = EtaSpacing.l),
         horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),

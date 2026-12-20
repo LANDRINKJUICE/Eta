@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -62,11 +63,7 @@ import io.github.mangi.eta.ui.design.components.EtaTextField
 import java.util.Date
 
 @Composable
-internal fun CapabilityKind.hue(): Color = when (this) {
-        CapabilityKind.Search -> Eta.colors.brandForeground
-        CapabilityKind.Read -> Eta.colors.success
-        CapabilityKind.Image -> Eta.colors.warning
-    }
+internal fun CapabilityKind.hue(): Color = Eta.colors.brandForeground
 
 internal val CapabilityKind.icon: ImageVector
     get() = when (this) {
@@ -77,7 +74,7 @@ internal val CapabilityKind.icon: ImageVector
 
 /** 站点格不走二级页，色相和图标单独放在这里，不为它造一个能力枚举项。 */
 @Composable
-internal fun SitesHue(): Color = Eta.colors.primarySubtleForeground
+internal fun SitesHue(): Color = Eta.colors.brandForeground
 
 /** 行尾状态标签的四种外观：灰字、告警色字、成功色字、胶囊。 */
 internal enum class CapabilityTagStyle { Muted, Warning, Success, Chip }
@@ -513,7 +510,7 @@ private fun CapabilityMetricRow(label: String, value: String) {
     }
 }
 
-/** 宫格：EtaCard 的分组卡形态，去掉只起装饰作用的光晕，信息靠字阶和图标色区分。 */
+/** 宫格卡片：图标徽标 + 状态 Badge + 名称 + 来源，一张卡的信息有清晰层级。 */
 @Composable
 internal fun CapabilityTile(
     hue: Color,
@@ -527,35 +524,54 @@ internal fun CapabilityTile(
 ) {
     EtaCard(
         modifier = modifier
-            .heightIn(min = EtaDimens.touchTarget * 4)
+            .heightIn(min = EtaDimens.touchTarget * 3)
             .clickable(onClick = onClick),
     ) {
-        Box(modifier = Modifier.fillMaxWidth().padding(EtaSpacing.l)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(EtaSpacing.l),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                EtaIcon(icon = icon, tint = hue, size = EtaDimens.icon)
-                EtaText(
+                Box(
+                    modifier = Modifier
+                        .size(EtaDimens.touchTarget - EtaSpacing.xs)
+                        .clip(EtaShapes.large)
+                        .background(Eta.colors.primarySubtle),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EtaIcon(icon = icon, tint = Eta.colors.brandForeground, size = EtaDimens.icon)
+                }
+                EtaBadge(
                     text = state,
-                    style = Eta.typography.caption1,
-                    color = if (stateWarn) Eta.colors.warning else Eta.colors.mutedForeground,
-                    maxLines = 1,
+                    variant = if (stateWarn) EtaBadgeVariant.Warning else EtaBadgeVariant.Success,
                 )
             }
-            Column(modifier = Modifier.align(Alignment.BottomStart)) {
-                EtaText(
-                    text = name,
-                    style = Eta.typography.subtitle2,
-                    maxLines = 1,
-                )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    EtaText(
+                        text = name,
+                        style = Eta.typography.subtitle2,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    EtaIcon(
+                        icon = Icons.Rounded.ChevronRight,
+                        tint = Eta.colors.mutedForeground,
+                        size = EtaDimens.iconSmall,
+                    )
+                }
                 EtaText(
                     text = source,
                     style = Eta.typography.caption1,
                     color = Eta.colors.mutedForeground,
                     maxLines = 2,
-                    modifier = Modifier.padding(top = EtaSpacing.xs),
+                    modifier = Modifier.padding(top = EtaSpacing.xxs),
                 )
             }
         }

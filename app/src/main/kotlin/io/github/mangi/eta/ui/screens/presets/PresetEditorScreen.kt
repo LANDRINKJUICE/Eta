@@ -274,6 +274,7 @@ internal fun PresetEditorScreen(
             Box(modifier = Modifier.weight(1f)) {
                 EtaTabs(
                     tabs = tabLabels,
+                    modifier = Modifier.fillMaxWidth(),
                     selectedIndex = tabIndex,
                     onSelect = { tabIndex = it },
                 )

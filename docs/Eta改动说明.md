@@ -2788,3 +2788,12 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 
 - 38ccaee3 首跑 50666303456 failure（2 个 import 错误），修后 50667238111 success；
   去线收尾 e4757e40 跑 50668769363 success。第二轮总改动 33 files / +309 −95。
+
+## 2026-12-21：第三轮——按真机截图重做组件与交互
+
+- EtaNavDisplay：接入 NavigationBackHandler（栈深>1 时系统返回/全面屏边缘返回 pop，不再退桌面），
+  删除与系统手势打架的自定义水平 draggable，转场改纯淡入淡出（280ms easeOut / 160ms easeIn）。
+- EtaTabs 去掉强制的 fillMaxWidth（修复记忆页 MEMORY.md 被挤成逐字竖排的根因），三个整宽调用点显式传 fillMaxWidth。
+- 联网能力 CapabilityTile 重写：图标徽标 + EtaBadge 状态 + 标题 + 来源，EtaCard 撑满，去掉灰底空洞与多色 hue。
+- 提供商详情保存/重置区改 EtaCard 动作区：全宽主按钮（EtaButton fillWidth）、去饱和的文本式重置按钮、EtaInfoBar 状态提示；pager 预加载 1→0 修卡顿。
+- EtaIconButton/EtaChip 补按压缩放反馈。

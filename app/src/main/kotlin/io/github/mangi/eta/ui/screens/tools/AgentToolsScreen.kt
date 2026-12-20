@@ -132,13 +132,14 @@ fun AgentToolsScreen(
                 showAll = index == 1
                 coroutineScope.launch { pagerState.animateScrollToPage(index) }
             },
+            modifier = Modifier.fillMaxWidth(),
         )
         HorizontalPager(
             state = pagerState,
             // Column 给非 weight 子项的 maxHeight 是 Infinity，fillMaxSize 会把它设成 minHeight 而崩。
             modifier = Modifier.weight(1f).fillMaxWidth(),
             userScrollEnabled = false,
-            beyondViewportPageCount = 1,
+            beyondViewportPageCount = 0,
             key = { it },
         ) { page ->
             val pageShowAll = page == 1

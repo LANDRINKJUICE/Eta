@@ -63,6 +63,8 @@ import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaContentScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaField
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
@@ -166,6 +168,7 @@ internal fun ModelProviderDetailScreen(
             EtaTabs(
                 tabs = tabs,
                 selectedIndex = currentTab,
+                modifier = Modifier.fillMaxWidth(),
                 onSelect = { index ->
                     currentTab = index
                     scope.launch { pagerState.animateScrollToPage(index) }
@@ -178,7 +181,7 @@ internal fun ModelProviderDetailScreen(
                 .weight(1f)
                 .fillMaxWidth(),
             userScrollEnabled = false,
-            beyondViewportPageCount = 1,
+            beyondViewportPageCount = 0,
             key = { it },
         ) { page ->
             when (page) {
@@ -418,38 +421,42 @@ private fun ProviderConfigTab(
                 },
             )
             val failPrefix = stringResource(R.string.page_fail_3e3c80)
-            Column(
+            EtaCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = EtaSpacing.m)
                     .padding(top = EtaSpacing.s),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
             ) {
-                EtaButton(
-                    text = saveText,
-                    enabled = !isWorking && !loginState.isBusy && !creationCommitted,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onSaveOrCreate,
-                )
-                if (!isNew) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(EtaSpacing.l),
+                    verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                ) {
                     EtaButton(
-                        text = removeText,
-                        enabled = !isWorking && !loginState.isBusy,
+                        text = saveText,
+                        enabled = !isWorking && !loginState.isBusy && !creationCommitted,
                         modifier = Modifier.fillMaxWidth(),
-                        variant = EtaButtonVariant.Destructive,
-                        onClick = {
-                            if (provider.isBuiltIn) showResetDialog = true else showDeleteDialog = true
-                        },
+                        fillWidth = true,
+                        onClick = onSaveOrCreate,
                     )
-                }
-                status?.let { message ->
-                    EtaText(
-                        text = message,
-                        style = Eta.typography.caption1.copy(textAlign = TextAlign.Center),
-                        color = if (message.startsWith(failPrefix)) Eta.colors.destructive else Eta.colors.success,
-                        modifier = Modifier.padding(top = EtaSpacing.s),
-                    )
+                    if (!isNew) {
+                        EtaTextButton(
+                            text = removeText,
+                            enabled = !isWorking && !loginState.isBusy,
+                            destructive = true,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                            onClick = {
+                                if (provider.isBuiltIn) showResetDialog = true else showDeleteDialog = true
+                            },
+                        )
+                    }
+                    status?.let { message ->
+                        EtaInfoBar(
+                            text = message,
+                            tone = if (message.startsWith(failPrefix)) EtaInfoTone.Danger else EtaInfoTone.Success,
+                        )
+                    }
                 }
             }
         }
