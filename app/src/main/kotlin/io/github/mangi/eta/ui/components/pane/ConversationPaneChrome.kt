@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.components.pane
-import androidx.compose.ui.focus.onFocusChanged
+
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEndimport androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -397,7 +398,7 @@ private fun CoordinatedDockSearchLayout(
         val marginPx = horizontalMargin.roundToPx()
         val gapPx = buttonGap.roundToPx()
         val progress = buttonsProgress().fastCoerceIn(0f, 1f)
-        val shadowPadPx = EtaSpacing.xxs * 8.roundToPx()
+        val shadowPadPx = (EtaSpacing.xxs * 8).roundToPx()
         val buttonsPlaceable = measurables[1].measure(
             constraints.copy(minWidth = 0, minHeight = 0),
         )

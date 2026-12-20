@@ -14,6 +14,7 @@ import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaDialog
 import io.github.mangi.eta.ui.design.components.EtaTextField
 import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
+import io.github.mangi.eta.ui.design.components.EtaActionMenu
 
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -335,47 +336,3 @@ internal fun SentFileReferenceFlow(
     }
 }
 
-internal class InputPopupPositionProvider(
-    private val inputContainerTopPx: Int,
-    private val windowHorizontalInsetPx: Int? = null,
-) : PopupPositionProvider {
-    override fun calculatePosition(
-        anchorBounds: IntRect,
-        windowBounds: IntRect,
-        layoutDirection: LayoutDirection,
-        popupContentSize: IntSize,
-        popupMargin: IntRect,
-        alignment: PopupPositionProvider.Align,
-    ): IntOffset {
-        val alignToEnd = when (alignment) {
-            PopupPositionProvider.Align.End,
-            PopupPositionProvider.Align.TopEnd,
-            PopupPositionProvider.Align.BottomEnd,
-            -> true
-
-            else -> false
-        }
-        val physicalEnd = if (layoutDirection == LayoutDirection.Ltr) alignToEnd else !alignToEnd
-        val requestedX = when {
-            windowHorizontalInsetPx != null && physicalEnd ->
-                windowBounds.right - popupContentSize.width - popupMargin.right - windowHorizontalInsetPx
-
-            windowHorizontalInsetPx != null ->
-                windowBounds.left + popupMargin.left + windowHorizontalInsetPx
-
-            physicalEnd -> anchorBounds.right - popupContentSize.width - popupMargin.right
-            else -> anchorBounds.left + popupMargin.left
-        }
-        val maxX = (windowBounds.right - popupContentSize.width - popupMargin.right)
-            .coerceAtLeast(windowBounds.left)
-        val requestedY = inputContainerTopPx - popupContentSize.height - popupMargin.bottom
-        val maxY = windowBounds.bottom - popupContentSize.height - popupMargin.bottom
-        val minY = (windowBounds.top + popupMargin.top).coerceAtMost(maxY)
-        return IntOffset(
-            x = requestedX.coerceIn(windowBounds.left, maxX),
-            y = requestedY.coerceIn(minY, maxY),
-        )
-    }
-
-    override fun getMargins(): PaddingValues = PaddingValues(vertical = ChatInputPopupMargin)
-}

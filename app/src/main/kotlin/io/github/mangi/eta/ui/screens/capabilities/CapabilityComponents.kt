@@ -20,6 +20,9 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -58,9 +61,8 @@ import io.github.mangi.eta.ui.design.components.EtaTextArea
 import io.github.mangi.eta.ui.design.components.EtaTextField
 import java.util.Date
 
-@Composable
 internal val CapabilityKind.hue: Color
-    get() = when (this) {
+    @get:Composable get() = when (this) {
         CapabilityKind.Search -> Eta.colors.brandForeground
         CapabilityKind.Read -> Eta.colors.success
         CapabilityKind.Image -> Eta.colors.warning
@@ -74,9 +76,8 @@ internal val CapabilityKind.icon: ImageVector
     }
 
 /** 站点格不走二级页，色相和图标单独放在这里，不为它造一个能力枚举项。 */
-@Composable
 internal val SitesHue: Color
-    get() = Eta.colors.primarySubtleForeground
+    @get:Composable get() = Eta.colors.primarySubtleForeground
 
 /** 行尾状态标签的四种外观：灰字、告警色字、成功色字、胶囊。 */
 internal enum class CapabilityTagStyle { Muted, Warning, Success, Chip }

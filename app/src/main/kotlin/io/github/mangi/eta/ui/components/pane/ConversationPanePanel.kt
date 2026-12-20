@@ -13,9 +13,11 @@ import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaDivider
+import io.github.mangi.eta.ui.design.components.EtaActionMenu
 import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -142,7 +144,7 @@ internal fun ConversationPanePanel(
                                 .clipToBounds()
                                 .windowInsetsPadding(
                                     WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-                                )
+                                ),
                             contentPadding = PaddingValues(
                                 top = barInsets.top + EtaSpacing.xxs * 5,
                                 bottom = barInsets.bottom + EtaSpacing.xxs * 5,
@@ -290,11 +292,10 @@ private fun PaneWorkbenchSection(
         ConversationPanelMetrics.WorkbenchIconGap
 
     val colors = Eta.colors
-    Card(
+    EtaCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = ConversationPanelMetrics.PaneHorizontalPadding),
-        colors = CardDefaults.defaultColors(color = cardColor),
     ) {
         entries.forEachIndexed { index, entry ->
             WorkbenchRow(entry = entry)
@@ -304,8 +305,6 @@ private fun PaneWorkbenchSection(
                         start = dividerIndent,
                         end = ConversationPanelMetrics.WorkbenchRowHorizontalPadding,
                     ),
-                    thickness = EtaDimens.border / 2f,
-                    color = colors.borderSubtle.copy(alpha = 0.45f),
                 )
             }
         }

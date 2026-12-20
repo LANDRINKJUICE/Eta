@@ -445,7 +445,7 @@ internal fun ShimmerText(
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                val band = maxOf(size.width * 0.35f, EtaSpacing.xxs * 36.toPx())
+                val band = maxOf(size.width * 0.35f, (EtaSpacing.xxs * 36).toPx())
                 val center = -band + (size.width + band * 2f) * progress.value
                 drawRect(
                     brush = Brush.horizontalGradient(

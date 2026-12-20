@@ -280,7 +280,7 @@ internal fun SiteDetailScreen(
                             text = message,
                             style = Eta.typography.caption1,
                             color = Eta.colors.destructive,
-                            modifier = Modifier.padding(horizontal = EtaSpacing.l, top = EtaSpacing.s),
+                            modifier = Modifier.padding(start = EtaSpacing.l, end = EtaSpacing.l, top = EtaSpacing.s),
                         )
                     }
                     DialogFooter(
@@ -363,7 +363,7 @@ internal fun SiteDetailScreen(
                             text = message,
                             style = Eta.typography.caption1,
                             color = Eta.colors.destructive,
-                            modifier = Modifier.padding(horizontal = EtaSpacing.l, top = EtaSpacing.s),
+                            modifier = Modifier.padding(start = EtaSpacing.l, end = EtaSpacing.l, top = EtaSpacing.s),
                         )
                     }
                     DialogFooter(

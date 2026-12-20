@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.components.chat
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween

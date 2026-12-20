@@ -763,7 +763,7 @@ internal fun AgentConversationMessages(
                 verticalArrangement = Arrangement.Top,
                 modifier = Modifier
                     .fillMaxSize()
-                    .nestedScroll(historyPaging.scrollConnection)
+                    .nestedScroll(historyPaging.scrollConnection),
                 contentPadding = PaddingValues(
                     top = topInset + if (assistantOverlay) EtaSpacing.xxs * 4 else EtaSpacing.xxs * 5,
                     bottom = bottomInset + EtaSpacing.xxs * 7,

@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
@@ -34,6 +35,7 @@ fun EtaTextButton(
     enabled: Boolean = true,
     destructive: Boolean = false,
     leadingIcon: ImageVector? = null,
+    textStyle: TextStyle = Eta.typography.button,
 ) {
     val colors = Eta.colors
     val interaction = remember { MutableInteractionSource() }
@@ -76,7 +78,7 @@ fun EtaTextButton(
             }
             EtaText(
                 text = text,
-                style = Eta.typography.button,
+                style = textStyle,
                 color = contentColor,
                 maxLines = 1,
             )

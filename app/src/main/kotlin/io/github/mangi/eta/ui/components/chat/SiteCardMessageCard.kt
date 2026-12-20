@@ -228,8 +228,8 @@ private fun SiteGalleryCard(
     val haptics = LocalHapticFeedback.current
     // 按屏幕密度算解码尺寸：够显示即可，避免固定 1024 在 3x 屏上多解 40%。
     val density = LocalDensity.current
-    val heroPx = with(density) { EtaSpacing.xxs * 120.roundToPx() }
-    val thumbPx = with(density) { EtaSpacing.xxs * 32.roundToPx() }
+    val heroPx = with(density) { (EtaSpacing.xxs * 120).roundToPx() }
+    val thumbPx = with(density) { (EtaSpacing.xxs * 32).roundToPx() }
     // 反馈要在"滑过一张的瞬间"，不是松手后：currentPage 在中途越过中点时就会变。
     var lastHapticPage by remember(imagePaths.firstOrNull()) { mutableStateOf(-1) }
     LaunchedEffect(index) {

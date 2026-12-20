@@ -6,6 +6,7 @@ import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaRichText
 import io.github.mangi.eta.ui.design.components.EtaTextButton
 
 import androidx.compose.foundation.background
@@ -547,7 +548,7 @@ private fun StatsOutputRow(
                 }
             }
         }
-        EtaText(
+        EtaRichText(
             text = text,
             style = Eta.typography.caption1.copy(
                 fontSize = Eta.typography.caption1.fontSize,
@@ -562,8 +563,8 @@ private fun StatsOutputRow(
 private class StatsPopoverPositionProvider(
     density: Density,
 ) : PopupPositionProvider {
-    private val marginPx = with(density) { EtaSpacing.xxs * 6.roundToPx() }
-    private val verticalGapPx = with(density) { EtaSpacing.xxs * 4.roundToPx() }
+    private val marginPx = with(density) { (EtaSpacing.xxs * 6).roundToPx() }
+    private val verticalGapPx = with(density) { (EtaSpacing.xxs * 4).roundToPx() }
 
     override fun calculatePosition(
         anchorBounds: IntRect,

@@ -146,7 +146,8 @@ internal fun SitesScreen(
                             style = Eta.typography.caption1,
                             color = Eta.colors.destructive,
                             modifier = Modifier.padding(
-                                horizontal = EtaSpacing.l,
+                                start = EtaSpacing.l,
+                                end = EtaSpacing.l,
                                 top = EtaSpacing.s,
                             ),
                         )

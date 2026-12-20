@@ -560,27 +560,17 @@ private fun ToolCommandBlock(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            EtaIconButton(contentDescription = null,
+            EtaIconButton(
+                icon = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                contentDescription = stringResource(
+                    if (copied) R.string.copy_copied else R.string.copy_command,
+                ),
                 onClick = {
                     @Suppress("DEPRECATION")
                     clipboardManager.setText(AnnotatedString(command))
                     copied = true
                 },
-            ) {
-                EtaIcon(
-                    icon = if (copied) Icons.Rounded.Check
-                        else Icons.Rounded.ContentCopy,
-                    contentDescription = stringResource(
-                        if (copied) R.string.copy_copied else R.string.copy_command,
-                    ),
-                    modifier = Modifier.size(EtaSpacing.xxs * 7),
-                    tint = if (copied) {
-                        Eta.colors.brandForeground
-                    } else {
-                        Eta.colors.mutedForeground.copy(alpha = 0.8f)
-                    },
-                )
-            }
+            )
         }
         Box(
             modifier = Modifier
