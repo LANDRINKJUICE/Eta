@@ -144,6 +144,34 @@
   `EtaSwitchIndicator` / `EtaButton` / `EtaDialog` / `EtaConfirmDialog` / `EtaSelectDialog` /
   `EtaLanguageItem` / `EtaText` / `EtaIcon`。
 - 已迁移页面：`SettingsScreen`、`AppearanceSettingsScreen`。
+- 2026-12-20 追加：`ConversationTitleSettingsScreen`、`AssistantOverlaySettingsScreen` 迁到新 UI，
+  新增 `EtaModelPickerSheet`（替代 `GlassBottomSheet + OptionalModelPickerContent`）；`ui/screens/settings/`
+  四页已全量新 UI。
 - 未迁移：其余 90+ screen 仍用 Miuix；旧组件留给旧页面，等引用清零再删依赖。
 - 约束：组件层不直接写 `Color(0x…)` / `dp`（全部走 token）；`EtaTheme` 挂在 `AgentAppTheme`
   的 `MiuixTheme` 内层；新增 `EtaAccentTest` 守住强调色对比度。
+
+### 全量来源清单（从官方仓库拉取）
+
+**shadcn/ui base-nova 全量组件（apps/v4/registry/bases/base/ui + style-nova.css）**：
+Accordion、Alert、Alert Dialog、Aspect Ratio、Attachment、Avatar、Badge、Breadcrumb、Bubble、Button、
+Button Group、Calendar、Card、Carousel、Chart、Checkbox、Code Block、Collapsible、Combobox、Command、
+Context Menu、Data Table、Date Picker、Dialog、Direction、Drawer、Dropdown Menu、Empty、Field、
+Hover Card、Input、Input Group、Input OTP、Item、Kbd、Label、Marker、Menubar、Message、Message Scroller、
+Native Select、Navigation Menu、Pagination、Popover、Progress、Questionnaire、Radio Group、Resizable、
+Scroll Area、Select、Separator、Sheet、Sidebar、Skeleton、Slider、Spinner、Switch、Table、Tabs、Textarea、
+Toast、Toggle、Toggle Group、Tooltip、Trace、Typography。
+
+**Fluent UI v9 组件/模式（对照 @fluentui/react-components 与 compose-fluent-ui）**：
+Button、ToggleSwitch、TextBox、ComboBox、Dialog、InfoBar、Expander、ProgressBar、ProgressRing、
+Tooltip、Menu、NavigationView、ListItem、Card、Badge、Avatar、Checkbox、Radio、Slider、SpinButton、
+TabList、Toast、Spinner、Skeleton、Field、Text、Textarea。
+
+**已落代码（本轮）**：`EtaText`、`EtaIcon`、`EtaScaffoldPage`、`EtaPageHeader`、`EtaSectionHeader`、
+`EtaIconButton`、`EtaCard`、`EtaNavItem`、`EtaSwitchItem`、`EtaInfoItem`、`EtaDropdownItem`、
+`EtaSwitchIndicator`、`EtaButton`、`EtaDialog`、`EtaConfirmDialog`、`EtaSelectDialog`、
+`EtaLanguageItem`、`EtaModelPickerSheet`、`EtaModifiers`。
+**画布原型（合体 · 组件 浅色/深色）**：已把 Button/Card/Item/Switch/Checkbox/Radio/Slider/Tabs/Badge/
+Kbd/Avatar/Input/Field/Textarea/Select/Bubble/Message/Trace/Code Block/Attachment/Marker/InfoBar/
+Toast/Progress/Skeleton/Spinner/Empty/Dialog/Sheet/Menu/Tooltip 的形态画全，后续按表逐个落 Kotlin。
+**未落代码**：其余 shadcn 全量组件按上表排期；不一次性造无人调用的空壳（项目硬约束：新增符号必须有调用者）。

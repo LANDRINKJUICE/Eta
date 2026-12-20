@@ -2691,4 +2691,9 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
   旧 `GlassDialog` / `GlassDropdownPreference` / `SwitchPreference` / `ArrowPreference` /
   `BasicComponent` / `SmallTitle` / `Card` / `LanguagePreference` 仍留给其余未迁移页面。
 - 新增 `EtaAccentTest`：默认蓝与 8 个自定义强调色在浅/深色下的对比度断言。
+- 追加（同轮）：`ConversationTitleSettingsScreen`、`AssistantOverlaySettingsScreen` 迁到新 UI，
+  新增 `EtaModelPickerSheet`（替代 `GlassBottomSheet + OptionalModelPickerContent`）；
+  `ui/screens/settings/` 四页已全量新 UI。commit `ecf59706`。
+- CI：run `50646319984` 首次在 Gradle 插件解析阶段瞬时失败，重跑后 success（12 步全绿）；
+  run `50648187046` 验证设置子页迁移。
 - 未做：其余 90+ screen 仍用 Miuix；本机不编译，等 CI；视觉要真机/截图确认。
