@@ -6,25 +6,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 
 /**
- * 弹窗底部 OS4 操作按钮行：取消在左、确认在右，平分整行。
- *
- * @param confirmText 确认按钮文案。
- * @param onCancel 取消回调。
- * @param onConfirm 确认回调。
- * @param modifier 根修饰符。
- * @param cancelText 取消按钮文案。
- * @param cancelEnabled 取消按钮是否可用。
- * @param confirmEnabled 确认按钮是否可用。
- * @param destructive 确认是否为破坏性操作（使用 error 配色）。
+ * 弹窗底部操作按钮行：取消在左、确认在右，平分整行。
+ * 使用 EtaButton 的 48dp 触控热区与语义色，避免玻璃按钮把主题拖拽进来。
  */
 @Composable
 fun DialogActions(
@@ -39,33 +28,21 @@ fun DialogActions(
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
     ) {
-        GlassDialogButton(
+        EtaButton(
+            text = cancelText ?: stringResource(R.string.action_cancel),
             onClick = onCancel,
+            modifier = Modifier.weight(1f),
             enabled = cancelEnabled,
-            role = GlassDialogButtonRole.Normal,
-            modifier = Modifier.weight(1f),
-        ) {
-            Text(
-                text = cancelText ?: stringResource(R.string.action_cancel),
-                style = MiuixTheme.textStyles.button,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        GlassDialogButton(
+            variant = EtaButtonVariant.Secondary,
+        )
+        EtaButton(
+            text = confirmText,
             onClick = onConfirm,
-            enabled = confirmEnabled,
-            role = if (destructive) GlassDialogButtonRole.Destructive else GlassDialogButtonRole.Primary,
             modifier = Modifier.weight(1f),
-        ) {
-            Text(
-                text = confirmText,
-                style = MiuixTheme.textStyles.button,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+            enabled = confirmEnabled,
+            variant = if (destructive) EtaButtonVariant.Destructive else EtaButtonVariant.Primary,
+        )
     }
 }

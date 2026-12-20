@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckBox
@@ -66,20 +67,17 @@ import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
-import io.github.mangi.eta.ui.components.EtaMonospace
 import io.github.mangi.eta.ui.components.StatusSuccess
 import io.github.mangi.eta.ui.components.StatusWarning
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaText
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleClip
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 绘制一份已解析的 [MarkdownDocument]。
@@ -109,7 +107,7 @@ internal fun LazyMarkdownContent(
     document: MarkdownDocument,
     style: MarkdownStyle,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
+    contentPadding: PaddingValues = PaddingValues(EtaDimens.zero),
     overscrollEffect: OverscrollEffect? = null,
 ) {
     val scope = remember(style) { MarkdownRenderScope(style, reveal = null) }
@@ -218,13 +216,13 @@ private fun MarkdownBlockView(block: MarkdownBlock, scope: MarkdownRenderScope) 
             block = block,
             style = scope.style.table,
             scope = scope,
-            maxInlineMathWidth = TableMaxColumnWidth - 24.dp,
+            maxInlineMathWidth = TableMaxColumnWidth - EtaSpacing.xxl,
         )
         is MarkdownRule -> Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 2.dp)
-                .height(0.5.dp)
+                .padding(vertical = EtaSpacing.xxs)
+                .height(EtaDimens.border / 2)
                 .background(scope.style.ruleColor),
         )
     }
@@ -253,7 +251,7 @@ private fun MarkdownText(
     val reveal = scope.reveal
     // 空单元格没有可显现的文字，也不占用显现协调器的 key。
     if (reveal == null || block.text.isEmpty()) {
-        Text(
+        BasicText(
             text = block.text,
             style = style,
             softWrap = softWrap,
@@ -272,7 +270,7 @@ private fun MarkdownText(
     }
     // 显现裁剪按字素边界逐帧变化，关闭像素对齐可避免裁剪边缘抖动。
     val animatedStyle = remember(style) { style.copy(textMotion = TextMotion.Animated) }
-    Text(
+    BasicText(
         text = block.text,
         style = animatedStyle,
         softWrap = softWrap,
@@ -290,24 +288,25 @@ private fun MarkdownCodeBlock(block: MarkdownCode, scope: MarkdownRenderScope) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .squircleSurface(color = style.codeBackground, cornerRadius = 12.dp)
-            .squircleBorder(width = 0.5.dp, color = style.subtleBorderColor, cornerRadius = 12.dp),
+            .clip(EtaShapes.xlarge)
+            .background(style.codeBackground)
+            .border(EtaDimens.border / 2, style.subtleBorderColor, EtaShapes.xlarge),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 34.dp)
+                .heightIn(min = EtaSpacing.xxxl + EtaSpacing.xs)
                 .background(style.codeHeaderBackground)
-                .padding(start = 14.dp, end = 4.dp),
+                .padding(start = EtaSpacing.m + EtaSpacing.xxs, end = EtaSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
+            EtaText(
                 text = block.language ?: stringResource(R.string.markdown_code_block),
-                style = MiuixTheme.textStyles.footnote2.copy(
-                    fontFamily = if (block.language != null) EtaMonospace else null,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
+                style = if (block.language != null) {
+                    Eta.typography.code.copy(fontSize = Eta.typography.caption2.fontSize)
+                } else {
+                    Eta.typography.caption1
+                },
                 color = style.secondaryColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -318,7 +317,7 @@ private fun MarkdownCodeBlock(block: MarkdownCode, scope: MarkdownRenderScope) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(0.5.dp)
+                .height(EtaDimens.border / 2)
                 .background(style.subtleBorderColor),
         )
         // 代码不折行，长行横向滚动，保留缩进与对齐。
@@ -326,7 +325,10 @@ private fun MarkdownCodeBlock(block: MarkdownCode, scope: MarkdownRenderScope) {
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 11.dp),
+                .padding(
+                    horizontal = EtaSpacing.m + EtaSpacing.xxs,
+                    vertical = EtaSpacing.s + EtaSpacing.xs / 2,
+                ),
         ) {
             MarkdownText(block, style.code, scope, softWrap = false)
         }
@@ -344,20 +346,18 @@ private fun CopyButton(text: String, tint: Color) {
             copied = false
         }
     }
-    IconButton(
+    EtaIconButton(
         onClick = {
             @Suppress("DEPRECATION")
             clipboard.setText(AnnotatedString(text))
             copied = true
         },
-        minWidth = 32.dp,
-        minHeight = 32.dp,
     ) {
-        Icon(
-            imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+        EtaIcon(
+            icon = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
             contentDescription = stringResource(if (copied) R.string.copy_copied else R.string.copy_code),
-            modifier = Modifier.size(14.dp),
-            tint = if (copied) MiuixTheme.colorScheme.primary else tint,
+            size = EtaDimens.icon - EtaSpacing.xs,
+            tint = if (copied) Eta.colors.brandForeground else tint,
         )
     }
 }
@@ -365,10 +365,10 @@ private fun CopyButton(text: String, tint: Color) {
 // ── 引用与提示 ──────────────────────────────────────────────────────────
 
 private val QuoteContainerShape = RoundedCornerShape(
-    topStart = 3.dp,
-    bottomStart = 3.dp,
-    topEnd = 10.dp,
-    bottomEnd = 10.dp,
+    topStart = EtaSpacing.xs / 2,
+    bottomStart = EtaSpacing.xs / 2,
+    topEnd = EtaSpacing.s + EtaSpacing.xxs,
+    bottomEnd = EtaSpacing.s + EtaSpacing.xxs,
 )
 
 @Composable
@@ -382,7 +382,7 @@ private fun MarkdownQuoteBlock(block: MarkdownQuote, scope: MarkdownRenderScope)
         Modifier
             .fillMaxWidth()
             .drawBehind {
-                val width = 2.dp.toPx()
+                val width = (EtaDimens.border * 2).toPx()
                 drawLine(
                     color = barColor,
                     start = Offset(width / 2, width / 2),
@@ -391,7 +391,7 @@ private fun MarkdownQuoteBlock(block: MarkdownQuote, scope: MarkdownRenderScope)
                     cap = StrokeCap.Round,
                 )
             }
-            .padding(start = 12.dp)
+            .padding(start = EtaSpacing.m)
     } else {
         Modifier
             .fillMaxWidth()
@@ -400,10 +400,15 @@ private fun MarkdownQuoteBlock(block: MarkdownQuote, scope: MarkdownRenderScope)
             .drawBehind {
                 drawRect(
                     color = barColor,
-                    size = Size(2.5.dp.toPx(), size.height),
+                    size = Size((EtaDimens.border * 2 + EtaDimens.border / 2).toPx(), size.height),
                 )
             }
-            .padding(start = 13.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
+            .padding(
+                start = EtaSpacing.m + EtaSpacing.xxs,
+                end = EtaSpacing.m,
+                top = EtaSpacing.s,
+                bottom = EtaSpacing.s,
+            )
     }
     MarkdownBlockColumn(
         blocks = block.blocks,
@@ -420,29 +425,30 @@ private fun MarkdownAlertBlock(block: MarkdownAlert, scope: MarkdownRenderScope)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .squircleSurface(color = accent.copy(alpha = fillAlpha), cornerRadius = 12.dp)
-            .squircleBorder(width = 0.5.dp, color = accent.copy(alpha = 0.20f), cornerRadius = 12.dp)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .clip(EtaShapes.xlarge)
+            .background(accent.copy(alpha = fillAlpha))
+            .border(EtaDimens.border / 2, accent.copy(alpha = 0.20f), EtaShapes.xlarge)
+            .padding(
+                horizontal = EtaSpacing.m + EtaSpacing.xxs,
+                vertical = EtaSpacing.s + EtaSpacing.xs / 2,
+            ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = block.kind.icon,
+            EtaIcon(
+                icon = block.kind.icon,
                 contentDescription = null,
-                modifier = Modifier.size(15.dp),
+                size = EtaDimens.icon - EtaSpacing.xs / 2,
                 tint = accent,
             )
-            Spacer(Modifier.width(6.dp))
-            Text(
+            Spacer(Modifier.width(EtaSpacing.s - EtaSpacing.xxs))
+            EtaText(
                 text = stringResource(block.kind.label),
-                style = MiuixTheme.textStyles.body2.copy(
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
+                style = Eta.typography.body1Strong,
                 color = accent,
             )
         }
         if (block.blocks.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(EtaSpacing.s - EtaSpacing.xxs))
             MarkdownBlockColumn(blocks = block.blocks, scope = scope, compact = false)
         }
     }
@@ -468,23 +474,21 @@ private val MarkdownAlertKind.label: Int
 
 @Composable
 private fun MarkdownAlertKind.accentColor(): Color = when (this) {
-    MarkdownAlertKind.Note -> MiuixTheme.colorScheme.primary
+    MarkdownAlertKind.Note -> Eta.colors.brandForeground
     MarkdownAlertKind.Tip -> StatusSuccess
-    MarkdownAlertKind.Important -> AlertImportantColor
+    MarkdownAlertKind.Important -> Eta.colors.primarySubtleForeground
     MarkdownAlertKind.Warning -> StatusWarning
-    MarkdownAlertKind.Caution -> MiuixTheme.colorScheme.error
+    MarkdownAlertKind.Caution -> Eta.colors.destructive
 }
-
-private val AlertImportantColor = Color(0xFF8B5CF6)
 
 // ── 列表 ────────────────────────────────────────────────────────────────
 
 private fun listMarkerWidth(block: MarkdownList): Dp = if (block.ordered) {
     val digits = (block.items.lastOrNull()?.number ?: 1).toString().length
     // 单位数序号起始贴齐正文左边界，多位数按最长序号预留槽位，保证列表项正文左边缘统一。
-    if (digits <= 1) 18.dp else (digits * 9 + 6).dp
+    if (digits <= 1) EtaSpacing.xxl - EtaSpacing.xxs else EtaSpacing.m * digits
 } else {
-    14.dp
+    EtaSpacing.m + EtaSpacing.xxs
 }
 
 private fun MarkdownListItem.hasStructuredContent(): Boolean =
@@ -496,9 +500,10 @@ private fun listItemGap(
     loose: Boolean,
     answer: Boolean,
 ): Dp = when {
-    loose -> if (answer) 11.dp else 8.dp
-    previous.hasStructuredContent() || current.hasStructuredContent() -> if (answer) 10.dp else 7.dp
-    else -> if (answer) 6.dp else 4.dp
+    loose -> if (answer) EtaSpacing.s + EtaSpacing.xs / 2 else EtaSpacing.s
+    previous.hasStructuredContent() || current.hasStructuredContent() ->
+        if (answer) EtaSpacing.s + EtaSpacing.xxs else EtaSpacing.m - EtaSpacing.xs / 2
+    else -> if (answer) EtaSpacing.s - EtaSpacing.xxs else EtaSpacing.xs
 }
 
 @Composable
@@ -567,13 +572,13 @@ private fun RowScope.ListMarker(
     } else {
         style.body.lineHeight
     }
-    val topInset = if (firstBlock is MarkdownQuote && !scope.inQuote) 8.dp else 0.dp
+    val topInset = if (firstBlock is MarkdownQuote && !scope.inQuote) EtaSpacing.s else EtaDimens.zero
     // 在 graphicsLayer 内读取显现进度：块开始显现只让 marker 图层更新，不触发重组。
     val visibility = Modifier.graphicsLayer {
         alpha = if (listMarkerVisible(reveal != null, item.markerRevealKey, reveal?.started?.value)) 1f else 0f
     }
     val markerModifier = visibility
-        .padding(end = 6.dp)
+        .padding(end = EtaSpacing.s - EtaSpacing.xxs)
         .widthIn(min = width)
     when {
         item.checked != null -> {
@@ -584,15 +589,15 @@ private fun RowScope.ListMarker(
                     .height(lineHeight),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                Icon(
-                    imageVector = if (item.checked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                EtaIcon(
+                    icon = if (item.checked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
                     contentDescription = null,
-                    modifier = Modifier.size(17.dp),
-                    tint = if (item.checked) MiuixTheme.colorScheme.primary else style.markerColor,
+                    size = EtaDimens.icon - EtaSpacing.xs / 2,
+                    tint = if (item.checked) Eta.colors.brandForeground else style.markerColor,
                 )
             }
         }
-        ordered -> Text(
+        ordered -> EtaText(
             text = "${item.number}.",
             style = style.body.copy(fontWeight = FontWeight.Medium),
             color = style.markerColor,
@@ -609,23 +614,27 @@ private fun RowScope.ListMarker(
                     .height(lineHeight)
                     .drawBehind {
                         // 自绘几何圆点替代字体自带的 "•"，跨 ColorOS / HyperOS 字库保持尺寸与视觉重心一致。
-                        val diameter = (if (answer) 5.dp else 4.dp).toPx()
-                        val center = Offset(x = diameter / 2f + 2.dp.toPx(), y = size.height * 0.52f)
+                        val diameter = (if (answer) EtaSpacing.xs + EtaSpacing.xxs / 2 else EtaSpacing.xs).toPx()
+                        val center = Offset(x = diameter / 2f + EtaSpacing.xxs.toPx(), y = size.height * 0.52f)
                         when (depth % 3) {
                             0 -> drawCircle(color = bulletColor, radius = diameter / 2f, center = center)
                             1 -> drawCircle(
                                 color = bulletColor,
                                 radius = diameter / 2f,
                                 center = center,
-                                style = Stroke(width = 1.2.dp.toPx()),
+                                style = Stroke(width = EtaDimens.border.toPx()),
                             )
                             else -> {
-                                val side = (if (answer) 4.dp else 3.5.dp).toPx()
+                                val side = if (answer) {
+                                    EtaSpacing.xs.toPx()
+                                } else {
+                                    EtaSpacing.xs.toPx() * 0.875f
+                                }
                                 drawRoundRect(
                                     color = bulletColor,
                                     topLeft = Offset(center.x - side / 2f, center.y - side / 2f),
                                     size = Size(side, side),
-                                    cornerRadius = CornerRadius(1.dp.toPx()),
+                                    cornerRadius = CornerRadius(EtaDimens.border.toPx()),
                                 )
                             }
                         }
@@ -677,13 +686,13 @@ private fun MarkdownTableBlock(block: MarkdownTable, scope: MarkdownRenderScope)
         ) {
             Layout(
                 modifier = Modifier
-                    .squircleBorder(width = 0.5.dp, color = borderColor, cornerRadius = 12.dp)
-                    .squircleClip(cornerRadius = 12.dp)
+                    .clip(EtaShapes.xlarge)
+                    .border(EtaDimens.border / 2, borderColor, EtaShapes.xlarge)
                     .drawBehind {
                         val current = grid
                         val headerHeight = current.rowHeights.firstOrNull() ?: return@drawBehind
                         drawRect(headerColor, size = Size(size.width, headerHeight.toFloat()))
-                        val stroke = 0.5.dp.toPx()
+                        val stroke = (EtaDimens.border / 2).toPx()
                         var y = 0f
                         current.rowHeights.dropLast(1).forEach { height ->
                             y += height
@@ -703,8 +712,11 @@ private fun MarkdownTableBlock(block: MarkdownTable, scope: MarkdownRenderScope)
                                 style = if (rowIndex == 0) headerStyles[column] else bodyStyles[column],
                                 scope = scope,
                                 // 单元格以固定宽度测量，不需要 fill；fill 会干扰列宽的固有尺寸查询。
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                maxInlineMathWidth = TableMaxColumnWidth - 24.dp,
+                                modifier = Modifier.padding(
+                                    horizontal = EtaSpacing.m,
+                                    vertical = EtaSpacing.s + EtaSpacing.xs / 2,
+                                ),
+                                maxInlineMathWidth = TableMaxColumnWidth - EtaSpacing.xxl,
                             )
                         }
                     }
@@ -771,5 +783,5 @@ private val MarkdownColumnAlign.textAlign: TextAlign
         MarkdownColumnAlign.End -> TextAlign.End
     }
 
-private val TableMinColumnWidth = 72.dp
-private val TableMaxColumnWidth = 260.dp
+private val TableMinColumnWidth = EtaSpacing.xxxl * 2 + EtaSpacing.s
+private val TableMaxColumnWidth = EtaSpacing.xxxl * 8 + EtaSpacing.s

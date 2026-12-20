@@ -16,7 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Text
+import io.github.mangi.eta.ui.design.components.EtaText
 
 /**
  * 已完成内容的 Markdown：历史消息、思考全文与流式结束后的静态视图共用。
@@ -43,7 +43,7 @@ internal fun StaticMarkdown(
     }.value
     if (document == null) {
         // 解析完成前以同字号原文占位，高度与最终排版接近，避免列表越界绘制。
-        Text(text = content, style = style.body, modifier = modifier)
+        EtaText(text = content, style = style.body, modifier = modifier)
     } else {
         MarkdownContent(document = document, style = style, modifier = modifier)
     }

@@ -1,9 +1,6 @@
 package io.github.mangi.eta.ui.components.chat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FolderOpen
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
@@ -15,6 +12,7 @@ import io.github.mangi.eta.ui.design.components.EtaDialog
 import io.github.mangi.eta.ui.design.components.EtaTextField
 import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
 import io.github.mangi.eta.ui.design.components.EtaActionMenu
+import io.github.mangi.eta.ui.design.components.EtaPopupPositionProvider
 
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -62,8 +60,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -364,13 +360,13 @@ internal fun calculateInputBarPopupLayout(
     defaultMaxHeightDp: Dp = EtaDimens.selectMaxHeight,
 ): InputBarPopupLayout {
     val maxHeightDp = if (inputContainerTopPx > statusBarTopPx) {
-        ((inputContainerTopPx - statusBarTopPx - marginPx - safeMarginPx) / density).dp
+        Dp((inputContainerTopPx - statusBarTopPx - marginPx - safeMarginPx) / density)
     } else {
         defaultMaxHeightDp
-    }.coerceIn(96.dp, defaultMaxHeightDp)
+    }.coerceIn(EtaSpacing.xxxl * 3, defaultMaxHeightDp)
 
     if (inputContainerTopPx <= 0f || anchorBottomPx <= 0f) {
-        return InputBarPopupLayout(gap = 0.dp, maxHeight = maxHeightDp)
+        return InputBarPopupLayout(gap = EtaDimens.zero, maxHeight = maxHeightDp)
     }
 
     val targetBottomPx = inputContainerTopPx - marginPx
@@ -389,25 +385,25 @@ internal fun calculateInputBarPopupLayout(
     } else {
         baseGapPx
     }
-    return InputBarPopupLayout(gap = (gapPx / density).dp, maxHeight = maxHeightDp)
+    return InputBarPopupLayout(gap = Dp(gapPx / density), maxHeight = maxHeightDp)
 }
 
 internal class InputPopupPositionProvider(
     private val inputContainerTopPx: Int,
     private val windowHorizontalInsetPx: Int? = null,
-) : PopupPositionProvider {
+) : EtaPopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
         windowBounds: IntRect,
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
         popupMargin: IntRect,
-        alignment: PopupPositionProvider.Align,
+        alignment: EtaPopupPositionProvider.Align,
     ): IntOffset {
         val alignToEnd = when (alignment) {
-            PopupPositionProvider.Align.End,
-            PopupPositionProvider.Align.TopEnd,
-            PopupPositionProvider.Align.BottomEnd,
+            EtaPopupPositionProvider.Align.End,
+            EtaPopupPositionProvider.Align.TopEnd,
+            EtaPopupPositionProvider.Align.BottomEnd,
             -> true
 
             else -> false

@@ -27,12 +27,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
-import top.yukonga.miuix.kmp.basic.Text
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.components.EtaText
+import androidx.compose.ui.unit.dp
 
 internal enum class EtaSpeechPhase { IDLE, STARTING, LISTENING, RECOGNIZING }
 
@@ -120,13 +118,11 @@ internal fun EtaSpeechFeedback(
                         .clip(CircleShape)
                         .background(dotColor),
                 )
-                Text(
+                EtaText(
                     text = message.orEmpty(),
+                    style = Eta.typography.body1,
                     color = colors.inputPrimary,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (speech.configureAvailable) {
@@ -145,12 +141,10 @@ internal fun EtaSpeechFeedback(
                             .padding(horizontal = 11.dp, vertical = 5.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
+                        EtaText(
                             text = stringResource(R.string.speech_open_settings),
+                            style = Eta.typography.caption1Strong,
                             color = actionTint,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                         )
                     }

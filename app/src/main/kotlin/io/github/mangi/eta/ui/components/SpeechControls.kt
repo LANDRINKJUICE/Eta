@@ -77,10 +77,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -105,12 +102,13 @@ import kotlin.math.sqrt
 import kotlin.math.tanh
 import kotlin.random.Random
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -177,8 +175,11 @@ internal fun rememberSpeechPermission(onGranted: () -> Unit): () -> Unit {
 }
 
 private const val HOLD_TO_TALK_THRESHOLD_MS = 150L
-private val HoldCancelMargin = 36.dp
-private val HoldMaxMagneticOffset = 5.dp
+private val HoldCancelMargin = EtaSpacing.xxxl + EtaSpacing.xs
+private val HoldMaxMagneticOffset = EtaSpacing.xs + EtaSpacing.xxs / 2
+private val MicButtonSize = EtaDimens.icon + EtaSpacing.xs * 4
+private val SpeechFeedbackHeight = EtaSpacing.xxxl + EtaSpacing.s - EtaSpacing.xxs
+private val SpeechFeedbackCorner = SpeechFeedbackHeight / 2
 private val PressDownSpring = spring<Float>(dampingRatio = 0.78f, stiffness = 860f)
 private val ReleaseSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 520f)
 private val MagneticReturnSpring = spring<Float>(dampingRatio = 0.68f, stiffness = 480f)
@@ -269,8 +270,8 @@ internal fun SpeechDictationButton(
         }
     }
 
-    val primaryColor = MiuixTheme.colorScheme.primary
-    val onPrimaryColor = MiuixTheme.colorScheme.onPrimary
+    val primaryColor = Eta.colors.brandCompound
+    val onPrimaryColor = Eta.colors.onCompound
     val errorColor = StatusError
     val holdFillColor = lerp(primaryColor, errorColor, cancelProgress)
     val glyphState = when {
@@ -285,7 +286,7 @@ internal fun SpeechDictationButton(
             MicGlyphState.HOLD_TALKING, MicGlyphState.HOLD_CANCEL -> onPrimaryColor
             MicGlyphState.TAP_FINISH -> primaryColor
             MicGlyphState.RECOGNIZING -> primaryColor.copy(alpha = 0.56f)
-            MicGlyphState.IDLE -> MiuixTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.68f else 0.34f)
+            MicGlyphState.IDLE -> Eta.colors.foreground.copy(alpha = if (enabled) 0.68f else 0.34f)
         },
         animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
         label = "mic_icon_tint",
@@ -303,7 +304,7 @@ internal fun SpeechDictationButton(
 
     Box(
         modifier = modifier
-            .size(34.dp)
+            .size(MicButtonSize)
             .graphicsLayer {
                 val scale = pressScale.value * (1f + 0.18f * holdProgress - 0.06f * cancelProgress)
                 scaleX = scale
@@ -501,14 +502,14 @@ internal fun SpeechDictationButton(
             },
             label = "mic_glyph_transition",
         ) { targetGlyph ->
-            Icon(
-                imageVector = when (targetGlyph) {
+            EtaIcon(
+                icon = when (targetGlyph) {
                     MicGlyphState.HOLD_CANCEL -> Icons.Rounded.Close
                     MicGlyphState.TAP_FINISH -> Icons.Rounded.Check
                     MicGlyphState.IDLE, MicGlyphState.HOLD_TALKING, MicGlyphState.RECOGNIZING -> Icons.Rounded.Mic
                 },
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
+                size = EtaDimens.icon,
                 tint = iconTint,
             )
         }
@@ -525,8 +526,8 @@ internal fun SpeechInputFeedback(
     val context = LocalContext.current
     val isHold = state.active && state.holdToTalk
     val isHoldCancel = isHold && holdCancelling
-    val baseContainer = MiuixTheme.colorScheme.surfaceContainer
-    val primaryColor = MiuixTheme.colorScheme.primary
+    val baseContainer = Eta.colors.muted
+    val primaryColor = Eta.colors.brandCompound
     val errorColor = StatusError
     val containerColor by animateColorAsState(
         targetValue = when {
@@ -541,7 +542,7 @@ internal fun SpeechInputFeedback(
         targetValue = when {
             isHoldCancel -> errorColor.copy(alpha = 0.48f)
             isHold -> primaryColor.copy(alpha = 0.36f)
-            else -> MiuixTheme.colorScheme.outline.copy(alpha = 0.55f)
+            else -> Eta.colors.border.copy(alpha = 0.55f)
         },
         animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "speech_feedback_border",
@@ -561,30 +562,28 @@ internal fun SpeechInputFeedback(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 8.dp)
-                .heightIn(min = 38.dp)
-                .squircleSurface(
-                    color = containerColor,
-                    cornerRadius = 19.dp,
-                )
-                .squircleBorder(
-                    width = 0.5.dp,
-                    color = borderColor,
-                    cornerRadius = 19.dp,
-                )
+                .padding(bottom = EtaSpacing.s)
+                .heightIn(min = SpeechFeedbackHeight)
+                .clip(EtaShapes.full)
+                .background(containerColor)
+                .border(EtaDimens.border / 2, borderColor, EtaShapes.full)
                 .padding(
-                    start = 14.dp,
-                    end = if (isHold && state.phase != EtaSpeechPhase.RECOGNIZING) 14.dp else 6.dp,
-                    top = 5.dp,
-                    bottom = 5.dp,
+                    start = EtaSpacing.m + EtaSpacing.xxs,
+                    end = if (isHold && state.phase != EtaSpeechPhase.RECOGNIZING) {
+                        EtaSpacing.m + EtaSpacing.xxs
+                    } else {
+                        EtaSpacing.s - EtaSpacing.xxs
+                    },
+                    top = EtaSpacing.xs + EtaSpacing.xxs / 2,
+                    bottom = EtaSpacing.xs + EtaSpacing.xxs / 2,
                 ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
         ) {
             if (isHoldCancel || state.error != null) {
                 Box(
                     modifier = Modifier
-                        .size(6.5.dp)
+                        .size(EtaSpacing.xs + EtaSpacing.xs / 2)
                         .clip(CircleShape)
                         .background(errorColor),
                 )
@@ -627,17 +626,15 @@ internal fun SpeechInputFeedback(
                     targetValue = when (mode) {
                         1 -> errorColor
                         4 -> primaryColor
-                        0 -> MiuixTheme.colorScheme.onSurface
-                        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        0 -> Eta.colors.foreground
+                        else -> Eta.colors.mutedForeground
                     },
                     animationSpec = tween(durationMillis = 150),
                     label = "speech_feedback_text_color",
                 )
-                Text(
+                EtaText(
                     text = text,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = if (emphasizeHoldText) FontWeight.Medium else FontWeight.Normal,
+                    style = if (emphasizeHoldText) Eta.typography.caption1Strong else Eta.typography.caption1,
                     color = textColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -652,12 +649,12 @@ internal fun SpeechInputFeedback(
                     onClick = controller::finish,
                 )
             } else if (isHold && state.phase == EtaSpeechPhase.RECOGNIZING) {
-                IconButton(onClick = controller::cancel, minWidth = 28.dp, minHeight = 28.dp) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
+                EtaIconButton(onClick = controller::cancel) {
+                    EtaIcon(
+                        icon = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.action_cancel),
-                        modifier = Modifier.size(15.dp),
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        size = EtaSpacing.m + EtaSpacing.xs / 2,
+                        tint = Eta.colors.mutedForeground,
                     )
                 }
             } else if (!state.active) {
@@ -668,12 +665,12 @@ internal fun SpeechInputFeedback(
                         onClick = { openSpeechSettings(context) },
                     )
                 }
-                IconButton(onClick = controller::cancel, minWidth = 28.dp, minHeight = 28.dp) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
+                EtaIconButton(onClick = controller::cancel) {
+                    EtaIcon(
+                        icon = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.action_cancel),
-                        modifier = Modifier.size(15.dp),
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        size = EtaSpacing.m + EtaSpacing.xs / 2,
+                        tint = Eta.colors.mutedForeground,
                     )
                 }
             }
@@ -688,18 +685,18 @@ internal fun SpeechInputFeedback(
 @Composable
 private fun SpeechLevelBars(
     level: () -> Float,
-    color: Color = MiuixTheme.colorScheme.primary,
+    color: Color = Eta.colors.brandCompound,
 ) {
     val envelope = remember { FloatArray(LEVEL_BAR_WEIGHTS.size) }
     var frame by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         while (true) withFrameNanos { frame = it }
     }
-    Canvas(modifier = Modifier.size(width = 22.dp, height = 16.dp)) {
+    Canvas(modifier = Modifier.size(width = EtaSpacing.xxl - EtaSpacing.xxs, height = EtaSpacing.l)) {
         frame
         // RMS 与听感近似对数关系，开方后小声说话也能看到明显起伏。
         val input = sqrt(level().coerceIn(0f, 1f))
-        val barWidth = 2.5.dp.toPx()
+        val barWidth = (EtaSpacing.xxs + EtaSpacing.xxs / 2).toPx()
         val gap = (size.width - barWidth * envelope.size) / (envelope.size - 1)
         val minHeight = barWidth
         envelope.indices.forEach { index ->
@@ -725,26 +722,24 @@ private const val LEVEL_BAR_JITTER = 0.04f
 
 @Composable
 private fun SpeechFeedbackAction(text: String, primary: Boolean = false, onClick: () -> Unit) {
-    val tint = if (primary) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val tint = if (primary) Eta.colors.brandForeground else Eta.colors.mutedForeground
     val background = if (primary) {
-        MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+        Eta.colors.primarySubtle
     } else {
-        MiuixTheme.colorScheme.surfaceContainerHigh
+        Eta.colors.secondary
     }
     Box(
         modifier = Modifier
             .clip(CircleShape)
             .background(background)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = EtaSpacing.s + EtaSpacing.xxs, vertical = EtaSpacing.xs),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
+        EtaText(
             text = text,
+            style = Eta.typography.caption1Strong,
             color = tint,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            fontWeight = FontWeight.Medium,
             maxLines = 1,
         )
     }
@@ -843,6 +838,6 @@ internal fun SpeechReadAloudButton(messageId: String, text: String) {
             if (active) R.string.speech_read_stop else R.string.speech_read_aloud,
         ),
         onClick = { if (active) controller.stop() else controller.speak(messageId, text) },
-        tint = if (active) MiuixTheme.colorScheme.primary else null,
+        tint = if (active) Eta.colors.brandForeground else null,
     )
 }

@@ -54,11 +54,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -82,10 +79,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import io.github.mangi.eta.agent.imagegen.GeneratedImageStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import io.github.mangi.eta.ui.components.chat.rememberChatImageBitmap
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -103,7 +102,7 @@ internal class ChatImagePreviewer {
         initialIndex: Int = 0,
         groupKey: Any? = null,
         sourceBoundsProvider: ((Int) -> Rect?)? = null,
-        sourceCornerRadius: Dp = 16.dp,
+        sourceCornerRadius: Dp = EtaSpacing.l,
         onEditImage: ((String) -> Unit)? = null,
     ) {
         if (images.isEmpty()) return
@@ -279,7 +278,7 @@ private fun ChatImageViewerOverlay(
             HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = 0,
-                pageSpacing = 16.dp,
+                pageSpacing = EtaSpacing.l,
                 userScrollEnabled = pagerScrollEnabled,
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
@@ -319,17 +318,14 @@ private fun ChatImageViewerOverlay(
                         alpha = ((progress.value - 0.45f) / 0.55f).coerceIn(0f, 1f)
                     }
                     .statusBarsPadding()
-                    .padding(top = 12.dp)
+                    .padding(top = EtaSpacing.m)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.16f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s - EtaSpacing.xxs),
             ) {
-                Text(
+                EtaText(
                     text = "${previewer.activePage + 1} / ${request.images.size}",
-                    style = MiuixTheme.textStyles.footnote1.copy(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
+                    style = Eta.typography.caption1Strong,
                     color = Color.White.copy(alpha = 0.94f),
                 )
             }
@@ -349,11 +345,14 @@ private fun ChatImageViewerOverlay(
                         alpha = ((progress.value - 0.45f) / 0.55f).coerceIn(0f, 1f)
                     }
                     .navigationBarsPadding()
-                    .padding(bottom = 20.dp)
+                    .padding(bottom = EtaSpacing.xl)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.56f))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(
+                        horizontal = EtaSpacing.s + EtaSpacing.xxs,
+                        vertical = EtaSpacing.s - EtaSpacing.xxs,
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s - EtaSpacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ViewerActionPill(
@@ -430,22 +429,19 @@ private fun ViewerActionPill(
         modifier = Modifier
             .clip(CircleShape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+            .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s - EtaSpacing.xxs / 2),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xs + EtaSpacing.xxs / 2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
+        EtaIcon(
+            icon = icon,
             contentDescription = label,
             tint = Color.White.copy(alpha = if (enabled) 0.94f else 0.45f),
-            modifier = Modifier.size(16.dp),
+            size = EtaDimens.icon,
         )
-        Text(
+        EtaText(
             text = label,
-            style = MiuixTheme.textStyles.footnote1.copy(
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-            ),
+            style = Eta.typography.caption1Strong,
             color = Color.White.copy(alpha = if (enabled) 0.94f else 0.45f),
         )
     }

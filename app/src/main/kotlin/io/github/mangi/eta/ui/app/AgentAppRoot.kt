@@ -13,11 +13,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,9 +36,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -70,9 +67,16 @@ import io.github.mangi.eta.ui.screens.settings.AppearanceSettingsScreen
 import io.github.mangi.eta.ui.IncomingShareRequest
 import io.github.mangi.eta.ui.screens.settings.SettingsScreen
 import io.github.mangi.eta.ui.components.ChatImagePreviewHost
-import io.github.mangi.eta.ui.components.DialogActions
 import io.github.mangi.eta.ui.components.LocalChatImagePreviewer
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
+import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
+import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaNoticeDialog
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextField
 import io.github.mangi.eta.ui.model.AgentHomeAction
 import io.github.mangi.eta.ui.model.AgentMemoryAction
 import io.github.mangi.eta.ui.model.AgentSkillsAction
@@ -128,17 +132,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.glass.GlassTextField
-import top.yukonga.miuix.kmp.nav.core.NavDisplay
-import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
-import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
-import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
-import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import io.github.mangi.eta.ui.state.AgentAppState
@@ -147,6 +140,7 @@ import io.github.mangi.eta.ui.state.CharacterLibraryViewModel
 import io.github.mangi.eta.ui.state.CommunityCatalogViewModel
 import io.github.mangi.eta.ui.state.ConversationMarkdownExporter
 import io.github.mangi.eta.ui.state.buildToolsState
+import io.github.mangi.eta.ui.design.components.rememberEtaNavBackStack
 
 /**
  * Agent App 根组件：持有本地导航栈，并把 Screen actions 交给 [AgentAppState]。
@@ -171,7 +165,7 @@ fun AgentAppRoot(
     val context = LocalContext.current
     val resources = LocalResources.current
     val uiScope = rememberCoroutineScope()
-    val backStack = rememberNavBackStack<AppRoute>(AppRoute.Home)
+    val backStack = rememberEtaNavBackStack<AppRoute>(AppRoute.Home)
     LaunchedEffect(openSpeechSettings) {
         if (openSpeechSettings) {
             if (backStack.lastOrNull() != AppRoute.SpeechSettings) backStack.add(AppRoute.SpeechSettings)
@@ -777,9 +771,9 @@ fun AgentAppRoot(
     }
 
     val swipeBackDirection = if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
-        NavSwipeDirection.RightToLeft
+        EtaNavSwipeDirection.RightToLeft
     } else {
-        NavSwipeDirection.LeftToRight
+        EtaNavSwipeDirection.LeftToRight
     }
     ChatImagePreviewHost {
         val previewer = LocalChatImagePreviewer.current
@@ -799,12 +793,9 @@ fun AgentAppRoot(
         key(navigationResetKey) {
             val activeSwipeDismiss = LocalAppearanceSettings.current.swipeDismissEnabled
                 .let { enabled -> swipeBackDirection.takeIf { enabled } }
-            NavDisplay(
+            EtaNavDisplay(
                 backStack = backStack,
                 onBack = { popRoute() },
-                effects = NavDisplayEffects(
-                    cornerClipRadius = rememberNavSystemCornerRadius(),
-                ),
             ) {
                     entry<AppRoute.Home>(swipeDismiss = activeSwipeDismiss) {
                         RoutedShell(route = AppRoute.Home, applyShellPadding = false) { shellPadding ->
@@ -1430,62 +1421,66 @@ fun AgentAppRoot(
         }
     }
 
-    val sceneBackdrop = currentGlassOverlayBackdrop()
     var retainedNotice by remember { mutableStateOf<String?>(null) }
     characterStore.notice?.let { retainedNotice = it }
-    GlassDialog(
+    EtaNoticeDialog(
         show = characterStore.notice != null,
-        backdrop = sceneBackdrop,
         title = stringResource(R.string.conversation_dock_characters),
-        summary = retainedNotice,
-        onDismissRequest = characterStore::dismissNotice,
-        onDismissFinished = { if (characterStore.notice == null) retainedNotice = null },
-    ) {
-        GlassDialogButton(
-            onClick = characterStore::dismissNotice,
-            role = GlassDialogButtonRole.Normal,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = stringResource(R.string.ui_misc_got_it),
-                style = MiuixTheme.textStyles.button,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+        description = retainedNotice,
+        confirmText = stringResource(R.string.ui_misc_got_it),
+        onConfirm = {
+            characterStore.dismissNotice()
+            retainedNotice = null
+        },
+        onDismiss = {
+            characterStore.dismissNotice()
+            retainedNotice = null
+        },
+    )
 
     var retainedRename by remember { mutableStateOf<ConversationSummaryUi?>(null) }
     conversationRenameTarget?.let { retainedRename = it }
     val renameInputState = remember(retainedRename?.id) {
         TextFieldState(retainedRename?.title.orEmpty())
     }
-    GlassDialog(
-        show = conversationRenameTarget != null,
-        backdrop = sceneBackdrop,
-        title = stringResource(R.string.conversation_rename_title),
-        onDismissRequest = { conversationRenameTarget = null },
-        onDismissFinished = { if (conversationRenameTarget == null) retainedRename = null },
-    ) {
-        Column {
-            GlassTextField(
+    if (conversationRenameTarget != null) {
+        EtaDialog(onDismissRequest = { conversationRenameTarget = null }) {
+            EtaText(
+                text = stringResource(R.string.conversation_rename_title),
+                style = Eta.typography.subtitle1,
+                modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+            )
+            EtaTextField(
                 state = renameInputState,
-                lineLimits = TextFieldLineLimits.SingleLine,
                 label = stringResource(R.string.conversation_rename_hint),
-                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                modifier = Modifier.padding(horizontal = EtaSpacing.l),
             )
-            DialogActions(
-                confirmText = stringResource(R.string.action_save),
-                confirmEnabled = renameInputState.text.isNotBlank() && retainedRename != null,
-                onCancel = { conversationRenameTarget = null },
-                onConfirm = {
-                    retainedRename?.let { conversation ->
-                        agentState.renameConversation(conversation.id, renameInputState.text.toString())
-                    }
-                    conversationRenameTarget = null
-                },
-                modifier = Modifier.padding(top = 16.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(EtaSpacing.s),
+            ) {
+                EtaButton(
+                    text = stringResource(R.string.action_cancel),
+                    onClick = { conversationRenameTarget = null },
+                    variant = EtaButtonVariant.Secondary,
+                    modifier = Modifier.weight(1f),
+                )
+                EtaButton(
+                    text = stringResource(R.string.action_save),
+                    onClick = {
+                        retainedRename?.let { conversation ->
+                            agentState.renameConversation(conversation.id, renameInputState.text.toString())
+                        }
+                        conversationRenameTarget = null
+                        retainedRename = null
+                    },
+                    enabled = renameInputState.text.isNotBlank() && retainedRename != null,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 
@@ -1505,118 +1500,93 @@ fun AgentAppRoot(
             R.string.action_delete
         },
     )
-    GlassDialog(
+    EtaConfirmDialog(
         show = conversationDeleteTarget != null,
-        backdrop = sceneBackdrop,
         title = stringResource(R.string.conversation_delete_title),
-        summary = deleteMessage,
-        onDismissRequest = { conversationDeleteTarget = null },
-        onDismissFinished = { if (conversationDeleteTarget == null) retainedDelete = null },
-    ) {
-        DialogActions(
-            confirmText = deleteConfirmText,
-            destructive = true,
-            onCancel = { conversationDeleteTarget = null },
-            onConfirm = {
-                retainedDelete?.let { conversation ->
-                    if ((backStack.lastOrNull() as? AppRoute.Browser)?.sessionKey == conversation.id) {
-                        navigator.popToHome()
-                    }
-                    agentState.deleteConversation(conversation.id)
+        description = deleteMessage,
+        confirmText = deleteConfirmText,
+        destructive = true,
+        onConfirm = {
+            retainedDelete?.let { conversation ->
+                if ((backStack.lastOrNull() as? AppRoute.Browser)?.sessionKey == conversation.id) {
+                    navigator.popToHome()
                 }
-                conversationDeleteTarget = null
-            },
-        )
-    }
+                agentState.deleteConversation(conversation.id)
+            }
+            conversationDeleteTarget = null
+            retainedDelete = null
+        },
+        onDismiss = { conversationDeleteTarget = null },
+    )
 
     val magpieConfirmFirstRun = magpiePendingAction == MagpiePendingAction.ConfirmFirstRun
-    GlassDialog(
+    EtaConfirmDialog(
         show = magpieConfirmFirstRun,
-        backdrop = sceneBackdrop,
         title = stringResource(R.string.magpie_run_confirm_title),
-        summary = stringResource(R.string.magpie_run_confirm_message),
-        onDismissRequest = { magpiePendingAction = null },
-    ) {
-        DialogActions(
-            confirmText = stringResource(R.string.magpie_run),
-            onCancel = { magpiePendingAction = null },
-            onConfirm = {
-                magpiePendingAction = null
-                // 首次放行：记下授权，然后直接启动，不再走状态位触发。
-                uiScope.launch {
-                    SettingsDataStore.setMagpieFirstRunConfirmed(true)
-                    magpieFirstRunConfirmed = true
-                }
-                openMagpieGateway()
-            },
-        )
-    }
+        description = stringResource(R.string.magpie_run_confirm_message),
+        confirmText = stringResource(R.string.magpie_run),
+        onConfirm = {
+            magpiePendingAction = null
+            // 首次放行：记下授权，然后直接启动，不再走状态位触发。
+            uiScope.launch {
+                SettingsDataStore.setMagpieFirstRunConfirmed(true)
+                magpieFirstRunConfirmed = true
+            }
+            openMagpieGateway()
+        },
+        onDismiss = { magpiePendingAction = null },
+    )
 
     val dshConfirmFirstRun = dshPendingAction == DshPendingAction.ConfirmFirstRun
-    GlassDialog(
+    EtaConfirmDialog(
         show = dshConfirmFirstRun,
-        backdrop = sceneBackdrop,
         title = stringResource(R.string.dsh_run_confirm_title),
-        summary = stringResource(R.string.dsh_run_confirm_message),
-        onDismissRequest = { dshPendingAction = null },
-    ) {
-        DialogActions(
-            confirmText = stringResource(R.string.dsh_run),
-            onCancel = { dshPendingAction = null },
-            onConfirm = {
-                dshPendingAction = null
-                // 首次放行：记下授权，然后直接启动，不再走状态位触发。
-                uiScope.launch {
-                    SettingsDataStore.setDshFirstRunConfirmed(true)
-                    dshFirstRunConfirmed = true
-                }
-                openDsh()
-           },
-        )
-    }
+        description = stringResource(R.string.dsh_run_confirm_message),
+        confirmText = stringResource(R.string.dsh_run),
+        onConfirm = {
+            dshPendingAction = null
+            // 首次放行：记下授权，然后直接启动，不再走状态位触发。
+            uiScope.launch {
+                SettingsDataStore.setDshFirstRunConfirmed(true)
+                dshFirstRunConfirmed = true
+            }
+            openDsh()
+        },
+        onDismiss = { dshPendingAction = null },
+    )
 
     val openCodeConfirmFirstRun = openCodePendingAction == OpenCodePendingAction.ConfirmFirstRun
-    GlassDialog(
+    EtaConfirmDialog(
         show = openCodeConfirmFirstRun,
-        backdrop = sceneBackdrop,
         title = stringResource(R.string.open_code_run_confirm_title),
-        summary = stringResource(R.string.open_code_run_confirm_message),
-        onDismissRequest = { openCodePendingAction = null },
-    ) {
-        DialogActions(
-            confirmText = stringResource(R.string.open_code_run),
-            onCancel = { openCodePendingAction = null },
-            onConfirm = {
-                openCodePendingAction = null
-                // 首次放行：记下授权，然后直接启动，不再走状态位触发。
-                uiScope.launch {
-                    SettingsDataStore.setOpenCodeFirstRunConfirmed(true)
-                    openCodeFirstRunConfirmed = true
-                }
-                openOpenCode()
-            },
-        )
-    }
+        description = stringResource(R.string.open_code_run_confirm_message),
+        confirmText = stringResource(R.string.open_code_run),
+        onConfirm = {
+            openCodePendingAction = null
+            // 首次放行：记下授权，然后直接启动，不再走状态位触发。
+            uiScope.launch {
+                SettingsDataStore.setOpenCodeFirstRunConfirmed(true)
+                openCodeFirstRunConfirmed = true
+            }
+            openOpenCode()
+        },
+        onDismiss = { openCodePendingAction = null },
+    )
 
     // 长按菜单项触发的停止确认：确认后才真的停，停完用 Toast 回报结果。
     val stopTargetLabel = runtimeStopTarget?.let { stringResource(it.nameRes) }.orEmpty()
-    GlassDialog(
+    EtaConfirmDialog(
         show = runtimeStopTarget != null,
-        backdrop = sceneBackdrop,
         title = stringResource(R.string.runtime_stop_confirm_title, stopTargetLabel),
-        summary = stringResource(R.string.runtime_stop_confirm_message, stopTargetLabel),
-        onDismissRequest = { runtimeStopTarget = null },
-    ) {
-        DialogActions(
-            confirmText = stringResource(R.string.runtime_stop_confirm_action),
-            onCancel = { runtimeStopTarget = null },
-            onConfirm = {
-                val target = runtimeStopTarget
-                runtimeStopTarget = null
-                if (target != null) stopRuntime(target)
-            },
-        )
-    }
+        description = stringResource(R.string.runtime_stop_confirm_message, stopTargetLabel),
+        confirmText = stringResource(R.string.runtime_stop_confirm_action),
+        onConfirm = {
+            val target = runtimeStopTarget
+            runtimeStopTarget = null
+            if (target != null) stopRuntime(target)
+        },
+        onDismiss = { runtimeStopTarget = null },
+    )
 
     var retainedDeleteMessage by remember { mutableStateOf<MessageMutationTarget?>(null) }
     messageDeleteTarget?.let { retainedDeleteMessage = it }
@@ -1631,26 +1601,21 @@ fun AgentAppRoot(
             )
         }
     }
-    GlassDialog(
+    EtaConfirmDialog(
         show = messageDeleteTarget != null,
-        backdrop = sceneBackdrop,
         title = stringResource(R.string.conversation_delete_message_title),
-        summary = deleteMessageSummary,
-        onDismissRequest = { messageDeleteTarget = null },
-        onDismissFinished = { if (messageDeleteTarget == null) retainedDeleteMessage = null },
-    ) {
-        DialogActions(
-            confirmText = stringResource(R.string.action_delete),
-            destructive = true,
-            onCancel = { messageDeleteTarget = null },
-            onConfirm = {
-                retainedDeleteMessage?.let { target ->
-                    agentState.deleteMessageTurn(target.messageId)
-                }
-                messageDeleteTarget = null
-            },
-        )
-    }
+        description = deleteMessageSummary,
+        confirmText = stringResource(R.string.action_delete),
+        destructive = true,
+        onConfirm = {
+            retainedDeleteMessage?.let { target ->
+                agentState.deleteMessageTurn(target.messageId)
+            }
+            messageDeleteTarget = null
+            retainedDeleteMessage = null
+        },
+        onDismiss = { messageDeleteTarget = null },
+    )
 
     var retainedRegenerate by remember { mutableStateOf<MessageMutationTarget?>(null) }
     messageRegenerateTarget?.let { retainedRegenerate = it }
@@ -1665,26 +1630,21 @@ fun AgentAppRoot(
             )
         }
     }
-    GlassDialog(
+    EtaConfirmDialog(
         show = messageRegenerateTarget != null,
-        backdrop = sceneBackdrop,
         title = stringResource(R.string.conversation_regenerate_title),
-        summary = regenerateSummary,
-        onDismissRequest = { messageRegenerateTarget = null },
-        onDismissFinished = { if (messageRegenerateTarget == null) retainedRegenerate = null },
-    ) {
-        DialogActions(
-            confirmText = stringResource(R.string.action_regenerate),
-            destructive = true,
-            onCancel = { messageRegenerateTarget = null },
-            onConfirm = {
-                retainedRegenerate?.let { target ->
-                    agentState.regenerateMessage(target.messageId)
-                }
-                messageRegenerateTarget = null
-            },
-        )
-    }
+        description = regenerateSummary,
+        confirmText = stringResource(R.string.action_regenerate),
+        destructive = true,
+        onConfirm = {
+            retainedRegenerate?.let { target ->
+                agentState.regenerateMessage(target.messageId)
+            }
+            messageRegenerateTarget = null
+            retainedRegenerate = null
+        },
+        onDismiss = { messageRegenerateTarget = null },
+    )
 }
 
 private val CorePermissionAttentionIds = setOf(

@@ -28,15 +28,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.components.EtaText
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Text
 
 private val assistantSuggestionResIds = listOf(
     R.string.voice_i18n_suggestion_summarize_screen,
@@ -131,14 +129,11 @@ internal fun EtaAssistantSuggestions(
                         .padding(horizontal = 15.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
+                    EtaText(
                         text = suggestion,
+                        style = Eta.typography.body1,
                         color = colors.inputPrimary.copy(alpha = 0.88f),
-                        fontSize = 13.5.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

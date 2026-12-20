@@ -80,7 +80,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 import io.github.mangi.eta.agent.voice.ui.EtaSpeechPhase
 import io.github.mangi.eta.agent.voice.ui.EtaSpeechState
 import io.github.mangi.eta.agent.voice.ui.EtaVoicePanel
@@ -360,9 +359,9 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
             AgentAppTheme(
                 appearance = appearance,
             ) {
-                // ColorOS 在 Overlay 窗口切换期间可能短暂使用软件画布；RuntimeShader
-                // 无法在该画布绘制，因此浮窗统一使用 Miuix 的圆角回退路径。
-                CompositionLocalProvider(LocalSquircleEnabled provides false,
+                // ColorOS 在 Overlay 窗口切换期间可能短暂使用软件画布；面板轮廓由 Eta 自绘，
+                // 这里只保留浮层播放与输入状态。
+                CompositionLocalProvider(
                     LocalSpeechPlayback provides playback,
                     LocalSpeechPlaybackEnabled provides (speechSettings?.let { it.tts != TtsProvider.NONE } == true)) {
                     SpeechPlaybackErrors(playback)

@@ -45,6 +45,7 @@ import io.github.mangi.eta.ui.layout.TopBarBackdropLayout
 import io.github.mangi.eta.ui.model.AgentToolsUiState
 import io.github.mangi.eta.ui.model.ToolGroupUi
 import io.github.mangi.eta.ui.model.ToolItemUi
+import io.github.mangi.eta.ui.design.components.EtaDropdownOption
 import io.github.mangi.eta.ui.navigation.AppRoute
 import io.github.mangi.eta.ui.screens.tools.AgentToolsScreen
 import java.util.concurrent.TimeUnit
@@ -65,7 +66,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowLooper
-import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -135,9 +135,9 @@ class GlassComponentsTest {
                         GlassSpinnerPreference(
                             title = "运行方式",
                             items = listOf(
-                                DropdownItem(text = "PRoot", summary = "无需 Root", enabled = true),
-                                DropdownItem(text = "Chroot", summary = "需要 Root", enabled = false),
-                                DropdownItem(text = "Direct", summary = "原生终端", enabled = true),
+                                EtaDropdownOption(title = "PRoot", summary = "无需 Root", enabled = true),
+                                EtaDropdownOption(title = "Chroot", summary = "需要 Root", enabled = false),
+                                EtaDropdownOption(title = "Direct", summary = "原生终端", enabled = true),
                             ),
                             selectedIndex = selectedIndex,
                             onSelectedIndexChange = { selectedIndex = it },
@@ -190,8 +190,8 @@ class GlassComponentsTest {
                         GlassSpinnerPreference(
                             title = "音色",
                             items = listOf(
-                                DropdownItem(text = "Cherry", summary = "清澈女声"),
-                                DropdownItem(text = "Ethan", summary = "沉稳男声"),
+                                EtaDropdownOption(title = "Cherry", summary = "清澈女声"),
+                                EtaDropdownOption(title = "Ethan", summary = "沉稳男声"),
                             ),
                             selectedIndex = selectedIndex,
                             onSelectedIndexChange = { selectedIndex = it },

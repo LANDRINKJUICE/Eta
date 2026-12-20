@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -46,13 +47,13 @@ import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.ratex.RaTeXRenderer
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
-import top.yukonga.miuix.kmp.basic.Text
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaSpacing
 
 @Immutable
 internal data class InlineMathBoxMetrics(
@@ -165,8 +166,14 @@ internal fun rememberInlineMathContentMap(
     val maxWidthPx = with(density) {
         when {
             maxInlineWidthDp != null -> maxInlineWidthDp.roundToPx()
-            windowWidthPx > 0 -> (windowWidthPx - 56.dp.roundToPx()).coerceAtLeast(120.dp.roundToPx())
-            else -> (screenWidthDp.dp.roundToPx() - 56.dp.roundToPx()).coerceAtLeast(120.dp.roundToPx())
+            windowWidthPx > 0 -> {
+                (windowWidthPx - (EtaSpacing.xxxl + EtaSpacing.xxl).roundToPx())
+                    .coerceAtLeast((EtaSpacing.xxxl * 4).roundToPx())
+            }
+            else -> {
+                (Dp(screenWidthDp.toFloat()).roundToPx() - (EtaSpacing.xxxl + EtaSpacing.xxl).roundToPx())
+                    .coerceAtLeast((EtaSpacing.xxxl * 4).roundToPx())
+            }
         }
     }
     val baseColor = if (textStyle.color != Color.Unspecified) textStyle.color else fallbackColor
@@ -293,7 +300,7 @@ internal fun MarkdownDisplayMathBlock(
                 .fillMaxWidth()
                 .mathHorizontalOverflowFade(scrollState)
                 .horizontalScroll(scrollState)
-                .padding(vertical = 2.dp),
+                .padding(vertical = EtaSpacing.xxs),
         ) {
             MarkdownMathFallbackText(
                 block = fallbackParagraph,
@@ -307,9 +314,9 @@ internal fun MarkdownDisplayMathBlock(
     val fontsReady = RaTeXFontRegistry.rememberFontsReady()
     val density = LocalDensity.current
     val baseFontSizeSp = when {
-        style.tone == MarkdownTone.Thinking -> 14.25.sp
-        inQuote -> 16.25.sp
-        else -> 17.sp
+        style.tone == MarkdownTone.Thinking -> Eta.typography.body1.fontSize
+        inQuote -> Eta.typography.body2.fontSize
+        else -> Eta.typography.subtitle2.fontSize
     }
     val fontSizePx = with(density) { baseFontSizeSp.toPx() }
     val inkColor = style.body.color
@@ -370,11 +377,11 @@ internal fun MarkdownDisplayMathBlock(
             .fillMaxWidth()
             .mathHorizontalOverflowFade(scrollState)
             .horizontalScroll(scrollState)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
         contentAlignment = Alignment.Center,
     ) {
         if (reveal == null) {
-            Text(
+            BasicText(
                 text = annotated,
                 style = hostTextStyle,
                 inlineContent = inlineContent,
@@ -382,7 +389,7 @@ internal fun MarkdownDisplayMathBlock(
             )
         } else {
             val revealState = rememberSmoothTextRevealState(block.revealKey, reveal)
-            Text(
+            BasicText(
                 text = annotated,
                 style = hostTextStyle,
                 inlineContent = inlineContent,
@@ -403,12 +410,12 @@ private fun MarkdownMathFallbackText(
     reveal: SmoothTextRevealCoordinator?,
 ) {
     if (reveal == null || block.text.isEmpty()) {
-        Text(text = block.text, style = textStyle, softWrap = false)
+        BasicText(text = block.text, style = textStyle, softWrap = false)
         return
     }
     val revealState = rememberSmoothTextRevealState(block.revealKey, reveal)
     val animatedStyle = remember(textStyle) { textStyle.copy(textMotion = TextMotion.Animated) }
-    Text(
+    BasicText(
         text = block.text,
         style = animatedStyle,
         softWrap = false,
@@ -433,7 +440,7 @@ internal fun Modifier.mathHorizontalOverflowFade(scrollState: ScrollState): Modi
         drawContent()
         val maxScroll = scrollState.maxValue
         if (maxScroll <= 0 || size.width <= 0f) return@drawWithContent
-        val maxFadePx = min(16.dp.toPx(), size.width * 0.12f)
+        val maxFadePx = min(EtaSpacing.l.toPx(), size.width * 0.12f)
         val leftFadePx = min(scrollState.value.toFloat(), maxFadePx)
         if (leftFadePx > 0.5f) {
             drawRect(

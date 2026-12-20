@@ -18,12 +18,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.device.LocalNetworkPermission
-import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.model.LOCAL_NETWORK_PERMISSION_ITEM_ID
 import io.github.mangi.eta.ui.model.PermissionHealthItemUi
 import io.github.mangi.eta.ui.model.PermissionStatusUi
-import top.yukonga.miuix.kmp.glass.GlassDialog
 
 internal fun localNetworkPermissionHealthItem(context: Context): PermissionHealthItemUi? {
     val access = LocalNetworkPermission.accessState(context)
@@ -52,19 +50,14 @@ internal fun rememberLocalNetworkPermissionRequest(onResult: () -> Unit): () -> 
         showSettingsGuide = false
         openLocalNetworkPermissionSettings(context)
     }
-    GlassDialog(
+    EtaConfirmDialog(
         show = showSettingsGuide,
-        backdrop = currentGlassOverlayBackdrop(),
         title = stringResource(R.string.permission_local_network_title),
-        summary = stringResource(R.string.permission_local_network_denied),
-        onDismissRequest = { showSettingsGuide = false },
-    ) {
-        DialogActions(
-            confirmText = stringResource(R.string.state_ui_go_to_settings_1f2998),
-            onCancel = { showSettingsGuide = false },
-            onConfirm = onConfirmSettings,
-        )
-    }
+        description = stringResource(R.string.permission_local_network_denied),
+        confirmText = stringResource(R.string.state_ui_go_to_settings_1f2998),
+        onConfirm = onConfirmSettings,
+        onDismiss = { showSettingsGuide = false },
+    )
     return {
         when (LocalNetworkPermission.accessState(context)) {
             LocalNetworkPermission.AccessState.NOT_REQUIRED -> onResult()

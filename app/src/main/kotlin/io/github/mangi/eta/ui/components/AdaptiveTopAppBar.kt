@@ -1,66 +1,78 @@
 package io.github.mangi.eta.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import io.github.mangi.eta.ui.app.LocalAppearanceSettings
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaBackdrop
+import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.layout.rememberIsWideScreen
-import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 自适应 OS4 玻璃顶栏：宽屏固定小标题，手机使用可折叠大标题；
- * 支持 `RuntimeShader` 时直接使用 OS4 渐进模糊，否则回落纯色底；传入 [isContentScrolled] 时与列表位置严格同步。
+ * 自适应顶栏：宽屏与手机共用一套 Eta 排版；是否折叠由调用方按滚动状态决定。
+ * 不再依赖玻璃模糊或第三方 ScrollBehavior，背景色来自 Eta token 或显式 backdrop。
  */
 @Composable
 fun AdaptiveTopAppBar(
     title: String,
     modifier: Modifier = Modifier,
-    backdrop: Backdrop? = null,
-    progressiveBlur: Boolean = isRuntimeShaderSupported() && LocalAppearanceSettings.current.progressiveBlurEnabled,
+    backdrop: EtaBackdrop? = null,
     expandable: Boolean = !rememberIsWideScreen(),
     subtitle: String = "",
-    scrollBehavior: ScrollBehavior? = null,
     isContentScrolled: Boolean? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     bottomContent: @Composable () -> Unit = {},
 ) {
-    val surfaceColor = MiuixTheme.colorScheme.surface
-    val bandBrush = remember(surfaceColor) { GlassTopAppBarDefaults.bandBrush(surfaceColor) }
-    if (isContentScrolled != null) {
-        GlassTopAppBar(
-            title = title,
-            isContentScrolled = isContentScrolled,
-            modifier = modifier,
-            expandable = expandable,
-            progressiveBlur = progressiveBlur,
-            backdrop = backdrop,
-            subtitle = subtitle,
-            scrollBehavior = scrollBehavior,
-            bandBrush = bandBrush,
-            navigationIcon = navigationIcon,
-            actions = actions,
-            bottomContent = bottomContent,
-        )
-    } else {
-        GlassTopAppBar(
-            title = title,
-            modifier = modifier,
-            expandable = expandable,
-            progressiveBlur = progressiveBlur,
-            backdrop = backdrop,
-            subtitle = subtitle,
-            scrollBehavior = scrollBehavior,
-            bandBrush = bandBrush,
-            navigationIcon = navigationIcon,
-            actions = actions,
-            bottomContent = bottomContent,
-        )
+    val colors = Eta.colors
+    val expanded = expandable && isContentScrolled != true
+    val containerColor = backdrop?.color ?: if (isContentScrolled == true) colors.card else colors.background
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .background(containerColor),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (expanded) EtaDimens.itemMinHeightTwoLine else EtaDimens.topBarHeight)
+                .padding(horizontal = EtaSpacing.s),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            navigationIcon()
+            Column(modifier = Modifier.weight(1f)) {
+                EtaText(
+                    text = title,
+                    style = if (expanded) Eta.typography.title3 else Eta.typography.body1Strong,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle.isNotBlank()) {
+                    EtaText(
+                        text = subtitle,
+                        style = Eta.typography.caption1,
+                        color = colors.mutedForeground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Row(content = actions)
+        }
+        bottomContent()
     }
 }

@@ -1,19 +1,13 @@
 package io.github.mangi.eta.ui.components.chat
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Image
-import top.yukonga.miuix.kmp.basic.RichTooltip
-import top.yukonga.miuix.kmp.basic.TooltipAnchorPosition
-import top.yukonga.miuix.kmp.basic.TooltipBox
-import top.yukonga.miuix.kmp.basic.TooltipDefaults
-import top.yukonga.miuix.kmp.basic.rememberTooltipState
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaRichTooltip
+import io.github.mangi.eta.ui.design.components.EtaTooltipBox
+import io.github.mangi.eta.ui.design.components.rememberEtaTooltipState
 
 import android.graphics.BitmapFactory
 import kotlin.math.roundToInt
@@ -423,7 +417,7 @@ private fun UserMessageBubble(
 ) {
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
-    val tooltipState = rememberTooltipState(isPersistent = true)
+    val tooltipState = rememberEtaTooltipState(isPersistent = true)
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(actionsEnabled) {
         if (!actionsEnabled) {
@@ -485,12 +479,10 @@ private fun UserMessageBubble(
             ),
         horizontalArrangement = Arrangement.End,
     ) {
-        TooltipBox(
-            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
-                positioning = TooltipAnchorPosition.Below,
-            ),
+        EtaTooltipBox(
+            state = tooltipState,
             tooltip = {
-                RichTooltip(insideMargin = PaddingValues(horizontal = EtaSpacing.xxs * 4, vertical = EtaSpacing.xxs * 3)) {
+                EtaRichTooltip(insideMargin = PaddingValues(horizontal = EtaSpacing.xxs * 4, vertical = EtaSpacing.xxs * 3)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 1)) {
                         if (canCopy) {
                             MessageTooltipAction(
@@ -523,7 +515,6 @@ private fun UserMessageBubble(
                     }
                 }
             },
-            state = tooltipState,
             focusable = true,
             enableUserInput = actionsEnabled,
         ) {
@@ -995,7 +986,7 @@ private fun AgentMessageBlock(
                 if (allowSpeech) SpeechReadAloudButton(message.id, message.content)
                 if (showMessageActions) {
                     if (message.characterEditable) {
-                        TooltipBox(
+                        EtaTooltipBox(
                             text = stringResource(R.string.chat_edit_character_reply),
                             enabled = messageActionsEnabled,
                         ) {
@@ -1007,7 +998,7 @@ private fun AgentMessageBlock(
                             )
                         }
                     }
-                    TooltipBox(text = stringResource(R.string.ui_regenerate_2e1905), enabled = messageActionsEnabled) {
+                    EtaTooltipBox(text = stringResource(R.string.ui_regenerate_2e1905), enabled = messageActionsEnabled) {
                         AnswerActionButton(
                             icon = ChatActionIcons.Refresh,
                             contentDescription = stringResource(R.string.ui_regenerate_reply_84a7d9),
@@ -1015,7 +1006,7 @@ private fun AgentMessageBlock(
                             enabled = messageActionsEnabled,
                         )
                     }
-                    TooltipBox(text = stringResource(R.string.ui_delete_3755f5), enabled = messageActionsEnabled) {
+                    EtaTooltipBox(text = stringResource(R.string.ui_delete_3755f5), enabled = messageActionsEnabled) {
                         AnswerActionButton(
                             icon = ChatActionIcons.Trash,
                             contentDescription = stringResource(R.string.ui_delete_this_conversation_3f351b),
@@ -1024,7 +1015,7 @@ private fun AgentMessageBlock(
                         )
                     }
                     if (showBranchAction) {
-                        TooltipBox(text = stringResource(R.string.conversation_branch)) {
+                        EtaTooltipBox(text = stringResource(R.string.conversation_branch)) {
                             AnswerActionButton(
                                 icon = ChatActionIcons.Branch,
                                 contentDescription = stringResource(R.string.conversation_branch),
@@ -1479,4 +1470,3 @@ private fun SuggestionChipsRow(
         }
     }
 }
-

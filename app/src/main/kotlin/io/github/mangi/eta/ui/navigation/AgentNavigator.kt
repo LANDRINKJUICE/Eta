@@ -1,10 +1,10 @@
 package io.github.mangi.eta.ui.navigation
 
-import top.yukonga.miuix.kmp.nav.core.NavBackStack
-import top.yukonga.miuix.kmp.nav.core.NavKey
+import io.github.mangi.eta.ui.design.components.EtaNavBackStack
+import io.github.mangi.eta.ui.design.components.EtaNavKey
 
 class AgentNavigator(
-    val backStack: NavBackStack,
+    val backStack: EtaNavBackStack<AppRoute>,
 ) {
     fun push(route: AppRoute) {
         if (route !in backStack) {
@@ -46,5 +46,5 @@ class AgentNavigator(
         }
     }
 
-    fun current(): NavKey? = backStack.lastOrNull()
+    fun current(): EtaNavKey? = backStack.lastOrNull()
 }

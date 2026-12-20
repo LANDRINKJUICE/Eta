@@ -5,8 +5,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,22 +74,21 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.components.chat.AgentConversationMessages
 import io.github.mangi.eta.ui.model.AgentChatMessageUi
 import kotlin.math.abs
+import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.anim.folmeSpring
-import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -104,6 +105,19 @@ internal data class EtaVoiceUiState(
 
 private val AssistantEnterEasing = CubicBezierEasing(0.20f, 0f, 0f, 1f)
 private val AssistantExitEasing = CubicBezierEasing(0.30f, 0f, 1f, 1f)
+private const val HandoffSettledResponse = 0.36f
+private const val HandoffCollapsedResponse = 0.44f
+private const val RubberBandResponse = 0.30f
+private const val DragHandleResponse = 0.26f
+
+/** 把 folme 的 response 语义换算成 Compose spring 的 stiffness，避免依赖旧动画库。 */
+private fun <T> assistantSpring(
+    dampingRatio: Float,
+    responseSeconds: Float,
+): SpringSpec<T> {
+    val omega = 2f * PI.toFloat() / responseSeconds
+    return spring(dampingRatio = dampingRatio, stiffness = omega * omega)
+}
 
 @Composable
 internal fun EtaVoicePanel(
@@ -452,9 +466,9 @@ private fun BoxScope.AssistantPanel(
         heightAnim.animateTo(
             targetValue = targetHeightPx,
             animationSpec = if (autoExpandSuppressed) {
-                folmeSpring(damping = 1f, response = 0.36f)
+                assistantSpring(dampingRatio = 1f, responseSeconds = HandoffSettledResponse)
             } else {
-                folmeSpring(damping = 1f, response = 0.44f)
+                assistantSpring(dampingRatio = 1f, responseSeconds = HandoffCollapsedResponse)
             },
         ) {
             if (!isDragging) sheetHeightPx = value
@@ -464,7 +478,10 @@ private fun BoxScope.AssistantPanel(
         if (isDragging) return@LaunchedEffect
         if (abs(rubberYPx) > 0.5f) {
             rubberAnim.snapTo(rubberYPx)
-            rubberAnim.animateTo(0f, folmeSpring(damping = 0.94f, response = 0.30f)) {
+            rubberAnim.animateTo(
+                0f,
+                assistantSpring(dampingRatio = 0.94f, responseSeconds = RubberBandResponse),
+            ) {
                 if (!isDragging) rubberYPx = value
             }
         } else {
@@ -874,7 +891,7 @@ private fun DragHandle(
     // 把手是接管的唯一入口：拉到阈值时变宽并染成主色，配合微文案与触觉反馈提示松手进入本体。
     val handleWidth by animateDpAsState(
         targetValue = if (handoffReady) 52.dp else 36.dp,
-        animationSpec = folmeSpring(damping = 0.88f, response = 0.26f),
+        animationSpec = assistantSpring(dampingRatio = 0.88f, responseSeconds = DragHandleResponse),
         label = "assistant_handle_width",
     )
     val handleColor by animateColorAsState(
@@ -903,14 +920,12 @@ private fun DragHandle(
                 .background(handleColor),
         )
         if (hintAlpha > 0.01f) {
-            Text(
+            EtaText(
                 text = stringResource(
                     if (handoffReady) R.string.voice_handoff_release else R.string.voice_handoff_pull,
                 ),
+                style = Eta.typography.caption1Strong,
                 color = if (handoffReady) colors.accent else colors.inputSecondary,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

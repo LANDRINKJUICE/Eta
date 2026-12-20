@@ -16,7 +16,6 @@ import android.view.WindowManager
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
@@ -40,7 +39,6 @@ import io.github.mangi.eta.data.model.AppearanceSettings
 import io.github.mangi.eta.data.repository.AppearanceSettingsRepository
 import io.github.mangi.eta.ui.app.AgentAppTheme
 import kotlin.concurrent.thread
-import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 
 /**
  * 托管 Agent Runtime 运行期的系统浮窗（边缘氛围光、顶部状态胶囊与底部结果卡片），
@@ -417,13 +415,9 @@ internal class AgentRuntimeOverlayHost(
                 AgentAppTheme(
                     appearance = appearance,
                 ) {
-                    // 部分 ROM 会给 TYPE_ACCESSIBILITY_OVERLAY 分配软件 Canvas；Miuix 的
-                    // RuntimeShader 只检查系统版本，因此系统浮层统一使用无 RuntimeShader 的圆角回退。
-                    CompositionLocalProvider(
-                        LocalSquircleEnabled provides false,
-                    ) {
-                        content()
-                    }
+                    // 浮层窗口内的胶囊/结果卡片已全量迁到 Eta 组件，不再依赖 Miuix 的
+                    // RuntimeShader squircle 圆角，无需再为软件 Canvas 关掉它。
+                    content()
                 }
             }
         }

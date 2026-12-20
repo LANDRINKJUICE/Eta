@@ -15,10 +15,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,16 +39,13 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.Path
-import top.yukonga.miuix.kmp.squircle.addSquircleRect
-import top.yukonga.miuix.kmp.basic.IconButton
-import androidx.compose.material.icons.rounded.ContentCopy
-import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.AnnotatedString
@@ -87,45 +84,57 @@ import io.github.mangi.eta.ui.markdown.MarkdownTone
 import io.github.mangi.eta.ui.markdown.StaticMarkdown
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.virtualdisplay.VirtualDisplaySnapshot
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import io.github.mangi.eta.agent.overlay.AgentOverlayPhase
 import io.github.mangi.eta.agent.overlay.AgentOverlayState
 import io.github.mangi.eta.agent.overlay.localizedText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-
-// Miuix 未提供语义 success 色，沿用项目既有值；失败色走主题 error
-private val SuccessColor = Color(0xFF34C759)
-
-@Composable
-internal fun overlayPhaseAccent(phase: AgentOverlayPhase): Color = when (phase) {
-    AgentOverlayPhase.RUNNING -> MiuixTheme.colorScheme.primary
-    AgentOverlayPhase.PAUSED -> Color(0xFFFF9F0A)
-    AgentOverlayPhase.FINISHED -> SuccessColor
-    AgentOverlayPhase.FAILED -> MiuixTheme.colorScheme.error
-}
+import kotlin.math.min
 
 // 边缘流光取主题强调色与相邻冷暖色，避免高饱和彩虹在浅色页面上喧宾夺主。
+// 用 HSV 描述连续色相，避免写死十六进制色值。
 private val EdgeLightColors = listOf(
-    Color(0xFF7AB8FF),
-    Color(0xFFB59CFF),
-    Color(0xFFFF9EC7),
-    Color(0xFFFFC98A),
-    Color(0xFF7AB8FF),
+    Color.hsv(212f, 0.52f, 1f),
+    Color.hsv(255f, 0.39f, 1f),
+    Color.hsv(335f, 0.38f, 1f),
+    Color.hsv(32f, 0.46f, 1f),
+    Color.hsv(212f, 0.52f, 1f),
 )
 
 /**
- * 屏幕边缘光窗口：全屏触摸穿透（FLAG_NOT_TOUCHABLE），不压暗页面，不挡操作。
- * 窗口类型 TYPE_ACCESSIBILITY_OVERLAY，截图时被 takeScreenshotOfWindow 过滤，对 Agent 透明。
- * - RUNNING：沿屏幕圆角边缘流动的细光带，外侧一层柔光；告诉用户手机正被接管。
- * - PAUSED：静止的淡色描边，提示任务仍在、控制权暂回用户。
- * - FINISHED / FAILED：不绘制。
+ * Miuix 的 squircle 曲线只用于绘制屏幕边缘光带；这里按同样的连续曲率半径自己画，
+ * 避免浮层窗口为了一个 Path 扩展继续依赖整套 Miuix。控制点系数 0.75 比圆弧（0.5523）
+ * 更饱满，转角处贴住屏幕圆角而不是内缩。
  */
+private fun Path.addSquircleRect(width: Float, height: Float, cornerRadius: Float) {
+    val r = cornerRadius.coerceAtLeast(0f).coerceAtMost(min(width, height) / 2f)
+    val k = r * 0.75f
+    moveTo(r, 0f)
+    lineTo(width - r, 0f)
+    cubicTo(width - r + k, 0f, width, k, width, r)
+    lineTo(width, height - r)
+    cubicTo(width, height - r + k, width - r + k, height, width - r, height)
+    lineTo(r, height)
+    cubicTo(r - k, height, 0f, height - r + k, 0f, height - r)
+    lineTo(0f, r)
+    cubicTo(0f, r - k, r - k, 0f, r, 0f)
+    close()
+}
+
+@Composable
+internal fun overlayPhaseAccent(phase: AgentOverlayPhase): Color = when (phase) {
+    AgentOverlayPhase.RUNNING -> Eta.colors.brandForeground
+    AgentOverlayPhase.PAUSED -> Eta.colors.warning
+    AgentOverlayPhase.FINISHED -> Eta.colors.success
+    AgentOverlayPhase.FAILED -> Eta.colors.destructive
+}
+
 /**
  * 屏幕圆角半径（像素）。Display 只按圆弧上报一个半径，实际面板是连续曲率的圆角；
  * 光带用同一半径画连续曲线，转角处比圆弧更饱满，贴住屏幕边缘而不是在角上内缩一截。
@@ -136,6 +145,13 @@ internal data class ScreenCornerRadii(val topLeft: Float, val topRight: Float, v
     val radius: Float get() = maxOf(topLeft, topRight, bottomRight, bottomLeft)
 }
 
+/**
+ * 屏幕边缘光窗口：全屏触摸穿透（FLAG_NOT_TOUCHABLE），不压暗页面，不挡操作。
+ * 窗口类型 TYPE_ACCESSIBILITY_OVERLAY，截图时被 takeScreenshotOfWindow 过滤，对 Agent 透明。
+ * - RUNNING：沿屏幕圆角边缘流动的细光带，外侧一层柔光；告诉用户手机正被接管。
+ * - PAUSED：静止的淡色描边，提示任务仍在、控制权暂回用户。
+ * - FINISHED / FAILED：不绘制。
+ */
 @Composable
 internal fun AgentOverlayGlow(
     state: AgentOverlayState,
@@ -223,8 +239,8 @@ internal fun OverlaySupplementInput(
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    val textColor = MiuixTheme.colorScheme.onSurface
-    val fieldBg = MiuixTheme.colorScheme.surfaceContainer
+    val textColor = Eta.colors.foreground
+    val fieldBg = Eta.colors.muted
 
     LaunchedEffect(Unit) {
         delay(180)
@@ -234,23 +250,23 @@ internal fun OverlaySupplementInput(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(EtaSpacing.s + EtaSpacing.xs),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 44.dp, max = 112.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .heightIn(min = SupplementInputMinHeight, max = SupplementInputMaxHeight)
+                .clip(RoundedCornerShape(SupplementInputCorner))
                 .background(fieldBg)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s),
             contentAlignment = Alignment.TopStart,
         ) {
             if (state.text.isBlank()) {
-                Text(
+                EtaText(
                     text = stringResource(R.string.overlay_supplement_hint),
                     color = textColor.copy(alpha = 0.45f),
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
+                    fontSize = SupplementTextSize,
+                    lineHeight = SupplementTextLineHeight,
                 )
             }
             BasicTextField(
@@ -261,11 +277,11 @@ internal fun OverlaySupplementInput(
                     .focusRequester(focusRequester),
                 textStyle = TextStyle(
                     color = textColor,
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
+                    fontSize = SupplementTextSize,
+                    lineHeight = SupplementTextLineHeight,
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+                cursorBrush = SolidColor(Eta.colors.brandCompound),
             )
         }
 
@@ -274,22 +290,15 @@ internal fun OverlaySupplementInput(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(
+            EtaTextButton(
                 text = stringResource(R.string.action_cancel),
                 onClick = onCancel,
-                minWidth = 44.dp,
-                minHeight = 32.dp,
-                insideMargin = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            TextButton(
+            Spacer(modifier = Modifier.width(EtaSpacing.s))
+            EtaTextButton(
                 text = stringResource(R.string.overlay_send),
                 onClick = onSend,
                 enabled = state.text.isNotBlank(),
-                minWidth = 44.dp,
-                minHeight = 32.dp,
-                insideMargin = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
             )
         }
     }
@@ -343,13 +352,13 @@ internal fun AgentResultCard(
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "result_drag",
     )
-    val dismissThreshold = with(density) { 96.dp.toPx() }
+    val dismissThreshold = with(density) { ResultCardDismissThreshold.toPx() }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding()
-            .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+            .padding(start = EtaSpacing.s, end = EtaSpacing.s, bottom = EtaSpacing.s),
     ) {
         AnimatedVisibility(
             visible = visible,
@@ -359,14 +368,14 @@ internal fun AgentResultCard(
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             val cardShape = RoundedCornerShape(ResultCardCorner)
-            val cardBg = MiuixTheme.colorScheme.surface
+            val cardBg = Eta.colors.popover
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 420.dp)
+                    .heightIn(max = ResultCardMaxHeight)
                     .graphicsLayer { translationY = settledOffset }
                     .shadow(
-                        elevation = 16.dp,
+                        elevation = ResultCardElevation,
                         shape = cardShape,
                         ambientColor = Color.Black.copy(alpha = 0.18f),
                     )
@@ -396,35 +405,35 @@ internal fun AgentResultCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .padding(top = 8.dp)
+                        .padding(top = EtaSpacing.s)
                         .align(Alignment.CenterHorizontally)
-                        .size(width = 36.dp, height = 4.dp)
+                        .size(width = ResultCardHandleWidth, height = ResultCardHandleHeight)
                         .clip(CircleShape)
-                        .background(MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.3f)),
+                        .background(Eta.colors.mutedForeground.copy(alpha = 0.3f)),
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = EtaSpacing.xl, end = EtaSpacing.xl, top = EtaSpacing.m),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(20.dp)
+                            .size(StatusBadgeSize)
                             .clip(CircleShape)
                             .background(accent.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
+                        EtaIcon(
                             imageVector = if (isFailed) Icons.Rounded.Close else Icons.Rounded.Check,
                             contentDescription = null,
-                            modifier = Modifier.size(13.dp),
+                            modifier = Modifier.size(StatusBadgeIconSize),
                             tint = accent,
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
+                    Spacer(Modifier.width(EtaSpacing.s))
+                    EtaText(
                         text = statusLabel,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        fontSize = 15.sp,
+                        color = Eta.colors.foreground,
+                        fontSize = ResultCardStatusSize,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -436,14 +445,14 @@ internal fun AgentResultCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(scroll)
-                            .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp),
+                            .padding(start = EtaSpacing.xl, end = EtaSpacing.xl, top = EtaSpacing.s, bottom = EtaSpacing.m),
                     )
                     if (scroll.canScrollForward) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(28.dp)
+                                .height(ResultCardFadeHeight)
                                 .background(
                                     Brush.verticalGradient(
                                         listOf(Color.Transparent, cardBg),
@@ -483,25 +492,28 @@ private fun ResultCardActions(
         }
     }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = EtaSpacing.l, end = EtaSpacing.l, top = EtaSpacing.xs, bottom = EtaSpacing.m),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s + EtaSpacing.xs),
     ) {
         // 复制是图标按钮，主次两个文字按钮分别是"完成"（留在当前应用）与"回到 Eta"或"打开画面"。
-        IconButton(
-            onClick = {
-                clipboard.setText(AnnotatedString(content))
-                copied = true
-            },
-            backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
-            minWidth = 44.dp,
-            minHeight = 44.dp,
-            cornerRadius = 22.dp,
+        Box(
+            modifier = Modifier
+                .size(ResultCardCopyButtonSize)
+                .clip(CircleShape)
+                .background(Eta.colors.secondary)
+                .clickable(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(content))
+                        copied = true
+                    },
+                ),
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(
+            EtaIcon(
                 imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                 contentDescription = stringResource(if (copied) R.string.copy_copied else R.string.ui_copy_4edd1d),
-                modifier = Modifier.size(18.dp),
-                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                modifier = Modifier.size(ResultCardCopyIconSize),
+                tint = Eta.colors.mutedForeground,
             )
         }
         val doneText = stringResource(R.string.overlay_result_done)
@@ -511,18 +523,15 @@ private fun ResultCardActions(
             stringResource(R.string.overlay_result_open_eta)
         }
         val onPrimary = if (hasVirtualDisplayApp && onOpenVirtualApp != null) onOpenVirtualApp else onOpenEta
-        TextButton(
+        EtaTextButton(
             text = doneText,
             onClick = onDone,
             modifier = Modifier.weight(1f),
-            minHeight = 44.dp,
         )
-        TextButton(
+        EtaTextButton(
             text = primaryText,
             onClick = onPrimary,
             modifier = Modifier.weight(1f),
-            minHeight = 44.dp,
-            colors = ButtonDefaults.textButtonColorsPrimary(),
         )
     }
 }
@@ -530,3 +539,19 @@ private fun ResultCardActions(
 private val ResultCardCorner = 28.dp
 private const val ResultCardExitMs = 200
 private const val ResultCardAutoDismissMs = 8_000L
+private val ResultCardMaxHeight = 420.dp
+private val ResultCardElevation = 16.dp
+private val ResultCardHandleWidth = 36.dp
+private val ResultCardHandleHeight = 4.dp
+private val ResultCardDismissThreshold = 96.dp
+private val ResultCardFadeHeight = 28.dp
+private val ResultCardCopyButtonSize = 44.dp
+private val ResultCardCopyIconSize = 18.dp
+private val StatusBadgeSize = 20.dp
+private val StatusBadgeIconSize = 13.dp
+private val SupplementInputMinHeight = 44.dp
+private val SupplementInputMaxHeight = 112.dp
+private val SupplementInputCorner = 14.dp
+private val SupplementTextSize = 14.sp
+private val SupplementTextLineHeight = 18.sp
+private val ResultCardStatusSize = 15.sp

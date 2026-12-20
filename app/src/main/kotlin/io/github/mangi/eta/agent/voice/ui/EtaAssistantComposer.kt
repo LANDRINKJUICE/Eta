@@ -65,17 +65,14 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.components.EtaText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -243,8 +240,7 @@ private fun AssistantInputBar(
     val trailingIconTint by animateColorAsState(
         targetValue = when {
             speech.holdToTalk || canSubmit -> colors.onAccent
-            speech.active || state.phase == EtaVoicePhase.PROCESSING ->
-                if (colors.dark) Color(0xFF17191E) else Color.White
+            speech.active || state.phase == EtaVoicePhase.PROCESSING -> colors.content
             !trailingEnabled -> colors.inputTertiary.copy(alpha = 0.42f)
             else -> colors.inputPrimary
         },
@@ -284,27 +280,24 @@ private fun AssistantInputBar(
                 }
                 .focusRequester(focusRequester),
             enabled = inputEnabled,
-            textStyle = TextStyle(
-                color = contentColor,
-                fontSize = 15.5.sp,
-                lineHeight = 22.sp,
-            ),
+            textStyle = Eta.typography.body2.copy(color = contentColor),
             cursorBrush = SolidColor(colors.accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             onKeyboardAction = { if (canSubmit) onSubmit() },
             decorator = { innerTextField ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (input.text.isEmpty()) {
-                        Text(
+                        EtaText(
                             text = stringResource(
                                 if (speech.holdToTalk) R.string.voice_release_to_send else R.string.voice_input_hint,
                             ),
+                            style = if (speech.holdToTalk) {
+                                Eta.typography.body1Strong
+                            } else {
+                                Eta.typography.body2
+                            },
                             color = hintColor,
-                            fontSize = 15.5.sp,
-                            lineHeight = 22.sp,
-                            fontWeight = if (speech.holdToTalk) FontWeight.Medium else FontWeight.Normal,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     innerTextField()
@@ -517,14 +510,11 @@ private fun AssistantVoiceEntry(
                 )
                 Spacer(Modifier.width(8.dp))
                 if (hasTranscript) {
-                    Text(
+                    EtaText(
                         text = input.text.toString(),
-                        fontSize = 14.5.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Normal,
+                        style = Eta.typography.body1,
                         color = colors.inputPrimary,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 } else {
                     AnimatedContent(
@@ -535,14 +525,11 @@ private fun AssistantVoiceEntry(
                         },
                         label = "assistant_voice_status_label",
                     ) { text ->
-                        Text(
+                        EtaText(
                             text = text,
-                            fontSize = 14.5.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Medium,
+                            style = Eta.typography.body1Strong,
                             color = colors.inputPrimary.copy(alpha = 0.88f),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

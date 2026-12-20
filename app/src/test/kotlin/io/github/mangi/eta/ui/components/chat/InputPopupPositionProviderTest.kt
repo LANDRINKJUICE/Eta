@@ -6,7 +6,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
+import io.github.mangi.eta.ui.design.components.EtaPopupPositionProvider
 
 class InputPopupPositionProviderTest {
     @Test
@@ -20,7 +20,7 @@ class InputPopupPositionProviderTest {
             layoutDirection = LayoutDirection.Ltr,
             popupContentSize = IntSize(width = 300, height = 600),
             popupMargin = IntRect(left = 0, top = 24, right = 0, bottom = 24),
-            alignment = PopupPositionProvider.Align.TopEnd,
+            alignment = EtaPopupPositionProvider.Align.TopEnd,
         )
 
         assertEquals(740, result.x)
@@ -35,7 +35,7 @@ class InputPopupPositionProviderTest {
             layoutDirection = LayoutDirection.Ltr,
             popupContentSize = IntSize(width = 400, height = 500),
             popupMargin = IntRect(left = 0, top = 24, right = 0, bottom = 24),
-            alignment = PopupPositionProvider.Align.TopEnd,
+            alignment = EtaPopupPositionProvider.Align.TopEnd,
         )
 
         assertEquals(24, result.x)

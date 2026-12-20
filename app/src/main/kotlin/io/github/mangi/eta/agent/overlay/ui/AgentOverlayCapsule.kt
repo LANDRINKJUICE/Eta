@@ -66,16 +66,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.virtualdisplay.VirtualDisplaySnapshot
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import io.github.mangi.eta.agent.overlay.AgentOverlayPhase
 import io.github.mangi.eta.agent.overlay.AgentOverlayState
 import io.github.mangi.eta.agent.overlay.localizedText
@@ -180,22 +179,22 @@ internal fun AgentOverlayCapsule(
             fadeOut(tween(140)),
     ) {
         val capsuleShape = RoundedCornerShape(targetCapsuleCorner)
-        val capsuleBg = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f)
+        val capsuleBg = Eta.colors.popover.copy(alpha = 0.95f)
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.sm)
                     .width(targetCapsuleWidth)
                     .graphicsLayer {
                         val shrink = 1f - 0.08f * clearance
                         scaleX = shrink
                         scaleY = shrink
-                        translationY = -12.dp.toPx() * clearance
+                        translationY = -CapsuleYieldTranslation.toPx() * clearance
                         alpha = 1f - clearance
                         transformOrigin = TransformOrigin(0.5f, 0f)
                     }
                     .shadow(
-                        elevation = 10.dp,
+                        elevation = CapsuleElevation,
                         shape = capsuleShape,
                         ambientColor = accent,
                         spotColor = accent,
@@ -213,15 +212,15 @@ internal fun AgentOverlayCapsule(
                         )
                         .semantics { contentDescription = expandDescription }
                         .padding(
-                            start = 13.dp,
-                            end = if (virtualDisplay.active && !expanded) 10.dp else 16.dp,
-                            top = 9.5.dp,
-                            bottom = 9.5.dp,
+                            start = CapsuleTextStart,
+                            end = if (virtualDisplay.active && !expanded) CapsuleLensEnd else CapsuleTextEnd,
+                            top = CapsuleTextVertical,
+                            bottom = CapsuleTextVertical,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PhaseIndicator(phase = state.phase, accent = accent)
-                    Spacer(Modifier.width(9.dp))
+                    Spacer(Modifier.width(PhaseIndicatorGap))
                     Column(modifier = Modifier.weight(1f)) {
                         AnimatedContent(
                             targetState = statusText,
@@ -232,10 +231,10 @@ internal fun AgentOverlayCapsule(
                             },
                             label = "capsule_status",
                         ) { text ->
-                            Text(
+                            EtaText(
                                 text = text,
-                                color = MiuixTheme.colorScheme.onSurface,
-                                fontSize = 13.sp,
+                                color = Eta.colors.foreground,
+                                fontSize = CapsuleStatusSize,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -249,7 +248,7 @@ internal fun AgentOverlayCapsule(
                         exit = fadeOut(tween(120)),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(EtaSpacing.s))
                             VirtualDisplayMicroLens(
                                 snapshot = virtualDisplay,
                                 accent = accent,
@@ -267,8 +266,8 @@ internal fun AgentOverlayCapsule(
                 ) {
                     Column(
                         modifier = Modifier
-                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                            .graphicsLayer { translationY = (1f - expansion) * -6.dp.toPx() },
+                            .padding(start = EtaSpacing.m, end = EtaSpacing.m, bottom = EtaSpacing.m)
+                            .graphicsLayer { translationY = (1f - expansion) * -CapsuleControlShift.toPx() },
                     ) {
                         if (virtualDisplay.active && !supplementMode) {
                             VirtualDisplayStageSection(
@@ -281,7 +280,7 @@ internal fun AgentOverlayCapsule(
                                 onTapCanvas = onTapVirtualCanvas,
                                 onSwipeCanvas = onSwipeVirtualCanvas,
                             )
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(EtaSpacing.s + EtaSpacing.xs))
                         }
                         if (supplementMode) {
                             OverlaySupplementInput(
@@ -295,33 +294,33 @@ internal fun AgentOverlayCapsule(
                         } else {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s + EtaSpacing.xs, Alignment.CenterHorizontally),
                             ) {
                                 CapsuleAction(
                                     icon = Icons.Rounded.Edit,
                                     label = stringResource(R.string.overlay_supplement),
-                                    tint = MiuixTheme.colorScheme.onSurface,
+                                    tint = Eta.colors.foreground,
                                     onClick = { setSupplementMode(true) },
                                 )
                                 if (state.phase == AgentOverlayPhase.RUNNING) {
                                     CapsuleAction(
                                         icon = Icons.Rounded.Pause,
                                         label = stringResource(R.string.overlay_pause),
-                                        tint = MiuixTheme.colorScheme.onSurface,
+                                        tint = Eta.colors.foreground,
                                         onClick = onPause,
                                     )
                                 } else if (state.phase == AgentOverlayPhase.PAUSED) {
                                     CapsuleAction(
                                         icon = Icons.Rounded.PlayArrow,
                                         label = stringResource(R.string.overlay_resume),
-                                        tint = MiuixTheme.colorScheme.primary,
+                                        tint = Eta.colors.brandForeground,
                                         onClick = onResume,
                                     )
                                 }
                                 CapsuleAction(
                                     icon = Icons.Rounded.Stop,
                                     label = stringResource(R.string.action_stop),
-                                    tint = MiuixTheme.colorScheme.error,
+                                    tint = Eta.colors.destructive,
                                     onClick = onStop,
                                 )
                             }
@@ -336,7 +335,7 @@ internal fun AgentOverlayCapsule(
 /** 运行中是旋转的弧形光点，暂停为静止空心环，结束为实心点；只在运行时持有帧动画。 */
 @Composable
 private fun PhaseIndicator(phase: AgentOverlayPhase, accent: Color) {
-    val size = 14.dp
+    val size = PhaseIndicatorSize
     if (phase != AgentOverlayPhase.RUNNING) {
         Box(
             modifier = Modifier
@@ -395,33 +394,55 @@ private fun ThoughtLine(thought: String) {
     val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(220), label = "thought_alpha")
     var lastThought by remember { mutableStateOf("") }
     if (shown) lastThought = thought
-    Text(
+    EtaText(
         text = lastThought,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
+        color = Eta.colors.mutedForeground,
+        fontSize = ThoughtLineSize,
+        lineHeight = ThoughtLineHeight,
         maxLines = 1,
         // 起始端省略：保留尾部最新的推理，像滚动字幕一样向前推进。
         overflow = TextOverflow.StartEllipsis,
         modifier = Modifier
-            .padding(top = 1.dp)
+            .padding(top = EtaSpacing.xxs)
             .graphicsLayer { this.alpha = alpha },
     )
 }
 
 @Composable
 private fun CapsuleAction(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
-    IconButton(
-        onClick = onClick,
-        backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
-        minWidth = 40.dp,
-        minHeight = 34.dp,
-        cornerRadius = 17.dp,
+    Box(
+        modifier = Modifier
+            .size(width = CapsuleActionWidth, height = CapsuleActionHeight)
+            .clip(RoundedCornerShape(CapsuleActionCorner))
+            .background(Eta.colors.muted)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(imageVector = icon, contentDescription = label, modifier = Modifier.size(17.dp), tint = tint)
+        EtaIcon(
+            icon = icon,
+            contentDescription = label,
+            modifier = Modifier.size(CapsuleActionIconSize),
+            tint = tint,
+        )
     }
 }
 
 private val CapsuleCorner = 22.dp
 private val StageOuterCorner = 28.dp
 private val SmoothOutEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private val CapsuleYieldTranslation = 12.dp
+private val CapsuleElevation = 10.dp
+private val CapsuleTextStart = 13.dp
+private val CapsuleTextEnd = 16.dp
+private val CapsuleLensEnd = 10.dp
+private val CapsuleTextVertical = 9.5.dp
+private val PhaseIndicatorGap = 9.dp
+private val CapsuleStatusSize = 13.sp
+private val CapsuleControlShift = 6.dp
+private val PhaseIndicatorSize = 14.dp
+private val ThoughtLineSize = 11.sp
+private val ThoughtLineHeight = 14.sp
+private val CapsuleActionWidth = 40.dp
+private val CapsuleActionHeight = 34.dp
+private val CapsuleActionCorner = 17.dp
+private val CapsuleActionIconSize = 17.dp

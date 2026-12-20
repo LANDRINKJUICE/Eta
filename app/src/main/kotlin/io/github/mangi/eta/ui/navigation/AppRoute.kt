@@ -2,11 +2,11 @@ package io.github.mangi.eta.ui.navigation
 
 import kotlinx.serialization.Serializable
 import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
+import io.github.mangi.eta.ui.design.components.EtaNavKey
 import io.github.mangi.eta.ui.screens.capabilities.CapabilityKind
-import top.yukonga.miuix.kmp.nav.core.NavKey
 
 @Serializable
-sealed interface AppRoute : NavKey {
+sealed interface AppRoute : EtaNavKey {
     @Serializable
     data object Home : AppRoute
 

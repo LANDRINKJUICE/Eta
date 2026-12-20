@@ -1,7 +1,11 @@
 package io.github.mangi.eta.ui.app
 
-import androidx.compose.foundation.gestures.detectTapGestures
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -14,7 +18,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -28,13 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.ui.components.EtaPopupItem
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.datastore.SettingsDataStore
@@ -45,12 +43,9 @@ import io.github.mangi.eta.ui.components.AgentTopBarChatHeader
 import io.github.mangi.eta.ui.components.ChatImagePreviewHost
 import io.github.mangi.eta.ui.components.pane.ConversationSidePaneScaffold
 import io.github.mangi.eta.ui.components.LocalChatImagePreviewer
-import io.github.mangi.eta.ui.components.RoleplayChatUi
 import io.github.mangi.eta.ui.components.TopBarBackButton
 import io.github.mangi.eta.ui.components.TopBarBackdrop
-import io.github.mangi.eta.ui.components.TopLayer
 import io.github.mangi.eta.ui.components.captureGlassBackdrop
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
 import io.github.mangi.eta.ui.components.progressiveTopBarBackdrop
 import io.github.mangi.eta.ui.components.rememberGlassBackdrop
 import io.github.mangi.eta.ui.layout.rememberIsWideScreen
@@ -58,36 +53,25 @@ import io.github.mangi.eta.ui.model.AgentModelPickerUiState
 import io.github.mangi.eta.ui.model.ConversationPaneUiState
 import io.github.mangi.eta.ui.model.ConversationSummaryUi
 import io.github.mangi.eta.ui.navigation.AppRoute
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaBackdrop
+import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTopBarDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddComment
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
-import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.glass.GlassTransformPopup
-import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.Computer
-import top.yukonga.miuix.kmp.icon.glass.Copy
-import top.yukonga.miuix.kmp.icon.glass.GlobalVpn
-import top.yukonga.miuix.kmp.icon.glass.More
-import top.yukonga.miuix.kmp.icon.glass.NewMessage
-import top.yukonga.miuix.kmp.icon.glass.Sidebar
-import top.yukonga.miuix.kmp.icon.glass.VolumeOff
-import top.yukonga.miuix.kmp.icon.glass.VolumeUp
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import io.github.mangi.eta.ui.state.displayName
@@ -132,7 +116,7 @@ internal fun AgentAppShell(
     onOpenModelProviders: () -> Unit,
     modifier: Modifier = Modifier,
     homeTitle: String? = null,
-    homeCharacter: RoleplayChatUi? = null,
+    homeCharacter: io.github.mangi.eta.ui.components.RoleplayChatUi? = null,
     homeModelPickerState: AgentModelPickerUiState? = null,
     isHomeStreaming: Boolean = false,
     hasPermissionAttention: Boolean = false,
@@ -141,52 +125,45 @@ internal fun AgentAppShell(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val pageContent: @Composable () -> Unit = {
-        // 首页顶栏高度固定，不参与折叠；未绑定顶栏的滚动行为会吞掉聊天列表的单向滑动。
-        val scrollBehavior = if (currentRoute is AppRoute.Home) null else MiuixScrollBehavior()
         val pageBackdrop = rememberGlassBackdrop()
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            contentWindowInsets = WindowInsets.safeDrawing.only(
-                WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-            ),
-            topBar = {
-                if (currentRoute !is AppRoute.Settings) {
-                    AgentTopBar(
-                        route = currentRoute,
-                        isCurrentRoute = isCurrentRoute,
-                        scrollBehavior = scrollBehavior,
-                        backdrop = pageBackdrop,
-                        onBack = onBack,
-                        onOpenConversationPane = onOpenConversationPane,
-                        onNewConversation = onNewConversation,
-                        onOpenTerminal = onOpenTerminal,
-                        onOpenBrowser = onOpenBrowser,
-                        runtimeStates = runtimeStates,
-                        onOpenRuntime = onOpenRuntime,
-                        onStopRuntime = onStopRuntime,
-                        onCopyPanelLink = onCopyPanelLink,
-                        onRefreshRuntimeEntries = onRefreshRuntimeEntries,
-                        homeTitle = homeTitle,
-                        homeCharacter = homeCharacter,
-                        homeModelPickerState = homeModelPickerState,
-                        isHomeStreaming = isHomeStreaming,
-                        onHomeModelSelected = onHomeModelSelected,
-                        onOpenCharacter = onOpenCharacter,
-                    )
-                }
-            },
-        ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                ),
+        ) {
+            if (currentRoute !is AppRoute.Settings) {
+                AgentTopBar(
+                    route = currentRoute,
+                    isCurrentRoute = isCurrentRoute,
+                    backdrop = pageBackdrop,
+                    onBack = onBack,
+                    onOpenConversationPane = onOpenConversationPane,
+                    onNewConversation = onNewConversation,
+                    onOpenTerminal = onOpenTerminal,
+                    onOpenBrowser = onOpenBrowser,
+                    runtimeStates = runtimeStates,
+                    onOpenRuntime = onOpenRuntime,
+                    onStopRuntime = onStopRuntime,
+                    onCopyPanelLink = onCopyPanelLink,
+                    onRefreshRuntimeEntries = onRefreshRuntimeEntries,
+                    homeTitle = homeTitle,
+                    homeCharacter = homeCharacter,
+                    homeModelPickerState = homeModelPickerState,
+                    isHomeStreaming = isHomeStreaming,
+                    onHomeModelSelected = onHomeModelSelected,
+                    onOpenCharacter = onOpenCharacter,
+                )
+            }
             CompositionLocalProvider(LocalGlassPageBackdrop provides pageBackdrop) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .captureGlassBackdrop(pageBackdrop)
-                        .then(
-                            if (scrollBehavior != null) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
-                            else Modifier,
-                        ),
+                        .weight(1f)
+                        .captureGlassBackdrop(pageBackdrop),
                 ) {
-                    content(padding)
+                    content(PaddingValues())
                 }
             }
         }
@@ -239,8 +216,7 @@ internal fun AgentAppShell(
 private fun AgentTopBar(
     route: AppRoute?,
     isCurrentRoute: Boolean,
-    scrollBehavior: ScrollBehavior?,
-    backdrop: Backdrop?,
+    backdrop: EtaBackdrop?,
     onBack: () -> Unit,
     onOpenConversationPane: () -> Unit,
     onNewConversation: () -> Unit,
@@ -252,7 +228,7 @@ private fun AgentTopBar(
     onCopyPanelLink: (RuntimePanelEntry) -> Unit,
     onRefreshRuntimeEntries: () -> Unit,
     homeTitle: String?,
-    homeCharacter: RoleplayChatUi?,
+    homeCharacter: io.github.mangi.eta.ui.components.RoleplayChatUi?,
     homeModelPickerState: AgentModelPickerUiState?,
     isHomeStreaming: Boolean,
     onHomeModelSelected: (String) -> Unit,
@@ -289,7 +265,6 @@ private fun AgentTopBar(
         title = titleForRoute(route),
         backdrop = backdrop,
         expandable = route !is AppRoute.Terminal && !rememberIsWideScreen(),
-        scrollBehavior = scrollBehavior,
         navigationIcon = { TopBarBackButton(onClick = onBack) },
         actions = {},
     )
@@ -297,7 +272,7 @@ private fun AgentTopBar(
 
 @Composable
 private fun HomeTopBar(
-    backdrop: Backdrop?,
+    backdrop: EtaBackdrop?,
     isCurrentRoute: Boolean,
     onOpenConversationPane: () -> Unit,
     onNewConversation: () -> Unit,
@@ -310,33 +285,12 @@ private fun HomeTopBar(
     onRefreshRuntimeEntries: () -> Unit,
     centerContent: @Composable () -> Unit,
 ) {
-    val surfaceColor = MiuixTheme.colorScheme.surface
+    val surfaceColor = Eta.colors.background
     val progressiveSource = progressiveTopBarBackdrop(backdrop)
-    val bandBrush = remember(surfaceColor) { GlassTopAppBarDefaults.bandBrush(surfaceColor) }
-    var backgroundCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val progressiveBackdrop = if (progressiveSource != null) {
-        rememberLayerBackdrop {
-            val coordinates = backgroundCoordinates?.takeIf { it.isAttached }
-            with(progressiveSource) { drawBackdrop(this@rememberLayerBackdrop, coordinates) }
-            drawContent()
-        }
-    } else {
-        null
-    }
-    val buttonBackdrop = progressiveBackdrop ?: backdrop
-    val captureModifier = if (progressiveBackdrop != null) {
-        Modifier
-            .onGloballyPositioned { backgroundCoordinates = it }
-            .layerBackdrop(progressiveBackdrop)
-    } else {
-        Modifier
-    }
-
     TopBarBackdrop(
         progressiveBackdrop = progressiveSource,
         backgroundColor = surfaceColor,
-        fallbackBrush = bandBrush,
-        captureModifier = captureModifier,
+        fallbackBrush = EtaTopBarDefaults.bandBrush(surfaceColor),
     ) {
         Row(
             modifier = Modifier
@@ -344,34 +298,23 @@ private fun HomeTopBar(
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
-                .height(60.dp)
-                .pointerInput(Unit) {
-                    detectTapGestures { }
-                }
-                .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding),
+                .height(HomeTopBarHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GlassIconButton(
+            EtaIconButton(
+                icon = Icons.Rounded.Menu,
+                contentDescription = stringResource(R.string.action_conversation_history),
                 onClick = onOpenConversationPane,
-                backdrop = buttonBackdrop,
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.Glass.Sidebar,
-                    modifier = Modifier.size(28.dp),
-                    tint = MiuixTheme.colorScheme.onSurface,
-                    contentDescription = stringResource(R.string.action_conversation_history),
-                )
-            }
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = EtaSpacing.s),
                 contentAlignment = Alignment.Center,
             ) {
                 centerContent()
             }
             TopBarOverflowMenu(
-                backdrop = buttonBackdrop,
                 isCurrentRoute = isCurrentRoute,
                 onNewConversation = onNewConversation,
                 onOpenTerminal = onOpenTerminal,
@@ -388,7 +331,6 @@ private fun HomeTopBar(
 
 @Composable
 private fun TopBarOverflowMenu(
-    backdrop: Backdrop?,
     isCurrentRoute: Boolean,
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
@@ -400,12 +342,11 @@ private fun TopBarOverflowMenu(
     onRefreshRuntimeEntries: () -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
-    // 长按面板项后弹出的二级小菜单（关闭 X / 复制密码），与上级菜单同一套组件。
+    // 长按面板项后弹出的二级菜单（关闭 X / 复制密码），与上级菜单同一套组件。
     var subMenuEntry by remember { mutableStateOf<RuntimePanelEntry?>(null) }
     LaunchedEffect(isCurrentRoute) {
         if (!isCurrentRoute) showMenu = false
     }
-    val moreAnchor = rememberGlassPopupAnchor()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val speechSettings by remember { SpeechSettingsRepository.settingsFlow() }.collectAsStateWithLifecycle(initialValue = null)
@@ -417,63 +358,35 @@ private fun TopBarOverflowMenu(
     val autoReadText = stringResource(
         if (autoReadEnabled) R.string.speech_disable_auto_read else R.string.speech_enable_auto_read,
     )
-    val overlayBackdrop = currentGlassOverlayBackdrop() ?: backdrop
 
-    GlassIconButton(
+    EtaIconButton(
+        icon = Icons.Rounded.MoreVert,
+        contentDescription = stringResource(R.string.action_more),
         onClick = {
             // 展开前重新探测安装状态与运行状态：在别处装好、卸载或刚停掉，
             // 菜单项都要立刻反映真实情况，否则状态灯显示的是上一轮的旧值。
             onRefreshRuntimeEntries()
             showMenu = true
         },
-        backdrop = backdrop,
-        modifier = Modifier.glassPopupAnchor(
-            anchor = moreAnchor,
-            cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
-            floating = true,
-        ),
-    ) {
-        Icon(
-            imageVector = MiuixIcons.Glass.More,
-            modifier = Modifier
-                .size(28.dp)
-                .glassPopupAnchorContent(moreAnchor),
-            tint = MiuixTheme.colorScheme.onSurface,
-            contentDescription = stringResource(R.string.action_more),
-        )
-    }
+    )
 
     if (isCurrentRoute) {
-        TopLayer {
-            GlassTransformPopup(
-                show = showMenu,
-                onDismissRequest = { showMenu = false },
-                anchor = moreAnchor,
-                backdrop = overlayBackdrop,
-                anchorContent = {
-                    Icon(
-                        imageVector = MiuixIcons.Glass.More,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                        tint = MiuixTheme.colorScheme.onSurface,
-                    )
-                },
-            ) {
-                GlassPopupItem(
-                    text = newConversationText,
-                    icon = MiuixIcons.Glass.NewMessage,
-                    onClick = {
-                        showMenu = false
-                        onNewConversation()
-                    },
+        if (showMenu && subMenuEntry == null) {
+            EtaDialog(onDismissRequest = { showMenu = false }) {
+                EtaText(
+                    text = stringResource(R.string.action_more),
+                    style = Eta.typography.subtitle2,
+                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
                 )
-                GlassPopupItem(
+                EtaPopupItem(
+                    text = newConversationText,
+                    icon = Icons.Rounded.AddComment,
+                    onClick = { showMenu = false; onNewConversation() },
+                )
+                EtaPopupItem(
                     text = openTerminalText,
-                    icon = MiuixIcons.Glass.Computer,
-                    onClick = {
-                        showMenu = false
-                        onOpenTerminal()
-                    },
+                    icon = Icons.Rounded.Computer,
+                    onClick = { showMenu = false; onOpenTerminal() },
                 )
                 // 三个外部程序面板共用一套交互：点开 = 启动并打开，长按 = 停下来。
                 // 运行中的项在行尾亮一颗呼吸灯，未运行就是普通单行项——
@@ -484,31 +397,24 @@ private fun TopBarOverflowMenu(
                         text = stringResource(entry.labelRes),
                         running = state == RuntimePanelState.RUNNING,
                         icon = ImageVector.vectorResource(entry.iconRes),
-                        onClick = {
-                            showMenu = false
-                            onOpenRuntime(entry)
-                        },
+                        onClick = { showMenu = false; onOpenRuntime(entry) },
                         // 长按一律可用：停止失败后运行状态可能被判成「未运行」，
                         // 若这时禁用长按，用户就再也进不去菜单重试。
                         // 能不能关由子菜单里的「关闭 X」自己判断，没跑就提示未在运行。
                         onLongClick = {
-                            showMenu = false
                             subMenuEntry = entry
                         },
                     )
                 }
-                GlassPopupItem(
+                EtaPopupItem(
                     text = openBrowserText,
-                    icon = MiuixIcons.Glass.GlobalVpn,
-                    onClick = {
-                        showMenu = false
-                        onOpenBrowser()
-                    },
+                    icon = Icons.Rounded.Public,
+                    onClick = { showMenu = false; onOpenBrowser() },
                 )
                 if (hasSpeechPlayback) {
-                    GlassPopupItem(
+                    EtaPopupItem(
                         text = autoReadText,
-                        icon = if (autoReadEnabled) MiuixIcons.Glass.VolumeUp else MiuixIcons.Glass.VolumeOff,
+                        icon = if (autoReadEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
                         onClick = {
                             showMenu = false
                             speechSettings?.let { current ->
@@ -520,44 +426,41 @@ private fun TopBarOverflowMenu(
                     )
                 }
             }
-            GlassTransformPopup(
-                show = subMenuEntry != null,
-                onDismissRequest = { subMenuEntry = null },
-                anchor = moreAnchor,
-                backdrop = overlayBackdrop,
-                anchorContent = {
-                    Icon(
-                        imageVector = MiuixIcons.Glass.More,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                        tint = MiuixTheme.colorScheme.onSurface,
-                    )
-                },
-            ) {
+        }
+        if (showMenu && subMenuEntry != null) {
+            EtaDialog(onDismissRequest = { subMenuEntry = null; showMenu = false }) {
+                EtaText(
+                    text = stringResource(R.string.action_more),
+                    style = Eta.typography.subtitle2,
+                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+                )
                 val entry = subMenuEntry
                 if (entry != null) {
                     EtaPopupItem(
                         text = stringResource(entry.stopLabelRes),
-                        icon = MiuixIcons.Glass.Close,
+                        icon = Icons.Rounded.Close,
                         onClick = {
                             subMenuEntry = null
+                            showMenu = false
                             onStopRuntime(entry)
                         },
                     )
                     EtaPopupItem(
                         text = stringResource(R.string.action_copy_login_link),
-                        icon = MiuixIcons.Glass.Copy,
+                        icon = Icons.Rounded.ContentCopy,
                         onClick = {
                             subMenuEntry = null
+                            showMenu = false
                             onCopyPanelLink(entry)
                         },
                     )
                     if (entry == RuntimePanelEntry.OPENCODE) {
                         EtaPopupItem(
                             text = stringResource(R.string.open_code_copy_password),
-                            icon = MiuixIcons.Glass.Copy,
+                            icon = Icons.Rounded.ContentCopy,
                             onClick = {
                                 subMenuEntry = null
+                                showMenu = false
                                 scope.launch {
                                     val password = SettingsDataStore.openCodeServerPassword()
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -631,3 +534,5 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
     is AppRoute.ModelProviderNew -> stringResource(R.string.route_new_provider)
     null -> stringResource(R.string.app_name)
 }
+
+private val HomeTopBarHeight = EtaDimens.topBarHeight + EtaSpacing.s

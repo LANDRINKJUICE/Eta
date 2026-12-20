@@ -52,9 +52,10 @@ import androidx.compose.ui.util.lerp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.virtualdisplay.VirtualDisplaySnapshot
 import io.github.mangi.eta.agent.virtualdisplay.VirtualTouchEffect
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaText
 import kotlin.math.hypot
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -78,23 +79,23 @@ internal fun VirtualDisplayMicroLens(
     }
 
     val borderColor = androidx.compose.ui.graphics.lerp(
-        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+        Eta.colors.foreground.copy(alpha = 0.14f),
         accent.copy(alpha = 0.78f),
         pulse.value,
     )
-    val lensShape = RoundedCornerShape(6.dp)
+    val lensShape = RoundedCornerShape(MicroLensCorner)
 
     Box(
         modifier = modifier
-            .size(width = 18.dp, height = 32.dp)
+            .size(width = MicroLensWidth, height = MicroLensHeight)
             .graphicsLayer {
                 val scale = 1f + 0.06f * pulse.value
                 scaleX = scale
                 scaleY = scale
             }
             .clip(lensShape)
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-            .border(width = 0.85.dp, color = borderColor, shape = lensShape),
+            .background(Eta.colors.muted)
+            .border(width = MicroLensBorderWidth, color = borderColor, shape = lensShape),
         contentAlignment = Alignment.Center,
     ) {
         val frame = snapshot.frame
@@ -108,8 +109,8 @@ internal fun VirtualDisplayMicroLens(
         } else {
             Box(
                 modifier = Modifier
-                    .size(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .size(MicroLensPlaceholderSize)
+                    .clip(RoundedCornerShape(MicroLensPlaceholderCorner))
                     .background(accent.copy(alpha = 0.55f)),
             )
         }
@@ -123,7 +124,7 @@ internal fun VirtualDisplayMicroLens(
                 val center = Offset(nx * size.width, ny * size.height)
                 drawCircle(
                     color = accent.copy(alpha = 0.85f * pulse.value),
-                    radius = 2.2.dp.toPx(),
+                    radius = MicroLensTouchRadius.toPx(),
                     center = center,
                 )
             }
@@ -153,13 +154,13 @@ internal fun VirtualDisplayStageSection(
     val borderColor = if (snapshot.userControlling || isPaused) {
         accent.copy(alpha = 0.42f)
     } else {
-        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+        Eta.colors.foreground.copy(alpha = 0.08f)
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = StageMattePadding, vertical = 4.dp),
+            .padding(horizontal = StageMattePadding, vertical = EtaSpacing.xs),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // ── 画廊留白内衬画布（Concentric 18.dp Corner） ────────────────────
@@ -168,8 +169,8 @@ internal fun VirtualDisplayStageSection(
                 .height(StageCanvasHeight)
                 .aspectRatio(snapshot.aspectRatio, matchHeightConstraintsFirst = true)
                 .clip(frameShape)
-                .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-                .border(width = 0.75.dp, color = borderColor, shape = frameShape)
+                .background(Eta.colors.muted)
+                .border(width = StageCanvasBorderWidth, color = borderColor, shape = frameShape)
                 .pointerInput(snapshot.displayId, snapshot.userControlling, isPaused) {
                     val touchSlopPx = viewConfiguration.touchSlop
                     val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
@@ -229,12 +230,12 @@ internal fun VirtualDisplayStageSection(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                Text(
+                EtaText(
                     text = snapshot.appName.ifBlank {
                         stringResource(R.string.overlay_virtual_canvas_auto)
                     },
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.6f),
-                    fontSize = 12.sp,
+                    color = Eta.colors.mutedForeground.copy(alpha = 0.6f),
+                    fontSize = StagePlaceholderSize,
                 )
             }
 
@@ -244,13 +245,13 @@ internal fun VirtualDisplayStageSection(
             )
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(EtaSpacing.s + EtaSpacing.xs))
 
         // ── 极简画廊信息与接管栏 ───────────────────────────────────────────
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 2.dp),
+                .padding(horizontal = EtaSpacing.xxs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val modeLabel = stringResource(
@@ -265,16 +266,16 @@ internal fun VirtualDisplayStageSection(
             } else {
                 modeLabel
             }
-            Text(
+            EtaText(
                 text = footerTitle,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = 11.5.sp,
+                color = Eta.colors.mutedForeground,
+                fontSize = StageFooterSize,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(EtaSpacing.s))
             StagePillButton(
                 label = stringResource(
                     if (snapshot.userControlling || isPaused) {
@@ -289,7 +290,7 @@ internal fun VirtualDisplayStageSection(
                     if (snapshot.userControlling || isPaused) onResumeAuto() else onTakeOver()
                 },
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(EtaSpacing.sm))
             StagePillButton(
                 label = stringResource(R.string.overlay_virtual_fullscreen),
                 highlighted = false,
@@ -310,30 +311,30 @@ private fun StagePillButton(
     val bg = if (highlighted) {
         accent.copy(alpha = 0.16f)
     } else {
-        MiuixTheme.colorScheme.surfaceContainerHigh
+        Eta.colors.muted
     }
     val textColor = if (highlighted) {
         accent
     } else {
-        MiuixTheme.colorScheme.onSurface
+        Eta.colors.foreground
     }
     Box(
         modifier = Modifier
-            .height(27.dp)
-            .clip(RoundedCornerShape(13.5.dp))
+            .height(StagePillHeight)
+            .clip(RoundedCornerShape(StagePillCorner))
             .background(bg)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 11.dp),
+            .padding(horizontal = StagePillHorizontalPadding),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
+        EtaText(
             text = label,
             color = textColor,
-            fontSize = 11.5.sp,
+            fontSize = StagePillTextSize,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
         )
@@ -374,8 +375,8 @@ private fun VirtualTouchEffectOverlay(
                 val cx = effect.normalizedX * size.width
                 val cy = effect.normalizedY * size.height
                 val center = Offset(cx, cy)
-                val maxRadius = (if (effect.longPress) 20.dp else 15.dp).toPx()
-                val minRadius = 3.5.dp.toPx()
+                val maxRadius = (if (effect.longPress) LongPressRippleMaxRadius else TapRippleMaxRadius).toPx()
+                val minRadius = RippleMinRadius.toPx()
                 val radius = lerp(minRadius, maxRadius, p)
                 val fade = (1f - p).coerceIn(0f, 1f)
 
@@ -388,11 +389,11 @@ private fun VirtualTouchEffectOverlay(
                     color = accent.copy(alpha = 0.88f * fade),
                     radius = radius,
                     center = center,
-                    style = Stroke(width = 1.6.dp.toPx()),
+                    style = Stroke(width = RippleStroke.toPx()),
                 )
                 drawCircle(
                     color = accent.copy(alpha = 0.92f * (1f - p * 0.7f)),
-                    radius = 2.8.dp.toPx(),
+                    radius = RippleCoreRadius.toPx(),
                     center = center,
                 )
             }
@@ -410,19 +411,19 @@ private fun VirtualTouchEffectOverlay(
                     color = accent.copy(alpha = 0.55f * fade),
                     start = Offset(sx, sy),
                     end = Offset(curX, curY),
-                    strokeWidth = 2.2.dp.toPx(),
+                    strokeWidth = SwipeStroke.toPx(),
                     cap = StrokeCap.Round,
                 )
                 drawCircle(
                     color = accent.copy(alpha = 0.9f * fade),
-                    radius = 4.2.dp.toPx(),
+                    radius = SwipeHeadRadius.toPx(),
                     center = Offset(curX, curY),
                 )
                 drawCircle(
                     color = accent.copy(alpha = 0.36f * fade),
-                    radius = 8.5.dp.toPx(),
+                    radius = SwipeHaloRadius.toPx(),
                     center = Offset(curX, curY),
-                    style = Stroke(width = 1.2.dp.toPx()),
+                    style = Stroke(width = SwipeHaloStroke.toPx()),
                 )
             }
         }
@@ -482,6 +483,29 @@ internal fun VirtualDisplayMaterializeOverlay(
     }
 }
 
+private val MicroLensCorner = 6.dp
+private val MicroLensWidth = 18.dp
+private val MicroLensHeight = 32.dp
+private val MicroLensBorderWidth = 0.85.dp
+private val MicroLensPlaceholderSize = 4.dp
+private val MicroLensPlaceholderCorner = 2.dp
+private val MicroLensTouchRadius = 2.2.dp
+private val StagePillHeight = 27.dp
+private val StagePillCorner = 13.5.dp
+private val StagePillHorizontalPadding = 11.dp
+private val StagePillTextSize = 11.5.sp
+private val StageFooterSize = 11.5.sp
+private val StagePlaceholderSize = 12.sp
+private val LongPressRippleMaxRadius = 20.dp
+private val TapRippleMaxRadius = 15.dp
+private val RippleMinRadius = 3.5.dp
+private val RippleStroke = 1.6.dp
+private val RippleCoreRadius = 2.8.dp
+private val SwipeStroke = 2.2.dp
+private val SwipeHeadRadius = 4.2.dp
+private val SwipeHaloRadius = 8.5.dp
+private val SwipeHaloStroke = 1.2.dp
+private val StageCanvasBorderWidth = 0.75.dp
 private val StageMattePadding = 10.dp
 private val StageCanvasCorner = 18.dp
 internal val StageCanvasHeight = 336.dp

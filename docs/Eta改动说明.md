@@ -2739,3 +2739,15 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 修复提交 134102ee / e1d4c045 / 9ef68612 后，CI run 50658884081 success（全绿）。
 - 之前批次：50646319984 success；50648187046 success；50652136910 success；50653514767 success；
   50655901885 success。所有失败均为迁移笔误，已修。
+
+## 2026-12-21：第四批——共享/壳层全量迁到 Eta UI（Miuix 清零）
+
+- `ui/components` 22 文件、`ui/markdown` 4 文件、`ui/navigation` 2 文件、`ui/app` 5 文件、
+  `agent/overlay/ui` 3 文件、`agent/runtime` 1 文件、`agent/voice` 6 文件全部迁到 Eta UI。
+- 删除 11 个已无引用的旧集成组件：AgentStatusCard、FeatureCard、FooterHint、ItemDescriptionDialog、
+  LanguagePreference、ListEmptyState、PermissionHealthCard、PreferenceGroupItem、ScaffoldPage、
+  SettingsTextField、ToolChip。
+- 新增 Eta 组件：EtaBackdrop、EtaTopBarDefaults、EtaPopupPositionProvider、EtaTooltip、
+  EtaNav（EtaNavKey/EtaNavBackStack）、EtaAvatarPalette、EtaNavDisplay。
+- 全仓 `grep -rl top.yukonga.miuix app/src/main/kotlin` 只剩 `ui/app/AgentAppTheme.kt`（9 行
+  MiuixTheme 桥接根，为旧 Miuix 弹窗宿主保留）。

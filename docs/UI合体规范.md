@@ -184,4 +184,6 @@ sites、imagegen、subagent、mcp、backup 共 56 个文件迁到 Eta UI；新�
 **画布原型（合体 · 组件 浅色/深色）**：已把 Button/Card/Item/Switch/Checkbox/Radio/Slider/Tabs/Badge/
 Kbd/Avatar/Input/Field/Textarea/Select/Bubble/Message/Trace/Code Block/Attachment/Marker/InfoBar/
 Toast/Progress/Skeleton/Spinner/Empty/Dialog/Sheet/Menu/Tooltip 的形态画全，后续按表逐个落 Kotlin。
+**2026-12-21 第四批**：共享/壳层全量迁到 Eta UI（ui/components、ui/markdown、ui/navigation、ui/app、agent overlay/voice）；新增 EtaBackdrop/EtaTopBarDefaults/EtaPopupPositionProvider/EtaTooltip/EtaNav/EtaAvatarPalette/EtaNavDisplay；删 11 个无引用旧组件。全仓 Miuix 只剩 AgentAppTheme.kt 的 9 行桥接根。
+
 **未落代码**：其余 shadcn 全量组件按上表排期；不一次性造无人调用的空壳（项目硬约束：新增符号必须有调用者）。

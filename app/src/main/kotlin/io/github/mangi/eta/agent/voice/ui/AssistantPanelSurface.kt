@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -67,7 +66,7 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.design.Eta
 import androidx.compose.runtime.getValue
 
 @Immutable
@@ -95,58 +94,36 @@ internal data class EtaVoicePanelColors(
 
 @Composable
 internal fun rememberEtaVoicePanelColors(): EtaVoicePanelColors {
-    val dark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val accent = MiuixTheme.colorScheme.primary
-    val destructive = MiuixTheme.colorScheme.error
-    return remember(dark, accent, destructive) {
-        if (dark) {
-            EtaVoicePanelColors(
-                dark = true,
-                accent = accent,
-                onAccent = Color.White,
-                error = destructive,
-                // 回复面板底色保持完全不透明，确保向下连续覆盖导航栏区域时不透出桌面残影。
-                content = Color(0xFF17191E),
-                input = Color(0xF023262E),
-                focusedInput = Color(0xFA2B2F39),
-                chipBackground = Color(0xEB22252D),
-                controlSurface = Color(0x1CFFFFFF),
-                inputPrimary = Color(0xF2FFFFFF),
-                inputSecondary = Color(0xB8FFFFFF),
-                inputTertiary = Color(0x5CFFFFFF),
-                tertiary = Color(0x36FFFFFF),
-                panelSpecular = Color(0x29FFFFFF),
-                chipStroke = Color(0x1EFFFFFF),
-                idleScrim = Color(0x18000000),
-                sheetScrim = Color(0x59000000),
-                voiceBottomCushion = Color(0xBA060810),
-                textBottomCushion = Color(0x880D1017),
-            )
-        } else {
-            EtaVoicePanelColors(
-                dark = false,
-                accent = accent,
-                onAccent = Color.White,
-                error = destructive,
-                content = Color(0xFFF7F8FA),
-                // 柔和瓷白略带通透感，配合逆裁剪阴影在深色壁纸上不过曝、浅色背景上层次分明。
-                input = Color(0xF2FAFAFC),
-                focusedInput = Color(0xFCFFFFFF),
-                chipBackground = Color(0xEEFAFAFC),
-                controlSurface = Color(0x0F11141A),
-                inputPrimary = Color(0xEB11141A),
-                inputSecondary = Color(0xA611141A),
-                inputTertiary = Color(0x5411141A),
-                tertiary = Color(0x2411141A),
-                panelSpecular = Color(0xEBFFFFFF),
-                chipStroke = Color(0x12000000),
-                idleScrim = Color(0x0A000000),
-                sheetScrim = Color(0x30000000),
-                // 语音态底部以渐进暗调柔化桌面 Dock 高饱和图标，让底部流光与悬浮胶囊干净浮现。
-                voiceBottomCushion = Color(0x98080B14),
-                textBottomCushion = Color(0x7CF3F5F9),
-            )
-        }
+    val eta = Eta.colors
+    return remember(eta) {
+        val dark = eta.isDark
+        EtaVoicePanelColors(
+            dark = dark,
+            accent = eta.brandCompound,
+            onAccent = eta.onCompound,
+            error = eta.destructive,
+            // 回复面板底色保持不透明，确保向下连续覆盖导航栏区域时不透出桌面残影。
+            content = eta.popover,
+            input = eta.popover.copy(alpha = if (dark) 0.95f else 0.96f),
+            focusedInput = eta.card,
+            chipBackground = eta.muted.copy(alpha = if (dark) 0.92f else 0.94f),
+            controlSurface = eta.muted.copy(alpha = if (dark) 0.12f else 0.08f),
+            inputPrimary = eta.foreground,
+            inputSecondary = eta.mutedForeground,
+            inputTertiary = eta.disabled,
+            tertiary = eta.border,
+            panelSpecular = if (dark) {
+                eta.foreground.copy(alpha = 0.06f)
+            } else {
+                eta.card.copy(alpha = 0.92f)
+            },
+            chipStroke = eta.borderSubtle,
+            idleScrim = eta.background.copy(alpha = if (dark) 0.10f else 0.04f),
+            sheetScrim = eta.background.copy(alpha = if (dark) 0.35f else 0.18f),
+            // 语音态底部以渐进暗调柔化桌面 Dock 高饱和图标，让底部流光与悬浮胶囊干净浮现。
+            voiceBottomCushion = eta.background.copy(alpha = if (dark) 0.73f else 0.60f),
+            textBottomCushion = eta.background.copy(alpha = if (dark) 0.53f else 0.49f),
+        )
     }
 }
 
@@ -575,14 +552,6 @@ internal fun AssistantActionGlyph(
     }
 }
 
-private val AiOrbColors = listOf(
-    Color(0xFF3B82F6),
-    Color(0xFF8B5CF6),
-    Color(0xFFEC4899),
-    Color(0xFFF59E0B),
-    Color(0xFF3B82F6),
-)
-
 /**
  * 语音胶囊前导流体律动指示器：在绘制阶段直接读取麦克风电平，聆听时驱动四根多彩声波柱，
  * 识别阶段平滑切入旋转光环，不叠加浑浊底圈。
@@ -612,24 +581,31 @@ internal fun AssistantVoiceOrb(
         ),
         label = "assistant_voice_orb_spin",
     )
+    val orbColors = listOf(
+        Eta.colors.brandCompound,
+        Eta.colors.brandForeground,
+        Eta.colors.destructive,
+        Eta.colors.warning,
+        Eta.colors.brandCompound,
+    )
     Canvas(modifier = modifier) {
         val center = Offset(size.width * 0.5f, size.height * 0.5f)
         val radius = size.minDimension * 0.5f
         val gradient = Brush.linearGradient(
-            colors = listOf(Color(0xFF3B82F6), Color(0xFF8B5CF6), Color(0xFFEC4899)),
+            colors = orbColors.take(3),
             start = Offset(0f, size.height),
             end = Offset(size.width, 0f),
         )
         if (phase == EtaSpeechPhase.RECOGNIZING) {
             val arcRadius = radius * 0.72f
             drawCircle(
-                color = Color(0xFF8B5CF6).copy(alpha = 0.18f),
+                color = orbColors[1].copy(alpha = 0.18f),
                 radius = arcRadius,
                 center = center,
                 style = Stroke(width = 2.0.dp.toPx()),
             )
             drawArc(
-                brush = Brush.sweepGradient(AiOrbColors, center),
+                brush = Brush.sweepGradient(orbColors, center),
                 startAngle = spinDegrees,
                 sweepAngle = 250f,
                 useCenter = false,

@@ -7,14 +7,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
 import io.github.mangi.eta.data.model.AppearanceAccentColor
 import io.github.mangi.eta.data.model.AppearancePaletteStyle
 import io.github.mangi.eta.data.model.AppearanceSettings
@@ -25,7 +21,6 @@ import io.github.mangi.eta.ui.components.TopLayerState
 import io.github.mangi.eta.ui.components.captureGlassBackdrop
 import io.github.mangi.eta.ui.components.rememberGlassBackdrop
 import io.github.mangi.eta.ui.design.EtaTheme
-import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.LocalContentColor
@@ -35,6 +30,9 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 import top.yukonga.miuix.kmp.theme.platformDynamicColors
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
+
+/** MiuixTheme 与 EtaTheme 的共同默认强调色；避免在多处重复写色值。 */
+private val DefaultAccentSeed = Color(0xFF0F6CBD)
 
 @Composable
 fun AgentAppTheme(
@@ -86,7 +84,7 @@ fun AgentAppTheme(
     val etaAccentSeed = when {
         appearance.monetEnabled && appearance.accentColor == AppearanceAccentColor.SYSTEM ->
             platformDynamicColors(isDark).primary
-        appearance.accentColor == AppearanceAccentColor.SYSTEM -> Color(0xFF0F6CBD)
+        appearance.accentColor == AppearanceAccentColor.SYSTEM -> DefaultAccentSeed
         else -> appearance.accentColor.seedColor()
     }
 
@@ -115,63 +113,34 @@ fun AgentAppTheme(
                     LocalAppearanceSettings provides appearance,
                 ) {
                     if (provideGlassHost) {
-                    val surfaceColor = themedColors.surface
-                    val delegateBackdrop = rememberGlassBackdrop(surfaceColor)
-                    val sceneBackdrop = remember(delegateBackdrop, surfaceColor) {
-                        delegateBackdrop?.let { DemandSceneBackdrop(it, fallbackColor = surfaceColor) }
-                    }
-                    val topLayer = remember { TopLayerState() }
-                    var hasActiveMiuixPopup by remember { mutableStateOf(false) }
-                    var hasActiveTopLayerOverlay by remember { mutableStateOf(false) }
-                    val hasActiveOverlay = hasActiveMiuixPopup || hasActiveTopLayerOverlay
-                    val captureActive = hasActiveOverlay || sceneBackdrop?.isActive == true
-                    if (sceneBackdrop != null) {
-                        SideEffect {
-                            sceneBackdrop.setDelegateAttached(captureActive)
+                        val surfaceColor = themedColors.surface
+                        val delegateBackdrop = rememberGlassBackdrop(surfaceColor)
+                        val sceneBackdrop = remember(delegateBackdrop, surfaceColor) {
+                            DemandSceneBackdrop(delegateBackdrop, fallbackColor = surfaceColor)
                         }
-                        LaunchedEffect(sceneBackdrop.isActive, hasActiveOverlay) {
-                            if (!sceneBackdrop.isActive || hasActiveOverlay) return@LaunchedEffect
-                            while (sceneBackdrop.isActive && !hasActiveOverlay) {
-                                delay(250L)
-                                sceneBackdrop.refreshIdleState()
-                            }
-                        }
-                    }
-                    Scaffold(
-                        modifier = Modifier.fillMaxSize(),
-                        containerColor = Color.Transparent,
-                        contentWindowInsets = WindowInsets(0),
-                        popupHost = {
-                            Box(
-                                modifier = Modifier.onSizeChanged { size ->
-                                    hasActiveMiuixPopup = size.width > 0 && size.height > 0
-                                },
-                            ) {
-                                MiuixPopupHost()
-                            }
-                        },
-                    ) {
-                        CompositionLocalProvider(
-                            LocalGlassSceneBackdrop provides sceneBackdrop,
-                            LocalTopLayer provides topLayer,
+                        val topLayer = remember { TopLayerState() }
+                        Scaffold(
+                            modifier = Modifier.fillMaxSize(),
+                            containerColor = Color.Transparent,
+                            contentWindowInsets = WindowInsets(0),
+                            popupHost = { MiuixPopupHost() },
                         ) {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .captureGlassBackdrop(
-                                            if (captureActive) delegateBackdrop else null,
-                                        ),
-                                ) {
-                                    content()
+                            CompositionLocalProvider(
+                                LocalGlassSceneBackdrop provides sceneBackdrop,
+                                LocalTopLayer provides topLayer,
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .captureGlassBackdrop(delegateBackdrop),
+                                    ) {
+                                        content()
+                                    }
+                                    TopLayerHost(state = topLayer)
                                 }
-                                TopLayerHost(
-                                    state = topLayer,
-                                    onActiveOverlayChanged = { hasActiveTopLayerOverlay = it },
-                                )
                             }
                         }
-                    }
                     } else {
                         content()
                     }
