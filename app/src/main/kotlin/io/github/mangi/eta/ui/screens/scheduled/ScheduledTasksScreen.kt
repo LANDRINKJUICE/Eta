@@ -3,6 +3,7 @@ package io.github.mangi.eta.ui.screens.scheduled
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,7 @@ import io.github.mangi.eta.data.model.ScheduledTask
 import io.github.mangi.eta.data.model.ScheduledTaskPresets
 import io.github.mangi.eta.data.repository.ScheduledTaskRepository
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
@@ -234,15 +236,33 @@ private fun ScheduledTaskCard(
             .fillMaxWidth()
             .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs),
     ) {
-        EtaNavItem(
-            title = task.name.ifBlank { stringResource(R.string.scheduled_unnamed_task) },
-            summary = scheduleLine,
-            onClick = onClick,
-            endActions = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xs),
-                ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m),
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onClick),
+                verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs),
+            ) {
+                EtaText(
+                    text = task.name.ifBlank { stringResource(R.string.scheduled_unnamed_task) },
+                    style = Eta.typography.body1Strong,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                EtaText(
+                    text = scheduleLine,
+                    style = Eta.typography.caption1,
+                    color = Eta.colors.mutedForeground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .size(EtaSpacing.xs)
@@ -255,19 +275,20 @@ private fun ScheduledTaskCard(
                         color = Eta.colors.mutedForeground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = EtaSpacing.xs),
                     )
-                    Box(
-                        modifier = Modifier.toggleable(
-                            value = task.enabled,
-                            role = Role.Switch,
-                            onValueChange = onToggle,
-                        ),
-                    ) {
-                        EtaSwitchIndicator(checked = task.enabled)
-                    }
                 }
-            },
-        )
+            }
+            Box(
+                modifier = Modifier.toggleable(
+                    value = task.enabled,
+                    role = Role.Switch,
+                    onValueChange = onToggle,
+                ),
+            ) {
+                EtaSwitchIndicator(checked = task.enabled)
+            }
+        }
     }
 }
 

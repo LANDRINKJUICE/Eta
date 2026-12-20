@@ -2801,3 +2801,10 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 ### 第三轮追加：EtaTabs 重写为 Fluent TabList 分段控件
 
 - EtaTabs 从描边胶囊改为 muted 轨道 + card 选中块（animateColorAsState 150ms），权重均分，支持 disabled；修掉“组件运用随意”的观感。
+
+### 第三轮追加 2（2026-12-21，凭 04:29 截图）
+
+- EtaNavDisplay 改 PredictiveBackHandler：跟随手势 progress 做 0.94 缩放预览，完成后 pop；预测性返回回来了。
+- 联网能力页加 EtaInfoBar 说明、状态 Badge 改中性 Secondary、统一主色、卡片更紧凑。
+- 定时任务卡重写：标题/计划/状态三行信息 + 开关，不再大空卡单行裁切。
+- 提供商详情配置→模型：去掉 HorizontalPager（切换会同时组合两页），改 Box(weight1) + when 单页，修卡顿。

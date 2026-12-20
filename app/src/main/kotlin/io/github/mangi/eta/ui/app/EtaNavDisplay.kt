@@ -8,12 +8,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
+import androidx.activity.compose.PredictiveBackHandler
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.components.EtaNavBackStack
@@ -58,13 +61,17 @@ fun EtaNavDisplay(
     val scope = EtaNavEntryScope().apply(entries)
     val current = backStack.lastOrNull() ?: return
 
-    // 全面屏边缘返回也是系统返回：栈里还有页面时必须消费掉，否则 Activity 直接退桌面。
-    val navigationEventState = rememberNavigationEventState(NavigationEventInfo.None)
-    NavigationBackHandler(
-        state = navigationEventState,
-        isBackEnabled = backStack.size > 1,
-        onBackCompleted = onBack,
-    )
+    // 全面屏边缘返回也是系统返回：用 PredictiveBackHandler 消费并拿 progress 做缩放预览。
+    // 栈里还有页面时必须消费掉，否则 Activity 直接退桌面；返回完成后才真正 pop。
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    PredictiveBackHandler(enabled = backStack.size > 1) { progress ->
+        try {
+            progress.collect { backEvent -> backProgress = backEvent.progress }
+            onBack()
+        } finally {
+            backProgress = 0f
+        }
+    }
 
     AnimatedContent(
         targetState = current,
@@ -94,7 +101,16 @@ fun EtaNavDisplay(
             }
             return@AnimatedContent
         }
-        Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val scale = 1f - 0.06f * backProgress
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = 1f - 0.12f * backProgress
+                },
+        ) {
             entry.content(route)
         }
     }

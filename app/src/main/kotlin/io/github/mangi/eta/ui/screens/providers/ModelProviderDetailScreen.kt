@@ -3,6 +3,7 @@
 package io.github.mangi.eta.ui.screens.providers
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -156,7 +157,6 @@ internal fun ModelProviderDetailScreen(
         stringResource(R.string.page_model_98fd0c),
     )
 
-    val pagerState = rememberPagerState(initialPage = currentTab, pageCount = { if (isNew) 1 else tabs.size })
     val configListState = rememberLazyListState()
     val modelsListState = rememberLazyListState()
 
@@ -169,22 +169,13 @@ internal fun ModelProviderDetailScreen(
                 tabs = tabs,
                 selectedIndex = currentTab,
                 modifier = Modifier.fillMaxWidth(),
-                onSelect = { index ->
-                    currentTab = index
-                    scope.launch { pagerState.animateScrollToPage(index) }
-                },
+                onSelect = { index -> currentTab = index },
             )
         }
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            userScrollEnabled = false,
-            beyondViewportPageCount = 0,
-            key = { it },
-        ) { page ->
-            when (page) {
+        // 不用 HorizontalPager：切换时会同时组合两页（模型页很重）造成明显卡顿；直接 when 只组当前页，
+        // 外层 Box 给 weight(1f) 提供有限高度（同 EtaContentScaffoldPage 的无限约束问题）。
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when (currentTab) {
                 0 -> ProviderConfigTab(
                     provider = initial,
                     draft = configDraft,
@@ -197,7 +188,7 @@ internal fun ModelProviderDetailScreen(
                     onCreated = { id -> createdId = id },
                     onDeleted = onBack,
                 )
-                1 -> ProviderModelsTab(
+                else -> ProviderModelsTab(
                     provider = initial,
                     scope = scope,
                     contentSidePadding = EtaDimens.zero,

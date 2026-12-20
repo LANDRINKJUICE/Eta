@@ -549,7 +549,7 @@ internal fun CapabilityTile(
                 }
                 EtaBadge(
                     text = state,
-                    variant = if (stateWarn) EtaBadgeVariant.Warning else EtaBadgeVariant.Success,
+                    variant = if (stateWarn) EtaBadgeVariant.Warning else EtaBadgeVariant.Secondary,
                 )
             }
             Column(modifier = Modifier.fillMaxWidth()) {

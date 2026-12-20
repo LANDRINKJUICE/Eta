@@ -25,6 +25,8 @@ import io.github.mangi.eta.data.model.WebToolBackend
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaText
@@ -72,6 +74,13 @@ internal fun CapabilitiesScreen(
             return@EtaScaffoldPage
         }
 
+        item(key = "capability_intro") {
+            EtaInfoBar(
+                text = stringResource(R.string.tool_capability_list_desc),
+                tone = EtaInfoTone.Info,
+                modifier = Modifier.padding(horizontal = EtaSpacing.l),
+            )
+        }
         item(key = "grid") {
             val available = stringResource(R.string.capability_state_available)
             val unconfigured = stringResource(R.string.capability_state_unconfigured)
