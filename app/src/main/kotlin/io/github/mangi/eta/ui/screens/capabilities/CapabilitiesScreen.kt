@@ -92,7 +92,7 @@ internal fun CapabilitiesScreen(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m)) {
                     CapabilityTile(
-                        hue = CapabilityKind.Search.hue,
+                        hue = CapabilityKind.Search.hue(),
                         icon = CapabilityKind.Search.icon,
                         name = stringResource(CapabilityKind.Search.titleRes),
                         source = searchSource(snapshot),
@@ -102,7 +102,7 @@ internal fun CapabilitiesScreen(
                         modifier = Modifier.weight(1f),
                     )
                     CapabilityTile(
-                        hue = CapabilityKind.Read.hue,
+                        hue = CapabilityKind.Read.hue(),
                         icon = CapabilityKind.Read.icon,
                         name = stringResource(CapabilityKind.Read.titleRes),
                         source = readSource(snapshot),
@@ -114,7 +114,7 @@ internal fun CapabilitiesScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m)) {
                     CapabilityTile(
-                        hue = CapabilityKind.Image.hue,
+                        hue = CapabilityKind.Image.hue(),
                         icon = CapabilityKind.Image.icon,
                         name = stringResource(CapabilityKind.Image.titleRes),
                         source = imageSource(snapshot),
@@ -124,7 +124,7 @@ internal fun CapabilitiesScreen(
                         modifier = Modifier.weight(1f),
                     )
                     CapabilityTile(
-                        hue = SitesHue,
+                        hue = SitesHue(),
                         icon = Icons.Rounded.Language,
                         name = stringResource(R.string.capability_sites),
                         source = stringResource(

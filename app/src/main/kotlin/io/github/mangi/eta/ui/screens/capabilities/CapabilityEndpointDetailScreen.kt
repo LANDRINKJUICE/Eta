@@ -55,7 +55,7 @@ internal fun CapabilityEndpointDetailScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val hue = capability.hue
+    val hue = capability.hue()
     val probeKeyword = stringResource(R.string.capability_test_probe_keyword)
     // 测试走列表页同一台状态机：探针打的是磁盘上生效的那份，另写一套只会两处判定不一致。
     val probe = remember(capability, endpointId) { CapabilityDetailState(context, scope, capability) }

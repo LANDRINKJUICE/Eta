@@ -45,7 +45,7 @@ internal fun CapabilityDetailScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state = remember(capability) { CapabilityDetailState(context, scope, capability) }
-    val hue = capability.hue
+    val hue = capability.hue()
     val probeKeyword = stringResource(R.string.capability_test_probe_keyword)
     // 点下去立刻高亮，落盘在后：rows 要等磁盘重读才变，不先记一笔的话点完这一行毫无反应。
     var pendingRow by remember(capability) { mutableStateOf<CapabilityRowUi?>(null) }

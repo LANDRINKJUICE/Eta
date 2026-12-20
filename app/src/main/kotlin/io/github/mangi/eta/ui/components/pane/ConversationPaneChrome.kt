@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui.components.pane
 
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEndimport androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add

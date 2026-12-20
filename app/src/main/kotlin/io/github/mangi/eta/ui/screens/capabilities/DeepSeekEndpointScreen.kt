@@ -49,7 +49,7 @@ internal fun DeepSeekEndpointScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val hue = capability.hue
+    val hue = capability.hue()
     val probeKeyword = stringResource(R.string.capability_test_probe_keyword)
     val probe = remember(capability) { CapabilityDetailState(context, scope, capability) }
     var testBlockedRes by remember(capability) { mutableStateOf<Int?>(null) }

@@ -61,8 +61,8 @@ import io.github.mangi.eta.ui.design.components.EtaTextArea
 import io.github.mangi.eta.ui.design.components.EtaTextField
 import java.util.Date
 
-internal val CapabilityKind.hue: Color
-    @get:Composable get() = when (this) {
+@Composable
+internal fun CapabilityKind.hue(): Color = when (this) {
         CapabilityKind.Search -> Eta.colors.brandForeground
         CapabilityKind.Read -> Eta.colors.success
         CapabilityKind.Image -> Eta.colors.warning
@@ -76,8 +76,8 @@ internal val CapabilityKind.icon: ImageVector
     }
 
 /** 站点格不走二级页，色相和图标单独放在这里，不为它造一个能力枚举项。 */
-internal val SitesHue: Color
-    @get:Composable get() = Eta.colors.primarySubtleForeground
+@Composable
+internal fun SitesHue(): Color = Eta.colors.primarySubtleForeground
 
 /** 行尾状态标签的四种外观：灰字、告警色字、成功色字、胶囊。 */
 internal enum class CapabilityTagStyle { Muted, Warning, Success, Chip }
