@@ -2708,3 +2708,10 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - `EtaScaffoldPage` 增 `modifier` 并抽 `EtaPageTopBar`；`EtaIconButton` 增 `enabled`；
   `EtaInfoItem` 增 `endActions` / `onClick`；`EtaSwitchItem` 增 `endActions`。
 - 本批提交 `22222387`；本机不编译，等 CI。
+
+## 2026-12-20：预设页全量迁到 Eta UI
+
+- `ui/screens/presets/` 10 个 UI 文件全部迁到新 UI；Miuix 引用清零。
+- 新增 `EtaExpandable.kt`（`EtaExpandableCard` / `EtaExpandableText`）、`EtaCard.kt` 的
+  `EtaHeroCard`；复用 EtaTextField/EtaTextArea/EtaChip/EtaTabs/EtaActionMenu 等。
+- 本批提交 `ed3228e1`。
