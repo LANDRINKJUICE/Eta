@@ -263,11 +263,6 @@ internal fun AgentTopBarChatHeader(
                     contentPadding = PaddingValues(vertical = EtaSpacing.xs),
                 ) {
                     state.providerGroups.forEachIndexed { groupIndex, group ->
-                        if (showGroupLabels && groupIndex > 0) {
-                            item(key = "divider:${group.providerId}") {
-                                EtaDivider(modifier = Modifier.padding(vertical = EtaSpacing.xs))
-                            }
-                        }
                         items(group.models, key = { it.id }) { model ->
                             ModelPickerRow(
                                 title = model.displayName,

@@ -361,7 +361,6 @@ internal fun ScheduledTaskEditorScreen(
                             vertical = EtaSpacing.m,
                         ),
                     )
-                    EtaDivider()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

@@ -287,26 +287,14 @@ private fun PaneWorkbenchSection(
     )
 
     val cardColor = conversationPaneCardColor()
-    val dividerIndent = ConversationPanelMetrics.WorkbenchRowHorizontalPadding +
-        ConversationPanelMetrics.WorkbenchIconSize +
-        ConversationPanelMetrics.WorkbenchIconGap
-
     val colors = Eta.colors
     EtaCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = ConversationPanelMetrics.PaneHorizontalPadding),
     ) {
-        entries.forEachIndexed { index, entry ->
+        entries.forEach { entry ->
             WorkbenchRow(entry = entry)
-            if (index < entries.lastIndex) {
-                EtaDivider(
-                    modifier = Modifier.padding(
-                        start = dividerIndent,
-                        end = ConversationPanelMetrics.WorkbenchRowHorizontalPadding,
-                    ),
-                )
-            }
         }
     }
 }

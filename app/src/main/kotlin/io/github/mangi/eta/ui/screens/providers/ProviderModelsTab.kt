@@ -887,7 +887,6 @@ private fun ModelEditDialog(
             style = Eta.typography.subtitle1,
             modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
         )
-        EtaDivider()
         Column(
             modifier = Modifier
                 .fillMaxWidth()

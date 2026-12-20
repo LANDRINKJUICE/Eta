@@ -455,7 +455,6 @@ internal fun CapabilityResultCard(
                 modifier = Modifier.weight(1f),
             )
         }
-        EtaDivider()
         CapabilityMetricRow(
             label = stringResource(R.string.capability_kv_source),
             value = sourceLabel,
@@ -561,12 +560,6 @@ internal fun CapabilityTile(
             }
         }
     }
-}
-
-/** 分隔线从圆点右侧开始（EtaSpacing.l + icon + EtaSpacing.m）。 */
-@Composable
-internal fun CapabilityDivider(start: Dp = EtaSpacing.l + EtaDimens.icon + EtaSpacing.m) {
-    EtaDivider(modifier = Modifier.padding(start = start))
 }
 
 @Composable
