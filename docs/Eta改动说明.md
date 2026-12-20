@@ -2779,3 +2779,7 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
   `snappy()/settle()/layout()` 弹簧；EtaButton/EtaTextButton 按压缩放，EtaSwitchIndicator 改弹簧，
   EtaNavDisplay 页面转场用 280ms easeOut 淡入+上滑 / 160ms easeIn 退出。
 - 新增 EtaInfoBar（Fluent InfoBar 轻量）用于工具页顶部说明、EtaSkeleton（shadcn Skeleton）用于角色库加载态。
+
+### 第二轮追加 2（2026-12-21）
+
+- 删除全部显式 `EtaDivider(` 调用（AgentModelPicker、ConversationPanePanel、CapabilityComponents、AgentMemoryScreen、ProviderModelsTab、ScheduledTaskEditor），并删 `CapabilityDivider` 包装；卡片靠色阶和留白分组。
