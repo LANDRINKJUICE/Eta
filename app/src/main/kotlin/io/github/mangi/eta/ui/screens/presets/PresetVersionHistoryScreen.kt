@@ -2,7 +2,6 @@ package io.github.mangi.eta.ui.screens.presets
 
 import android.content.Context
 import android.text.format.DateUtils
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,18 +11,15 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetVersion
-import io.github.mangi.eta.ui.components.DialogActions
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.PresetEditorUi
 import io.github.mangi.eta.ui.model.PresetUiState
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.glass.GlassDialog
 
 /**
  * 编辑历史：每次保存前的旧版本，最多 20 条。
@@ -62,26 +58,21 @@ internal fun PresetVersionHistoryScreen(
         }
     }
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = pageTitle,
         onBack = onBack,
         overlay = {
-            GlassDialog(
+            EtaConfirmDialog(
                 show = pending != null,
-                backdrop = currentGlassOverlayBackdrop(),
                 title = confirmTitle,
-                summary = confirmBody,
-                onDismissRequest = { pending = null },
-            ) {
-                DialogActions(
-                    confirmText = stringResource(R.string.preset_history_restore),
-                    onCancel = { pending = null },
-                    onConfirm = {
-                        pending?.let(onRestore)
-                        pending = null
-                    },
-                )
-            }
+                description = confirmBody,
+                confirmText = stringResource(R.string.preset_history_restore),
+                onConfirm = {
+                    pending?.let(onRestore)
+                    pending = null
+                },
+                onDismiss = { pending = null },
+            )
         },
     ) {
         if (noticeText != null) {
@@ -89,11 +80,11 @@ internal fun PresetVersionHistoryScreen(
                 PresetNoticeLine(text = noticeText)
             }
         }
-        item(key = "preset_history_title") { SmallTitle(sectionTitle) }
+        item(key = "preset_history_title") { EtaSectionHeader(text = sectionTitle) }
         if (versions.isEmpty()) {
             if (!state.isLoadingDetail) item(key = "preset_history_empty") {
                 // 与列表页统一：空态是卡片里的一行说明，而不是另一套整块插画。
-                PresetCard { BasicComponent(title = emptyText) }
+                PresetCard { EtaInfoItem(title = emptyText) }
             }
         } else {
             item(key = "preset_history_list") {
@@ -104,15 +95,12 @@ internal fun PresetVersionHistoryScreen(
                         } else {
                             versions.getOrNull(index - 1)
                         }
-                        BasicComponent(
+                        EtaInfoItem(
                             title = relativeTime(version.ts),
                             summary = historySummary(context, version, newer),
                             endActions = {
-                                TextButton(
+                                EtaTextButton(
                                     text = stringResource(R.string.preset_history_restore),
-                                    minWidth = 0.dp,
-                                    minHeight = 32.dp,
-                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     onClick = { pending = version },
                                 )
                             },

@@ -13,11 +13,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetAuditEntry
-import io.github.mangi.eta.ui.components.ListEmptyState
-import io.github.mangi.eta.ui.components.ScaffoldPage
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaBadge
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.model.PresetUiState
 import java.time.Instant
 import java.time.ZoneId
@@ -27,10 +31,6 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 预设审计：只读，按时间倒序展示最近 50 条重试/续写记录。
@@ -49,17 +49,17 @@ internal fun PresetAuditScreen(
 
     val names = state.presets.associate { it.id to it.name }
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(R.string.route_preset_audit),
         onBack = onBack,
     ) {
         item(key = "preset_audit_section") {
-            SmallTitle(stringResource(R.string.preset_audit_section))
+            EtaSectionHeader(text = stringResource(R.string.preset_audit_section))
             if (state.audit.isEmpty()) {
-                ListEmptyState(
+                EtaEmptyState(
                     title = stringResource(R.string.preset_audit_empty),
                     icon = Icons.Rounded.History,
-                    modifier = Modifier.padding(bottom = 12.dp),
+                    modifier = Modifier.padding(bottom = EtaSpacing.m),
                 )
             } else {
                 PresetCard {
@@ -82,7 +82,6 @@ private fun PresetAuditRow(
     entry: PresetAuditEntry,
     presetName: String,
 ) {
-    val colors = MiuixTheme.colorScheme
     val armText = if (entry.arm.isNotBlank()) {
         stringResource(R.string.preset_audit_arm, entry.arm)
     } else {
@@ -95,37 +94,37 @@ private fun PresetAuditRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
         verticalAlignment = Alignment.Top,
     ) {
         PresetIcon(icon = auditEventIcon(entry.event))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                EtaText(
                     text = stringResource(auditEventRes(entry.event)),
-                    style = MiuixTheme.textStyles.body1,
-                    color = colors.onSurface,
+                    style = Eta.typography.body1Strong,
+                    color = Eta.colors.foreground,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
+                EtaText(
                     text = formatTime(entry.ts),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = colors.onSurfaceVariantSummary,
+                    style = Eta.typography.caption1,
+                    color = Eta.colors.mutedForeground,
                 )
             }
             if (meta.isNotBlank()) {
-                Text(
+                EtaText(
                     text = meta,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = colors.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(top = 2.dp),
+                    style = Eta.typography.caption1,
+                    color = Eta.colors.mutedForeground,
+                    modifier = Modifier.padding(top = EtaSpacing.xxs),
                 )
             }
             if (details.isNotEmpty() || charsText != null) {
                 FlowRow(
-                    modifier = Modifier.padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = EtaSpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(EtaSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(EtaSpacing.sm),
                 ) {
                     details.forEach { detail ->
                         AuditDetailChip(
@@ -145,20 +144,10 @@ private fun PresetAuditRow(
     }
 }
 
-/** 详情胶囊：只读的小方块，没有点击语义，所以不复用可选中的 ChoiceChip。 */
+/** 详情胶囊：只读的小方块，没有点击语义，所以用 Badge 而不是 Chip。 */
 @Composable
 private fun AuditDetailChip(text: String) {
-    Text(
-        text = text,
-        style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        modifier = Modifier
-            .squircleSurface(
-                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f),
-                cornerRadius = 8.dp,
-            )
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
+    EtaBadge(text = text)
 }
 
 /** 审计行里分隔元信息各段的记号；页面与测试共用它，改样式不用改两遍。 */

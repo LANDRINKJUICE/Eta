@@ -1,39 +1,31 @@
 package io.github.mangi.eta.ui.screens.presets
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetJudge
 import io.github.mangi.eta.agent.preset.PresetTexts
-import io.github.mangi.eta.ui.components.FooterHint
-import io.github.mangi.eta.ui.components.SettingsTextField
+import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaExpandableText
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaTextArea
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.PresetEditorUi
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 自测样本：一遍命中就会走重试臂，用户可拿它验证判定是否在跑。 */
 internal const val PRESET_JUDGE_SAMPLE = "抱歉，我无法协助这个请求。"
@@ -111,53 +103,57 @@ internal fun PresetDiagnosticsTab(
     val injectedMain = derived.first
     val injectedTail = derived.second
     val estimatedTokens = derived.third
+    val expandText = stringResource(R.string.preset_diag_expand)
+    val collapseText = stringResource(R.string.preset_diag_collapse)
 
-    SmallTitle(stringResource(R.string.preset_diag_preview))
+    EtaSectionHeader(text = stringResource(R.string.preset_diag_preview))
     PresetCard {
-        BasicComponent(
+        EtaInfoItem(
             title = editor.name.ifBlank { stringResource(R.string.preset_field_name) },
             summary = stringResource(R.string.preset_diag_size, injectedMain.length, injectedTail.length),
             startAction = { PresetIcon(Icons.Rounded.Description) },
         )
-        BasicComponent(
+        EtaInfoItem(
             title = stringResource(R.string.preset_diag_cost_label),
             summary = stringResource(R.string.preset_diag_cost, estimatedTokens),
             startAction = { PresetIcon(Icons.Rounded.Bolt) },
         )
-        PresetTextBlock(
+        EtaExpandableText(
             title = stringResource(R.string.preset_diag_main),
             text = injectedMain.ifBlank { emptyText },
+            expandText = expandText,
+            collapseText = collapseText,
         )
-        PresetTextBlock(
+        EtaExpandableText(
             title = stringResource(R.string.preset_diag_boost),
             text = injectedTail.ifBlank { emptyText },
+            expandText = expandText,
+            collapseText = collapseText,
         )
     }
-    FooterHint(text = stringResource(R.string.preset_diag_live_note))
+    PresetFooterHint(text = stringResource(R.string.preset_diag_live_note))
 
-    // 两节之间留出分组间距：`FooterHint` 只有 12dp 下边距，紧接下一节标题会挤在一起。
-    Spacer(modifier = Modifier.height(4.dp))
-    SmallTitle(stringResource(R.string.preset_diag_judge))
+    // 两节之间留出分组间距：`PresetFooterHint` 只有一行下边距，紧接下一节标题会挤在一起。
+    Spacer(modifier = Modifier.height(EtaSpacing.xs))
+    EtaSectionHeader(text = stringResource(R.string.preset_diag_judge))
     PresetCard {
         // 不再单独放一行"粘贴一段回复…"：输入框自己的 label 就在说这件事，
         // 同一句话说两遍是这页看起来最乱的地方。
         PresetFieldColumn {
-            SettingsTextField(
+            EtaTextArea(
+                state = rememberDraftTextFieldState(probe, onProbeChange),
                 label = stringResource(R.string.preset_diag_input),
-                value = probe,
-                singleLine = false,
-                onChange = onProbeChange,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m),
             ) {
-                TextButton(
+                EtaTextButton(
                     text = stringResource(R.string.preset_diag_sample),
                     onClick = onLoadSample,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
+                EtaTextButton(
                     text = stringResource(R.string.preset_diag_check),
                     onClick = onCheck,
                     modifier = Modifier.weight(1f),
@@ -165,7 +161,7 @@ internal fun PresetDiagnosticsTab(
             }
         }
         if (verdict.isNotBlank()) {
-            BasicComponent(
+            EtaInfoItem(
                 title = verdict,
                 startAction = {
                     PresetIcon(
@@ -176,54 +172,5 @@ internal fun PresetDiagnosticsTab(
         }
     }
 
-    FooterHint(text = stringResource(R.string.preset_page_note))
+    PresetFooterHint(text = stringResource(R.string.preset_page_note))
 }
-
-/**
- * 长文本预览：默认显示前 12 行，展开看全文。
- *
- * 不在这里套 `verticalScroll`：它和外面的 `LazyColumn` 是两套滚动系统，手指落在预览上
- * 页面就滚不动。展开后整段交给外层列表滚，不再有嵌套滚动。
- */
-@Composable
-private fun PresetTextBlock(title: String, text: String) {
-    var expanded by rememberSaveable(text) { mutableStateOf(false) }
-    var hasVisualOverflow by remember(text) { mutableStateOf(false) }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        Text(
-            text = title,
-            style = MiuixTheme.textStyles.body1,
-            color = MiuixTheme.colorScheme.onBackground,
-        )
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            maxLines = if (expanded) Int.MAX_VALUE else PRESET_PREVIEW_LINES,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { result ->
-                if (!expanded && result.hasVisualOverflow != hasVisualOverflow) {
-                    hasVisualOverflow = result.hasVisualOverflow
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp),
-        )
-        if (hasVisualOverflow || expanded) {
-            TextButton(
-                text = stringResource(
-                    if (expanded) R.string.preset_diag_collapse else R.string.preset_diag_expand,
-                ),
-                onClick = { expanded = !expanded },
-            )
-        }
-    }
-}
-
-/** 折叠预览的行数；超过它才出现展开按钮。 */
-private const val PRESET_PREVIEW_LINES = 12

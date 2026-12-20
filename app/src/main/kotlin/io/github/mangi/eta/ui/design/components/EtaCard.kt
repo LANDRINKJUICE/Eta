@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.mangi.eta.ui.design.Eta
@@ -155,6 +156,90 @@ fun EtaNavItem(
                 tint = if (enabled) Eta.colors.mutedForeground else Eta.colors.disabled,
                 size = EtaDimens.iconSmall,
             )
+        },
+    )
+}
+
+/**
+ * 带主操作的 Hero 行：标题/说明之外的区域交给调用方，登录态切换与"恢复默认"都落在这里。
+ *
+ * 点击行本身与点击行尾的开关/按钮是两件事：前者导航，后者改变状态。
+ * 两个可点击区域分开挂，避免一个动作吞掉另一个。
+ */
+@Composable
+fun EtaHeroCard(
+    title: String,
+    summary: String?,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    actionText: String? = null,
+    onAction: (() -> Unit)? = null,
+    switchLabel: String? = null,
+    switchChecked: Boolean = false,
+    switchEnabled: Boolean = true,
+    onSwitchChange: ((Boolean) -> Unit)? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val rowModifier = if (onClick != null) {
+        modifier.clickable(
+            interactionSource = interaction,
+            indication = null,
+            role = Role.Button,
+            onClick = onClick,
+        )
+    } else {
+        modifier
+    }
+    EtaItemLayout(
+        title = title,
+        summary = summary,
+        enabled = true,
+        pressed = onClick != null && pressed,
+        focused = onClick != null && focused,
+        modifier = rowModifier,
+        startAction = {
+            Box(modifier = Modifier.padding(end = EtaSpacing.s)) {
+                EtaIcon(
+                    icon = icon,
+                    tint = Eta.colors.foreground,
+                    size = EtaSpacing.xxxl,
+                )
+            }
+        },
+        endActions = {
+            when {
+                actionText != null && onAction != null -> {
+                    val label = actionText
+                    val click = onAction
+                    EtaTextButton(text = label, onClick = click)
+                }
+                onSwitchChange != null -> {
+                    val toggle = onSwitchChange
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (switchLabel != null) {
+                            EtaText(
+                                text = switchLabel,
+                                style = Eta.typography.caption1,
+                                color = Eta.colors.mutedForeground,
+                            )
+                            Spacer(modifier = Modifier.width(EtaSpacing.s))
+                        }
+                        Box(
+                            modifier = Modifier.toggleable(
+                                value = switchChecked,
+                                enabled = switchEnabled,
+                                role = Role.Switch,
+                                onValueChange = toggle,
+                            ),
+                        ) {
+                            EtaSwitchIndicator(checked = switchChecked, enabled = switchEnabled)
+                        }
+                    }
+                }
+            }
         },
     )
 }

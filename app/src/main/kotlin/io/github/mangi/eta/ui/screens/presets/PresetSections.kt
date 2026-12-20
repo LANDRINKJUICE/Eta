@@ -2,25 +2,26 @@ package io.github.mangi.eta.ui.screens.presets
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetStore
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.model.PresetEditorUi
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 会话预设各页共用的展示件。
@@ -33,21 +34,36 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 internal fun PresetCard(
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(
+    EtaCard(
         modifier = modifier
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
-    ) {
-        content()
-    }
+            .padding(horizontal = EtaSpacing.m)
+            .padding(bottom = EtaSpacing.m),
+        content = content,
+    )
+}
+
+/** 分组末尾的一句话说明；比卡片内说明多一层左右留白。 */
+@Composable
+internal fun PresetFooterHint(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    EtaText(
+        text = text,
+        style = Eta.typography.caption1,
+        color = Eta.colors.mutedForeground,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+    )
 }
 
 /**
  * 元信息行：字数、超限提示。超限时整行转成错误色，不靠用户自己数。
  *
- * 不带内边距——它总是放在 [PresetFieldColumn]（已有 16dp）或 FooterHint 旁边，
+ * 不带内边距——它总是放在 [PresetFieldColumn]（已有 16dp）或 PresetFooterHint 旁边，
  * 自带留白会和外层叠成两层。
  */
 @Composable
@@ -56,24 +72,24 @@ internal fun PresetMetaLine(
     isError: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    Text(
+    EtaText(
         text = text,
-        style = MiuixTheme.textStyles.footnote1,
-        color = if (isError) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = Eta.typography.caption1,
+        color = if (isError) Eta.colors.destructive else Eta.colors.mutedForeground,
         modifier = modifier.fillMaxWidth(),
     )
 }
 
-/** 卡片内的小字说明：比 FooterHint 少一层外边距，用于一组字段上方的解释。 */
+/** 卡片内的小字说明：比 PresetFooterHint 少一层外边距，用于一组字段上方的解释。 */
 @Composable
 internal fun PresetInlineHint(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    Text(
+    EtaText(
         text = text,
-        style = MiuixTheme.textStyles.body2,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = Eta.typography.body1,
+        color = Eta.colors.mutedForeground,
         modifier = modifier.fillMaxWidth(),
     )
 }
@@ -92,16 +108,15 @@ internal fun PresetLoadingLine(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(vertical = 16.dp),
+            .padding(EtaSpacing.l),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CircularProgressIndicator(size = 18.dp)
-        Spacer(Modifier.width(8.dp))
-        Text(
+        EtaProgressIndicator()
+        Spacer(Modifier.width(EtaSpacing.s))
+        EtaText(
             text = text,
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = Eta.typography.caption1,
+            color = Eta.colors.mutedForeground,
         )
     }
 }
@@ -120,20 +135,20 @@ internal fun PresetNoticeLine(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 12.dp),
+            .padding(horizontal = EtaSpacing.l)
+            .padding(bottom = EtaSpacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(6.dp)
-                .background(MiuixTheme.colorScheme.primary, CircleShape),
+                .size(EtaSpacing.sm)
+                .background(Eta.colors.brandCompound, EtaShapes.full),
         )
-        Spacer(Modifier.width(8.dp))
-        Text(
+        Spacer(Modifier.width(EtaSpacing.s))
+        EtaText(
             text = text,
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.primary,
+            style = Eta.typography.caption1,
+            color = Eta.colors.brandForeground,
         )
     }
 }

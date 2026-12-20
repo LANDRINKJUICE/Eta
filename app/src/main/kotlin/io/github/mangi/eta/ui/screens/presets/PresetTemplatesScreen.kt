@@ -1,19 +1,16 @@
 package io.github.mangi.eta.ui.screens.presets
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetTemplates
-import io.github.mangi.eta.ui.components.FooterHint
-import io.github.mangi.eta.ui.components.ScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.PresetUiState
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TextButton
 
 /**
  * 模板库：只读列表，点一下克隆成自定义预设。
@@ -40,7 +37,7 @@ internal fun PresetTemplatesScreen(
         }
     }
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = pageTitle,
         onBack = onBack,
     ) {
@@ -50,27 +47,24 @@ internal fun PresetTemplatesScreen(
             }
         }
         item(key = "preset_templates") {
-            SmallTitle(sectionTitle)
+            EtaSectionHeader(text = sectionTitle)
             PresetCard {
                 PresetTemplates.ALL.forEach { template ->
-                    BasicComponent(
+                    EtaInfoItem(
                         title = stringResource(template.nameRes),
                         summary = stringResource(template.summaryRes),
                         startAction = { PresetIcon(PresetVisuals.iconOf(template)) },
                         endActions = {
-                            TextButton(
+                            EtaTextButton(
                                 text = stringResource(R.string.preset_template_clone),
                                 onClick = { onPick(template.id) },
-                                minWidth = 0.dp,
-                                minHeight = 32.dp,
-                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             )
                         },
                         onClick = { onPick(template.id) },
                     )
                 }
             }
-            FooterHint(text = noteText)
+            PresetFooterHint(text = noteText)
         }
     }
 }

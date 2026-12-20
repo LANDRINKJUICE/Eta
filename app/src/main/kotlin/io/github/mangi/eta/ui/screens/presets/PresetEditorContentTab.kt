@@ -10,21 +10,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetStore
-import io.github.mangi.eta.ui.components.FooterHint
-import io.github.mangi.eta.ui.components.SettingsTextField
+import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaTextArea
+import io.github.mangi.eta.ui.design.components.EtaTextField
 import io.github.mangi.eta.ui.model.PresetEditorUi
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 编辑页 · Tab 1「内容」。
@@ -41,14 +42,14 @@ internal fun LazyListScope.presetContentTab(
     onBoostChange: (String) -> Unit,
 ) {
     item(key = "preset_content_name") {
-        SmallTitle(stringResource(R.string.preset_field_name))
+        EtaSectionHeader(text = stringResource(R.string.preset_field_name))
         PresetCard {
             PresetFieldColumn {
-                SettingsTextField(
+                EtaTextField(
+                    state = rememberDraftTextFieldState(editor.name, onNameChange),
+                    // 小节标题已经写了名字；输入框再挂同名词会让同一屏出现两次同一行字。
                     label = "",
-                    value = editor.name,
                     enabled = !editor.builtin,
-                    onChange = onNameChange,
                 )
                 if (editor.builtin) {
                     // 内置名不可改：再显示"内置 · N 字"只是给一个用户永远改不了的数字。
@@ -68,20 +69,17 @@ internal fun LazyListScope.presetContentTab(
         // 改过的内置不再跟随内置升级——这是有意的（不能冲掉用户正文），
         // 但必须说出来，否则用户永远不知道自己的破甲收不到后续改进。
         if (editor.builtin && editor.customized) {
-            FooterHint(text = stringResource(R.string.preset_customized_note))
+            PresetFooterHint(text = stringResource(R.string.preset_customized_note))
         }
     }
 
     item(key = "preset_content_body") {
-        SmallTitle(stringResource(R.string.preset_field_main))
+        EtaSectionHeader(text = stringResource(R.string.preset_field_main))
         PresetCard {
             PresetFieldColumn {
-                SettingsTextField(
-                    // 小节标题已经写了「正文」；输入框再挂同名词会让同一屏出现两次同一行字。
+                EtaTextArea(
+                    state = rememberDraftTextFieldState(editor.main, onMainChange),
                     label = "",
-                    value = editor.main,
-                    singleLine = false,
-                    onChange = onMainChange,
                 )
                 PresetMetaLine(
                     text = stringResource(R.string.preset_chars_only, editor.main.length),
@@ -92,14 +90,12 @@ internal fun LazyListScope.presetContentTab(
     }
 
     item(key = "preset_content_boost") {
-        SmallTitle(stringResource(R.string.preset_field_boost))
+        EtaSectionHeader(text = stringResource(R.string.preset_field_boost))
         PresetCard {
             PresetFieldColumn {
-                SettingsTextField(
+                EtaTextArea(
+                    state = rememberDraftTextFieldState(editor.boost, onBoostChange),
                     label = "",
-                    value = editor.boost,
-                    singleLine = false,
-                    onChange = onBoostChange,
                 )
                 PresetMetaLine(
                     text = stringResource(R.string.preset_chars_only, editor.boost.length),
@@ -111,13 +107,13 @@ internal fun LazyListScope.presetContentTab(
     }
 
     item(key = "preset_content_outline") {
-        SmallTitle(stringResource(R.string.preset_body_outline_title))
+        EtaSectionHeader(text = stringResource(R.string.preset_body_outline_title))
         PresetCard {
             PresetFieldColumn {
                 // 正文几千字时每次重组重扫一遍没必要，只在正文变了才重算。
                 val outline = remember(editor.main) { outlineOf(editor.main) }
                 val missing = stringResource(R.string.preset_body_section_missing)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(EtaSpacing.s)) {
                     outline.sections.forEachIndexed { index, section ->
                         PresetOutlineRow(
                             label = stringResource(presetBodyLeadRes(index)),
@@ -145,30 +141,33 @@ private fun PresetOutlineRow(
     value: String,
     present: Boolean,
 ) {
-    val colors = MiuixTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(6.dp)
+                .size(EtaSpacing.sm)
                 .background(
-                    if (present) colors.primary else colors.onSurfaceVariantSummary.copy(alpha = 0.4f),
-                    CircleShape,
+                    if (present) {
+                        Eta.colors.brandCompound
+                    } else {
+                        Eta.colors.mutedForeground.copy(alpha = 0.4f)
+                    },
+                    EtaShapes.full,
                 ),
         )
-        Spacer(Modifier.width(8.dp))
-        Text(
+        Spacer(Modifier.width(EtaSpacing.s))
+        EtaText(
             text = label,
-            style = MiuixTheme.textStyles.body2,
-            color = if (present) colors.onSurface else colors.onSurfaceVariantSummary,
+            style = Eta.typography.body1,
+            color = if (present) Eta.colors.foreground else Eta.colors.mutedForeground,
             modifier = Modifier.weight(1f),
         )
-        Text(
+        EtaText(
             text = value,
-            style = MiuixTheme.textStyles.footnote1,
-            color = colors.onSurfaceVariantSummary,
+            style = Eta.typography.caption1,
+            color = Eta.colors.mutedForeground,
         )
     }
 }

@@ -3,27 +3,15 @@ package io.github.mangi.eta.ui.screens.presets
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.RadioButtonChecked
@@ -31,31 +19,27 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetMeta
-import io.github.mangi.eta.ui.components.FooterHint
-import io.github.mangi.eta.ui.components.ScaffoldPage
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaExpandableCard
+import io.github.mangi.eta.ui.design.components.EtaHeroCard
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaSwitchItem
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.PresetNotice
 import io.github.mangi.eta.ui.model.PresetUiState
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 会话预设首页。
@@ -111,8 +95,6 @@ internal fun PresetScreen(
         boundId != null && boundId in state.emptyBodyIds
     val jsonTypes = arrayOf("application/json", "text/plain", "application/octet-stream")
     val noticeText = state.notice?.let { presetNoticeRes(it) }?.let { stringResource(it) }
-    var moreExpanded by rememberSaveable { mutableStateOf(false) }
-    val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {
@@ -121,7 +103,7 @@ internal fun PresetScreen(
         }
     }
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(R.string.route_presets),
         onBack = onBack,
     ) {
@@ -150,13 +132,13 @@ internal fun PresetScreen(
                 onEdit = { activePreset?.let { onEdit(it.id) } },
             )
             if (conversationId == null) {
-                FooterHint(text = stringResource(R.string.preset_no_conversation))
+                PresetFooterHint(text = stringResource(R.string.preset_no_conversation))
             }
         }
 
         // ── 预设列表 ────────────────────────────────────────────
         item(key = "preset_list") {
-            SmallTitle(stringResource(R.string.preset_section_list))
+            EtaSectionHeader(text = stringResource(R.string.preset_section_list))
             PresetCard {
                 // 生效项已经在大卡上，列表里不能再来一份：同一份预设两处出现、
                 // 同一句 tagline 念两遍，正是"重复、杂乱"本身。
@@ -169,18 +151,18 @@ internal fun PresetScreen(
                     }
                     // 读失败 ≠ 没有预设，两者不能共用一句文案
                     state.presetsLoadFailed -> {
-                        BasicComponent(title = stringResource(R.string.preset_list_load_failed))
+                        EtaInfoItem(title = stringResource(R.string.preset_list_load_failed))
                     }
                     state.presets.isEmpty() -> {
-                        BasicComponent(title = stringResource(R.string.preset_list_empty))
+                        EtaInfoItem(title = stringResource(R.string.preset_list_empty))
                     }
                     // 只剩生效那一份：给一行静态说明，而不是让整块列表凭空消失
                     others.isEmpty() -> {
-                        BasicComponent(title = stringResource(R.string.preset_list_others_empty))
+                        EtaInfoItem(title = stringResource(R.string.preset_list_others_empty))
                     }
                     else -> {
                         others.forEach { preset ->
-                            BasicComponent(
+                            EtaInfoItem(
                                 title = preset.name,
                                 summary = PresetVisuals.taglineOf(preset),
                                 startAction = { PresetIcon(PresetVisuals.iconOf(preset)) },
@@ -202,42 +184,34 @@ internal fun PresetScreen(
 
         // ── 新建：主操作 + 三枚小按钮 ────────────────────────────
         item(key = "preset_create") {
-            SmallTitle(stringResource(R.string.preset_section_create))
+            EtaSectionHeader(text = stringResource(R.string.preset_section_create))
             PresetCard {
-                BasicComponent(
+                EtaNavItem(
                     title = stringResource(R.string.preset_new),
                     summary = stringResource(R.string.preset_new_summary),
                     startAction = { PresetIcon(Icons.Rounded.Add) },
-                    endActions = {
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = secondary,
-                        )
-                    },
                     onClick = onCreate,
                 )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = EtaSpacing.m)
+                        .padding(bottom = EtaSpacing.m),
+                    horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                 ) {
-                    PresetSmallButton(
+                    // 三枚按钮必须同轴：模板（导航）/ 导入整包 / 导出整包。
+                    // 以前中间那枚是"单份导入"、右边是"整包导出"，用户会把它们当成一对逆操作。
+                    EtaTextButton(
                         text = stringResource(R.string.preset_templates_open),
                         onClick = onOpenTemplates,
                         modifier = Modifier.weight(1f),
                     )
-                    // 三枚按钮必须同轴：模板（导航）/ 导入整包 / 导出整包。
-                    // 以前中间那枚是"单份导入"、右边是"整包导出"，用户会把它们当成一对逆操作。
-                    PresetSmallButton(
+                    EtaTextButton(
                         text = stringResource(R.string.preset_import_all),
                         onClick = { bulkImporter.launch(jsonTypes) },
                         modifier = Modifier.weight(1f),
                     )
-                    PresetSmallButton(
+                    EtaTextButton(
                         text = stringResource(R.string.preset_export_all),
                         onClick = { bulkExporter.launch("eta-presets.json") },
                         modifier = Modifier.weight(1f),
@@ -248,52 +222,30 @@ internal fun PresetScreen(
 
         // ── 更多：低频操作收进来，默认折叠 ──────────────────────
         item(key = "preset_more") {
-            PresetCard {
-                BasicComponent(
-                    title = stringResource(R.string.preset_more),
-                    summary = stringResource(R.string.preset_more_summary),
-                    endActions = {
-                        Icon(
-                            imageVector = if (moreExpanded) {
-                                Icons.Rounded.ExpandLess
-                            } else {
-                                Icons.Rounded.ExpandMore
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                            tint = secondary,
-                        )
-                    },
-                    onClick = { moreExpanded = !moreExpanded },
+            EtaExpandableCard(
+                title = stringResource(R.string.preset_more),
+                summary = stringResource(R.string.preset_more_summary),
+            ) {
+                // 单份导入挪到这里：它和"导出整包"不是一对，和零散的低频操作放一起才对
+                EtaNavItem(
+                    title = stringResource(R.string.preset_import_one),
+                    summary = stringResource(R.string.preset_import_one_summary),
+                    startAction = { PresetIcon(Icons.Rounded.FileDownload) },
+                    onClick = { importer.launch(jsonTypes) },
                 )
-                AnimatedVisibility(
-                    visible = moreExpanded,
-                    enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
-                    exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top),
-                ) {
-                    Column {
-                        // 单份导入挪到这里：它和"导出整包"不是一对，和零散的低频操作放一起才对
-                        ArrowPreference(
-                            title = stringResource(R.string.preset_import_one),
-                            summary = stringResource(R.string.preset_import_one_summary),
-                            startAction = { PresetIcon(Icons.Rounded.FileDownload) },
-                            onClick = { importer.launch(jsonTypes) },
-                        )
-                        SwitchPreference(
-                            title = stringResource(R.string.preset_allow_model_edit),
-                            summary = stringResource(R.string.preset_allow_model_edit_summary),
-                            checked = state.allowModelEdit,
-                            onCheckedChange = onAllowModelEditChange,
-                        )
-                        ArrowPreference(
-                            title = stringResource(R.string.preset_audit_open),
-                            startAction = { PresetIcon(Icons.Rounded.History) },
-                            onClick = onOpenAudit,
-                        )
-                    }
-                }
+                EtaSwitchItem(
+                    title = stringResource(R.string.preset_allow_model_edit),
+                    summary = stringResource(R.string.preset_allow_model_edit_summary),
+                    checked = state.allowModelEdit,
+                    onCheckedChange = onAllowModelEditChange,
+                )
+                EtaNavItem(
+                    title = stringResource(R.string.preset_audit_open),
+                    startAction = { PresetIcon(Icons.Rounded.History) },
+                    onClick = onOpenAudit,
+                )
             }
-            FooterHint(text = stringResource(R.string.preset_page_note))
+            PresetFooterHint(text = stringResource(R.string.preset_page_note))
         }
     }
 }
@@ -335,37 +287,20 @@ private fun PresetHeroCard(
         if (conversationId == null) R.string.preset_default_switch else R.string.preset_enable_switch,
     )
     PresetCard {
-        BasicComponent(
+        EtaHeroCard(
             title = title,
             summary = tagline,
-            startAction = {
-                PresetIcon(
-                    icon = active?.let(PresetVisuals::iconOf) ?: Icons.Rounded.Tune,
-                    size = 28.dp,
-                )
-            },
-            endActions = {
-                if (bindingMissing) {
-                    TextButton(
-                        text = stringResource(R.string.preset_binding_reset_default),
-                        onClick = onResetBinding,
-                        minWidth = 0.dp,
-                        minHeight = 32.dp,
-                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = switchLabel,
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Switch(checked = enabled, onCheckedChange = { onToggle() })
-                    }
-                }
-            },
+            icon = active?.let(PresetVisuals::iconOf) ?: Icons.Rounded.Tune,
             onClick = if (active != null && !bindingMissing) onEdit else null,
+            actionText = if (bindingMissing) {
+                stringResource(R.string.preset_binding_reset_default)
+            } else {
+                null
+            },
+            onAction = if (bindingMissing) onResetBinding else null,
+            switchLabel = if (bindingMissing) null else switchLabel,
+            switchChecked = enabled,
+            onSwitchChange = if (bindingMissing) null else ({ onToggle() }),
         )
     }
 }
@@ -383,7 +318,7 @@ private fun PresetSelectAction(
 ) {
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(EtaDimens.touchTarget)
             .selectable(
                 selected = selected,
                 role = Role.RadioButton,
@@ -391,38 +326,17 @@ private fun PresetSelectAction(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = if (selected) {
+        EtaIcon(
+            icon = if (selected) {
                 Icons.Rounded.RadioButtonChecked
             } else {
                 Icons.Rounded.RadioButtonUnchecked
             },
+            tint = if (selected) Eta.colors.brandForeground else Eta.colors.mutedForeground,
             contentDescription = stringResource(R.string.preset_use_this),
-            modifier = Modifier.size(22.dp),
-            tint = if (selected) {
-                MiuixTheme.colorScheme.primary
-            } else {
-                MiuixTheme.colorScheme.onSurfaceVariantSummary
-            },
+            size = EtaDimens.icon,
         )
     }
-}
-
-/** 三枚小按钮的统一形态：同高同宽、文字不换行。 */
-@Composable
-private fun PresetSmallButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    TextButton(
-        text = text,
-        onClick = onClick,
-        modifier = modifier,
-        minWidth = 0.dp,
-        minHeight = 36.dp,
-        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-    )
 }
 
 /**
