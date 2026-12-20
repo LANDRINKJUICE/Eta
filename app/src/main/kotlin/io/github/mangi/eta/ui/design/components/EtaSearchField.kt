@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
@@ -60,7 +61,7 @@ fun EtaSearchField(
                 BasicTextField(
                     state = state,
                     enabled = enabled,
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = Eta.typography.body1.copy(color = colors.foreground),
                     cursorBrush = SolidColor(colors.brandCompound),
                     modifier = Modifier.fillMaxWidth(),
