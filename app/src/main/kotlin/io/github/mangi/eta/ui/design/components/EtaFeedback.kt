@@ -64,7 +64,7 @@ fun EtaInfoBar(
             text = text,
             style = Eta.typography.caption1,
             color = contentColor,
-            modifier = Modifier.weight(1f).padding(start = if (icon != null) EtaSpacing.s else EtaSpacing.zero),
+            modifier = Modifier.weight(1f).padding(start = if (icon != null) EtaSpacing.s else EtaDimens.zero),
         )
         if (actionText != null && onAction != null) {
             EtaTextButton(text = actionText, onClick = onAction)
