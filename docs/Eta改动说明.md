@@ -2797,3 +2797,7 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 联网能力 CapabilityTile 重写：图标徽标 + EtaBadge 状态 + 标题 + 来源，EtaCard 撑满，去掉灰底空洞与多色 hue。
 - 提供商详情保存/重置区改 EtaCard 动作区：全宽主按钮（EtaButton fillWidth）、去饱和的文本式重置按钮、EtaInfoBar 状态提示；pager 预加载 1→0 修卡顿。
 - EtaIconButton/EtaChip 补按压缩放反馈。
+
+### 第三轮追加：EtaTabs 重写为 Fluent TabList 分段控件
+
+- EtaTabs 从描边胶囊改为 muted 轨道 + card 选中块（animateColorAsState 150ms），权重均分，支持 disabled；修掉“组件运用随意”的观感。

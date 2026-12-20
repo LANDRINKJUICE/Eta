@@ -1,15 +1,31 @@
 package io.github.mangi.eta.ui.design.components
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
+import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 
-/** shadcn Tabs 的手机形态：横向可滚动的胶囊分段，选中态由 EtaChip 承担。 */
+/** Fluent TabList + shadcn Tabs：muted 轨道 + 选中的 card 块，不再用描边胶囊。 */
 @Composable
 fun EtaTabs(
     tabs: List<String>,
@@ -18,20 +34,56 @@ fun EtaTabs(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val colors = Eta.colors
     Row(
-        // 不再强制 fillMaxWidth：放在 Row 的 weight 列里时会把相邻列挤成 0 宽（记忆页竖排文字）。
         modifier = modifier
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = EtaSpacing.l),
-        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+            .clip(EtaShapes.large)
+            .background(colors.muted)
+            .padding(EtaSpacing.xxs),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         tabs.forEachIndexed { index, label ->
-            EtaChip(
-                text = label,
-                selected = index == selectedIndex,
-                enabled = enabled,
-                onClick = { onSelect(index) },
+            val selected = index == selectedIndex
+            val interaction = remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            val background by animateColorAsState(
+                targetValue = when {
+                    !enabled -> Color.Transparent
+                    selected -> colors.card
+                    pressed -> colors.accent
+                    else -> Color.Transparent
+                },
+                animationSpec = tween(EtaMotion.colorMs),
+                label = "eta_tab_bg_$index",
             )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = EtaDimens.controlHeight)
+                    .clip(EtaShapes.medium)
+                    .background(background)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = { onSelect(index) },
+                    )
+                    .padding(horizontal = EtaSpacing.s),
+                contentAlignment = Alignment.Center,
+            ) {
+                EtaText(
+                    text = label,
+                    style = if (selected) Eta.typography.body1Strong else Eta.typography.body1,
+                    color = when {
+                        !enabled -> colors.disabled
+                        selected -> colors.foreground
+                        else -> colors.mutedForeground
+                    },
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
