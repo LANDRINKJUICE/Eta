@@ -2759,3 +2759,15 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 测试改用 EtaNavBackStack/EtaNavDisplay 后 5837ac7d → CI run 50662681157 success（全绿）。
 - 全仓 `grep -rl top.yukonga.miuix app/src/main/kotlin` = 1 个文件（AgentAppTheme.kt 的 9 行 MiuixTheme 桥接根）；
   `app/src/test` 余 3 个测试仍引用 Miuix 测试辅助（未动）。
+
+## 2026-12-21：UI 重做第二轮——修闪退/显示错乱 + 去线精致化
+
+- 闪退修复：`EtaNavDisplay` 转场按 route 查 entry（避免 ClassCastException）；`rememberEtaNavBackStack`
+  改为 saveable 且 decode 失败有日志回退；`AgentToolsScreen` HorizontalPager 改 weight(1f) 拿有限高度；
+  修 ChatMessageItem/AgentToolActivity/ConversationSidePaneScaffold 的条件 remember；
+  修 AgentSkillsScreen/AgentMemoryScreen/CharacterDetailScreen/SubagentSettingsScreen 组合期写 state。
+- 显示错乱：删除 AgentAppShell 的多余 safeDrawing inset（与顶栏叠成双倍）；RTL 侧滑按
+  EtaNavSwipeDirection 翻方向；Dialog 统一 decorFitsSystemWindows=false；EtaActionMenu 加 imePadding+限高滚动；
+  McpServers/Subagent 弹层限高；EtaTextArea 加 textAreaMaxHeight。
+- 去线：`EtaCard` 默认去内线/外框、靠 card/canvas 色阶分组；新增 `EtaColors.divider`（α.55）
+  与 `EtaDimens.hairline`，EtaDivider 改用；去 EtaDialog/EtaActionMenu/EtaBottomSheet/EtaModelPickerSheet/EtaTooltip 的 border。

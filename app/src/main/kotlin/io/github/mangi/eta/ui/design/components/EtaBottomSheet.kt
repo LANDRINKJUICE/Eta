@@ -56,7 +56,7 @@ fun EtaBottomSheet(
 
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -75,7 +75,6 @@ fun EtaBottomSheet(
                     .fillMaxWidth()
                     .clip(EtaShapes.sheetTop)
                     .background(Eta.colors.popover)
-                    .border(EtaDimens.border, Eta.colors.border, EtaShapes.sheetTop)
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(bottom = EtaSpacing.s)

@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -53,7 +56,7 @@ fun EtaActionMenu(
     val colors = Eta.colors
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -69,10 +72,12 @@ fun EtaActionMenu(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = EtaDimens.selectMaxHeight)
                     .clip(EtaShapes.sheetTop)
                     .background(colors.popover)
-                    .border(EtaDimens.border, colors.border, EtaShapes.sheetTop)
                     .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
                     .padding(bottom = EtaSpacing.s)
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {

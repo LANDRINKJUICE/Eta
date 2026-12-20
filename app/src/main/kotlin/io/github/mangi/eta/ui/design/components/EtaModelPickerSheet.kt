@@ -133,7 +133,7 @@ internal fun EtaModelPickerSheet(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -151,7 +151,6 @@ internal fun EtaModelPickerSheet(
                     .fillMaxWidth()
                     .clip(EtaShapes.sheetTop)
                     .background(colors.popover)
-                    .border(EtaDimens.border, colors.border, EtaShapes.sheetTop)
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(bottom = EtaSpacing.s)

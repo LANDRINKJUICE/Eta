@@ -14,7 +14,7 @@ fun EtaDivider(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(EtaDimens.border)
-            .background(Eta.colors.borderSubtle),
+            .height(EtaDimens.hairline)
+            .background(Eta.colors.divider),
     )
 }

@@ -55,13 +55,12 @@ fun EtaCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Eta.colors
+    // 卡片靠 card/canvas 色阶与圆角分组，不再用整卡底色露出 1dp 行间线，也不加外框。
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(EtaShapes.large)
-            .background(colors.borderSubtle)
-            .border(EtaDimens.border, colors.border, EtaShapes.large),
-        verticalArrangement = Arrangement.spacedBy(EtaDimens.border),
+            .background(colors.card),
         content = content,
     )
 }

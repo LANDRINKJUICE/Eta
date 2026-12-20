@@ -54,7 +54,7 @@ fun EtaDialog(
     val colors = Eta.colors
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
@@ -73,7 +73,6 @@ fun EtaDialog(
                     .shadow(EtaDimens.dialogShadow, EtaShapes.xlarge, clip = false)
                     .clip(EtaShapes.xlarge)
                     .background(colors.popover)
-                    .border(EtaDimens.border, colors.border, EtaShapes.xlarge)
                     .pointerInput(Unit) { detectTapGestures { } },
                 content = content,
             )
@@ -193,7 +192,7 @@ fun EtaSelectDialog(
     val colors = Eta.colors
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),

@@ -18,7 +18,7 @@
 
 ## 二、合并规则
 
-1. **结构用 shadcn**：分组卡片、卡内发丝线、`Item` 行、`Bubble/Message/Trace` 聊天解剖、`Button` 六种变体、`Field` 的 label/description/error。
+1. **结构用 shadcn**：分组卡片（默认无内线、无外框，靠 card/canvas 色阶与圆角分组；`EtaDivider` 用 α .55 的 `divider` token，非必要不用）、`Item` 行、`Bubble/Message/Trace` 聊天解剖、`Button` 六种变体、`Field` 的 label/description/error。
 2. **数值用 Fluent**：颜色取 Fluent 官方 token，字阶用 Fluent type ramp，间距用 Fluent spacing，圆角用 Fluent radius scale，描边 1px，阴影用 Fluent shadow2/4/8/16。
 3. **强调色用 Fluent 的语义**：
    - 按钮/徽标填充 = `colorBrandBackground`（浅 `#0F6CBD` / 深 `#115EA3`）；

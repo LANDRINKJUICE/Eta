@@ -56,6 +56,8 @@ data class EtaColors(
     val warningSubtle: Color,
     val border: Color,
     val borderSubtle: Color,
+    /** 弱化分隔线：默认 α=0.55，避免 1dp 线在密集卡片里形成明显网格。 */
+    val divider: Color = borderSubtle.copy(alpha = 0.55f),
     val input: Color,
     val ring: Color,
     val disabled: Color,
@@ -161,6 +163,10 @@ data class EtaColors(
                 background = Color.Black,
                 card = Color(0xFF111111),
                 popover = Color(0xFF181818),
+                border = Color(0xFF333333),
+                borderSubtle = Color(0xFF242424),
+                divider = Color(0xFF242424).copy(alpha = 0.55f),
+                input = Color(0xFF3A3A3A),
             )
         }
     }
@@ -392,6 +398,7 @@ object EtaSpacing {
 object EtaDimens {
     val zero = 0.dp
     val border = 1.dp
+    val hairline = 0.5.dp
     val focusRing = 2.dp
     val topBarHeight = 52.dp
     val touchTarget = 48.dp

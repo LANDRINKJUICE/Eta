@@ -192,6 +192,7 @@ internal fun McpServersScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(max = EtaDimens.selectMaxHeight)
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = EtaSpacing.l),
                         verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),

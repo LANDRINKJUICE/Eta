@@ -161,14 +161,14 @@ internal fun SubagentSettingsScreen(
     var showModelSheet by remember { mutableStateOf(false) }
     var inspectedProfile by remember { mutableStateOf<SubagentProfile?>(null) }
     var retainedProfile by remember { mutableStateOf<SubagentProfile?>(null) }
-    if (inspectedProfile != null) retainedProfile = inspectedProfile
     var editorDraft by remember { mutableStateOf<CustomSubagentDraft?>(null) }
     var retainedDraft by remember { mutableStateOf<CustomSubagentDraft?>(null) }
-    if (editorDraft != null) retainedDraft = editorDraft
     var editorError by remember { mutableStateOf<String?>(null) }
     var deleteTargetProfile by remember { mutableStateOf<SubagentProfile?>(null) }
     var retainedDeleteTarget by remember { mutableStateOf<SubagentProfile?>(null) }
-    if (deleteTargetProfile != null) retainedDeleteTarget = deleteTargetProfile
+    LaunchedEffect(inspectedProfile) { retainedProfile = inspectedProfile }
+    LaunchedEffect(editorDraft) { retainedDraft = editorDraft }
+    LaunchedEffect(deleteTargetProfile) { retainedDeleteTarget = deleteTargetProfile }
 
     val onToggleSubagent: (Boolean) -> Unit = { checked ->
         val targetPrefs = agentPrefs
@@ -536,6 +536,7 @@ private fun SubagentProfileDetailContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(max = EtaDimens.selectMaxHeight)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = EtaSpacing.l)
             .padding(bottom = EtaSpacing.xxl),

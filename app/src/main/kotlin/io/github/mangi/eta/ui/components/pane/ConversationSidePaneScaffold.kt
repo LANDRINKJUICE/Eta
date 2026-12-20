@@ -96,8 +96,9 @@ fun ConversationSidePaneScaffold(
     val sceneLifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val navigationEventState = rememberNavigationEventState(NavigationEventInfo.None)
     val existingTopLayer = LocalTopLayer.current
-    val fallbackTopLayer = if (existingTopLayer == null) remember { TopLayerState() } else null
-    val activeTopLayer = existingTopLayer ?: fallbackTopLayer!!
+    // remember 不能放在条件里，否则 LocalTopLayer 在重组间切换会破坏 slot table。
+    val fallbackTopLayer = remember { TopLayerState() }
+    val activeTopLayer = existingTopLayer ?: fallbackTopLayer
 
     CompositionLocalProvider(LocalTopLayer provides activeTopLayer) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {

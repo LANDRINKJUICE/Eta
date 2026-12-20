@@ -115,7 +115,7 @@ fun EtaTextArea(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = minHeight)
+            .heightIn(min = minHeight, max = EtaDimens.textAreaMaxHeight)
             .clip(EtaShapes.medium)
             .background(if (enabled) colors.card else colors.disabledBackground)
             .border(

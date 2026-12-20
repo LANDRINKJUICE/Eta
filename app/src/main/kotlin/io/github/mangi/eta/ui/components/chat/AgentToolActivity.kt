@@ -405,16 +405,16 @@ private fun ToolActivityDetail(
  */
 @Composable
 private fun rememberRunningSeconds(id: String, running: Boolean): Int? {
-    if (!running) return null
     val startedAt = rememberSaveable(id) { SystemClock.elapsedRealtime() }
     var seconds by remember(id) { mutableIntStateOf(0) }
-    LaunchedEffect(id, startedAt) {
+    LaunchedEffect(id, startedAt, running) {
+        if (!running) return@LaunchedEffect
         while (true) {
             seconds = ((SystemClock.elapsedRealtime() - startedAt) / 1_000).toInt()
             delay(1_000)
         }
     }
-    return seconds
+    return if (running) seconds else null
 }
 
 private fun ToolActivityMessageUi.isTerminalTool(): Boolean =
@@ -442,9 +442,10 @@ private fun BrowserPagePreview(
     snapshot: BrowserSessionSnapshot,
     modifier: Modifier = Modifier,
 ) {
-    val browser = LocalAgentBrowserSession.current ?: return
+    val browser = LocalAgentBrowserSession.current
     var preview by remember(snapshot.url) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(browser, snapshot.url, snapshot.isLoading) {
+        if (browser == null) return@LaunchedEffect
         while (true) {
             val image = withContext(Dispatchers.IO) {
                 browser.capturePreview()?.let { decodeDataUrlBitmap(it.dataUrl) }
@@ -453,6 +454,7 @@ private fun BrowserPagePreview(
             delay(if (snapshot.isLoading) 1_200L else 4_000L)
         }
     }
+    if (browser == null) return
 
     Column(
         modifier = modifier

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,7 +60,7 @@ internal fun CharacterDetailScreen(
     var showDeleteConfirm by rememberSaveable(id) { mutableStateOf(false) }
     var preview by remember(id) { mutableStateOf<CharacterTextPreview?>(null) }
     var retainedPreview by remember(id) { mutableStateOf<CharacterTextPreview?>(null) }
-    if (preview != null) retainedPreview = preview
+    LaunchedEffect(preview) { retainedPreview = preview }
     val pngExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) {
         if (it != null) store.export(id, CharacterCardFormat.PNG, it)
     }

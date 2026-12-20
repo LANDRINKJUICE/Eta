@@ -879,8 +879,9 @@ private fun AgentMessageBlock(
     }
     // 渲染会话由列表层按 message.id 持有，item 滚出视口被销毁后滑回时复用同一
     // 会话；没有外部持有者时（如嵌套条目）退回组合内 remember，行为与之前一致。
+    val localStreamingState = remember(message.id) { StreamingMarkdownState() }
     val streamingState = if (keepStreamingMarkdown) {
-        retainedStreamingState ?: remember(message.id) { StreamingMarkdownState() }
+        retainedStreamingState ?: localStreamingState
     } else {
         null
     }
@@ -1141,8 +1142,10 @@ internal fun ThinkingRow(
     // null 表示跟随思考生命周期；用户点过之后只认手动选择。
     var manualExpanded by rememberSaveable(message.id) { mutableStateOf<Boolean?>(null) }
     val onExpandItem = LocalOnChatItemExpand.current
+    // remember 必须无条件调用：条件分支里 remember 会让 slot table 与调用位置错位。
+    val localStreamingState = remember(message.id) { StreamingMarkdownState() }
     val streamingState = retainedStreamingState ?: if (message.isStreaming) {
-        remember(message.id) { StreamingMarkdownState() }
+        localStreamingState
     } else {
         null
     }

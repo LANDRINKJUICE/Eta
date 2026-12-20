@@ -128,7 +128,8 @@ fun AgentToolsScreen(
         )
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize(),
+            // Column 给非 weight 子项的 maxHeight 是 Infinity，fillMaxSize 会把它设成 minHeight 而崩。
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             userScrollEnabled = false,
             beyondViewportPageCount = 1,
             key = { it },

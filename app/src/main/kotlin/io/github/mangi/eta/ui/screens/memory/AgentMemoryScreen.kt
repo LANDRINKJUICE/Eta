@@ -76,10 +76,7 @@ internal fun AgentMemoryScreen(
 ) {
     var showClearDialog by remember { mutableStateOf(false) }
     var retainedNotice by remember { mutableStateOf(state.notice) }
-    if (state.notice != null) retainedNotice = state.notice
-    LaunchedEffect(state.notice) {
-        if (state.notice == null) retainedNotice = null
-    }
+    LaunchedEffect(state.notice) { retainedNotice = state.notice }
     var mode by rememberSaveable {
         mutableStateOf(
             if (!state.isLoading && state.savedContent.isBlank()) MemoryViewMode.Edit else MemoryViewMode.Preview,

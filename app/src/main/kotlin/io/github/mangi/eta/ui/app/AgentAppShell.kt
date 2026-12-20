@@ -127,11 +127,9 @@ internal fun AgentAppShell(
     val pageContent: @Composable () -> Unit = {
         val pageBackdrop = rememberGlassBackdrop()
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                ),
+            // 只由顶栏自己消费系统栏 inset。这里再套一层会把整棵子树推低一个状态栏高度，
+            // 且与 HomeTopBar / AdaptiveTopAppBar / EtaScaffoldPage 的 inset 叠成两三倍。
+            modifier = Modifier.fillMaxSize(),
         ) {
             if (currentRoute !is AppRoute.Settings) {
                 AgentTopBar(

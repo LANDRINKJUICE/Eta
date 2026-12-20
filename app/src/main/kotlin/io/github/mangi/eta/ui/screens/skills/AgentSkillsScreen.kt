@@ -43,21 +43,12 @@ fun AgentSkillsScreen(
 ) {
     var deleteTarget by remember { mutableStateOf<SkillItemUi?>(null) }
     var retainedDeleteTarget by remember { mutableStateOf<SkillItemUi?>(null) }
-    if (deleteTarget != null) retainedDeleteTarget = deleteTarget
     var retainedReplacement by remember { mutableStateOf(state.replacement) }
-    if (state.replacement != null) retainedReplacement = state.replacement
     var retainedNotice by remember { mutableStateOf(state.notice) }
-    if (state.notice != null) retainedNotice = state.notice
-
-    LaunchedEffect(deleteTarget) {
-        if (deleteTarget == null) retainedDeleteTarget = null
-    }
-    LaunchedEffect(state.replacement) {
-        if (state.replacement == null) retainedReplacement = null
-    }
-    LaunchedEffect(state.notice) {
-        if (state.notice == null) retainedNotice = null
-    }
+    // 不能在组合期写 state；用 LaunchedEffect 同步保留快照。
+    LaunchedEffect(deleteTarget) { retainedDeleteTarget = deleteTarget }
+    LaunchedEffect(state.replacement) { retainedReplacement = state.replacement }
+    LaunchedEffect(state.notice) { retainedNotice = state.notice }
 
     val operationPending = state.isImporting || state.busySkillId != null
     val zipPicker = rememberLauncherForActivityResult(
