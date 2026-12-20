@@ -521,10 +521,11 @@ internal fun CapabilityTile(
     stateWarn: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    featured: Boolean = false,
 ) {
     EtaCard(
         modifier = modifier
-            .heightIn(min = EtaDimens.touchTarget * 3)
+            .heightIn(min = if (featured) EtaDimens.touchTarget * 3 else EtaDimens.touchTarget * 5 / 2)
             .clickable(onClick = onClick),
     ) {
         Column(
@@ -556,7 +557,7 @@ internal fun CapabilityTile(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     EtaText(
                         text = name,
-                        style = Eta.typography.subtitle2,
+                        style = if (featured) Eta.typography.title3 else Eta.typography.subtitle2,
                         maxLines = 1,
                         modifier = Modifier.weight(1f),
                     )

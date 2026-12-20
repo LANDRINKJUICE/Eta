@@ -99,17 +99,18 @@ internal fun CapabilitiesScreen(
                     .padding(top = EtaSpacing.m),
                 verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
             ) {
+                CapabilityTile(
+                    hue = CapabilityKind.Search.hue(),
+                    icon = CapabilityKind.Search.icon,
+                    name = stringResource(CapabilityKind.Search.titleRes),
+                    source = searchSource(snapshot),
+                    state = if (searchUnconfigured) unconfigured else available,
+                    stateWarn = searchUnconfigured,
+                    onClick = { onOpenCapability(CapabilityKind.Search) },
+                    modifier = Modifier.fillMaxWidth(),
+                    featured = true,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m)) {
-                    CapabilityTile(
-                        hue = CapabilityKind.Search.hue(),
-                        icon = CapabilityKind.Search.icon,
-                        name = stringResource(CapabilityKind.Search.titleRes),
-                        source = searchSource(snapshot),
-                        state = if (searchUnconfigured) unconfigured else available,
-                        stateWarn = searchUnconfigured,
-                        onClick = { onOpenCapability(CapabilityKind.Search) },
-                        modifier = Modifier.weight(1f),
-                    )
                     CapabilityTile(
                         hue = CapabilityKind.Read.hue(),
                         icon = CapabilityKind.Read.icon,
@@ -120,8 +121,6 @@ internal fun CapabilitiesScreen(
                         onClick = { onOpenCapability(CapabilityKind.Read) },
                         modifier = Modifier.weight(1f),
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m)) {
                     CapabilityTile(
                         hue = CapabilityKind.Image.hue(),
                         icon = CapabilityKind.Image.icon,
@@ -132,25 +131,25 @@ internal fun CapabilitiesScreen(
                         onClick = { onOpenCapability(CapabilityKind.Image) },
                         modifier = Modifier.weight(1f),
                     )
-                    CapabilityTile(
-                        hue = SitesHue(),
-                        icon = Icons.Rounded.Language,
-                        name = stringResource(R.string.capability_sites),
-                        source = stringResource(
-                            R.string.capability_tile_sites_summary,
-                            snapshot.sites.size,
-                            snapshot.sites.count { it.loggedIn },
-                        ),
-                        state = if (expired) {
-                            stringResource(R.string.capability_state_expired, snapshot.expiredCount)
-                        } else {
-                            available
-                        },
-                        stateWarn = expired,
-                        onClick = onOpenSites,
-                        modifier = Modifier.weight(1f),
-                    )
                 }
+                CapabilityTile(
+                    hue = SitesHue(),
+                    icon = Icons.Rounded.Language,
+                    name = stringResource(R.string.capability_sites),
+                    source = stringResource(
+                        R.string.capability_tile_sites_summary,
+                        snapshot.sites.size,
+                        snapshot.sites.count { it.loggedIn },
+                    ),
+                    state = if (expired) {
+                        stringResource(R.string.capability_state_expired, snapshot.expiredCount)
+                    } else {
+                        available
+                    },
+                    stateWarn = expired,
+                    onClick = onOpenSites,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
         state.failure?.let { message ->

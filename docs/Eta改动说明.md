@@ -2808,3 +2808,8 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 联网能力页加 EtaInfoBar 说明、状态 Badge 改中性 Secondary、统一主色、卡片更紧凑。
 - 定时任务卡重写：标题/计划/状态三行信息 + 开关，不再大空卡单行裁切。
 - 提供商详情配置→模型：去掉 HorizontalPager（切换会同时组合两页），改 Box(weight1) + when 单页，修卡顿。
+
+### 第四轮：审美技能驱动
+
+- 加载 frontend-design / anti-slop-design / android-m3-expressive-review；GitHub 安装 ui-design-review（mastepanoski + microsoft）与 motion-design（已装）。
+- 联网能力改不对称层次：搜索 Hero 主卡 + 阅读/搜图两小卡 + 站点宽卡；EtaCard 加 2dp 轻阴影恢复卡片质感。

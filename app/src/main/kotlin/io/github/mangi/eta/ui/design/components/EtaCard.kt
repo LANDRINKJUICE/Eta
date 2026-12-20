@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -59,6 +60,7 @@ fun EtaCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .shadow(EtaDimens.cardShadow, EtaShapes.large, clip = false)
             .clip(EtaShapes.large)
             .background(colors.card),
         content = content,

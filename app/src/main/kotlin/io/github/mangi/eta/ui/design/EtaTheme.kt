@@ -419,6 +419,7 @@ object EtaDimens {
     val dialogMaxWidth = 340.dp
     val selectMaxHeight = 420.dp
     val dialogShadow = 16.dp
+    val cardShadow = 2.dp
     val sheetHandleWidth = 32.dp
     val sheetHandleHeight = 4.dp
     val badgeHeight = 20.dp
