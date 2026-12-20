@@ -15,6 +15,7 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaSearchField
 import io.github.mangi.eta.ui.design.components.EtaTextField
 
 import androidx.compose.animation.core.animateFloatAsState
@@ -298,48 +299,12 @@ internal fun ConversationPaneBottomDock(
                 horizontalMargin = ConversationPanelMetrics.PaneHorizontalPadding,
                 buttonGap = ConversationPanelMetrics.BottomDockGap,
                 searchBar = {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        EtaTextField(
-                            state = searchState,
-                            label = placeholder,
-                            placeholder = placeholder,
-                            singleLine = true,
-                            minHeight = ConversationPanelMetrics.BottomDockHeight,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(CircleShape)
-                                .background(colors.card)
-                                .onFocusChanged { if (it.isFocused) setSearchExpanded(true) },
-                        )
-                        EtaIcon(
-                            icon = Icons.Rounded.Search,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .padding(start = EtaSpacing.xxs * 7)
-                                .size(EtaSpacing.xxs * 10),
-                            tint = if (searchExpanded) colors.primary else colors.mutedForeground,
-                        )
-                        if (query.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .padding(end = EtaSpacing.xxs * 4)
-                                    .size(EtaSpacing.xxs * 14)
-                                    .clip(CircleShape)
-                                    .semantics { contentDescription = clearDescription }
-                                    .clickable(role = Role.Button) { onSearchChange("") },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                EtaIcon(
-                                    icon = Icons.Rounded.Close,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(EtaSpacing.xxs * 9),
-                                    tint = colors.mutedForeground,
-                                )
-                            }
-                        }
-                    }
+                    EtaSearchField(
+                        state = searchState,
+                        placeholder = placeholder,
+                        modifier = Modifier.fillMaxWidth(),
+                        onFocusChanged = { focused -> if (focused) setSearchExpanded(true) },
+                    )
                 },
                 trailingButtons = {
                     PaneDockActionButtons(

@@ -2820,3 +2820,8 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 联网能力：撤掉蓝 InfoBar/彩色 badge/hero 大卡，改回安静的单卡 EtaNavItem 列表（icon+名称/来源+状态+chevron）。
 - 顶部“更多选项”：从居中 EtaDialog 改为右上锚定的 Popup 下拉菜单（popover 表面、轻阴影、限宽 260）。
 - 侧栏：品牌徽标改 primarySubtle 中性底，工作台行字阶收回 body1；输入框边框 alpha 0.55。
+
+### 第五轮续：EtaSearchField（shadcn Input Group 抄法）+ 输入框弱化
+
+- 新增 EtaSearchField：中性 muted 填底、放大镜、清除按钮、仅聚焦时 ring；用于侧栏搜索栏。
+- 4 个输入框组件背景改 muted + border alpha .55，去掉大黑框观感。

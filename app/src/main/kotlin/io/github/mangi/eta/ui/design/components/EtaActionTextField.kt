@@ -56,7 +56,7 @@ fun EtaActionTextField(
             .fillMaxWidth()
             .heightIn(min = minHeight)
             .clip(EtaShapes.medium)
-            .background(if (enabled) colors.card else colors.disabledBackground)
+            .background(if (enabled) colors.muted else colors.disabledBackground)
             .border(
                 EtaDimens.border,
                 when {
