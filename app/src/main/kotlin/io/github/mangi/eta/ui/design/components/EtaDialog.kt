@@ -6,6 +6,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -127,6 +129,54 @@ fun EtaConfirmDialog(
                 onClick = onConfirm,
                 enabled = confirmEnabled,
                 variant = if (destructive) EtaButtonVariant.Destructive else EtaButtonVariant.Primary,
+            )
+        }
+    }
+}
+
+/** 只有确认按钮的结果/说明弹窗；标题和正文可为 null，由调用方决定是否展示。 */
+@Composable
+fun EtaNoticeDialog(
+    show: Boolean,
+    title: String?,
+    description: String?,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    confirmVariant: EtaButtonVariant = EtaButtonVariant.Primary,
+) {
+    if (!show) return
+    EtaDialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .padding(EtaSpacing.l)
+                .heightIn(max = EtaDimens.selectMaxHeight)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            if (title != null) {
+                EtaText(text = title, style = Eta.typography.subtitle1)
+            }
+            if (description != null) {
+                EtaText(
+                    text = description,
+                    style = Eta.typography.body1,
+                    color = Eta.colors.mutedForeground,
+                    modifier = Modifier.padding(top = EtaSpacing.s),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Eta.colors.muted)
+                .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EtaButton(
+                text = confirmText,
+                onClick = onConfirm,
+                variant = confirmVariant,
             )
         }
     }

@@ -1,0 +1,87 @@
+package io.github.mangi.eta.ui.design.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
+import io.github.mangi.eta.ui.design.EtaSpacing
+
+/** shadcn Toggle/Chip 形态：视觉 32dp，外层保留 48dp 触控热区。 */
+@Composable
+fun EtaChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val colors = Eta.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    Box(
+        modifier = modifier
+            .heightIn(min = EtaDimens.touchTarget)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = EtaDimens.controlHeight)
+                .clip(EtaShapes.full)
+                .background(
+                    when {
+                        !enabled -> colors.disabledBackground
+                        selected -> colors.primarySubtle
+                        pressed -> colors.accent
+                        else -> colors.secondary
+                    },
+                )
+                .border(
+                    EtaDimens.border,
+                    when {
+                        !enabled -> colors.border
+                        selected -> colors.ring
+                        else -> colors.border
+                    },
+                    EtaShapes.full,
+                )
+                .then(Modifier.etaFocusRing(focused, EtaShapes.full))
+                .padding(horizontal = EtaSpacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EtaText(
+                text = text,
+                style = Eta.typography.caption1Strong,
+                color = when {
+                    !enabled -> colors.disabled
+                    selected -> colors.primarySubtleForeground
+                    else -> colors.secondaryForeground
+                },
+                maxLines = 1,
+            )
+        }
+    }
+}

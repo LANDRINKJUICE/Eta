@@ -167,6 +167,7 @@ fun EtaSwitchItem(
     modifier: Modifier = Modifier,
     summary: String? = null,
     startAction: (@Composable () -> Unit)? = null,
+    endActions: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -187,6 +188,7 @@ fun EtaSwitchItem(
             onValueChange = onCheckedChange,
         ),
         startAction = startAction,
+        endActions = endActions,
         trailing = {
             EtaSwitchIndicator(checked = checked, enabled = enabled)
         },
@@ -199,16 +201,33 @@ fun EtaInfoItem(
     modifier: Modifier = Modifier,
     summary: String? = null,
     startAction: (@Composable () -> Unit)? = null,
+    endActions: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val resolvedModifier = if (onClick != null) {
+        modifier.clickable(
+            interactionSource = interaction,
+            indication = null,
+            enabled = enabled,
+            role = Role.Button,
+            onClick = onClick,
+        )
+    } else {
+        modifier
+    }
     EtaItemLayout(
         title = title,
         summary = summary,
         enabled = enabled,
-        pressed = false,
-        focused = false,
-        modifier = modifier,
+        pressed = onClick != null && pressed,
+        focused = onClick != null && focused,
+        modifier = resolvedModifier,
         startAction = startAction,
+        endActions = endActions,
     )
 }
 

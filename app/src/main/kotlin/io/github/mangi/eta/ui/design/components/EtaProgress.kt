@@ -1,0 +1,80 @@
+package io.github.mangi.eta.ui.design.components
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
+import io.github.mangi.eta.ui.design.EtaShapes
+
+/** Fluent ProgressRing 的确定性等待态：线宽 2dp、270° 弧、匀速旋转。 */
+@Composable
+fun EtaProgressIndicator(
+    modifier: Modifier = Modifier,
+    size: Dp = EtaDimens.progressSize,
+    color: Color = Eta.colors.brandCompound,
+) {
+    val transition = rememberInfiniteTransition(label = "eta_progress")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = EtaMotion.progressMs, easing = LinearEasing),
+        ),
+        label = "eta_progress_rotation",
+    )
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer { rotationZ = rotation },
+    ) {
+        drawArc(
+            color = color,
+            startAngle = 0f,
+            sweepAngle = 270f,
+            useCenter = false,
+            style = Stroke(width = EtaDimens.progressStroke.toPx(), cap = StrokeCap.Round),
+        )
+    }
+}
+
+/** 确定进度：shadcn Progress 的 6dp 轨道 + 品牌色填充。 */
+@Composable
+fun EtaProgress(
+    progress: Float,
+    modifier: Modifier = Modifier,
+) {
+    val value = progress.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .heightIn(min = EtaDimens.progressTrackHeight)
+            .clip(EtaShapes.full)
+            .background(Eta.colors.muted),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(value)
+                .heightIn(min = EtaDimens.progressTrackHeight)
+                .clip(EtaShapes.full)
+                .background(Eta.colors.brandCompound),
+        )
+    }
+}

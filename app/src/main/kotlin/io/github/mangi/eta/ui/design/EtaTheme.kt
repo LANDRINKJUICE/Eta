@@ -401,6 +401,7 @@ object EtaDimens {
     val itemMinHeight = 52.dp
     val itemMinHeightTwoLine = 64.dp
     val controlHeight = 32.dp
+    val segmentedControlWidth = 156.dp
     val dropdownValueMaxWidth = 128.dp
     val switchWidth = 40.dp
     val switchHeight = 20.dp
@@ -411,11 +412,22 @@ object EtaDimens {
     val dialogShadow = 16.dp
     val sheetHandleWidth = 32.dp
     val sheetHandleHeight = 4.dp
+    val badgeHeight = 20.dp
+    val emptyIconSize = 48.dp
+    val emptyIconGlyph = 24.dp
+    val progressSize = 20.dp
+    val progressStroke = 2.dp
+    val progressTrackHeight = 6.dp
+    val checkboxSize = 16.dp
+    val checkboxGlyph = 12.dp
+    val textAreaMinHeight = 72.dp
+    val textAreaMaxHeight = 180.dp
 }
 
 object EtaMotion {
     const val fast = 150
     const val normal = 200
+    const val progressMs = 900
     val ease = CubicBezierEasing(0.33f, 0f, 0.67f, 1f)
     val decelerate = CubicBezierEasing(0.1f, 0.9f, 0.2f, 1f)
 }

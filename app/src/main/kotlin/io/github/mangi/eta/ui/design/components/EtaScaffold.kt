@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,36 +52,19 @@ import io.github.mangi.eta.ui.layout.horizontalCutoutPadding
 fun EtaScaffoldPage(
     title: String,
     onBack: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
     overlay: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     val colors = Eta.colors
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(colors.background),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .horizontalCutoutPadding()
-                    .height(EtaDimens.topBarHeight)
-                    .padding(horizontal = EtaSpacing.s),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (onBack != null) {
-                    EtaIconButton(
-                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back),
-                        onClick = onBack,
-                    )
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                actions()
-            }
+            EtaPageTopBar(onBack = onBack, actions = actions)
             WidePageContent(modifier = Modifier.weight(1f)) { sidePadding ->
                 LazyColumn(
                     modifier = Modifier
@@ -106,6 +91,68 @@ fun EtaScaffoldPage(
             }
         }
         overlay()
+    }
+}
+
+/** 自定义内容页骨架：顶栏与列表页一致，内容由调用方决定何时滚动、何时显示底栏。 */
+@Composable
+fun EtaContentScaffoldPage(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {},
+    overlay: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = Eta.colors
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            EtaPageTopBar(onBack = onBack, actions = actions)
+            WidePageContent(modifier = Modifier.weight(1f)) { sidePadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .horizontalCutoutPadding()
+                        .padding(horizontal = sidePadding)
+                        .imePadding()
+                        .navigationBarsPadding(),
+                ) {
+                    EtaPageHeader(title = title)
+                    content()
+                }
+            }
+        }
+        overlay()
+    }
+}
+
+@Composable
+private fun EtaPageTopBar(
+    onBack: (() -> Unit)?,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .horizontalCutoutPadding()
+            .height(EtaDimens.topBarHeight)
+            .padding(horizontal = EtaSpacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            EtaIconButton(
+                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = stringResource(R.string.action_back),
+                onClick = onBack,
+            )
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        actions()
     }
 }
 
@@ -155,7 +202,9 @@ fun EtaIconButton(
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
+    val colors = Eta.colors
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
@@ -163,11 +212,12 @@ fun EtaIconButton(
         modifier = modifier
             .size(EtaDimens.touchTarget)
             .clip(EtaShapes.medium)
-            .background(if (pressed) Eta.colors.accent else Color.Transparent)
+            .background(if (pressed && enabled) colors.accent else Color.Transparent)
             .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
+                enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
             ),
@@ -176,7 +226,7 @@ fun EtaIconButton(
         EtaIcon(
             icon = icon,
             contentDescription = contentDescription,
-            tint = Eta.colors.foreground,
+            tint = if (enabled) colors.foreground else colors.disabled,
             size = EtaDimens.iconSmallButton,
         )
     }

@@ -4,19 +4,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.color
 import io.github.mangi.eta.ui.components.label
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaBadge
+import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.model.PermissionHealthAction
 import io.github.mangi.eta.ui.model.PermissionHealthItemUi
 import io.github.mangi.eta.ui.model.PermissionHealthUiState
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.model.PermissionStatusUi
 
 @Composable
 fun PermissionHealthScreen(
@@ -24,17 +24,17 @@ fun PermissionHealthScreen(
     onAction: (PermissionHealthAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = stringResource(R.string.ui_permission_health_3048bb),
         onBack = { onAction(PermissionHealthAction.NavigateBack) },
         modifier = modifier,
     ) {
         item(key = "card") {
-            SmallTitle(stringResource(R.string.ui_permissions_and_status_35f368))
-            Card(
+            EtaSectionHeader(stringResource(R.string.ui_permissions_and_status_35f368))
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.l)
+                    .padding(bottom = EtaSpacing.m),
             ) {
                 state.items.forEach { item ->
                     PermissionItemRow(
@@ -52,14 +52,18 @@ private fun PermissionItemRow(
     item: PermissionHealthItemUi,
     onActionClick: () -> Unit,
 ) {
-    ArrowPreference(
+    EtaNavItem(
         title = item.title,
         summary = item.summary.takeIf { it.isNotBlank() },
         endActions = {
-            Text(
+            EtaBadge(
                 text = item.status.label(),
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
-                color = item.status.color(),
+                variant = when (item.status) {
+                    PermissionStatusUi.Available -> EtaBadgeVariant.Success
+                    PermissionStatusUi.Warning -> EtaBadgeVariant.Warning
+                    PermissionStatusUi.Missing -> EtaBadgeVariant.Destructive
+                    PermissionStatusUi.Disabled -> EtaBadgeVariant.Secondary
+                },
             )
         },
         onClick = onActionClick,
