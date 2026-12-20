@@ -13,8 +13,8 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
-import top.yukonga.miuix.kmp.nav.core.NavBackStack
-import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
+import io.github.mangi.eta.ui.design.components.EtaNavBackStack
+import io.github.mangi.eta.ui.design.components.rememberEtaNavBackStack
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
@@ -43,7 +43,7 @@ class AgentNavigationRestorationTest {
     }
 
     class NavigationActivity : ComponentActivity() {
-        lateinit var backStack: NavBackStack
+        lateinit var backStack: EtaNavBackStack<AppRoute>
         private lateinit var composeView: ComposeView
 
         override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,7 +51,7 @@ class AgentNavigationRestorationTest {
             composeView = ComposeView(this)
             setContentView(composeView)
             composeView.setContent {
-                backStack = rememberNavBackStack<AppRoute>(AppRoute.Home)
+                backStack = rememberEtaNavBackStack<AppRoute>(AppRoute.Home)
             }
         }
 

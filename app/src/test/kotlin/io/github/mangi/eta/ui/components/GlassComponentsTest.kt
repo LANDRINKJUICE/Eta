@@ -70,9 +70,9 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.glass.Refresh
-import top.yukonga.miuix.kmp.nav.core.NavBackStack
-import top.yukonga.miuix.kmp.nav.core.NavDisplay
-import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
+import io.github.mangi.eta.ui.app.EtaNavDisplay
+import io.github.mangi.eta.ui.design.components.EtaNavBackStack
+import io.github.mangi.eta.ui.design.components.rememberEtaNavBackStack
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -335,11 +335,11 @@ class GlassComponentsTest {
                     appearance = appearance,
                     provideGlassHost = true,
                 ) {
-                    val backStack = rememberNavBackStack<AppRoute>(
+                    val backStack = rememberEtaNavBackStack<AppRoute>(
                         AppRoute.Home,
                         AppRoute.AppearanceSettings,
                     )
-                    NavDisplay(
+                    EtaNavDisplay(
                         backStack = backStack,
                         onBack = {},
                     ) {
@@ -482,7 +482,7 @@ class GlassComponentsTest {
         val recomposer = Recomposer(scope.coroutineContext)
 
         var galleryPreviewer: ChatImagePreviewer? = null
-        lateinit var backStack: NavBackStack
+        lateinit var backStack: EtaNavBackStack<AppRoute>
 
         try {
             mount(activity, scope, recomposer) {
@@ -490,7 +490,7 @@ class GlassComponentsTest {
                     appearance = AppearanceSettings(),
                     provideGlassHost = true,
                 ) {
-                    backStack = rememberNavBackStack<AppRoute>(
+                    backStack = rememberEtaNavBackStack<AppRoute>(
                         AppRoute.Home,
                         AppRoute.ImageGenGallery,
                     )
@@ -502,7 +502,7 @@ class GlassComponentsTest {
                                 hostPreviewer.closeImmediately()
                             }
                         }
-                        NavDisplay(
+                        EtaNavDisplay(
                             backStack = backStack,
                             onBack = {},
                         ) {
