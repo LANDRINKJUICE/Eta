@@ -30,7 +30,7 @@ enum class EtaNavSwipeDirection { LeftToRight, RightToLeft }
 
 /** 路由条目 DSL，等价于旧 NavDisplay 的 entry<T>(swipeDismiss) { route -> ... }。 */
 class EtaNavEntryScope {
-    internal val entries = mutableMapOf<KClass<*>, EtaNavEntry<*>>()
+    val entries = mutableMapOf<KClass<*>, EtaNavEntry<*>>()
 
     inline fun <reified T : EtaNavKey> entry(
         swipeDismiss: EtaNavSwipeDirection? = null,
@@ -40,7 +40,7 @@ class EtaNavEntryScope {
     }
 }
 
-internal class EtaNavEntry<T : EtaNavKey>(
+class EtaNavEntry<T : EtaNavKey>(
     val swipeDismiss: EtaNavSwipeDirection?,
     val content: @Composable (T) -> Unit,
 )

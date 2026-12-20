@@ -72,6 +72,7 @@ import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.model.AgentModelOptionUi
 import io.github.mangi.eta.ui.model.AgentModelPickerUiState
+import io.github.mangi.eta.ui.model.modelCount
 import io.github.mangi.eta.ui.model.filterGroups
 
 /**

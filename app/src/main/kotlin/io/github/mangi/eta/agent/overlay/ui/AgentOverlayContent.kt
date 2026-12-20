@@ -90,6 +90,7 @@ import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextButton
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import io.github.mangi.eta.agent.overlay.AgentOverlayPhase
 import io.github.mangi.eta.agent.overlay.AgentOverlayState
 import io.github.mangi.eta.agent.overlay.localizedText
@@ -423,7 +424,7 @@ internal fun AgentResultCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         EtaIcon(
-                            imageVector = if (isFailed) Icons.Rounded.Close else Icons.Rounded.Check,
+                            icon = if (isFailed) Icons.Rounded.Close else Icons.Rounded.Check,
                             contentDescription = null,
                             modifier = Modifier.size(StatusBadgeIconSize),
                             tint = accent,
@@ -510,7 +511,7 @@ private fun ResultCardActions(
             contentAlignment = Alignment.Center,
         ) {
             EtaIcon(
-                imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                icon = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                 contentDescription = stringResource(if (copied) R.string.copy_copied else R.string.ui_copy_4edd1d),
                 modifier = Modifier.size(ResultCardCopyIconSize),
                 tint = Eta.colors.mutedForeground,

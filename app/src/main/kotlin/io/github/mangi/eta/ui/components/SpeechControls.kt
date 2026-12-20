@@ -26,6 +26,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -649,14 +650,11 @@ internal fun SpeechInputFeedback(
                     onClick = controller::finish,
                 )
             } else if (isHold && state.phase == EtaSpeechPhase.RECOGNIZING) {
-                EtaIconButton(onClick = controller::cancel) {
-                    EtaIcon(
-                        icon = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.action_cancel),
-                        size = EtaSpacing.m + EtaSpacing.xs / 2,
-                        tint = Eta.colors.mutedForeground,
-                    )
-                }
+                EtaIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.action_cancel),
+                    onClick = controller::cancel,
+                )
             } else if (!state.active) {
                 if (state.configureAvailable) {
                     SpeechFeedbackAction(
@@ -665,14 +663,11 @@ internal fun SpeechInputFeedback(
                         onClick = { openSpeechSettings(context) },
                     )
                 }
-                EtaIconButton(onClick = controller::cancel) {
-                    EtaIcon(
-                        icon = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.action_cancel),
-                        size = EtaSpacing.m + EtaSpacing.xs / 2,
-                        tint = Eta.colors.mutedForeground,
-                    )
-                }
+                EtaIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.action_cancel),
+                    onClick = controller::cancel,
+                )
             }
         }
     }

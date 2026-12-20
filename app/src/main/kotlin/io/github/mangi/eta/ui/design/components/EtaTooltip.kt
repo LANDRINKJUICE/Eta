@@ -82,12 +82,13 @@ internal fun EtaTooltipBox(
                 },
                 onLongClick = { state.show() },
             ),
-        content = content,
-    )
+    ) {
+        content()
+    }
 
     if (!state.isVisible || !enableUserInput) return
 
-    Popup(positionProvider = EtaFullscreenPopupPositionProvider) {
+    Popup(popupPositionProvider = EtaFullscreenPopupPositionProvider) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -95,7 +96,7 @@ internal fun EtaTooltipBox(
         )
     }
     Popup(
-        positionProvider = EtaAnchorTooltipPositionProvider(gapPx = gapPx),
+        popupPositionProvider = EtaAnchorTooltipPositionProvider(gapPx = gapPx),
         onDismissRequest = state::dismiss,
     ) {
         tooltip()
@@ -149,7 +150,7 @@ internal fun EtaRichTooltip(
 private object EtaFullscreenPopupPositionProvider : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
-        windowBounds: IntRect,
+        windowSize: IntSize,
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
     ): IntOffset = IntOffset.Zero
@@ -160,17 +161,17 @@ private class EtaAnchorTooltipPositionProvider(
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
-        windowBounds: IntRect,
+        windowSize: IntSize,
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
     ): IntOffset {
-        val maxX = (windowBounds.right - popupContentSize.width).coerceAtLeast(windowBounds.left)
+        val maxX = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
         val x = ((anchorBounds.left + anchorBounds.right - popupContentSize.width) / 2)
-            .coerceIn(windowBounds.left, maxX)
+            .coerceIn(0, maxX)
         val below = anchorBounds.bottom + gapPx
         val above = anchorBounds.top - popupContentSize.height - gapPx
-        val y = if (below + popupContentSize.height <= windowBounds.bottom) below else above
-        val maxY = (windowBounds.bottom - popupContentSize.height).coerceAtLeast(windowBounds.top)
-        return IntOffset(x = x, y = y.coerceIn(windowBounds.top, maxY))
+        val y = if (below + popupContentSize.height <= windowSize.height) below else above
+        val maxY = (windowSize.height - popupContentSize.height).coerceAtLeast(0)
+        return IntOffset(x = x, y = y.coerceIn(0, maxY))
     }
 }

@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.markdown
 
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -347,19 +348,14 @@ private fun CopyButton(text: String, tint: Color) {
         }
     }
     EtaIconButton(
+        icon = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+        contentDescription = stringResource(if (copied) R.string.copy_copied else R.string.copy_code),
         onClick = {
             @Suppress("DEPRECATION")
             clipboard.setText(AnnotatedString(text))
             copied = true
         },
-    ) {
-        EtaIcon(
-            icon = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-            contentDescription = stringResource(if (copied) R.string.copy_copied else R.string.copy_code),
-            size = EtaDimens.icon - EtaSpacing.xs,
-            tint = if (copied) Eta.colors.brandForeground else tint,
-        )
-    }
+    )
 }
 
 // ── 引用与提示 ──────────────────────────────────────────────────────────

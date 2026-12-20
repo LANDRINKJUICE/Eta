@@ -10,6 +10,6 @@ import androidx.compose.ui.graphics.Color
  * 因此这里只保留颜色与可选状态，避免把第三方 Backdrop 类型泄露到共享层 API。
  */
 @Stable
-class EtaBackdrop(
+open class EtaBackdrop(
     val color: Color = Color.Transparent,
 )
