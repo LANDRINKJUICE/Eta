@@ -171,6 +171,11 @@ TabList、Toast、Spinner、Skeleton、Field、Text、Textarea。
 `EtaIconButton`、`EtaCard`、`EtaNavItem`、`EtaSwitchItem`、`EtaInfoItem`、`EtaDropdownItem`、
 `EtaSwitchIndicator`、`EtaButton`、`EtaDialog`、`EtaConfirmDialog`、`EtaSelectDialog`、
 `EtaLanguageItem`、`EtaModelPickerSheet`、`EtaModifiers`。
+2026-12-20 第二批：`EtaTextButton`、`EtaBadge`、`EtaChip`、`EtaEmptyState`、`EtaProgressIndicator`、
+`EtaProgress`、`EtaDivider`、`EtaTabs`、`EtaActionMenu`、`EtaCheckbox`、`EtaTextField`、
+`EtaTextArea`、`EtaField`、`EtaContentScaffoldPage`、`EtaNoticeDialog`。
+已迁移页面追加：`SystemEnhanceScreen`、`PermissionHealthScreen`、`AgentSkillsScreen`、
+`SkillSwitchRow`、`AgentMemoryScreen`（commit `22222387`）。
 **画布原型（合体 · 组件 浅色/深色）**：已把 Button/Card/Item/Switch/Checkbox/Radio/Slider/Tabs/Badge/
 Kbd/Avatar/Input/Field/Textarea/Select/Bubble/Message/Trace/Code Block/Attachment/Marker/InfoBar/
 Toast/Progress/Skeleton/Spinner/Empty/Dialog/Sheet/Menu/Tooltip 的形态画全，后续按表逐个落 Kotlin。

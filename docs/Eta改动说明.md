@@ -2697,3 +2697,14 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - CI：run `50646319984` 首次在 Gradle 插件解析阶段瞬时失败，重跑后 success（12 步全绿）；
   run `50648187046` 验证设置子页迁移。
 - 未做：其余 90+ screen 仍用 Miuix；本机不编译，等 CI；视觉要真机/截图确认。
+
+## 2026-12-20：第二批 Eta 组件 + 小屏页迁移
+
+- 组件：`EtaTextButton` / `EtaBadge` / `EtaChip` / `EtaEmptyState` / `EtaProgressIndicator` /
+  `EtaProgress` / `EtaDivider` / `EtaTabs` / `EtaActionMenu` / `EtaCheckbox` / `EtaTextField` /
+  `EtaTextArea` / `EtaField` / `EtaContentScaffoldPage` / `EtaNoticeDialog`。
+- 页面：`SystemEnhanceScreen`、`PermissionHealthScreen`、`AgentSkillsScreen`、`SkillSwitchRow`、
+  `AgentMemoryScreen` 迁到新 UI；这些文件 Miuix 引用清零。
+- `EtaScaffoldPage` 增 `modifier` 并抽 `EtaPageTopBar`；`EtaIconButton` 增 `enabled`；
+  `EtaInfoItem` 增 `endActions` / `onClick`；`EtaSwitchItem` 增 `endActions`。
+- 本批提交 `22222387`；本机不编译，等 CI。
