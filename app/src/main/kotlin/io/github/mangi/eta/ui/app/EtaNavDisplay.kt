@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -66,7 +68,11 @@ fun EtaNavDisplay(
     AnimatedContent(
         targetState = current,
         transitionSpec = {
-            fadeIn(tween(EtaMotion.fast)) togetherWith fadeOut(tween(EtaMotion.fast))
+            // 大表面不弹：280ms easeOut 淡入 + 10px 上滑；退出 160ms easeIn 更快。
+            (fadeIn(tween(EtaMotion.pageMs, easing = EtaMotion.easeOut)) +
+                slideInVertically(tween(EtaMotion.pageMs, easing = EtaMotion.easeOut)) { it / 30 }) togetherWith
+                (fadeOut(tween(EtaMotion.closeMs, easing = EtaMotion.easeIn)) +
+                    slideOutVertically(tween(EtaMotion.closeMs, easing = EtaMotion.easeIn)) { it / 30 })
         },
         label = "eta_nav_display",
     ) { route ->

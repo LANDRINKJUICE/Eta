@@ -2771,3 +2771,11 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
   McpServers/Subagent 弹层限高；EtaTextArea 加 textAreaMaxHeight。
 - 去线：`EtaCard` 默认去内线/外框、靠 card/canvas 色阶分组；新增 `EtaColors.divider`（α.55）
   与 `EtaDimens.hairline`，EtaDivider 改用；去 EtaDialog/EtaActionMenu/EtaBottomSheet/EtaModelPickerSheet/EtaTooltip 的 border。
+
+### 第二轮追加（2026-12-21）：motion-design skill + 新组件
+
+- 从 GitHub 学习并安装本地 skill `motion-design`（LottieFiles/motion-design-skill + saeedkhal/smoothy-animation-skill），
+  `EtaMotion` 增 `colorMs/pressMs/hoverMs/pageMs/popMs/openMs/closeMs/staggerMs`、`easeBack/easeOut/easeIn`、
+  `snappy()/settle()/layout()` 弹簧；EtaButton/EtaTextButton 按压缩放，EtaSwitchIndicator 改弹簧，
+  EtaNavDisplay 页面转场用 280ms easeOut 淡入+上滑 / 160ms easeIn 退出。
+- 新增 EtaInfoBar（Fluent InfoBar 轻量）用于工具页顶部说明、EtaSkeleton（shadcn Skeleton）用于角色库加载态。

@@ -115,6 +115,11 @@ fun AgentToolsScreen(
         onBack = { onAction(AgentToolsAction.NavigateBack) },
         modifier = modifier,
     ) {
+        EtaInfoBar(
+            text = stringResource(R.string.capability_enhancements_summary),
+            tone = EtaInfoTone.Info,
+            modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+        )
         EtaTabs(
             tabs = listOf(
                 stringResource(R.string.capability_current_device),

@@ -405,7 +405,8 @@ fun EtaSwitchIndicator(
     )
     val offset by animateDpAsState(
         targetValue = if (checked) EtaDimens.switchTravel else EtaDimens.zero,
-        animationSpec = tween(durationMillis = EtaMotion.fast, easing = EtaMotion.ease),
+        animationSpec = EtaMotion.snappy(),
+        label = "eta_switch_thumb",
     )
     val borderColor = when {
         !enabled -> colors.disabled

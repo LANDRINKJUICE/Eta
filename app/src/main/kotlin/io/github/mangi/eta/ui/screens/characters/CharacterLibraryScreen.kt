@@ -34,6 +34,7 @@ import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaSkeleton
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.design.components.EtaTextField
@@ -113,11 +114,18 @@ internal fun CharacterLibraryScreen(
         when {
             (store.isLoadingLibrary || store.busy) && store.characters.isEmpty() -> {
                 item(key = "loading") {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = EtaSpacing.xxxl),
-                        contentAlignment = Alignment.Center,
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = CharacterCardPadding),
+                        verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                     ) {
-                        EtaProgressIndicator()
+                        repeat(3) {
+                            EtaSkeleton(
+                                modifier = Modifier.fillMaxWidth().height(EtaDimens.itemMinHeightTwoLine),
+                                shape = EtaShapes.large,
+                            )
+                        }
                     }
                 }
             }

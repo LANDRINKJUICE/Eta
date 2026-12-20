@@ -1,6 +1,8 @@
 package io.github.mangi.eta.ui.design
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -431,12 +433,31 @@ object EtaDimens {
     val textAreaMaxHeight = 180.dp
 }
 
+/**
+ * Eta 动效 token（motion-design skill：LottieFiles Motion Design + Smoothy Animation Compose 配方）。
+ * 只做 transform/opacity/color；小东西用 easeBack，大表面用 easeOut，关闭用 easeIn 且更快。
+ */
 object EtaMotion {
     const val fast = 150
     const val normal = 200
     const val progressMs = 900
+    const val colorMs = 150
+    const val pressMs = 220
+    const val hoverMs = 250
+    const val pageMs = 280
+    const val popMs = 350
+    const val openMs = 420
+    const val closeMs = 160
+    const val staggerMs = 28
     val ease = CubicBezierEasing(0.33f, 0f, 0.67f, 1f)
     val decelerate = CubicBezierEasing(0.1f, 0.9f, 0.2f, 1f)
+    val easeBack = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
+    val easeOut = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)
+    val easeIn = CubicBezierEasing(0.32f, 0f, 0.67f, 0f)
+
+    fun <T> snappy(): SpringSpec<T> = spring(dampingRatio = 0.56f, stiffness = 320f)
+    fun <T> settle(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 320f)
+    fun <T> layout(): SpringSpec<T> = spring(dampingRatio = 0.88f, stiffness = 420f)
 }
 
 internal val LocalEtaColors = staticCompositionLocalOf<EtaColors> {
