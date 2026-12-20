@@ -2751,3 +2751,11 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
   EtaNav（EtaNavKey/EtaNavBackStack）、EtaAvatarPalette、EtaNavDisplay。
 - 全仓 `grep -rl top.yukonga.miuix app/src/main/kotlin` 只剩 `ui/app/AgentAppTheme.kt`（9 行
   MiuixTheme 桥接根，为旧 Miuix 弹窗宿主保留）。
+
+### 第四批 CI 记录（2026-12-21）
+
+- 第四批首跑 50661655010 failure（57 个编译错误：dp 导入、EtaIcon 参数、EtaTooltip/Popup API、EtaNavDisplay 可见性等）。
+- 修复 584563a5 后 run 50662158891 failure（16 个：测试还引用 Miuix NavBackStack）。
+- 测试改用 EtaNavBackStack/EtaNavDisplay 后 5837ac7d → CI run 50662681157 success（全绿）。
+- 全仓 `grep -rl top.yukonga.miuix app/src/main/kotlin` = 1 个文件（AgentAppTheme.kt 的 9 行 MiuixTheme 桥接根）；
+  `app/src/test` 余 3 个测试仍引用 Miuix 测试辅助（未动）。
