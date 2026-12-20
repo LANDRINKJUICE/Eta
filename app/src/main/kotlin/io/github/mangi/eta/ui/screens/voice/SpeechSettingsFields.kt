@@ -13,7 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -192,9 +192,8 @@ internal fun SpeechSaveBlock(store: SpeechSettingsStore, validate: () -> Unit) {
         store.message?.let { message ->
             EtaText(
                 text = message,
-                style = Eta.typography.caption1,
+                style = Eta.typography.caption1.copy(textAlign = TextAlign.Center),
                 color = if (store.messageIsError) Eta.colors.destructive else Eta.colors.success,
-                textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = EtaSpacing.s),
             )
         }

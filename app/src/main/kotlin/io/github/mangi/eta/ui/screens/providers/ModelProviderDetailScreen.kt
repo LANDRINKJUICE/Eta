@@ -446,9 +446,8 @@ private fun ProviderConfigTab(
                 status?.let { message ->
                     EtaText(
                         text = message,
-                        style = Eta.typography.caption1,
+                        style = Eta.typography.caption1.copy(textAlign = TextAlign.Center),
                         color = if (message.startsWith(failPrefix)) Eta.colors.destructive else Eta.colors.success,
-                        textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = EtaSpacing.s),
                     )
                 }

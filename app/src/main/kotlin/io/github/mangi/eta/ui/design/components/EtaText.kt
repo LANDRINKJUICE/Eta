@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import io.github.mangi.eta.ui.design.Eta
@@ -22,12 +23,14 @@ fun EtaText(
     color: Color = Color.Unspecified,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Ellipsis,
+    textAlign: TextAlign? = null,
 ) {
-    val resolved = when {
+    val base = when {
         color != Color.Unspecified -> style.copy(color = color)
         style.color != Color.Unspecified -> style
         else -> style.copy(color = Eta.colors.foreground)
     }
+    val resolved = if (textAlign != null) base.copy(textAlign = textAlign) else base
     BasicText(
         text = text,
         modifier = modifier,
