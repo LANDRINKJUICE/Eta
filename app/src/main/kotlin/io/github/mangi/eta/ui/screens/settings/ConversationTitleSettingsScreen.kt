@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.screens.settings
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,8 +12,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.ConversationTitleSettings
@@ -20,19 +19,19 @@ import io.github.mangi.eta.data.model.ReasoningEffort
 import io.github.mangi.eta.data.model.enabledModel
 import io.github.mangi.eta.data.repository.ProviderRepository
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
-import io.github.mangi.eta.ui.components.FooterHint
-import io.github.mangi.eta.ui.components.OptionalModelPickerContent
-import io.github.mangi.eta.ui.components.ScaffoldPage
-import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaDropdownItem
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaModelPickerSheet
+import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaSectionHeader
+import io.github.mangi.eta.ui.design.components.EtaSwitchItem
+import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.model.AgentModelPickerProjector
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.glass.GlassBottomSheet
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 @Composable
 internal fun ConversationTitleSettingsScreen(
@@ -139,64 +138,65 @@ internal fun ConversationTitleSettingsScreen(
     val unsupportedSummary = stringResource(R.string.conversation_title_settings_reasoning_unsupported)
     val noteText = stringResource(R.string.conversation_title_settings_note)
 
-    ScaffoldPage(
+    EtaScaffoldPage(
         title = pageTitle,
         onBack = onBack,
         overlay = {
-            GlassBottomSheet(
+            EtaModelPickerSheet(
                 show = showModelSheet,
-                backdrop = currentGlassOverlayBackdrop(),
-                progressiveBlur = false,
                 title = modelTitle,
-                onDismissRequest = { showModelSheet = false },
-                insideMargin = DpSize(0.dp, 0.dp),
-            ) { _ ->
-                OptionalModelPickerContent(
-                    pickerState = pickerState,
-                    selectedSecondaryModelId = resolvedCustom?.model?.id,
-                    followTitle = followTitle,
-                    followSubtitle = followSubtitle,
-                    onSelectModel = onSelectModel,
-                )
-            }
+                pickerState = pickerState,
+                selectedModelId = resolvedCustom?.model?.id,
+                followTitle = followTitle,
+                followSubtitle = followSubtitle,
+                onSelectModel = onSelectModel,
+                onDismiss = { showModelSheet = false },
+            )
         },
     ) {
         item(key = "title_settings_group") {
-            SmallTitle(groupTitle)
-            Card(
+            EtaSectionHeader(groupTitle)
+            EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = EtaSpacing.l)
+                    .padding(bottom = EtaSpacing.m),
             ) {
-                SwitchPreference(
+                EtaSwitchItem(
                     title = enabledTitle,
                     checked = titleSettings.enabled,
                     onCheckedChange = onToggleEnabled,
                 )
-                ArrowPreference(
+                EtaNavItem(
                     title = modelTitle,
                     summary = modelSummary,
                     enabled = titleSettings.enabled,
                     onClick = { showModelSheet = true },
                 )
                 if (effortOptions.size > 1) {
-                    GlassDropdownPreference(
+                    EtaDropdownItem(
                         title = effortTitle,
                         items = effortLabels,
                         selectedIndex = selectedEffortIndex,
-                        backdrop = currentGlassOverlayBackdrop(),
                         enabled = titleSettings.enabled,
                         onSelectedIndexChange = onEffortChange,
                     )
                 } else {
-                    BasicComponent(
+                    EtaInfoItem(
                         title = effortTitle,
                         summary = unsupportedSummary,
                         enabled = false,
                     )
                 }
             }
-            FooterHint(text = noteText)
+            EtaText(
+                text = noteText,
+                style = Eta.typography.caption1,
+                color = Eta.colors.mutedForeground,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = EtaSpacing.l)
+                    .padding(bottom = EtaSpacing.m),
+            )
         }
     }
 }
