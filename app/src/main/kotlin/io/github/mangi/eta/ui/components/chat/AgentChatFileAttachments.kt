@@ -61,6 +61,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -334,4 +337,102 @@ internal fun SentFileReferenceFlow(
             }
         }
     }
+}
+
+internal data class InputBarPopupLayout(
+    val gap: Dp,
+    val maxHeight: Dp,
+)
+
+/**
+ * 底部输入区弹窗需悬浮在整块输入容器上方，避免回退向上展开时压住按钮与输入栏本身。
+ *
+ * `GlassTransformPopup` 内部按无 `ime` 的窗口底边判断是否向下展开；当软键盘抬高输入栏时，
+ * 下方看似空余极大而触发向下对齐，导致菜单压回输入框并被键盘裁切。这里按相同的窗口底边
+ * 提前判定实际对齐方向，并在向下对齐分支反推 `gap`，让菜单底边始终停在输入栏上方 [ChatInputPopupMargin]。
+ */
+internal fun calculateInputBarPopupLayout(
+    inputContainerTopPx: Float,
+    anchorTopPx: Float,
+    anchorBottomPx: Float,
+    measuredHeightPx: Float,
+    statusBarTopPx: Float,
+    windowBottomPx: Float,
+    safeMarginPx: Float,
+    marginPx: Float,
+    density: Float,
+    defaultMaxHeightDp: Dp = EtaDimens.selectMaxHeight,
+): InputBarPopupLayout {
+    val maxHeightDp = if (inputContainerTopPx > statusBarTopPx) {
+        ((inputContainerTopPx - statusBarTopPx - marginPx - safeMarginPx) / density).dp
+    } else {
+        defaultMaxHeightDp
+    }.coerceIn(96.dp, defaultMaxHeightDp)
+
+    if (inputContainerTopPx <= 0f || anchorBottomPx <= 0f) {
+        return InputBarPopupLayout(gap = 0.dp, maxHeight = maxHeightDp)
+    }
+
+    val targetBottomPx = inputContainerTopPx - marginPx
+    val baseGapPx = (targetBottomPx - anchorBottomPx).coerceAtMost(0f)
+    val gapPx = if (measuredHeightPx > 0f && anchorTopPx > 0f) {
+        val minTopPx = statusBarTopPx + safeMarginPx
+        val shiftedTop = anchorTopPx + baseGapPx
+        val below = windowBottomPx - safeMarginPx - shiftedTop
+        val above = targetBottomPx - minTopPx
+        val willAlignTop = measuredHeightPx <= below || below >= above
+        if (willAlignTop) {
+            ((targetBottomPx - measuredHeightPx) - anchorTopPx).coerceAtMost(0f)
+        } else {
+            baseGapPx
+        }
+    } else {
+        baseGapPx
+    }
+    return InputBarPopupLayout(gap = (gapPx / density).dp, maxHeight = maxHeightDp)
+}
+
+internal class InputPopupPositionProvider(
+    private val inputContainerTopPx: Int,
+    private val windowHorizontalInsetPx: Int? = null,
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowBounds: IntRect,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+        popupMargin: IntRect,
+        alignment: PopupPositionProvider.Align,
+    ): IntOffset {
+        val alignToEnd = when (alignment) {
+            PopupPositionProvider.Align.End,
+            PopupPositionProvider.Align.TopEnd,
+            PopupPositionProvider.Align.BottomEnd,
+            -> true
+
+            else -> false
+        }
+        val physicalEnd = if (layoutDirection == LayoutDirection.Ltr) alignToEnd else !alignToEnd
+        val requestedX = when {
+            windowHorizontalInsetPx != null && physicalEnd ->
+                windowBounds.right - popupContentSize.width - popupMargin.right - windowHorizontalInsetPx
+
+            windowHorizontalInsetPx != null ->
+                windowBounds.left + popupMargin.left + windowHorizontalInsetPx
+
+            physicalEnd -> anchorBounds.right - popupContentSize.width - popupMargin.right
+            else -> anchorBounds.left + popupMargin.left
+        }
+        val maxX = (windowBounds.right - popupContentSize.width - popupMargin.right)
+            .coerceAtLeast(windowBounds.left)
+        val requestedY = inputContainerTopPx - popupContentSize.height - popupMargin.bottom
+        val maxY = windowBounds.bottom - popupContentSize.height - popupMargin.bottom
+        val minY = (windowBounds.top + popupMargin.top).coerceAtMost(maxY)
+        return IntOffset(
+            x = requestedX.coerceIn(windowBounds.left, maxX),
+            y = requestedY.coerceIn(minY, maxY),
+        )
+    }
+
+    override fun getMargins(): PaddingValues = PaddingValues(vertical = ChatInputPopupMargin)
 }
