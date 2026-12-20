@@ -2732,3 +2732,10 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - `EtaText` 增 `textAlign` 参数；修上一批 CI 的 `rememberSaveable` 导入、`setValue` 委托、
   `EtaEmptyState`/`heightIn` 导入与 `EtaText` textAlign 调用。
 - 本批提交见下。
+
+### 第三批迁移 CI 记录（2026-12-21）
+
+- 第三批首跑 50656985596 / 修复跑 50657907915 / 50658263169 均 failure（子代理迁移的缺失导入、逗号、参数错误）。
+- 修复提交 134102ee / e1d4c045 / 9ef68612 后，CI run 50658884081 success（全绿）。
+- 之前批次：50646319984 success；50648187046 success；50652136910 success；50653514767 success；
+  50655901885 success。所有失败均为迁移笔误，已修。
