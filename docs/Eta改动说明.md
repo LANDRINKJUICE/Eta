@@ -3092,3 +3092,17 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - **渲染性能**：`rememberEtaMotionScale` 的 ContentObserver 改 CompositionLocal（全应用一次订阅，原 104 处调用点）；
   AITypingIndicator/rememberActivePulse/生成图占位/RunningDot/EtaSkeleton 的动画值从组合期读改 graphicsLayer/drawBehind
   读；多处 Brush 改 remember；rotate 改 graphicsLayer；ConsoleKeyBar items 补 key。
+
+### 第十轮第九轮：删除卡统一 + 返回卡顿修复 + 一致性网格（2026-12-21 深夜）
+
+- **删除卡统一**：新增 `EtaDangerActionCard(text, onClick, enabled)`（EtaCard 16dp 页边距 + 卡内 `cardContentPadding` 16
+  + 整行 Destructive `EtaButton`），角色详情 / MCP 服务器详情 / 站点详情 / 定时任务详情四处唯一改用这一组件
+  （此前有的按钮贴卡边 0dp、有的 12dp、有的 Top padding 不同）。
+- **预测返回卡顿修复**（`1fb82860`）：`EtaNavDisplay` 手势期间不再组合「上一页真实 content」（上一页往往是整条聊天流，
+  首帧全量组合 + Home 的 Haze 随源位移每帧重采样 → 用户实测卡死）。改为 `BackGesturePlate`：一层 `muted` 底板
+  0.94→1 缩放 / 0.55→1 淡入；`gestureActive` 的 `State<Boolean>` 只在底板内读（不再让整个 EtaNavDisplay 重组、
+  重建 scope 与 AnimatedContent 内容 lambda）。当前页的跟手 transform 与 `p` 条件保留。取舍：手势中不再看到真实上一页。
+- **一致性审查**（`705c2802`）：社区目录卡片补 16dp 页边距 + 搜索/InfoBar 12→16；定时任务/模型页/终端/MCP/备份/设置等
+  页面级横向 `EtaSpacing.m` 或 `EtaSpacing.xl+EtaSpacing.s` 统一 16；`EtaPageTopBar` 边距 8→`EtaTopBarDefaults.HorizontalPadding`
+  （与首页/终端顶栏对齐）；`McpServersScreen` 分组标题行与工具页同款（16 + `EtaSectionHeader(horizontalPadding=zero)`）、
+  空态主按钮改 `EtaButton(Primary)`；`PresetEditorScreen` Tab 纵向 4→8；统计气泡阴影 `dialogShadow`→`cardShadow`（与菜单一致）。
