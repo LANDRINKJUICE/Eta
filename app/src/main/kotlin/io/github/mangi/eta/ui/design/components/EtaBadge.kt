@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import io.github.mangi.eta.ui.design.Eta
-import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
@@ -51,9 +50,9 @@ fun EtaBadge(
     }
     val borderColor = when (variant) {
         EtaBadgeVariant.Outline -> colors.border
-        EtaBadgeVariant.Destructive -> colors.destructiveBorder.copy(alpha = EtaAlpha.divider)
-        EtaBadgeVariant.Success -> colors.success.copy(alpha = EtaAlpha.divider)
-        EtaBadgeVariant.Warning -> colors.warning.copy(alpha = EtaAlpha.divider)
+        EtaBadgeVariant.Destructive -> colors.destructiveBorder
+        EtaBadgeVariant.Success -> colors.successBorder
+        EtaBadgeVariant.Warning -> colors.warningBorder
         else -> colors.borderSubtle
     }
     Box(

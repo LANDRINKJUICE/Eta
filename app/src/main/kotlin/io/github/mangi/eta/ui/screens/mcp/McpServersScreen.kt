@@ -184,8 +184,7 @@ internal fun McpServersScreen(
             )
         },
         overlay = {
-            if (showAdd) {
-                EtaDialog(onDismissRequest = { if (!working) showAdd = false }) {
+                EtaDialog(onDismissRequest = { if (!working) showAdd = false }, show = showAdd) {
                     EtaText(
                         text = stringResource(R.string.mcp_add_server),
                         style = Eta.typography.subtitle1,
@@ -251,7 +250,6 @@ internal fun McpServersScreen(
                         )
                     }
                 }
-            }
         },
     ) {
         item(key = "servers") {
@@ -459,8 +457,7 @@ internal fun McpServerDetailScreen(
             )
         },
         overlay = {
-            if (showToken) {
-                EtaDialog(onDismissRequest = { showToken = false }) {
+                EtaDialog(onDismissRequest = { showToken = false }, show = showToken) {
                     EtaText(
                         text = stringResource(R.string.mcp_update_token),
                         style = Eta.typography.subtitle1,
@@ -499,7 +496,6 @@ internal fun McpServerDetailScreen(
                         )
                     }
                 }
-            }
             EtaConfirmDialog(
                 show = showDelete,
                 title = stringResource(R.string.mcp_delete_server),

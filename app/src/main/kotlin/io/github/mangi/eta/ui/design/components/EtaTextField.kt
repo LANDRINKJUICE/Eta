@@ -56,7 +56,7 @@ fun EtaTextField(
             .fillMaxWidth()
             .heightIn(min = minHeight)
             .clip(EtaShapes.medium)
-            .background(if (enabled) colors.muted else colors.disabledBackground)
+            .background(if (enabled) colors.background else colors.disabledBackground)
             .border(
                 EtaDimens.border,
                 when {
@@ -66,7 +66,6 @@ fun EtaTextField(
                 },
                 EtaShapes.medium,
             )
-            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -117,7 +116,7 @@ fun EtaTextArea(
             .fillMaxWidth()
             .heightIn(min = minHeight, max = EtaDimens.textAreaMaxHeight)
             .clip(EtaShapes.medium)
-            .background(if (enabled) colors.muted else colors.disabledBackground)
+            .background(if (enabled) colors.background else colors.disabledBackground)
             .border(
                 EtaDimens.border,
                 when {
@@ -127,7 +126,6 @@ fun EtaTextArea(
                 },
                 EtaShapes.medium,
             )
-            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .clickable(interactionSource = null, indication = null) {
                 focusRequester?.requestFocus()
             }

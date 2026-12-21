@@ -34,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -46,17 +45,19 @@ import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 
-/** 分组卡片：模糊洗光层 + 玻璃面 + 2dp 中性阴影，卡内不再堆发丝线。 */
+/** 分组卡片：shadcn Card 的实底 + 1px 发丝描边，不加玻璃也不加厚阴影（列表里堆阴影会显脏）。 */
 @Composable
 fun EtaCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    EtaGlassColumn(
-        shape = EtaShapes.large,
+    val colors = Eta.colors
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(EtaDimens.cardShadow, EtaShapes.large, clip = false),
+            .clip(EtaShapes.large)
+            .background(colors.card)
+            .border(EtaDimens.border, colors.border, EtaShapes.large),
         content = content,
     )
 }
@@ -368,18 +369,17 @@ fun EtaDropdownItem(
                 }
             },
         )
-        if (expanded) {
-            EtaSelectDialog(
-                title = title,
-                items = items,
-                selectedIndex = selectedIndex,
-                onSelect = { index ->
-                    expanded = false
-                    onSelectedIndexChange(index)
-                },
-                onDismiss = { expanded = false },
-            )
-        }
+        EtaSelectDialog(
+            title = title,
+            items = items,
+            selectedIndex = selectedIndex,
+            show = expanded,
+            onSelect = { index ->
+                expanded = false
+                onSelectedIndexChange(index)
+            },
+            onDismiss = { expanded = false },
+        )
     }
 }
 

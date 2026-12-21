@@ -294,8 +294,7 @@ private fun SharedFolderPickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (sourcePath: String, name: String) -> Unit,
 ) {
-    if (!show) return
-    EtaDialog(onDismissRequest = onDismiss) {
+    EtaDialog(onDismissRequest = onDismiss, show = show) {
         EtaText(
             text = stringResource(R.string.shared_folders_picker_title),
             style = Eta.typography.subtitle2,

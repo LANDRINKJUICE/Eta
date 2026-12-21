@@ -5,19 +5,28 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.RoundedCornerShape
-import io.github.mangi.eta.ui.design.EtaSpacing
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaMotion
+import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaNavBackStack
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 import io.github.mangi.eta.ui.design.components.EtaNavKey
 import io.github.mangi.eta.ui.design.components.EtaText
 import kotlin.reflect.KClass
@@ -42,6 +51,16 @@ class EtaNavEntry<T : EtaNavKey>(
     val content: @Composable (T) -> Unit,
 )
 
+/** 推入/返回方向由导航动作决定；不能从已被 pop 的栈里反推（旧栈顶已不在栈中）。 */
+private enum class EtaNavDirection { Push, Pop }
+
+/** 手势期间当前页的位移、缩放、淡出与圆角：progress 0..1 线性映射，松手由调用方提交。 */
+private const val BackShiftFraction = 0.16f
+private const val BackScaleFraction = 0.06f
+private const val BackAlphaFraction = 0.15f
+private const val PreviousRestScale = 0.94f
+private const val PreviousRestAlpha = 0.55f
+
 /**
  * Eta 导航宿主：按栈顶路由渲染对应条目。
  *
@@ -56,73 +75,124 @@ fun EtaNavDisplay(
     modifier: Modifier = Modifier,
     entries: EtaNavEntryScope.() -> Unit,
 ) {
+    // 每次重组重建注册表：lambda 会捕获当前组合的 presets / activeSwipeDismiss 等值，
+    // remember 住会把首帧的旧值冻结在里面。手势期间进度只在 graphicsLayer 里读，不会触发重组，
+    // 所以重建只发生在真正的状态变化时。
     val scope = EtaNavEntryScope().apply(entries)
     val current = backStack.lastOrNull() ?: return
+    val previous = backStack.getOrNull(backStack.size - 2)
 
-    // 全面屏边缘返回也是系统返回：用 PredictiveBackHandler 消费并拿 progress 做缩放预览。
-    // 栈里还有页面时必须消费掉，否则 Activity 直接退桌面；返回完成后才真正 pop。
-    val backProgress = rememberEtaPredictiveDismiss(enabled = backStack.size > 1, onDismiss = onBack)
-    val backShiftPx = with(LocalDensity.current) { EtaSpacing.xl.toPx() }
+    // 返回手势完成才 pop；方向在提交前记录，transitionSpec 不再读已经变短的栈。
+    var direction by remember { mutableStateOf(EtaNavDirection.Push) }
+    // 提交时记下被退出的那一页：只有它在退场时读手势位移，新栈顶不能带着旧位移进场。
+    var poppedRoute by remember { mutableStateOf<EtaNavKey?>(null) }
+    val lastSize = remember { mutableIntStateOf(backStack.size) }
+    // 在组合期同步算方向（幂等写入）：放到 LaunchedEffect 里会晚一帧，那一次转场会拿到上一次的方向。
+    if (backStack.size != lastSize.intValue) {
+        direction = if (backStack.size > lastSize.intValue) EtaNavDirection.Push else EtaNavDirection.Pop
+        lastSize.intValue = backStack.size
+    }
+    // 时长在组合期算好：etaMotionMs 是 @Composable，transitionSpec / LaunchedEffect 里不能调用。
+    val pageMs = etaMotionMs(EtaMotion.pageMs)
+    val closeMs = etaMotionMs(EtaMotion.closeMs)
 
-    val previous = if (backProgress > 0f) backStack.getOrNull(backStack.size - 2) else null
+    // 用读取函数：手势期间只重绘 graphicsLayer，不重组整棵页面树。
+    val backState = rememberEtaPredictiveDismissState(
+        enabled = backStack.size > 1,
+        onDismiss = {
+            direction = EtaNavDirection.Pop
+            poppedRoute = current
+            onBack()
+        },
+    )
+
+    // 不能把栈大小当 resetKey：pop 会让它立刻变，进度在提交帧被归零 → 旧页闪回原位。
+    // 改为等退出转场播完（pageMs）再归零，期间只有被退出的那页读这个进度。
+    LaunchedEffect(backStack.size) {
+        if (backState.value() > 0f) {
+            // 让 AnimatedContent 的退出转场先跑完（pageMs），再归零。
+            kotlinx.coroutines.delay(pageMs.toLong())
+            backState.reset()
+            poppedRoute = null
+        }
+    }
+
+    // 只在手势真正开始后才组合上一页：常驻组合会让底下的重页面（聊天流）一直白跑
+    // 组合与副作用；而用 derivedStateOf 只在“是否在手势中”翻转时重组，不是每帧。
+    val gestureActive by remember { derivedStateOf { backState.value() > 0f && poppedRoute == null } }
+
     Box(modifier = modifier.fillMaxSize()) {
-        if (previous != null) {
+        if (previous != null && gestureActive) {
             @Suppress("UNCHECKED_CAST")
             val previousEntry = scope.entries.entries.firstOrNull { it.key.isInstance(previous) }?.value
                 as? EtaNavEntry<EtaNavKey>
             if (previousEntry != null) {
+                // 手势进行中上一页在底层真实渲染：进度推进时从 0.94 放大回 1，而不是一张静态占位图。
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            scaleX = 0.97f + 0.03f * backProgress
-                            scaleY = 0.97f + 0.03f * backProgress
-                            alpha = 0.76f + 0.24f * backProgress
-                            shape = RoundedCornerShape(EtaSpacing.l * backProgress)
-                            clip = backProgress > 0f
+                            val p = backState.value().coerceIn(0f, 1f)
+                            val scale = PreviousRestScale + (1f - PreviousRestScale) * p
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = if (p > 0f) PreviousRestAlpha + (1f - PreviousRestAlpha) * p else 0f
+                            clip = p > 0f
                         },
                 ) { previousEntry.content(previous) }
             }
         }
         AnimatedContent(
             targetState = current,
-        transitionSpec = {
-            // 大表面不弹：淡入 280ms easeOut / 退出 160ms easeIn；不做位移，避免转场闪白。
-            fadeIn(tween(EtaMotion.pageMs, easing = EtaMotion.easeOut)) togetherWith
-                fadeOut(tween(EtaMotion.closeMs, easing = EtaMotion.easeIn))
-        },
-        label = "eta_nav_display",
-    ) { route ->
-        // AnimatedContent 在转场期间会同时组合新旧两个 route；必须按 route 查条目，
-        // 不能复用外层 current 的 entry，否则旧 route 会被投到新页面的 lambda 上触发 ClassCastException。
-        @Suppress("UNCHECKED_CAST")
-        val entry = scope.entries.entries.firstOrNull { it.key.isInstance(route) }?.value
-            as? EtaNavEntry<EtaNavKey>
-        if (entry == null) {
-            Log.e("EtaNavDisplay", "no entry registered for route ${route::class.qualifiedName}")
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                EtaText(
-                    text = "页面未注册：${route::class.simpleName}",
-                    style = Eta.typography.body1,
-                    color = Eta.colors.mutedForeground,
-                )
+            transitionSpec = {
+                // pageMs/closeMs 已按系统动画缩放换算过：缩放为 0 时直接切页。
+                if (direction == EtaNavDirection.Push) {
+                    (fadeIn(tween(pageMs, easing = EtaMotion.easeOut)) +
+                        slideInHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { it / 6 }) togetherWith
+                        fadeOut(tween(closeMs, easing = EtaMotion.easeIn))
+                } else {
+                    (fadeIn(tween(pageMs, easing = EtaMotion.easeOut)) +
+                        slideInHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { -it / 12 }) togetherWith
+                        (fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
+                            slideOutHorizontally(tween(closeMs, easing = EtaMotion.easeIn)) { it / 6 })
+                }
+            },
+            // route 是 data class，参数不同即不同 key；显式写出来防止将来有非 data class 路由被错误复用。
+            contentKey = { it },
+            label = "eta_nav_display",
+        ) { route ->
+            // AnimatedContent 在转场期间会同时组合新旧两个 route；必须按 route 查条目，
+            // 不能复用外层 current 的 entry，否则旧 route 会被投到新页面的 lambda 上触发 ClassCastException。
+            @Suppress("UNCHECKED_CAST")
+            val entry = scope.entries.entries.firstOrNull { it.key.isInstance(route) }?.value
+                as? EtaNavEntry<EtaNavKey>
+            if (entry == null) {
+                Log.e("EtaNavDisplay", "no entry registered for route ${route::class.qualifiedName}")
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EtaText(
+                        text = "页面未注册：${route::class.simpleName}",
+                        style = Eta.typography.body1,
+                        color = Eta.colors.mutedForeground,
+                    )
+                }
+                return@AnimatedContent
             }
-            return@AnimatedContent
-        }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val scale = 1f - 0.055f * backProgress
+                        // 返回手势期间当前页跟随手指右移、缩小、降透明；退场后只有被退出的那页继续读它。
+                        val p = if (route == poppedRoute) backState.value().coerceIn(0f, 1f) else 0f
+                        translationX = size.width * BackShiftFraction * p
+                        val scale = 1f - BackScaleFraction * p
                         scaleX = scale
                         scaleY = scale
-                        alpha = 1f - 0.10f * backProgress
-                        translationX = backShiftPx * backProgress
-                        shape = RoundedCornerShape(EtaSpacing.xl * backProgress)
-                        clip = backProgress > 0f
+                        alpha = 1f - BackAlphaFraction * p
+                        clip = p > 0f
+                        shape = EtaNavBackShape
                     },
             ) {
                 entry.content(route)
@@ -130,3 +200,6 @@ fun EtaNavDisplay(
         }
     }
 }
+
+/** 返回手势中当前页的固定圆角（只动 transform，不在每帧新建 shape）。 */
+private val EtaNavBackShape = RoundedCornerShape(EtaSpacing.l)

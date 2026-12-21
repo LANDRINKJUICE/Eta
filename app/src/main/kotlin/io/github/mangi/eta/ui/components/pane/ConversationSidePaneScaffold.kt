@@ -281,11 +281,9 @@ fun ConversationSidePaneScaffold(
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     // 物理左侧是会话区；不随 RTL 改变两个槽位的关系。
                     val dragMotion = conversationPaneMotion(paneDragState.offset, paneWidthPx)
-                    val offset = if (paneBackProgress > 0f) {
-                        (paneWidthPx * (1f - paneBackProgress)).fastRoundToInt()
-                    } else {
-                        dragMotion.foregroundOffset.fastRoundToInt()
-                    }
+                    // 与拖拽进度相乘而不是二选一：手势提交后进度停在终值，
+                    // 侧栏自己的关闭动画还要继续把 foregroundOffset 收到 0，二选一会卡在半开位置。
+                    val offset = (dragMotion.foregroundOffset * (1f - paneBackProgress)).fastRoundToInt()
                     panel.placeWithLayer(offset - panel.width, 0)
                     page.placeWithLayer(offset, 0)
                 }

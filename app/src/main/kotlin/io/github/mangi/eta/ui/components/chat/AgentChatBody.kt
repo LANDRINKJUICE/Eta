@@ -69,11 +69,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -88,6 +88,10 @@ import io.github.mangi.eta.data.model.ReasoningEffort
 import io.github.mangi.eta.data.repository.ConversationBranchBoundary
 import io.github.mangi.eta.ui.state.AgentConversationRevisionReducer
 import io.github.mangi.eta.ui.layout.rememberFloatingBottomBarInsets
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import io.github.mangi.eta.ui.design.components.etaHazeBlur
 import io.github.mangi.eta.ui.markdown.StreamingMarkdownStateCache
 import io.github.mangi.eta.ui.model.AgentChatMessageUi
 import io.github.mangi.eta.ui.model.AgentContextUsageUi
@@ -374,13 +378,16 @@ private fun AgentChatScaffold(
     topInset: Dp,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.fillMaxSize(),
-    ) {
+    // 消息流铺满整屏，输入栏浮在它上面：这样输入栏才能用 Haze 真实模糊背后的消息。
+    val hazeState = rememberHazeState()
+    var bottomBarHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val bottomInset = with(density) { bottomBarHeightPx.toDp() }
+    Box(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .weight(1f),
+                .hazeSource(hazeState),
         ) {
             if (!hasMessages) {
                 EmptyChatState(
@@ -396,7 +403,7 @@ private fun AgentChatScaffold(
                     scrollState = scrollState,
                     isStreaming = isStreaming,
                     topInset = topInset,
-                    bottomInset = EtaDimens.zero,
+                    bottomInset = bottomInset,
                     keepBottomAnchored = keepBottomAnchored,
                     onBottomAnchorChanged = onBottomAnchorChanged,
                     onSuggestionClick = onSuggestionClick,
@@ -422,6 +429,10 @@ private fun AgentChatScaffold(
         }
         AgentChatBottomBar(
             input = input,
+            hazeState = hazeState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .onSizeChanged { bottomBarHeightPx = it.height },
             imeAvoidanceEnabled = !isDrawerOpen,
             presetLabel = presetLabel,
             onOpenPresets = onOpenPresets,
@@ -1017,6 +1028,8 @@ internal fun resolveFinalResultMessageIds(
 
 @Composable
 private fun AgentChatBottomBar(
+    hazeState: HazeState,
+    modifier: Modifier = Modifier,
     imeAvoidanceEnabled: Boolean,
     input: String,
     isCompacting: Boolean,
@@ -1050,28 +1063,20 @@ private fun AgentChatBottomBar(
     onRemoveFileReference: (String) -> Unit,
     onCancelMessageEdit: () -> Unit,
 ) {
-    val surface = Eta.colors.card
     val bottomBarInsets = rememberFloatingBottomBarInsets(
         baseInsets = WindowInsets.navigationBars,
         fixedBottomPadding = EtaSpacing.xxs * 5,
     )
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(if (imeAvoidanceEnabled) Modifier.imePadding() else Modifier),
     ) {
-        // 底部以连续垂直渐隐承接悬浮输入胶囊，避免一整块不透明实心矩形把消息流生硬截断。
+        // 输入栏背后是真实模糊（Haze），而不是一整块不透明矩形或假渐变。
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.26f to surface.copy(alpha = 0.86f),
-                        0.55f to surface.copy(alpha = 0.98f),
-                        1.0f to surface,
-                    ),
-                ),
+                .etaHazeBlur(hazeState, blurRadius = EtaDimens.glassBlur),
         )
         Column(
             modifier = Modifier

@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,8 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -70,13 +74,15 @@ import io.github.mangi.eta.ui.model.ConversationSummaryUi
 import io.github.mangi.eta.ui.navigation.AppRoute
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBackdrop
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTopBarDefaults
-import io.github.mangi.eta.ui.design.components.etaGlassSurface
+import io.github.mangi.eta.ui.design.components.etaPopoverSurface
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.Close
@@ -388,8 +394,12 @@ private fun TopBarOverflowMenu(
     }
 
     if (isCurrentRoute) {
-        if (showMenu && subMenuEntry == null) {
-            AnchoredOverflowMenu(anchorBounds = anchorBounds, onDismissRequest = { showMenu = false }) {
+        if (subMenuEntry == null) {
+            AnchoredOverflowMenu(
+                anchorBounds = anchorBounds,
+                onDismissRequest = { showMenu = false },
+                show = showMenu,
+            ) {
                 EtaText(
                     text = stringResource(R.string.action_more),
                     style = Eta.typography.subtitle2,
@@ -444,10 +454,11 @@ private fun TopBarOverflowMenu(
                 }
             }
         }
-        if (showMenu && subMenuEntry != null) {
+        if (subMenuEntry != null) {
             AnchoredOverflowMenu(
                 anchorBounds = anchorBounds,
                 onDismissRequest = { subMenuEntry = null; showMenu = false },
+                show = showMenu,
             ) {
                 EtaText(
                     text = stringResource(R.string.action_more),
@@ -504,8 +515,37 @@ private fun TopBarOverflowMenu(
 private fun AnchoredOverflowMenu(
     anchorBounds: Rect?,
     onDismissRequest: () -> Unit,
+    show: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val openMs = etaMotionMs(EtaMotion.openMs)
+    val closeMs = etaMotionMs(EtaMotion.closeMs)
+    val popMs = etaMotionMs(EtaMotion.popMs)
+    // 关闭时保留组合把退出动画播完，否则点空白/返回会瞬间消失（用户点名的“更多选项僵硬”）。
+    var rendered by remember { mutableStateOf(show) }
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(show, openMs, closeMs, popMs) {
+        if (show) {
+            rendered = true
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = popMs,
+                    easing = EtaMotion.easeOut,
+                ),
+            )
+        } else if (rendered) {
+            progress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(
+                    durationMillis = closeMs,
+                    easing = EtaMotion.easeIn,
+                ),
+            )
+            rendered = false
+        }
+    }
+    if (!rendered) return
     val density = LocalDensity.current
     val marginPx = with(density) { EtaSpacing.s.roundToPx() }
     val gapPx = with(density) { EtaSpacing.xs.roundToPx() }
@@ -542,9 +582,19 @@ private fun AnchoredOverflowMenu(
     ) {
         Column(
             modifier = Modifier
-                .width(EtaDimens.dropdownValueMaxWidth * 2)
+                // 下拉菜单用标准面板宽，不再是贴边展开的一整条横幅。
+                .width(EtaDimens.menuWidth)
+                // 从右上角（菜单按钮处）向下弹出：缩放原点在触发器一侧，而不是从中心放大。
+                .graphicsLayer {
+                    val p = progress.value.coerceIn(0f, 1f)
+                    val scale = 0.94f + 0.06f * p
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(1f, 0f)
+                    alpha = p
+                }
                 .shadow(EtaDimens.cardShadow, EtaShapes.large, clip = false)
-                .etaGlassSurface(EtaShapes.large)
+                .etaPopoverSurface(EtaShapes.large)
                 .padding(vertical = EtaSpacing.xs),
             content = content,
         )

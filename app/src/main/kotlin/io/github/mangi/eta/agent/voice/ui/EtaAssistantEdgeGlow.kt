@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import io.github.mangi.eta.ui.design.Eta
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -59,31 +60,33 @@ private val haloEasing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 private val streamerEasing = CubicBezierEasing(0.20f, 0f, 0.12f, 1f)
 private val bottomRevealEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
-private val powerAuroraCore = Color(0xFF93C5FD).copy(alpha = 0.42f)
-private val powerAuroraMid = Color(0xFFC4B5FD).copy(alpha = 0.26f)
-
-private val streamerGradientArgb = intArrayOf(
-    Color(0x0060A5FA).toArgb(),
-    Color(0xCC60A5FA).toArgb(),
-    Color(0xE6A78BFA).toArgb(),
-    Color(0xF2F472B6).toArgb(),
-    Color(0xFFFFF3DC).toArgb(),
+/**
+ * 光色取当前主题的前景色：浅色主题是近黑、深色主题是近白。
+ * 界面已是 shadcn neutral 纯灰阶，之前那套蓝紫粉极光渐变会和主界面直接割裂，
+ * 所以全部亮部只用同一个颜色，靠 alpha 阶梯区分强弱。
+ */
+private fun glowStreamerGradient(glow: Color): IntArray = intArrayOf(
+    glow.copy(alpha = 0f).toArgb(),
+    glow.copy(alpha = 0.45f).toArgb(),
+    glow.copy(alpha = 0.72f).toArgb(),
+    glow.copy(alpha = 0.92f).toArgb(),
+    glow.toArgb(),
 )
 
-private val bottomRimGradientArgb = intArrayOf(
-    Color(0x0060A5FA).toArgb(),
-    Color(0xCC60A5FA).toArgb(),
-    Color(0xE6A78BFA).toArgb(),
-    Color(0xE6F472B6).toArgb(),
-    Color(0xCCFBBF24).toArgb(),
-    Color(0x00A78BFA).toArgb(),
+private fun glowRimGradient(glow: Color): IntArray = intArrayOf(
+    glow.copy(alpha = 0f).toArgb(),
+    glow.copy(alpha = 0.40f).toArgb(),
+    glow.copy(alpha = 0.68f).toArgb(),
+    glow.copy(alpha = 0.68f).toArgb(),
+    glow.copy(alpha = 0.40f).toArgb(),
+    glow.copy(alpha = 0f).toArgb(),
 )
 
-private val bottomLobePalettes = listOf(
-    listOf(Color(0xFF4F8BFF).copy(alpha = 0.66f), Color.Transparent),
-    listOf(Color(0xFFA78BFA).copy(alpha = 0.58f), Color.Transparent),
-    listOf(Color(0xFFFF7AC6).copy(alpha = 0.62f), Color.Transparent),
-    listOf(Color(0xFFFFE4B5).copy(alpha = 0.54f), Color.Transparent),
+private fun glowLobePalettes(glow: Color): List<List<Color>> = listOf(
+    listOf(glow.copy(alpha = 0.40f), Color.Transparent),
+    listOf(glow.copy(alpha = 0.32f), Color.Transparent),
+    listOf(glow.copy(alpha = 0.36f), Color.Transparent),
+    listOf(glow.copy(alpha = 0.28f), Color.Transparent),
 )
 
 @Composable
@@ -117,6 +120,12 @@ internal fun EtaAssistantEdgeGlow(
     val entranceFinished by rememberUpdatedState(onEntranceFinished)
     val currentLevel by rememberUpdatedState(level)
     val (bottomLeftRadiusPx, bottomRightRadiusPx) = rememberBottomCornerRadiiPx()
+    val glow = Eta.colors.foreground
+    val powerAuroraCore = remember(glow) { glow.copy(alpha = 0.30f) }
+    val powerAuroraMid = remember(glow) { glow.copy(alpha = 0.14f) }
+    val streamerGradientArgb = remember(glow) { glowStreamerGradient(glow) }
+    val bottomRimGradientArgb = remember(glow) { glowRimGradient(glow) }
+    val bottomLobePalettes = remember(glow) { glowLobePalettes(glow) }
 
     val opacity by animateFloatAsState(
         targetValue = if (active || !firstWakeComplete) 1f else 0f,
@@ -289,8 +298,8 @@ internal fun EtaAssistantEdgeGlow(
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                Color(0xFFFFF8EB),
-                                Color(0xFFF472B6).copy(alpha = 0.58f),
+                                glow,
+                                glow.copy(alpha = 0.50f),
                                 Color.Transparent,
                             ),
                             center = headCenter,

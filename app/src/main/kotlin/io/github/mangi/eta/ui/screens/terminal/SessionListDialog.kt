@@ -52,8 +52,7 @@ internal fun SessionListDialog(
     onClose: (String) -> Unit,
     onNew: () -> Unit,
 ) {
-    if (!show) return
-    EtaDialog(onDismissRequest = onDismiss) {
+    EtaDialog(onDismissRequest = onDismiss, show = show) {
         EtaText(
             text = stringResource(R.string.terminal_sessions),
             style = Eta.typography.subtitle2,

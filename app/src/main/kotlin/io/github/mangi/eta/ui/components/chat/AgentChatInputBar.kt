@@ -312,7 +312,9 @@ internal fun AgentChatInputBar(
             )
         }
 
-        val inputBg = Eta.colors.glass
+        // 外层 etaHazeBlur 已经负责模糊；胶囊本身保留半实底（78%）才能在模糊层上读出“这是一个输入框”，
+        // 太透明（14%）会像没有容器，太实（100%）又会把模糊盖死。
+        val inputBg = Eta.colors.popover.copy(alpha = 0.78f)
         val inputBorderColor by animateColorAsState(
             targetValue = when {
                 fieldFocused -> Eta.colors.ring

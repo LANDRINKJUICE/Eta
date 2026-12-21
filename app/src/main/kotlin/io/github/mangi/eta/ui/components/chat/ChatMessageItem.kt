@@ -10,7 +10,7 @@ import io.github.mangi.eta.ui.design.components.EtaRichTooltip
 import io.github.mangi.eta.ui.design.components.EtaTooltipBox
 import io.github.mangi.eta.ui.design.components.rememberEtaTooltipState
 import io.github.mangi.eta.ui.design.components.etaFocusRing
-import io.github.mangi.eta.ui.design.components.etaGlassSurface
+import io.github.mangi.eta.ui.design.components.etaSubtleSurface
 
 import android.graphics.BitmapFactory
 import kotlin.math.roundToInt
@@ -1180,7 +1180,7 @@ internal fun ThinkingRow(
         modifier
             .fillMaxWidth()
             .padding(horizontal = EtaSpacing.xxs * 10, vertical = EtaSpacing.xxs * 2)
-            .etaGlassSurface(EtaShapes.large)
+            .etaSubtleSurface(EtaShapes.large)
     }
 
     Column(modifier = containerModifier) {
@@ -1357,7 +1357,7 @@ private fun RunTraceRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = EtaSpacing.xxs * 10, vertical = EtaSpacing.xxs * 2)
-            .etaGlassSurface(EtaShapes.large)
+            .etaSubtleSurface(EtaShapes.large)
             .clickable(onClick = onClick)
             .padding(EtaSpacing.xxs * 6),
         verticalAlignment = Alignment.CenterVertically,
@@ -1403,7 +1403,7 @@ private fun ToolSummaryInline(
         message.tools.forEach { tool ->
             Row(
                 modifier = Modifier
-                    .etaGlassSurface(EtaShapes.medium)
+                    .etaSubtleSurface(EtaShapes.medium)
                     .padding(horizontal = EtaSpacing.xxs * 5, vertical = EtaSpacing.xxs * 3),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1450,7 +1450,7 @@ private fun SuggestionChipsRow(
         message.prompts.forEach { prompt ->
             Row(
                 modifier = Modifier
-                    .etaGlassSurface(EtaShapes.medium)
+                    .etaSubtleSurface(EtaShapes.medium)
                     .clickable { onSuggestionClick(prompt) }
                     .padding(horizontal = EtaSpacing.xxs * 6, vertical = EtaSpacing.xxs * 4),
                 verticalAlignment = Alignment.CenterVertically,

@@ -20,47 +20,45 @@
 
 1. **结构用 shadcn**：分组卡片（默认无内线、无外框，靠 card/canvas 色阶与圆角分组；`EtaDivider` 用 α .55 的 `divider` token，非必要不用）、`Item` 行、`Bubble/Message/Trace` 聊天解剖、`Button` 六种变体、`Field` 的 label/description/error。
 2. **数值用 Fluent**：颜色取 Fluent 官方 token，字阶用 Fluent type ramp，间距用 Fluent spacing，圆角用 Fluent radius scale，描边 1px，阴影用 Fluent shadow2/4/8/16。
-3. **配色走中性低饱和（2026-12-21 全局整改）**：主色/品牌色用中性石板灰阶（浅 `#44515E` / 深 `#5C6975`），语义色全部去饱和（success `#4C6B57`、warning `#7A6440`、destructive `#8C4444`；深色 `#9BB6A4/#C2AE86/#C99A9A`）。用户偏好中性、低饱和；强调色仍由 `AppearanceAccentColor`/Monet 推导，`EtaAccentPalette.fromSeed` 会先把 seed 去饱和 55%。以下为 Fluent 语义映射（数值已按低饱和改）：
-   - 按钮/徽标填充 = `colorBrandBackground`（浅 `#0F6CBD` / 深 `#115EA3`）；
-   - 文字/链接/图标 = `colorBrandForeground1`（浅 `#0F6CBD` / 深 `#479EF5`）；
-   - 开关/复选/滑杆 = `colorCompoundBrandBackground`（浅 `#0F6CBD` / 深 `#479EF5`）；
-   - 填充上的文字/滑块 = `colorNeutralForegroundOnBrand` 或 `colorNeutralForegroundInverted`（浅白 / 深 `#242424`）。
-   - 强调色仍由 Eta 现有 `AppearanceAccentColor` / Monet 推导，不写死；浅色用深一档、深色用亮一档。
-4. **圆角**：Fluent 官方 scale，映射到 shadcn 名称：`sm 4`（Checkbox）/ `md 6`（按钮、输入、选择）/ `lg 8`（卡片）/ `xl 12`（对话框、底部面板）/ `full`（开关、徽标、头像、发送按钮）。
+3. **配色走 shadcn/ui neutral（2026-12-21 第十轮）**：纯中性灰阶，不掺蓝绿，也不再“统一降饱和成灰蓝”——那是上一轮被用户否掉的脏灰方案。默认强调色就是 neutral 的黑/白；用户选了强调色才从 seed 推导，且 `fromSeed` **不预先洗淡 seed**，只在对比度不够时朝黑/白走最小步长（浅色压深托住近白字、深色提亮托住近深字）。
+   - 按钮/徽标填充 = `primary`（浅 `#171717` / 深 `#E5E5E5`）；
+   - 填充上的文字 = `primaryForeground`（浅 `#FAFAFA` / 深 `#171717`）；
+   - 文字/链接/图标 = `brandForeground`；
+   - 开关/复选/滑杆 = `brandCompound`，其上的滑块/勾 = `onCompound`。
+4. **圆角**：shadcn `radius = 0.625rem`（10dp）派生：`sm 4`（Checkbox）/ `md 8`（按钮、输入、选择）/ `lg 10`（卡片）/ `xl 14`（对话框、底部面板）/ `full`（开关、徽标、头像、发送按钮）。
 5. **控件高度**：Fluent 32dp 视觉高度（sm 28 / lg 36）；Android 触控热区 ≥48dp 由行/外层保证，不靠放大视觉控件。
-6. **玻璃/模糊质感**：`EtaColors.glass/glassBorder/glassHighlight` + `Modifier.etaGlassSurface`（半透明底 + 高光描边）；EtaCard、EtaDialog、EtaActionMenu、EtaBottomSheet、EtaModelPickerSheet 已统一用玻璃表面。列表行背景透明，让玻璃透出；不给整页铺玻璃。
+6. **玻璃/模糊质感（第十轮重做）**：真模糊用 Haze 2.0.0（`haze` + `haze-blur`）。`Modifier.etaHazeBlur(hazeState, shape, blurRadius)` 走 `HazeInput.Sources`，tint 只保留 20–22% 不透明度（更高会把模糊盖死成灰块）。当前接入点：聊天输入栏（消息流 `hazeSource`，输入栏浮在其上）。浮层/菜单/卡片**不用玻璃**：`etaPopoverSurface`（实底 `popover` + 1px `border`）、`etaSubtleSurface`（行内 `muted` 底 + `borderSubtle`）、`EtaCard`（实底 `card` + 1px `border`，无阴影）。旧的 `glass/glassBorder/glassHighlight` token 与 `etaGlassSurface` 已删除。
 
-## 三、语义色 token（浅色默认，深色同一组角色）
+## 三、语义色 token（浅色 / 深色，shadcn neutral 实值）
 
-| token | 浅色 | 深色 | Fluent 对应 |
-| --- | --- | --- | --- |
-| `background` | `#F5F5F5` | `#1F1F1F` | `colorNeutralBackground3` / `colorNeutralBackground2` |
-| `foreground` | `#242424` | `#FFFFFF` | `colorNeutralForeground1` |
-| `card` | `#FFFFFF` | `#292929` | `colorNeutralBackground1` |
-| `popover` | `#FFFFFF` | `#333333` | `colorNeutralBackground1` / `colorNeutralCardBackground` |
-| `primary` | `#44515E` | `#5C6975` | colorBrandBackground（中性低饱和） |
-| `primary-hover` | `#37424D` | `#67747F` | colorBrandBackgroundHover |
-| `primary-pressed` | `#2A333C` | `#4A545D` | colorBrandBackgroundPressed |
-| `primary-foreground` | `#FFFFFF` | `#FFFFFF` | `colorNeutralForegroundOnBrand` |
-| `primary-subtle` | `#EBF3FC` | `#082338` | `colorBrandBackground2` |
-| `brand-foreground` | `#0F6CBD` | `#479EF5` | `colorBrandForeground1` |
-| `brand-compound` | `#0F6CBD` | `#479EF5` | `colorCompoundBrandBackground` |
-| `on-compound` | `#FFFFFF` | `#242424` | `colorNeutralForegroundInverted` |
-| `secondary` / `muted` / `accent` | `#F0F0F0` | `#333333` | `colorNeutralBackground4` / `colorNeutralBackground6` |
-| `muted-foreground` | `#616161` | `#ADADAD` | `colorNeutralForeground3` |
-| `destructive` | `#B10E1C` | `#E37D80` | `colorStatusDangerForeground1`；深色改用 `colorPaletteRedForeground1` 过 AA |
-| `destructive-subtle` | `#FDF3F4` | `#3B0509` | `colorStatusDangerBackground1` |
-| `destructive-border` | `#EEACB2` | `#C50F1F` | `colorStatusDangerBorder1` |
-| `success` / `success-subtle` | `#0E700E` / `#F1FAF1` | `#54B054` / `#052505` | `colorStatusSuccessForeground1` / `colorStatusSuccessBackground1` |
-| `warning` / `warning-subtle` | `#BC4B09` / `#FFF9F5` | `#FAA06B` / `#4A1E04` | `colorStatusWarningForeground1` / `colorStatusWarningBackground1` |
-| `border` | `#E0E0E0` | `#525252` | `colorNeutralStroke2` |
-| `border-subtle` | `#F0F0F0` | `#3D3D3D` | `colorNeutralStroke3` |
-| `input` | `#D1D1D1` | `#666666` | `colorNeutralStroke1` |
-| `ring` | `#0F6CBD` | `#479EF5` | `colorCompoundBrandStroke` |
-| `disabled` | `#BDBDBD` | `#5C5C5C` | `colorNeutralForegroundDisabled` |
+| token | 浅色 | 深色 |
+| --- | --- | --- |
+| `background` | `#FFFFFF` | `#0A0A0A` |
+| `foreground` | `#0A0A0A` | `#FAFAFA` |
+| `card` | `#FFFFFF` | `#171717` |
+| `popover` | `#FFFFFF` | `#171717` |
+| `primary` | `#171717` | `#E5E5E5` |
+| `primaryHover` | `#2E2E2E` | `#F5F5F5` |
+| `primaryPressed` | `#0A0A0A` | `#D4D4D4` |
+| `primaryForeground` | `#FAFAFA` | `#171717` |
+| `primarySubtle` | `#F5F5F5` | `#262626` |
+| `secondary` / `muted` / `accent` | `#F5F5F5` | `#262626` |
+| `secondaryPressed` | `#E5E5E5` | `#3F3F3F` |
+| `mutedForeground` | `#737373` | `#A1A1A1` |
+| `destructive` / subtle / border | `#B42318` / `#FEF3F2` / `#F3C6C3` | `#F97066` / `#2A1616` / `#5A2A26` |
+| `success` / subtle / border | `#1F6B4A` / `#F1F7F4` / `#C3E0D2` | `#6ECFA3` / `#12241C` / `#24543C` |
+| `warning` / subtle / border | `#8A6516` / `#FBF6E9` / `#E8D9B0` | `#E0B65A` / `#2A2213` / `#5A4A1F` |
+| `border` | `#E5E5E5` | `#1FFFFFFF`（12% 白） |
+| `borderSubtle` | `#EDEDED` | `#14FFFFFF`（8% 白） |
+| `input` | `#D4D4D4` | `#26FFFFFF`（15% 白） |
+| `outlineBorder` | `#A3A3A3` | `#737373` |
+| `ring` | `#737373` | `#737373` |
+| `disabled` / `disabledBackground` | `#8A8A8A` / `#F5F5F5` | `#7A7A7A` / `#262626` |
+| `scrim` | `#66000000`（40%） | `#99000000`（60%） |
 
-对比度：正文/说明/危险色在浅色、深色两套上都 ≥ 4.5:1（已用脚本算过；深色危险色因此用 `#E37D80`，不用 `#DC626D`）。
-`pureBlack` 只覆盖深色的 `background` / `card`，不改变浅色。
+对比度：`EtaAccentTest` 守 `primary/primaryForeground ≥ 4.5`、`brandForeground` 对 card/canvas ≥ 4.5、
+`primarySubtleForeground` 对 subtle ≥ 4.5、`onCompound` 对 compound ≥ 3、`ring` 对 canvas ≥ 4.5。
+`pureBlack` 只覆盖深色的 `background` / `card` / `popover` / 边框与 input。
 
 ## 四、字阶（Fluent type ramp）
 
@@ -82,26 +80,29 @@
 ## 五、间距 / 圆角 / 描边 / 阴影 / 动效
 
 - 间距：Fluent `2 / 4 / 6 / 8 / 10 / 12 / 16 / 20 / 24 / 32`；页面左右 16，分组间距 20–24，卡片内边距 16，行内图标-文字 12。
-- 圆角：`4 / 6 / 8 / 12 / 16 / 9999`（见上）。
-- 描边：1px（`border` / `border-subtle` / `input`）；焦点 2px `ring`，offset 2；输入框聚焦再加 3px 半透明 ring。
-- 阴影：卡片 2dp 轻阴影 + 玻璃表面；对话框 shadow16；玻璃卡 = 半透明底 + 1px 高光渐变描边 + 轻阴影。
-- 动效：`EtaMotion` token（motion-design + micro-interactions-feedback 技能）：color 150 / press 220 / hover 250 / page 280 / pop 350 / open 420 / close 160 / stagger 28 ms；`easeOut/easeIn/easeBack` + `snappy()/settle()/layout()` 弹簧；按压 0.95 缩放、颜色不过冲、关闭更快。
+- 圆角：`4 / 8 / 10 / 14 / 9999`（见上）。
+- 描边：1px（`border` / `borderSubtle` / `input`）；按钮描边用 `outlineBorder`（比 `input` 深，深色下也要能看出边界）；焦点 2px `ring`；输入框聚焦只把边框换成 `ring`，不再叠第二层 ring。
+- 阴影：卡片不加阴影（实底 + 1px 边框）；对话框/面板 `dialogShadow`；气泡与菜单 `cardShadow`，阴影形状必须与裁切形状一致。
+- 动效（第十轮按 emil-design-eng 重定）：color 150 / press 120 / hover 150 / page 260 / pop 220 / open 300 / close 150 / stagger 30 ms；
+  `easeOut = cubic-bezier(0.23,1,0.32,1)`、`easeIn = cubic-bezier(0.4,0,1,1)`、`easeBack = easeOut`（去过冲）；
+  `snappy() 0.85/600`、`settle() 1f/320`、`layout() 1f/420`；按压 0.97 缩放（缩放只作用于内层视觉，不缩热区）、
+  退出比进入快、系统动画半速按 `etaMotionMs()` 等比缩短、缩放为 0 直接落终态。
 
 ## 六、组件清单（两边合体后的 Eta 组件）
 
 | Eta 组件 | shadcn 解剖 | Fluent 标准 |
 | --- | --- | --- |
-| `EtaButton` | 六变体：primary / secondary / outline / ghost / destructive / link；sm/default/lg/icon | 32dp 高、6dp 圆角、14/20 600、主按钮 `colorBrandBackground`、按下 1px、焦点 2px |
+| `EtaButton` | 五变体：primary / secondary / outline / ghost / destructive | 40dp 视觉高（32+8）、48dp 热区、8dp 圆角、14/20 600、按压缩放 0.97、焦点 2px |
 | `EtaCard` | 分组卡、header/title/description/content/footer | 8dp 圆角、1px `border`、footer `muted` + 顶线 |
 | `EtaItem` | Item / ItemMedia / ItemContent / ItemTitle / ItemDescription / ItemActions | 52dp 最小高、20dp 图标、14/20 600 标题、12/16 说明、发丝线 |
 | `EtaSwitch` | Switch 根 + thumb | 40×20、轨道 1px `muted-foreground` 边、thumb 18、选中 `brand-compound`、thumb `on-compound` |
 | `EtaCheckbox` / `EtaRadio` | Checkbox / RadioGroup | 16dp、4dp 圆角、选中 `brand-compound` + `on-compound` 勾 |
-| `EtaInput` / `EtaTextarea` / `EtaField` | Input / Textarea / Field（label、description、error） | 32dp 高、6dp 圆角、1px `input` 边、聚焦 `ring` |
+| `EtaInput` / `EtaTextarea` / `EtaField` | Input / Textarea / Field（label、description、error） | `background` 白底、8dp 圆角、1px `input` 边、聚焦换 `ring` |
 | `EtaSelect` | Select / Combobox | 32dp 高、6dp 圆角、14dp chevron |
 | `EtaTabs` | Tabs list + trigger | 32dp 高、3dp 内边距、8dp 圆角、选中卡面 + shadow2 |
 | `EtaBadge` | Badge 六变体 | 20dp 高、full 圆角、12/16 600 |
-| `EtaDialog` | Dialog header/title/description/footer | 12dp 圆角、shadow16、footer `muted` |
-| `EtaSheet` | Sheet 底部面板 | 顶部 12dp 圆角、handle 32×4 |
+| `EtaDialog` | Dialog header/title/description/footer | 14dp 圆角、shadow16、footer 无底色横条、按钮右对齐 |
+| `EtaSheet` | Sheet 底部面板 | 顶部 14dp 圆角、handle 32×4、`EtaSheetDialog` 统一进出场与预测返回 |
 | `EtaInfoBar` / `EtaToast` | Toast / Alert | Fluent InfoBar 语义色 + 图标 |
 | `EtaMenu` / `EtaTooltip` | DropdownMenu / Tooltip | 32dp 行、4dp 行圆角；Tooltip 反色 |
 | `EtaMessage` / `EtaBubble` | Message / Bubble（default / muted / ghost） | 气泡 12dp 圆角、16/22、用户主色气泡、助手 ghost |

@@ -287,26 +287,35 @@ internal fun ProviderModelsTab(
                                 modifier = Modifier.padding(EtaSpacing.l),
                                 verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                             ) {
-                                EtaButton(
-                                    text = stringResource(
-                                        if (isFetching) {
-                                            R.string.page_retrieving_a880c9
-                                        } else {
-                                            R.string.page_automatically_pull_from_remote_f883d0
-                                        },
-                                    ),
-                                    onClick = onPullRemoteModels,
-                                    enabled = !isFetching,
-                                    variant = EtaButtonVariant.Primary,
-                                    fillWidth = true,
-                                )
-                                EtaButton(
-                                    text = stringResource(R.string.ui_add_custom_model_a5ddc0),
-                                    onClick = onOpenAddCustomModel,
-                                    enabled = !isFetching,
-                                    variant = EtaButtonVariant.Secondary,
-                                    fillWidth = true,
-                                )
+                                // 与数据备份页、提供商详情页同一套：两个动作并排等宽，
+                                // 主操作黑底、次操作描边，不再是两块整行灰砖。
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                                ) {
+                                    EtaButton(
+                                        text = stringResource(
+                                            if (isFetching) {
+                                                R.string.page_retrieving_a880c9
+                                            } else {
+                                                R.string.page_automatically_pull_from_remote_f883d0
+                                            },
+                                        ),
+                                        onClick = onPullRemoteModels,
+                                        enabled = !isFetching,
+                                        variant = EtaButtonVariant.Primary,
+                                        fillWidth = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    EtaButton(
+                                        text = stringResource(R.string.ui_add_custom_model_a5ddc0),
+                                        onClick = onOpenAddCustomModel,
+                                        enabled = !isFetching,
+                                        variant = EtaButtonVariant.Outline,
+                                        fillWidth = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                                 val failPrefix = stringResource(R.string.page_fail_3e3c80)
                                 message?.takeIf { it.isNotBlank() }?.let { text ->
                                     EtaInfoBar(
@@ -785,7 +794,6 @@ private fun ModelEditDialog(
     onSubmit: (Model) -> Unit,
     onDelete: (() -> Unit)?,
 ) {
-    if (!show) return
     val initialCapabilities = when {
         vertexGemini -> GeminiModelCapabilities.resolveVertexReasoning(model)
         nativeGemini -> GeminiModelCapabilities.resolveReasoning(model)
@@ -909,7 +917,7 @@ private fun ModelEditDialog(
         }
     }
 
-    EtaDialog(onDismissRequest = dismiss) {
+    EtaDialog(onDismissRequest = dismiss, show = show) {
         EtaText(
             text = dialogTitle,
             style = Eta.typography.subtitle1,

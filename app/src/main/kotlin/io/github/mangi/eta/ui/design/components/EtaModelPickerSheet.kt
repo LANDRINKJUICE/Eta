@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -14,12 +13,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -33,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Search
@@ -51,15 +48,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
@@ -88,11 +82,18 @@ internal fun EtaModelPickerSheet(
     onSelectModel: (String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    if (!show) return
     val colors = Eta.colors
+    // 面板关闭时保留组合播退出动画，所以搜索/筛选必须在每次打开时手动归零，
+    // 否则上一次的搜索词会留在下一次打开的模型面板里。
     val searchState = rememberTextFieldState()
     val query = searchState.text.toString()
     var providerFilter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(show) {
+        if (show) {
+            searchState.setTextAndPlaceCursorAtEnd("")
+            providerFilter = null
+        }
+    }
     val selection = rememberEtaModelSelection(onSelectModel)
     val effectiveSelectedId = if (selection.pending != null) selection.pending?.modelId else selectedModelId
     val isFollowSelected = if (selection.pending != null) {
@@ -135,114 +136,73 @@ internal fun EtaModelPickerSheet(
         listState.scrollToItem(0)
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(colors.scrim)
-                    .pointerInput(onDismiss) {
-                        detectTapGestures(onTap = { onDismiss() })
-                    },
-            )
-            EtaGlassColumn(
-                shape = EtaShapes.sheetTop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(bottom = EtaSpacing.s)
-                    .pointerInput(Unit) { detectTapGestures { } },
+    EtaSheetDialog(onDismiss = onDismiss, title = title, show = show, modifier = Modifier.imePadding()) {
+        EtaModelSearchField(
+            state = searchState,
+            label = stringResource(R.string.ui_search_model_df5586),
+            modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.xs),
+        )
+        if (pickerState.providerGroups.size > 1) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = EtaSpacing.l),
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                modifier = Modifier.padding(bottom = EtaSpacing.s),
             ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(top = EtaSpacing.s, bottom = EtaSpacing.xs)
-                        .width(EtaDimens.sheetHandleWidth)
-                        .height(EtaDimens.sheetHandleHeight)
-                        .clip(EtaShapes.full)
-                        .background(colors.input),
-                )
-                EtaText(
-                    text = title,
-                    style = Eta.typography.subtitle2,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-                )
-                EtaModelSearchField(
-                    state = searchState,
-                    label = stringResource(R.string.ui_search_model_df5586),
-                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.xs),
-                )
-                if (pickerState.providerGroups.size > 1) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = EtaSpacing.l),
-                        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
-                        modifier = Modifier.padding(bottom = EtaSpacing.s),
-                    ) {
-                        item(key = "all") {
-                            EtaFilterChip(
-                                text = stringResource(R.string.model_picker_filter_all),
-                                selected = providerFilter == null,
-                                onClick = { providerFilter = null },
-                            )
-                        }
-                        items(pickerState.providerGroups, key = { it.providerId }) { group ->
-                            EtaFilterChip(
-                                text = group.providerName,
-                                selected = providerFilter == group.providerId,
-                                onClick = {
-                                    providerFilter = if (providerFilter == group.providerId) null else group.providerId
-                                },
-                            )
-                        }
-                    }
+                item(key = "all") {
+                    EtaFilterChip(
+                        text = stringResource(R.string.model_picker_filter_all),
+                        selected = providerFilter == null,
+                        onClick = { providerFilter = null },
+                    )
                 }
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(top = EtaSpacing.xxs, bottom = EtaSpacing.l),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = EtaDimens.selectMaxHeight),
-                ) {
-                    if (entries.isEmpty()) {
-                        item(key = "empty") {
-                            EtaText(
-                                text = stringResource(R.string.page_no_matching_model_found_ae7e96),
-                                style = Eta.typography.body1.copy(textAlign = TextAlign.Center),
-                                color = colors.mutedForeground,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = EtaSpacing.xl, vertical = EtaSpacing.xxxl),
-                            )
-                        }
-                    }
-                    items(entries, key = { it.key }, contentType = { it::class }) { entry ->
-                        when (entry) {
-                            is EtaModelPickerEntry.Follow -> EtaModelPickerOptionRow(
-                                title = entry.title,
-                                subtitle = entry.subtitle,
-                                selected = isFollowSelected,
-                                onClick = { selection(null) },
-                            )
-                            is EtaModelPickerEntry.Header -> EtaModelProviderHeader(name = entry.name)
-                            is EtaModelPickerEntry.Option -> EtaModelPickerOptionRow(
-                                title = entry.model.displayName,
-                                subtitle = entry.model.modelId.takeIf {
-                                    !it.equals(entry.model.displayName, ignoreCase = true)
-                                },
-                                selected = entry.model.id == effectiveSelectedId,
-                                onClick = { selection(entry.model.id) },
-                            )
-                        }
-                    }
+                items(pickerState.providerGroups, key = { it.providerId }) { group ->
+                    EtaFilterChip(
+                        text = group.providerName,
+                        selected = providerFilter == group.providerId,
+                        onClick = {
+                            providerFilter = if (providerFilter == group.providerId) null else group.providerId
+                        },
+                    )
                 }
-                Spacer(modifier = Modifier.height(EtaSpacing.s))
+            }
+        }
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(top = EtaSpacing.xxs, bottom = EtaSpacing.l),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = EtaDimens.selectMaxHeight),
+        ) {
+            if (entries.isEmpty()) {
+                item(key = "empty") {
+                    EtaText(
+                        text = stringResource(R.string.page_no_matching_model_found_ae7e96),
+                        style = Eta.typography.body1.copy(textAlign = TextAlign.Center),
+                        color = colors.mutedForeground,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = EtaSpacing.xl, vertical = EtaSpacing.xxxl),
+                    )
+                }
+            }
+            items(entries, key = { it.key }, contentType = { it::class }) { entry ->
+                when (entry) {
+                    is EtaModelPickerEntry.Follow -> EtaModelPickerOptionRow(
+                        title = entry.title,
+                        subtitle = entry.subtitle,
+                        selected = isFollowSelected,
+                        onClick = { selection(null) },
+                    )
+                    is EtaModelPickerEntry.Header -> EtaModelProviderHeader(name = entry.name)
+                    is EtaModelPickerEntry.Option -> EtaModelPickerOptionRow(
+                        title = entry.model.displayName,
+                        subtitle = entry.model.modelId.takeIf {
+                            !it.equals(entry.model.displayName, ignoreCase = true)
+                        },
+                        selected = entry.model.id == effectiveSelectedId,
+                        onClick = { selection(entry.model.id) },
+                    )
+                }
             }
         }
     }

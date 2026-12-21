@@ -78,7 +78,6 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
-import io.github.mangi.eta.ui.design.components.etaGlassSurface
 import kotlinx.coroutines.delay
 
 /**
@@ -290,8 +289,9 @@ private fun MarkdownCodeBlock(block: MarkdownCode, scope: MarkdownRenderScope) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(EtaShapes.large)
             .background(style.codeBackground)
-            .etaGlassSurface(EtaShapes.large),
+            .border(EtaDimens.border, Eta.colors.borderSubtle, EtaShapes.large),
     ) {
         Row(
             modifier = Modifier

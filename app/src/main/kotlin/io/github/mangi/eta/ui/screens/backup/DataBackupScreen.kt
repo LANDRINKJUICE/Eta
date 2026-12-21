@@ -5,6 +5,10 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -170,31 +174,42 @@ internal fun DataBackupScreen(
                     .padding(horizontal = EtaSpacing.m)
                     .padding(bottom = EtaSpacing.m),
             ) {
-                EtaButton(
-                    text = stringResource(
-                        if (busy) R.string.data_backup_working else R.string.data_backup_export,
-                    ),
-                    onClick = { exportLauncher.launch(defaultBackupFileName()) },
-                    enabled = !busy,
-                    variant = EtaButtonVariant.Primary,
-                    fillWidth = true,
-                )
-                EtaButton(
-                    text = stringResource(R.string.data_backup_import),
-                    onClick = {
-                        importLauncher.launch(arrayOf("application/json", "text/plain"))
-                    },
-                    enabled = !busy,
-                    variant = EtaButtonVariant.Secondary,
-                    fillWidth = true,
-                    modifier = Modifier.padding(top = EtaSpacing.s),
-                )
-                if (busy) {
-                    EtaInfoBar(
-                        text = stringResource(R.string.data_backup_working),
-                        tone = EtaInfoTone.Info,
-                        modifier = Modifier.padding(top = EtaSpacing.s),
-                    )
+                Column(
+                    modifier = Modifier.padding(EtaSpacing.m),
+                    verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                ) {
+                    // 两个动作并排一行、各自等宽，不再是两块铺满整行的灰砖。
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                    ) {
+                        EtaButton(
+                            text = stringResource(
+                                if (busy) R.string.data_backup_working else R.string.data_backup_export,
+                            ),
+                            onClick = { exportLauncher.launch(defaultBackupFileName()) },
+                            enabled = !busy,
+                            variant = EtaButtonVariant.Primary,
+                            fillWidth = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        EtaButton(
+                            text = stringResource(R.string.data_backup_import),
+                            onClick = {
+                                importLauncher.launch(arrayOf("application/json", "text/plain"))
+                            },
+                            enabled = !busy,
+                            variant = EtaButtonVariant.Outline,
+                            fillWidth = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (busy) {
+                        EtaInfoBar(
+                            text = stringResource(R.string.data_backup_working),
+                            tone = EtaInfoTone.Info,
+                        )
+                    }
                 }
             }
         }

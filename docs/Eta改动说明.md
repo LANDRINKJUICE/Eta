@@ -2875,3 +2875,51 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 50720151713 failure（EtaCheckbox 语法/getValue、EtaModifiers matchParentSize 导入、EtaProgress 在 semantics 里调 stringResource、CharacterPortraitCard getValue）
   → 修复 a2b846b0 → CI 50720913716 success。
 - 全仓 `top.yukonga.miuix` 引用 = 0（build.gradle 的 Miuix 依赖暂留）。
+
+## 2026-12-21：第十轮——真中性色 + 真模糊玻璃 + 跟手返回（技能驱动 + 2 只读审查）
+
+用户反馈：上一轮“统一降饱和成灰蓝”把界面做成一片脏灰；玻璃是半透明灰块压字、没有真实模糊；
+按钮不成体系；返回始终僵硬；要求派子代理做全局审查。
+
+- 配色改 **shadcn/ui neutral**（oklch→sRGB 实值）：浅 `background #FFFFFF` / `foreground #0A0A0A` /
+  `primary #171717` / `secondary·muted·accent #F5F5F5` / `mutedForeground #737373` / `border #E5E5E5` /
+  `input #D4D4D4`；深 `background #0A0A0A` / `card·popover #171717` / `primary #E5E5E5` /
+  `primaryForeground #171717` / `border 12%白` / `input 15%白`。删除 `EtaAccentPalette` 的 `desaturate`，
+  `fromSeed` 不再预先把 seed 混 60-78% 白/黑（那是第二次“降饱和”），只做对比度兜底；
+  预设强调色改 Tailwind 600 色阶（BLUE `#2563EB` … TEAL `#0D9488`，SYSTEM `#171717`）。
+- 新增 token：`secondaryPressed`、`outlineBorder`、`successBorder`、`warningBorder`、`menuWidth=240dp`；
+  删除 `glass/glassBorder/glassHighlight`（已无引用）。
+- 圆角 scale 改 `4 / 8 / 10 / 14`（shadcn radius 0.625rem=10dp 派生）。
+- 动效改 Emil 曲线：`easeOut = cubic-bezier(0.23,1,0.32,1)`、`easeIn = cubic-bezier(0.4,0,1,1)`、
+  `easeBack = easeOut`（去过冲）；`snappy()` 0.85/600、`layout()` 1f/420；
+  时长 fast150/normal200/page260/pop220/open300/close150/press120/hover150/stagger30。
+- **真模糊**：引入 Haze 2.0.0（`haze` + `haze-blur`）。`Modifier.etaHazeBlur(state, shape, blurRadius)`
+  用 `HazeInput.Sources` + 低不透明度 tint（浅 20% 白 / 深 22% 黑）。聊天页消息流铺满整屏并标 `hazeSource`，
+  输入栏浮在其上用 `etaHazeBlur`（`AgentChatBody.kt`），输入栏高度经 `onSizeChanged` 回灌为列表底部内边距。
+- 表面语义拆分：`etaPopoverSurface`（浮层实底 popover+1px 边）与 `etaSubtleSurface`（行内 muted 底+弱边）；
+  原 `etaGlassSurface` 删除，代码块保留 `codeBackground` 不再被覆盖。`EtaCard` 改实底 card+1px 边框（去玻璃去阴影）。
+- **浮层统一外壳**（新文件 `EtaOverlay.kt`）：`EtaScrim`、`etaOverlayPanel`、`EtaSheetDialog`
+  （入场 ease-out / 退场更短 ease-in、退场动画播完才卸载、`onDismissFinished` 回调在动画结束后触发、
+  `DialogProperties(dismissOnBackPress=false, dismissOnClickOutside=false)` 由遮罩与预测返回接管）。
+  `EtaDialog`/`EtaConfirmDialog`/`EtaNoticeDialog`/`EtaSelectDialog`/`EtaActionMenu`/`EtaBottomSheet`/
+  `EtaModelPickerSheet` 全部改走它；`EtaDialog` 增 `show`/`onDismissFinished`，对话框底栏去灰底、取消改描边。
+- **按钮体系**：`EtaButton` 改 shadcn 五变体 Primary/Secondary/Outline/Ghost/Destructive；
+  48dp 热区在外、按压缩放（0.97）在内层视觉上；焦点 2px ring；Secondary 按下用 `secondaryPressed`、
+  Outline 边框用 `outlineBorder`。输入框改 `colors.background` 白底细边、聚焦只保留一层描边。
+- **预测返回**：`rememberEtaPredictiveDismissState`（`PredictiveBackController.kt`）改用 `Animatable`：
+  手势 `snapTo` 跟手，取消时独立协程 `EtaMotion.settle()` 回弹并 rethrow `CancellationException`，
+  提交后**不归零**（归零会让消费方 `1-progress` 瞬间回满 → 闪回原位），由重新启用/转场结束重置；
+  返回读取函数 `EtaDismissProgressState.value()` 把更新限制在绘制阶段。
+  `EtaNavDisplay` 重写：推入/返回方向在组合期按栈大小同步判定（不再读已被 pop 的栈）、
+  上一页在手势激活时真实渲染、当前页 progress 驱动位移/缩放/淡出、固定圆角（不每帧新建 shape）、
+  转场结束后才归零进度；`ChatImageViewer`/`ConversationSidePaneScaffold` 共用同一进度。
+- 更多选项菜单：宽改 `EtaDimens.menuWidth`（240dp，不再是 256dp 贴边横幅），加缩放原点在按钮侧的进出场动画。
+  Token 用量弹窗（`ChatStatsPopover`）：实底 popover + 实阴影（原来 `muted` 底与背景同色、阴影用 `background` 色），
+  阴影与裁切同形（`EtaShapes.large`），加进出场动画。统计弹窗与更多菜单都不再瞬时消失。
+- 页面级：数据备份页、Magpie 详情页、模型管理页的两/三个动作改并排等宽（主操作黑底 + 次操作描边）；
+  对话框调用点由 `if (show)` 包裹改为传 `show`（退出动画才播得出来），新增 retained 状态保持内容到动画结束。
+- 审查修复：语音边缘光（`EtaAssistantEdgeGlow`）去掉蓝紫粉极光渐变，改单色相取当前主题 `foreground`
+  （浅色墨光/深色白光）；`EtaInfoBar`/`EtaEmptyState`/`EtaTooltip` 旧 `glassBorder` 改 `border`；
+  `EtaBadge` 三语义变体改专用边框 token；`rememberEtaMotionScale`/`etaMotionMs` 让系统动画半速也生效，
+  导航转场与所有浮层按缩放换算。
+- 只读审查：`review-color`、`review-motion` 各出一份带 `file:line` 的清单，上述修复逐条落实。

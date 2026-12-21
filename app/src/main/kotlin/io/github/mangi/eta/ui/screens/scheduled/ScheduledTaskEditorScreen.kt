@@ -55,7 +55,6 @@ import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaChip
 import io.github.mangi.eta.ui.design.components.EtaDialog
-import io.github.mangi.eta.ui.design.components.EtaDivider
 import io.github.mangi.eta.ui.design.components.EtaDropdownItem
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInputField
@@ -351,8 +350,7 @@ internal fun ScheduledTaskEditorScreen(
                 },
                 onDismiss = { showModelSheet = false },
             )
-            if (showTimePicker) {
-                EtaDialog(onDismissRequest = { showTimePicker = false }) {
+                EtaDialog(onDismissRequest = { showTimePicker = false }, show = showTimePicker) {
                     EtaText(
                         text = stringResource(R.string.scheduled_editor_trigger_time),
                         style = Eta.typography.subtitle1,
@@ -425,7 +423,6 @@ internal fun ScheduledTaskEditorScreen(
                         )
                     }
                 }
-            }
         },
     ) {
         item(key = "basic_content") {

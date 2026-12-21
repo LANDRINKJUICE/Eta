@@ -167,7 +167,8 @@ internal fun SubagentSettingsScreen(
     var deleteTargetProfile by remember { mutableStateOf<SubagentProfile?>(null) }
     var retainedDeleteTarget by remember { mutableStateOf<SubagentProfile?>(null) }
     LaunchedEffect(inspectedProfile) { retainedProfile = inspectedProfile }
-    LaunchedEffect(editorDraft) { retainedDraft = editorDraft }
+    // 关闭后保留最后一份草稿给退出动画画，草稿清空交给 EtaDialog 退出完成后的 onDismissFinished。
+    LaunchedEffect(editorDraft) { if (editorDraft != null) retainedDraft = editorDraft }
     LaunchedEffect(deleteTargetProfile) { retainedDeleteTarget = deleteTargetProfile }
 
     val onToggleSubagent: (Boolean) -> Unit = { checked ->
@@ -345,8 +346,12 @@ internal fun SubagentSettingsScreen(
             }
 
             val activeDraft = editorDraft ?: retainedDraft
-            if (editorDraft != null && activeDraft != null) {
-                EtaDialog(onDismissRequest = { editorDraft = null }) {
+            if (activeDraft != null) {
+                EtaDialog(
+                    onDismissRequest = { editorDraft = null },
+                    show = editorDraft != null,
+                    onDismissFinished = { if (editorDraft == null) retainedDraft = null },
+                ) {
                     EtaText(
                         text = stringResource(
                             if (activeDraft.originalName != null) {

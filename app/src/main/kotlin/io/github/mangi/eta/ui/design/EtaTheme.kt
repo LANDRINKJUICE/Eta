@@ -26,9 +26,7 @@ import kotlin.math.pow
  */
 object EtaAlpha {
     const val divider = 0.55f
-    const val glassWash = 0.10f
     const val pressed = 0.08f
-    const val pressedStrong = 0.30f
     const val skeletonMin = 0.45f
     const val skeletonMax = 0.80f
 }
@@ -55,6 +53,7 @@ data class EtaColors(
     val brandCompound: Color,
     val onCompound: Color,
     val secondary: Color,
+    val secondaryPressed: Color,
     val secondaryForeground: Color,
     val muted: Color,
     val mutedForeground: Color,
@@ -66,111 +65,114 @@ data class EtaColors(
     val destructiveBorder: Color,
     val success: Color,
     val successSubtle: Color,
+    val successBorder: Color,
     val warning: Color,
     val warningSubtle: Color,
+    val warningBorder: Color,
     val border: Color,
     val borderSubtle: Color,
     /** 弱化分隔线：默认 α=0.55，避免 1dp 线在密集卡片里形成明显网格。 */
     val divider: Color = borderSubtle.copy(alpha = EtaAlpha.divider),
     val input: Color,
+    /** 描边按钮的边框：比 input 更深，深色下也要能一眼看出按钮边界。 */
+    val outlineBorder: Color,
     val ring: Color,
     val disabled: Color,
     /** 禁用态描边：只表达"当前不可操作"，不承担文字对比度。 */
     val disabledBorder: Color,
     val disabledBackground: Color,
-    /** 玻璃/亚克力表面：浅色半透明白，深色半透明抬升面。 */
-    val glass: Color,
-    val glassBorder: Color,
-    val glassHighlight: Color,
-    /** 浮层遮罩：浅色 32% 黑、深色 60% 黑，保证焦点切换而不压死内容。 */
+    /** 浮层遮罩：浅色 40% 黑、深色 60% 黑，保证焦点切换而不压死内容。 */
     val scrim: Color,
     val isDark: Boolean,
 ) {
     companion object {
+        // 配色抄 shadcn/ui 的 neutral 主题（oklch → sRGB）：纯中性灰阶，不掺蓝绿。
         private val Light = EtaColors(
-            background = Color(0xFFF5F5F5),
-            foreground = Color(0xFF242424),
+            background = Color(0xFFFFFFFF),
+            foreground = Color(0xFF0A0A0A),
             card = Color(0xFFFFFFFF),
-            cardForeground = Color(0xFF242424),
+            cardForeground = Color(0xFF0A0A0A),
             popover = Color(0xFFFFFFFF),
-            popoverForeground = Color(0xFF242424),
-            primary = Color(0xFF44515E),
-            primaryHover = Color(0xFF37424D),
-            primaryPressed = Color(0xFF2A333C),
-            primaryForeground = Color(0xFFFFFFFF),
-            primarySubtle = Color(0xFFEDEFF1),
-            primarySubtleForeground = Color(0xFF44515E),
-            brandForeground = Color(0xFF44515E),
-            brandCompound = Color(0xFF44515E),
-            onCompound = Color(0xFFFFFFFF),
-            secondary = Color(0xFFF0F0F0),
-            secondaryForeground = Color(0xFF242424),
-            muted = Color(0xFFF0F0F0),
-            mutedForeground = Color(0xFF616161),
-            accent = Color(0xFFF0F0F0),
-            accentForeground = Color(0xFF242424),
-            destructive = Color(0xFF8C4444),
-            destructiveForeground = Color(0xFFFFFFFF),
-            destructiveSubtle = Color(0xFFF6EFEF),
-            destructiveBorder = Color(0xFFC7AFAF),
-            success = Color(0xFF4C6B57),
-            successSubtle = Color(0xFFEFF3F0),
-            warning = Color(0xFF7A6440),
-            warningSubtle = Color(0xFFF4F1EA),
-            border = Color(0xFFE0E0E0),
-            borderSubtle = Color(0xFFF0F0F0),
-            input = Color(0xFF8A8A8A),
-            ring = Color(0xFF5A6875),
-            disabled = Color(0xFF6B6B6B),
-            disabledBorder = Color(0xFFC4C4C4),
-            disabledBackground = Color(0xFFF0F0F0),
-            glass = Color(0xB8FFFFFF),
-            glassBorder = Color(0x26000000),
-            glassHighlight = Color(0xB3FFFFFF),
-            scrim = Color(0x52000000),
+            popoverForeground = Color(0xFF0A0A0A),
+            primary = Color(0xFF171717),
+            primaryHover = Color(0xFF2E2E2E),
+            primaryPressed = Color(0xFF0A0A0A),
+            primaryForeground = Color(0xFFFAFAFA),
+            primarySubtle = Color(0xFFF5F5F5),
+            primarySubtleForeground = Color(0xFF171717),
+            brandForeground = Color(0xFF171717),
+            brandCompound = Color(0xFF171717),
+            onCompound = Color(0xFFFAFAFA),
+            secondary = Color(0xFFF5F5F5),
+            secondaryPressed = Color(0xFFE5E5E5),
+            secondaryForeground = Color(0xFF171717),
+            muted = Color(0xFFF5F5F5),
+            mutedForeground = Color(0xFF737373),
+            accent = Color(0xFFF5F5F5),
+            accentForeground = Color(0xFF171717),
+            destructive = Color(0xFFB42318),
+            destructiveForeground = Color(0xFFFAFAFA),
+            destructiveSubtle = Color(0xFFFEF3F2),
+            destructiveBorder = Color(0xFFF3C6C3),
+            success = Color(0xFF1F6B4A),
+            successSubtle = Color(0xFFF1F7F4),
+            successBorder = Color(0xFFC3E0D2),
+            warning = Color(0xFF8A6516),
+            warningSubtle = Color(0xFFFBF6E9),
+            warningBorder = Color(0xFFE8D9B0),
+            border = Color(0xFFE5E5E5),
+            borderSubtle = Color(0xFFEDEDED),
+            input = Color(0xFFD4D4D4),
+            outlineBorder = Color(0xFFA3A3A3),
+            ring = Color(0xFF737373),
+            disabled = Color(0xFF8A8A8A),
+            disabledBorder = Color(0xFFE5E5E5),
+            disabledBackground = Color(0xFFF5F5F5),
+            scrim = Color(0x66000000),
             isDark = false,
         )
 
         private val Dark = EtaColors(
-            background = Color(0xFF1F1F1F),
-            foreground = Color(0xFFFFFFFF),
-            card = Color(0xFF292929),
-            cardForeground = Color(0xFFFFFFFF),
-            popover = Color(0xFF333333),
-            popoverForeground = Color(0xFFFFFFFF),
-            primary = Color(0xFF5C6975),
-            primaryHover = Color(0xFF67747F),
-            primaryPressed = Color(0xFF4A545D),
-            primaryForeground = Color(0xFFFFFFFF),
-            primarySubtle = Color(0xFF23282D),
-            primarySubtleForeground = Color(0xFFB6C2CC),
-            brandForeground = Color(0xFFB6C2CC),
-            brandCompound = Color(0xFF9AA8B4),
-            onCompound = Color(0xFF242424),
-            secondary = Color(0xFF333333),
-            secondaryForeground = Color(0xFFFFFFFF),
-            muted = Color(0xFF333333),
-            mutedForeground = Color(0xFFADADAD),
-            accent = Color(0xFF333333),
-            accentForeground = Color(0xFFFFFFFF),
-            destructive = Color(0xFFC99A9A),
-            destructiveForeground = Color(0xFF1A1212),
-            destructiveSubtle = Color(0xFF2A1E1E),
-            destructiveBorder = Color(0xFF6A4A4A),
-            success = Color(0xFF9BB6A4),
-            successSubtle = Color(0xFF1D2620),
-            warning = Color(0xFFC2AE86),
-            warningSubtle = Color(0xFF2A2519),
-            border = Color(0xFF525252),
-            borderSubtle = Color(0xFF3D3D3D),
-            input = Color(0xFF8A8A8A),
-            ring = Color(0xFF9AA8B4),
-            disabled = Color(0xFFA3A3A3),
-            disabledBorder = Color(0xFF5A5A5A),
-            disabledBackground = Color(0xFF333333),
-            glass = Color(0xB3292929),
-            glassBorder = Color(0x2EFFFFFF),
-            glassHighlight = Color(0x24FFFFFF),
+            background = Color(0xFF0A0A0A),
+            foreground = Color(0xFFFAFAFA),
+            card = Color(0xFF171717),
+            cardForeground = Color(0xFFFAFAFA),
+            popover = Color(0xFF171717),
+            popoverForeground = Color(0xFFFAFAFA),
+            primary = Color(0xFFE5E5E5),
+            primaryHover = Color(0xFFF5F5F5),
+            primaryPressed = Color(0xFFD4D4D4),
+            primaryForeground = Color(0xFF171717),
+            primarySubtle = Color(0xFF262626),
+            primarySubtleForeground = Color(0xFFFAFAFA),
+            brandForeground = Color(0xFFFAFAFA),
+            brandCompound = Color(0xFFE5E5E5),
+            onCompound = Color(0xFF171717),
+            secondary = Color(0xFF262626),
+            secondaryPressed = Color(0xFF3F3F3F),
+            secondaryForeground = Color(0xFFFAFAFA),
+            muted = Color(0xFF262626),
+            mutedForeground = Color(0xFFA1A1A1),
+            accent = Color(0xFF262626),
+            accentForeground = Color(0xFFFAFAFA),
+            destructive = Color(0xFFF97066),
+            destructiveForeground = Color(0xFF171717),
+            destructiveSubtle = Color(0xFF2A1616),
+            destructiveBorder = Color(0xFF5A2A26),
+            success = Color(0xFF6ECFA3),
+            successSubtle = Color(0xFF12241C),
+            successBorder = Color(0xFF24543C),
+            warning = Color(0xFFE0B65A),
+            warningSubtle = Color(0xFF2A2213),
+            warningBorder = Color(0xFF5A4A1F),
+            border = Color(0x1FFFFFFF),
+            borderSubtle = Color(0x14FFFFFF),
+            input = Color(0x26FFFFFF),
+            outlineBorder = Color(0xFF737373),
+            ring = Color(0xFF737373),
+            disabled = Color(0xFF7A7A7A),
+            disabledBorder = Color(0x1FFFFFFF),
+            disabledBackground = Color(0xFF262626),
             scrim = Color(0x99000000),
             isDark = true,
         )
@@ -195,11 +197,10 @@ data class EtaColors(
                 background = Color.Black,
                 card = Color(0xFF111111),
                 popover = Color(0xFF181818),
-                border = Color(0xFF333333),
-                borderSubtle = Color(0xFF242424),
-                divider = Color(0xFF242424).copy(alpha = EtaAlpha.divider),
-                input = Color(0xFF8A8A8A),
-                glass = Color(0xB3121212),
+                border = Color(0x24FFFFFF),
+                borderSubtle = Color(0x14FFFFFF),
+                divider = Color(0x14FFFFFF),
+                input = Color(0x2EFFFFFF),
             )
         }
     }
@@ -297,29 +298,29 @@ internal data class EtaAccentPalette(
     val ring: Color,
 ) {
     companion object {
-        private val DefaultBrand = Color(0xFF44515E)
+        // 默认就是 shadcn neutral：纯灰阶，不把颜色“调低饱和”当审美。
+        private val DefaultBrand = Color(0xFF171717)
 
         fun fromSeed(seed: Color, dark: Boolean): EtaAccentPalette {
             if (isDefaultBrand(seed)) return default(dark)
-            // 用户偏好中性低饱和：把任意强调色向灰阶压 55%，保留色相但不刺眼。
-            val seed = desaturate(seed, 0.55f)
-            val surface = if (dark) Color(0xFF292929) else Color(0xFFFFFFFF)
-            val canvas = if (dark) Color(0xFF1F1F1F) else Color(0xFFF5F5F5)
-            val primary = ensureContrast(seed, Color.White, 4.5f, towardWhite = false)
-            // 浅色画布比卡片更深、深色画布比卡片更暗，取对文字更不利的那个底色兜底。
-            val foregroundBackground = if (dark) surface else canvas
-            val brandForeground = ensureContrast(seed, foregroundBackground, 4.5f, towardWhite = dark)
+            val surface = if (dark) Color(0xFF171717) else Color(0xFFFFFFFF)
+            val canvas = if (dark) Color(0xFF0A0A0A) else Color(0xFFFFFFFF)
+            val primaryForeground = if (dark) Color(0xFF171717) else Color(0xFFFAFAFA)
+            // 直接用用户选的 seed，只在对比度不够时朝黑/白走最小步长——上一版先混 60-78%
+            // 白/黑，等于又把强调色洗成灰（和“降饱和”是同一个错）。
+            val primary = ensureContrast(seed, primaryForeground, 4.5f, towardWhite = dark)
+            val brandForeground = ensureContrast(seed, if (dark) surface else canvas, 4.5f, towardWhite = dark)
             val compound = ensureContrast(seed, surface, 3.0f, towardWhite = dark)
-            val onCompound = if (contrast(Color.White, compound) >= 4.5f) Color.White else Color(0xFF242424)
-            val subtle = if (dark) mix(canvas, seed, 0.18f) else mix(Color.White, seed, 0.12f)
+            val onCompound = if (contrast(Color(0xFFFAFAFA), compound) >= 3.0f) Color(0xFFFAFAFA) else Color(0xFF171717)
+            val subtle = if (dark) mix(canvas, seed, 0.16f) else mix(Color.White, seed, 0.08f)
             val subtleForeground = ensureContrast(seed, subtle, 4.5f, towardWhite = dark)
-            val hover = if (dark) mix(primary, Color.White, 0.12f) else mix(primary, Color.Black, 0.10f)
-            val pressed = mix(primary, Color.Black, 0.22f)
+            val hover = if (dark) mix(primary, Color.White, 0.10f) else mix(primary, Color.White, 0.12f)
+            val pressed = if (dark) mix(primary, Color.Black, 0.12f) else mix(primary, Color.Black, 0.14f)
             return EtaAccentPalette(
                 primary = primary,
                 primaryHover = hover,
                 primaryPressed = pressed,
-                primaryForeground = Color.White,
+                primaryForeground = primaryForeground,
                 primarySubtle = subtle,
                 primarySubtleForeground = subtleForeground,
                 brandForeground = brandForeground,
@@ -331,39 +332,29 @@ internal data class EtaAccentPalette(
 
         fun default(dark: Boolean): EtaAccentPalette = if (dark) {
             EtaAccentPalette(
-                primary = Color(0xFF5C6975),
-                primaryHover = Color(0xFF67747F),
-                primaryPressed = Color(0xFF4A545D),
-                primaryForeground = Color(0xFFFFFFFF),
-                primarySubtle = Color(0xFF23282D),
-                primarySubtleForeground = Color(0xFFB6C2CC),
-                brandForeground = Color(0xFFB6C2CC),
-                brandCompound = Color(0xFF9AA8B4),
-                onCompound = Color(0xFF14181C),
-                ring = Color(0xFF9AA8B4),
+                primary = Color(0xFFE5E5E5),
+                primaryHover = Color(0xFFF5F5F5),
+                primaryPressed = Color(0xFFD4D4D4),
+                primaryForeground = Color(0xFF171717),
+                primarySubtle = Color(0xFF262626),
+                primarySubtleForeground = Color(0xFFFAFAFA),
+                brandForeground = Color(0xFFFAFAFA),
+                brandCompound = Color(0xFFE5E5E5),
+                onCompound = Color(0xFF171717),
+                ring = Color(0xFFA1A1A1),
             )
         } else {
             EtaAccentPalette(
-                primary = Color(0xFF44515E),
-                primaryHover = Color(0xFF37424D),
-                primaryPressed = Color(0xFF2A333C),
-                primaryForeground = Color.White,
-                primarySubtle = Color(0xFFEDEFF1),
-                primarySubtleForeground = Color(0xFF44515E),
-                brandForeground = Color(0xFF44515E),
-                brandCompound = Color(0xFF44515E),
-                onCompound = Color.White,
-                ring = Color(0xFF5A6875),
-            )
-        }
-
-        private fun desaturate(color: Color, amount: Float): Color {
-            val gray = color.red * 0.299f + color.green * 0.587f + color.blue * 0.114f
-            return Color(
-                red = color.red + (gray - color.red) * amount,
-                green = color.green + (gray - color.green) * amount,
-                blue = color.blue + (gray - color.blue) * amount,
-                alpha = color.alpha,
+                primary = Color(0xFF171717),
+                primaryHover = Color(0xFF2E2E2E),
+                primaryPressed = Color(0xFF0A0A0A),
+                primaryForeground = Color(0xFFFAFAFA),
+                primarySubtle = Color(0xFFF5F5F5),
+                primarySubtleForeground = Color(0xFF171717),
+                brandForeground = Color(0xFF171717),
+                brandCompound = Color(0xFF171717),
+                onCompound = Color(0xFFFAFAFA),
+                ring = Color(0xFF737373),
             )
         }
 
@@ -420,11 +411,12 @@ private fun mix(a: Color, b: Color, amount: Float): Color {
 }
 
 object EtaShapes {
+    // shadcn radius 0.625rem = 10dp；按钮/输入 8dp、卡片 10dp、浮层 14dp。
     val small = RoundedCornerShape(4.dp)
-    val medium = RoundedCornerShape(6.dp)
-    val large = RoundedCornerShape(8.dp)
-    val xlarge = RoundedCornerShape(12.dp)
-    val sheetTop = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+    val medium = RoundedCornerShape(8.dp)
+    val large = RoundedCornerShape(10.dp)
+    val xlarge = RoundedCornerShape(14.dp)
+    val sheetTop = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
     val full = RoundedCornerShape(percent = 50)
 }
 
@@ -455,6 +447,8 @@ object EtaDimens {
     val controlHeight = 32.dp
     val segmentedControlWidth = 156.dp
     val dropdownValueMaxWidth = 128.dp
+    /** 锚定溢出菜单的面板宽度（shadcn DropdownMenuContent 的 240px 手机折算）。 */
+    val menuWidth = 240.dp
     val switchWidth = 40.dp
     val switchHeight = 20.dp
     val switchThumb = 18.dp
@@ -483,26 +477,30 @@ object EtaDimens {
  * 只做 transform/opacity/color；小东西用 easeBack，大表面用 easeOut，关闭用 easeIn 且更快。
  */
 object EtaMotion {
+    // Emil Kowalski 动效律：交互反馈 100-200ms、浮层 200-300ms、退出比进入快、不做弹跳过冲。
     const val fast = 150
     const val normal = 200
     const val progressMs = 900
     const val colorMs = 150
-    const val pressMs = 220
-    const val hoverMs = 250
-    const val pageMs = 280
-    const val popMs = 350
-    const val openMs = 420
-    const val closeMs = 160
-    const val staggerMs = 28
+    const val pressMs = 120
+    const val hoverMs = 150
+    const val pageMs = 260
+    const val popMs = 220
+    const val openMs = 300
+    const val closeMs = 150
+    const val staggerMs = 30
     val ease = CubicBezierEasing(0.33f, 0f, 0.67f, 1f)
     val decelerate = CubicBezierEasing(0.1f, 0.9f, 0.2f, 1f)
-    val easeBack = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
-    val easeOut = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)
-    val easeIn = CubicBezierEasing(0.32f, 0f, 0.67f, 0f)
+    /** UI 出现的强 ease-out（Emil 的 cubic-bezier(0.23, 1, 0.32, 1)）。 */
+    val easeOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+    /** 退出用短 ease-in，让关闭比打开更快。 */
+    val easeIn = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+    val easeBack = easeOut
 
-    fun <T> snappy(): SpringSpec<T> = spring(dampingRatio = 0.56f, stiffness = 320f)
+    /** 按压缩放用无过冲弹簧，避免“果冻”AI 感。 */
+    fun <T> snappy(): SpringSpec<T> = spring(dampingRatio = 0.85f, stiffness = 600f)
     fun <T> settle(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 320f)
-    fun <T> layout(): SpringSpec<T> = spring(dampingRatio = 0.88f, stiffness = 420f)
+    fun <T> layout(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 420f)
 }
 
 internal val LocalEtaColors = staticCompositionLocalOf<EtaColors> {

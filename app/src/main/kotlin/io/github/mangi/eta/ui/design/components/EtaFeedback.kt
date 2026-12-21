@@ -28,7 +28,7 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 
 enum class EtaInfoTone { Info, Success, Warning, Danger }
 
-/** Fluent InfoBar 的轻量形态：底色语义块 + 文字 + 可选动作，不加边框与分割线。 */
+/** 语义信息条：低饱和语义底色 + 1px 描边 + 文字 + 可选动作（shadcn Alert 结构）。 */
 @Composable
 fun EtaInfoBar(
     text: String,
@@ -56,7 +56,7 @@ fun EtaInfoBar(
             .fillMaxWidth()
             .clip(EtaShapes.large)
             .background(background)
-            .border(EtaDimens.border, Eta.colors.glassBorder, EtaShapes.large)
+            .border(EtaDimens.border, Eta.colors.border, EtaShapes.large)
             .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {

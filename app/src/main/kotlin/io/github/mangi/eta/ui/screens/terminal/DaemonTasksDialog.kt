@@ -48,8 +48,7 @@ internal fun DaemonTasksDialog(
     onStop: (String) -> Unit,
     onLoadLogs: suspend (String) -> String,
 ) {
-    if (!show) return
-    EtaDialog(onDismissRequest = onDismiss) {
+    EtaDialog(onDismissRequest = onDismiss, show = show) {
         EtaText(
             text = stringResource(R.string.terminal_daemon_tasks),
             style = Eta.typography.subtitle2,

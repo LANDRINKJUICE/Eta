@@ -1,6 +1,8 @@
 package io.github.mangi.eta.ui.components.chat
 import androidx.compose.foundation.border
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.components.etaMotionMs
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
@@ -25,13 +27,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -179,9 +186,11 @@ internal fun TurnStatsPill(
             pillContent()
         }
 
-        if (open) {
-            ChatStatsPopoverPopup(onDismissRequest = { open = false }, content = statsBody)
-        }
+        ChatStatsPopoverPopup(
+            onDismissRequest = { open = false },
+            show = open,
+            content = statsBody,
+        )
     }
 }
 
@@ -380,18 +389,42 @@ internal fun ContextUsageStatsPopoverPopup(
             )
         }
     }
-    if (show) {
-        ChatStatsPopoverPopup(onDismissRequest = onDismissRequest, content = body)
-    }
+    ChatStatsPopoverPopup(
+        onDismissRequest = onDismissRequest,
+        show = show,
+        content = body,
+    )
 }
 
 @Composable
 internal fun ChatStatsPopoverPopup(
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
+    show: Boolean = true,
 ) {
     val density = LocalDensity.current
     val positionProvider = remember(density) { StatsPopoverPositionProvider(density) }
+    // 关闭时保留组合把退出动画播完，否则点外部/返回会瞬间消失。
+    var rendered by remember { mutableStateOf(show) }
+    val progress = remember { Animatable(0f) }
+    val openMs = etaMotionMs(EtaMotion.fast)
+    val closeMs = etaMotionMs(EtaMotion.pressMs)
+    LaunchedEffect(show, openMs, closeMs) {
+        if (show) {
+            rendered = true
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = openMs, easing = EtaMotion.easeOut),
+            )
+        } else if (rendered) {
+            progress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = closeMs, easing = EtaMotion.easeIn),
+            )
+            rendered = false
+        }
+    }
+    if (!rendered) return
 
     Popup(
         popupPositionProvider = positionProvider,
@@ -400,12 +433,23 @@ internal fun ChatStatsPopoverPopup(
     ) {
         val cardModifier = Modifier
             .widthIn(min = EtaSpacing.xxs * 128, max = EtaSpacing.xxs * 164)
+            .graphicsLayer {
+                val p = progress.value.coerceIn(0f, 1f)
+                // 气泡从右下方（圆环/输入栏）弹出：缩放原点贴近触发点。
+                val scale = 0.96f + 0.04f * p
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(1f, 1f)
+                alpha = p
+            }
+            // 阴影与裁切必须同形，否则圆角处会露出暗边。
             .dropShadow(
-                shape = RoundedCornerShape(EtaSpacing.xxs * 9),
-                shadow = Shadow(radius = EtaSpacing.xxs * 8, color = Eta.colors.background, alpha = 0.12f),
+                shape = EtaShapes.large,
+                shadow = Shadow(radius = EtaSpacing.xxs * 8, color = Color.Black, alpha = 0.16f),
             )
-            .clip(EtaShapes.large).background(color = Eta.colors.muted)
-            .border(width = EtaDimens.border / 2f, color = Eta.colors.border.copy(alpha = 0.5f), EtaShapes.large)
+            .clip(EtaShapes.large)
+            .background(Eta.colors.popover)
+            .border(width = EtaDimens.border, color = Eta.colors.border, EtaShapes.large)
 
         Column(
             modifier = cardModifier.padding(horizontal = EtaSpacing.xxs * 8, vertical = EtaSpacing.xxs * 7),

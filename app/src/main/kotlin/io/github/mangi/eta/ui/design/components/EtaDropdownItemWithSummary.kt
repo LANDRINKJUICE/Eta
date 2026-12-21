@@ -98,73 +98,71 @@ fun EtaDropdownItemWithSummary(
             size = EtaDimens.iconSmall,
         )
     }
-    if (expanded) {
-        EtaDialog(onDismissRequest = { expanded = false }) {
-            EtaText(
-                text = title,
-                style = Eta.typography.subtitle2,
-                modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-            )
-            LazyColumn(
-                modifier = Modifier.heightIn(max = EtaDimens.selectMaxHeight),
-            ) {
-                itemsIndexed(options) { index, option ->
-                    val interaction = remember { MutableInteractionSource() }
-                    val pressed by interaction.collectIsPressedAsState()
-                    val focused by interaction.collectIsFocusedAsState()
-                    val selected = index == selectedIndex
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = EtaDimens.itemMinHeightTwoLine)
-                            .selectable(
-                                selected = selected,
-                                interactionSource = interaction,
-                                indication = null,
-                                enabled = option.enabled,
-                                role = Role.RadioButton,
-                                onClick = {
-                                    expanded = false
-                                    onSelectedIndexChange(index)
-                                },
-                            )
-                            .background(
-                                if (pressed && option.enabled) {
-                                    Eta.colors.foreground.copy(alpha = EtaAlpha.pressed)
-                                } else {
-                                    Eta.colors.popover
-                                },
-                            )
-                            .etaFocusRing(focused)
-                            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
+    EtaDialog(onDismissRequest = { expanded = false }, show = expanded) {
+        EtaText(
+            text = title,
+            style = Eta.typography.subtitle2,
+            modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+        )
+        LazyColumn(
+            modifier = Modifier.heightIn(max = EtaDimens.selectMaxHeight),
+        ) {
+            itemsIndexed(options) { index, option ->
+                val interaction = remember { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
+                val focused by interaction.collectIsFocusedAsState()
+                val selected = index == selectedIndex
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = EtaDimens.itemMinHeightTwoLine)
+                        .selectable(
+                            selected = selected,
+                            interactionSource = interaction,
+                            indication = null,
+                            enabled = option.enabled,
+                            role = Role.RadioButton,
+                            onClick = {
+                                expanded = false
+                                onSelectedIndexChange(index)
+                            },
+                        )
+                        .background(
+                            if (pressed && option.enabled) {
+                                Eta.colors.foreground.copy(alpha = EtaAlpha.pressed)
+                            } else {
+                                Eta.colors.popover
+                            },
+                        )
+                        .etaFocusRing(focused)
+                        .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        EtaText(
+                            text = option.title,
+                            style = Eta.typography.body1Strong,
+                            color = if (option.enabled) {
+                                Eta.colors.foreground
+                            } else {
+                                Eta.colors.disabled
+                            },
+                        )
+                        if (option.summary != null) {
                             EtaText(
-                                text = option.title,
-                                style = Eta.typography.body1Strong,
-                                color = if (option.enabled) {
-                                    Eta.colors.foreground
-                                } else {
-                                    Eta.colors.disabled
-                                },
-                            )
-                            if (option.summary != null) {
-                                EtaText(
-                                    text = option.summary,
-                                    style = Eta.typography.caption1,
-                                    color = Eta.colors.mutedForeground,
-                                    modifier = Modifier.padding(top = EtaSpacing.xxs),
-                                )
-                            }
-                        }
-                        if (selected) {
-                            EtaIcon(
-                                icon = Icons.Rounded.Check,
-                                tint = Eta.colors.brandForeground,
-                                size = EtaDimens.iconSmallButton,
+                                text = option.summary,
+                                style = Eta.typography.caption1,
+                                color = Eta.colors.mutedForeground,
+                                modifier = Modifier.padding(top = EtaSpacing.xxs),
                             )
                         }
+                    }
+                    if (selected) {
+                        EtaIcon(
+                            icon = Icons.Rounded.Check,
+                            tint = Eta.colors.brandForeground,
+                            size = EtaDimens.iconSmallButton,
+                        )
                     }
                 }
             }

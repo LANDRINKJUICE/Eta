@@ -3,37 +3,46 @@ package io.github.mangi.eta.ui.design.components
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import io.github.mangi.eta.ui.design.Eta
-import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
+import kotlin.math.roundToInt
 
-/** 读取系统动画缩放；关闭动画时直接落到终态，但仍保留颜色/边框反馈。 */
+/** 读取系统动画时长缩放（0 表示关闭动画）；0.5 这类半速也要按比例缩短，不能只看是否等于 0。 */
 @Composable
-internal fun rememberEtaMotionEnabled(): Boolean {
+internal fun rememberEtaMotionScale(): Float {
     val context = LocalContext.current
     return remember(context) {
         Settings.Global.getFloat(
             context.contentResolver,
             Settings.Global.ANIMATOR_DURATION_SCALE,
             1f,
-        ) > 0f
+        ).coerceIn(0f, 10f)
     }
+}
+
+/** 是否允许动画：缩放为 0 时直接落到终态，但仍保留颜色/边框反馈。 */
+@Composable
+internal fun rememberEtaMotionEnabled(): Boolean = rememberEtaMotionScale() > 0f
+
+/** 把基础时长按系统动画缩放换算成实际毫秒数。 */
+@Composable
+internal fun etaMotionMs(baseMs: Int): Int {
+    val scale = rememberEtaMotionScale()
+    return (baseMs * scale).roundToInt()
 }
 
 @Composable
@@ -47,77 +56,50 @@ fun Modifier.etaFocusRing(
 }
 
 /**
- * Fluent Acrylic 的静态层：半透明底 + 中性渐变洗光 + 1px 渐变高光描边。
- * 只给卡片/浮层用，不给整页铺；真正的模糊层由 [EtaGlassSurface] 提供。
+ * 浮层表面（菜单/抽屉/提示）：实底 popover + 1px 发丝描边。
+ * 早先的“半透明 + 渐变洗光”在深色下会发灰发脏，已弃用；真正的模糊交给 [etaHazeBlur]。
  */
 @Composable
-fun Modifier.etaGlassSurface(
-    shape: Shape,
-    modifier: Modifier = Modifier,
-): Modifier = modifier
-    .clip(shape)
-    .background(Eta.colors.glass)
-    .background(
-        Brush.verticalGradient(
-            listOf(
-                Eta.colors.glassHighlight,
-                Color.Transparent,
-                Eta.colors.glass.copy(alpha = EtaAlpha.glassWash),
-            ),
-        ),
-    )
-    .border(
-        EtaDimens.border,
-        Brush.verticalGradient(
-            listOf(Eta.colors.glassHighlight, Eta.colors.glassBorder),
-        ),
-        shape,
-    )
-
-/**
- * 玻璃表面容器：模糊的中性洗光层在下，静态玻璃面在上，内容不参与模糊。
- * minSdk 34，Compose 的 [Modifier.blur] 在该版本可用；模糊只作用于这层渐变，不读屏外内容。
- */
-@Composable
-fun EtaGlassSurface(
-    shape: Shape,
-    modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    Box(modifier = modifier.clip(shape)) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .blur(EtaDimens.glassBlur)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Eta.colors.glassHighlight,
-                            Color.Transparent,
-                            Eta.colors.glass.copy(alpha = EtaAlpha.glassWash),
-                        ),
-                    ),
-                ),
-        )
-        Box(modifier = Modifier.matchParentSize().etaGlassSurface(shape))
-        content()
-    }
+fun Modifier.etaPopoverSurface(shape: Shape): Modifier {
+    val colors = Eta.colors
+    return this
+        .clip(shape)
+        .background(colors.popover)
+        .border(EtaDimens.border, colors.border, shape)
 }
 
-/** 玻璃表面的列布局版本，保持调用方的 ColumnScope 内容契约不变。 */
+/** 行内容器（思考块、工具 chip、建议 chip）：muted 底 + 弱描边，不抬升到浮层层级。 */
 @Composable
-fun EtaGlassColumn(
-    shape: Shape,
-    modifier: Modifier = Modifier,
-    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
-    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    EtaGlassSurface(shape, modifier) {
-        Column(
-            verticalArrangement = verticalArrangement,
-            horizontalAlignment = horizontalAlignment,
-            content = content,
-        )
+fun Modifier.etaSubtleSurface(shape: Shape): Modifier {
+    val colors = Eta.colors
+    return this
+        .clip(shape)
+        .background(colors.muted)
+        .border(EtaDimens.border, colors.borderSubtle, shape)
+}
+
+/**
+ * 真实背景模糊（Haze）：给同一窗口内的浮层（顶栏、输入栏、悬浮面板）用。
+ * 调用方必须把被模糊的内容标记为 `Modifier.hazeSource(state)`；内容层与浮层要在同一个 Box 里，
+ * 且内容先绘制、浮层后绘制。
+ */
+@Composable
+fun Modifier.etaHazeBlur(
+    state: HazeState,
+    shape: Shape = RectangleShape,
+    blurRadius: Dp = EtaDimens.glassBlur,
+): Modifier {
+    val colors = Eta.colors
+    // 只做低不透明度的 tint（10-22%），否则会把模糊层盖死成“灰块”。
+    val tint = if (colors.isDark) Color(0x38171717) else Color(0x33FFFFFF)
+    val style = remember(tint, blurRadius) {
+        HazeBlurStyle {
+            blurRadius(blurRadius)
+            noiseFactor(0f)
+            colorEffects(listOf(HazeColorEffect.tint(tint)))
+        }
     }
+    return this
+        .clip(shape)
+        .hazeBlur(input = HazeInput.Sources(state), style = style)
 }

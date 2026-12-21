@@ -58,7 +58,7 @@ fun EtaInputField(
             .fillMaxWidth()
             .heightIn(min = minHeight)
             .clip(EtaShapes.medium)
-            .background(if (enabled) colors.muted else colors.disabledBackground)
+            .background(if (enabled) colors.background else colors.disabledBackground)
             .border(
                 EtaDimens.border,
                 when {
@@ -68,7 +68,6 @@ fun EtaInputField(
                 },
                 EtaShapes.medium,
             )
-            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs),
         contentAlignment = Alignment.CenterStart,
     ) {

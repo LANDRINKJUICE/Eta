@@ -148,8 +148,7 @@ internal fun AgentAttachmentPickerButton(
         )
     }
 
-    if (showPathDialog) {
-        EtaDialog(onDismissRequest = { showPathDialog = false }) {
+        EtaDialog(onDismissRequest = { showPathDialog = false }, show = showPathDialog) {
             EtaText(
                 text = stringResource(R.string.ui_input_file_path_36d474),
                 style = Eta.typography.subtitle1,
@@ -181,7 +180,6 @@ internal fun AgentAttachmentPickerButton(
                 )
             }
         }
-    }
 }
 
 @Composable

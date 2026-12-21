@@ -25,7 +25,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.ui.design.Eta
-import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
@@ -34,12 +33,14 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 enum class EtaButtonVariant {
     Primary,
     Secondary,
+    Outline,
+    Ghost,
     Destructive,
 }
 
 /**
- * Fluent Button 形态：32dp 视觉高 / 6dp 圆角 / 1px 描边 / 按下 0.95 弹簧缩放。
- * Primary 用中性主色 + 深一档描边；Secondary 用卡片面 + 边框；Destructive 用低饱和语义色。
+ * shadcn Button 解剖：36dp 视觉高、8dp 圆角、14/500 文字、48dp 触控热区。
+ * Primary 黑底白字；Secondary 灰底；Outline 白底描边；Ghost 透明；Destructive 红底白字。
  */
 @Composable
 fun EtaButton(
@@ -59,37 +60,34 @@ fun EtaButton(
     val motionEnabled = rememberEtaMotionEnabled()
     val interactive = enabled && !loading
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed && interactive && motionEnabled) 0.95f else 1f,
+        targetValue = if (pressed && interactive && motionEnabled) 0.97f else 1f,
         animationSpec = EtaMotion.snappy(),
         label = "eta_button_press",
     )
     val background = when {
         loading || !enabled -> colors.disabledBackground
         variant == EtaButtonVariant.Primary -> if (pressed) colors.primaryPressed else colors.primary
-        variant == EtaButtonVariant.Secondary -> if (pressed) colors.muted else colors.card
-        else -> if (pressed) {
-            colors.destructiveBorder.copy(alpha = EtaAlpha.pressedStrong)
-        } else {
-            colors.destructiveSubtle
-        }
+        variant == EtaButtonVariant.Secondary -> if (pressed) colors.secondaryPressed else colors.secondary
+        variant == EtaButtonVariant.Outline -> if (pressed) colors.accent else colors.card
+        variant == EtaButtonVariant.Ghost -> if (pressed) colors.accent else colors.card.copy(alpha = 0f)
+        else -> if (pressed) colors.destructive.copy(alpha = 0.88f) else colors.destructive
     }
     val borderColor = when {
-        !enabled -> colors.borderSubtle
-        loading -> colors.border
-        variant == EtaButtonVariant.Primary -> colors.primaryPressed.copy(alpha = EtaAlpha.divider)
-        variant == EtaButtonVariant.Secondary -> colors.border
-        else -> colors.destructiveBorder
+        !enabled || loading -> colors.disabledBorder
+        variant == EtaButtonVariant.Outline -> colors.outlineBorder
+        else -> colors.card.copy(alpha = 0f)
     }
     val contentColor = when {
         !enabled -> colors.disabled
         loading -> colors.mutedForeground
         variant == EtaButtonVariant.Primary -> colors.primaryForeground
         variant == EtaButtonVariant.Secondary -> colors.secondaryForeground
-        else -> colors.destructive
+        variant == EtaButtonVariant.Outline -> colors.foreground
+        variant == EtaButtonVariant.Ghost -> colors.foreground
+        else -> colors.destructiveForeground
     }
     Box(
         modifier = modifier
-            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .heightIn(min = EtaDimens.touchTarget)
             .widthIn(min = EtaDimens.touchTarget)
             .clickable(
@@ -103,12 +101,14 @@ fun EtaButton(
     ) {
         Row(
             modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier)
-                .heightIn(min = EtaDimens.controlHeight)
+                .heightIn(min = EtaDimens.controlHeight + EtaSpacing.xs)
+                // 缩放放在内层视觉上，热区保持 48dp 不跟着缩（缩热区会让边缘点击落空）。
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                 .clip(EtaShapes.medium)
                 .background(background)
                 .border(EtaDimens.border, borderColor, EtaShapes.medium)
                 .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
-                .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs),
+                .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
@@ -118,7 +118,7 @@ fun EtaButton(
                     color = contentColor,
                 )
                 if (loadingText != null) {
-                    Spacer(modifier = Modifier.width(EtaSpacing.xs))
+                    Spacer(modifier = Modifier.width(EtaSpacing.s))
                     EtaText(
                         text = loadingText,
                         style = Eta.typography.button,

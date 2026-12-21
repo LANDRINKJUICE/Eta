@@ -66,7 +66,6 @@ import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBottomSheet
 import io.github.mangi.eta.ui.design.components.EtaDialog
-import io.github.mangi.eta.ui.design.components.EtaDivider
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaText
@@ -251,8 +250,7 @@ internal fun AgentTopBarChatHeader(
         val selectedId = select.pending?.modelId ?: state.selectedModel?.id
         val showGroupLabels = state.providerGroups.size > 1
 
-        if (showPopup) {
-            EtaDialog(onDismissRequest = { showPopup = false }) {
+            EtaDialog(onDismissRequest = { showPopup = false }, show = showPopup) {
                 EtaText(
                     text = stringResource(R.string.model_picker_title),
                     style = Eta.typography.subtitle2,
@@ -276,7 +274,6 @@ internal fun AgentTopBarChatHeader(
                     }
                 }
             }
-        }
 
         EtaBottomSheet(
             show = showSheet,

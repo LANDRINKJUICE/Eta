@@ -185,6 +185,9 @@ dependencies {
     implementation(libs.miuix.material)
     implementation(libs.miuix.nav)
     implementation(libs.miuix.preference)
+    // Haze：真实背景模糊（Fluent Acrylic / 玻璃浮层），只用于浮层与顶栏。
+    implementation(libs.haze)
+    implementation(libs.haze.blur)
     implementation(libs.material.icons.extended)
     implementation(libs.androidx.navigationevent)
     implementation(libs.androidx.lifecycle.runtime.compose)

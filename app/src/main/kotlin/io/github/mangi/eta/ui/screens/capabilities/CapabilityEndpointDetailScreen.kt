@@ -141,18 +141,17 @@ internal fun CapabilityEndpointDetailScreen(
                 onConfirm = { form.confirmDelete(onDeleted = onBack) },
                 onDismiss = { form.cancelDelete() },
             )
-            if (methodPickerVisible) {
-                EtaSelectDialog(
-                    title = stringResource(R.string.web_tools_http_method),
-                    items = WebHttpMethod.entries.map { it.name },
-                    selectedIndex = WebHttpMethod.entries.indexOf(draft.method).coerceAtLeast(0),
-                    onSelect = { index ->
-                        methodPickerVisible = false
-                        form.editEndpoint { it.copy(method = WebHttpMethod.entries[index]) }
-                    },
-                    onDismiss = { methodPickerVisible = false },
-                )
-            }
+            EtaSelectDialog(
+                title = stringResource(R.string.web_tools_http_method),
+                items = WebHttpMethod.entries.map { it.name },
+                selectedIndex = WebHttpMethod.entries.indexOf(draft.method).coerceAtLeast(0),
+                show = methodPickerVisible,
+                onSelect = { index ->
+                    methodPickerVisible = false
+                    form.editEndpoint { it.copy(method = WebHttpMethod.entries[index]) }
+                },
+                onDismiss = { methodPickerVisible = false },
+            )
             // 删除只成功了一半：接口已经不在盘上，密钥还留着。这是结论不是选择，
             // 所以只有一个按钮，按掉就回列表——这一页要编辑的那份已经不存在了。
             EtaNoticeDialog(

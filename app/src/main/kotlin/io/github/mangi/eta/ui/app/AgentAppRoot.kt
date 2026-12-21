@@ -1443,8 +1443,12 @@ fun AgentAppRoot(
     val renameInputState = remember(retainedRename?.id) {
         TextFieldState(retainedRename?.title.orEmpty())
     }
-    if (conversationRenameTarget != null) {
-        EtaDialog(onDismissRequest = { conversationRenameTarget = null }) {
+    if (retainedRename != null) {
+        EtaDialog(
+            onDismissRequest = { conversationRenameTarget = null },
+            show = conversationRenameTarget != null,
+            onDismissFinished = { if (conversationRenameTarget == null) retainedRename = null },
+        ) {
             EtaText(
                 text = stringResource(R.string.conversation_rename_title),
                 style = Eta.typography.subtitle1,
@@ -1475,7 +1479,7 @@ fun AgentAppRoot(
                             agentState.renameConversation(conversation.id, renameInputState.text.toString())
                         }
                         conversationRenameTarget = null
-                        retainedRename = null
+                        // 保留 retainedRename 到对话框退出动画结束，由 EtaDialog 内部卸载后再清。
                     },
                     enabled = renameInputState.text.isNotBlank() && retainedRename != null,
                     modifier = Modifier.weight(1f),

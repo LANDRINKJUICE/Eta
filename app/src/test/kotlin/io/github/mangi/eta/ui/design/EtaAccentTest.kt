@@ -6,9 +6,9 @@ import org.junit.Test
 
 class EtaAccentTest {
     @Test
-    fun `默认蓝的浅色与深色强调色对比度达标`() {
-        assertPalette(EtaAccentPalette.default(false), Color.White, Color(0xFFF5F5F5))
-        assertPalette(EtaAccentPalette.default(true), Color(0xFF292929), Color(0xFF1F1F1F))
+    fun `默认中性的浅色与深色强调色对比度达标`() {
+        assertPalette(EtaAccentPalette.default(false), Color.White, Color(0xFFFFFFFF))
+        assertPalette(EtaAccentPalette.default(true), Color(0xFF171717), Color(0xFF0A0A0A))
     }
 
     @Test
@@ -24,13 +24,13 @@ class EtaAccentTest {
             Color(0xFF00BCD4),
         )
         seeds.forEach { seed ->
-            assertPalette(EtaAccentPalette.fromSeed(seed, false), Color.White, Color(0xFFF5F5F5))
-            assertPalette(EtaAccentPalette.fromSeed(seed, true), Color(0xFF292929), Color(0xFF1F1F1F))
+            assertPalette(EtaAccentPalette.fromSeed(seed, false), Color.White, Color(0xFFFFFFFF))
+            assertPalette(EtaAccentPalette.fromSeed(seed, true), Color(0xFF171717), Color(0xFF0A0A0A))
         }
     }
 
     private fun assertPalette(palette: EtaAccentPalette, card: Color, canvas: Color) {
-        assertTrue("primary 上的白字对比度不足", contrast(palette.primary, Color.White) >= 4.5f)
+        assertTrue("primary 上的前景对比度不足", contrast(palette.primary, palette.primaryForeground) >= 4.5f)
         assertTrue("brandForeground 在卡片上对比度不足", contrast(palette.brandForeground, card) >= 4.5f)
         assertTrue("brandForeground 在画布上对比度不足", contrast(palette.brandForeground, canvas) >= 4.5f)
         assertTrue(

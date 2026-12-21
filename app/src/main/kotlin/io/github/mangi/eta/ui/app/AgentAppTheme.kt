@@ -25,7 +25,7 @@ import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaTheme
 
 /** 中性低饱和主色：默认蓝灰来自单一 HSV 种子，避免把色值散落到组件里。 */
-private val DefaultAccentSeed = Color.hsv(210f, 0.28f, 0.37f)
+private val DefaultAccentSeed = Color(0xFF171717)
 
 @Composable
 fun AgentAppTheme(
@@ -103,14 +103,15 @@ private fun readSystemAccentSeed(context: Context): Color {
     }
 }
 
-/** 用户仍可在设置里选不同强调色，但全部压到低饱和区间，交给 EtaTheme 再做一次去饱和与对比度校正。 */
+/** 可选强调色用成熟色板（Tailwind 600 档），默认仍是纯中性黑；对比度由 EtaAccentPalette 兜底。 */
 private fun AppearanceAccentColor.seedColor(): Color = when (this) {
-    AppearanceAccentColor.SYSTEM, AppearanceAccentColor.BLUE -> Color.hsv(210f, 0.28f, 0.37f)
-    AppearanceAccentColor.PURPLE -> Color.hsv(275f, 0.25f, 0.40f)
-    AppearanceAccentColor.PINK -> Color.hsv(330f, 0.25f, 0.44f)
-    AppearanceAccentColor.RED -> Color.hsv(5f, 0.26f, 0.43f)
-    AppearanceAccentColor.ORANGE -> Color.hsv(25f, 0.28f, 0.48f)
-    AppearanceAccentColor.YELLOW -> Color.hsv(45f, 0.26f, 0.49f)
-    AppearanceAccentColor.GREEN -> Color.hsv(145f, 0.22f, 0.40f)
-    AppearanceAccentColor.TEAL -> Color.hsv(180f, 0.22f, 0.40f)
+    AppearanceAccentColor.SYSTEM -> Color(0xFF171717)
+    AppearanceAccentColor.BLUE -> Color(0xFF2563EB)
+    AppearanceAccentColor.PURPLE -> Color(0xFF7C3AED)
+    AppearanceAccentColor.PINK -> Color(0xFFDB2777)
+    AppearanceAccentColor.RED -> Color(0xFFDC2626)
+    AppearanceAccentColor.ORANGE -> Color(0xFFEA580C)
+    AppearanceAccentColor.YELLOW -> Color(0xFFCA8A04)
+    AppearanceAccentColor.GREEN -> Color(0xFF16A34A)
+    AppearanceAccentColor.TEAL -> Color(0xFF0D9488)
 }

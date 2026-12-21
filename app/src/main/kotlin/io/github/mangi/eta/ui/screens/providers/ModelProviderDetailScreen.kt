@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -417,21 +418,27 @@ private fun ProviderConfigTab(
                         .padding(EtaSpacing.l),
                     verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                 ) {
-                    EtaButton(
-                        text = testText,
-                        onClick = onTestConnection,
-                        enabled = !isWorking && !loginState.isBusy,
-                        variant = EtaButtonVariant.Secondary,
+                    // 两个主操作并排：测试=描边次要，保存=黑底主按钮，同一行等宽。
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        fillWidth = true,
-                    )
-                    EtaButton(
-                        text = saveText,
-                        enabled = !isWorking && !loginState.isBusy && !creationCommitted,
-                        modifier = Modifier.fillMaxWidth(),
-                        fillWidth = true,
-                        onClick = onSaveOrCreate,
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                    ) {
+                        EtaButton(
+                            text = testText,
+                            onClick = onTestConnection,
+                            enabled = !isWorking && !loginState.isBusy,
+                            variant = EtaButtonVariant.Outline,
+                            modifier = Modifier.weight(1f),
+                            fillWidth = true,
+                        )
+                        EtaButton(
+                            text = saveText,
+                            enabled = !isWorking && !loginState.isBusy && !creationCommitted,
+                            modifier = Modifier.weight(1f),
+                            fillWidth = true,
+                            onClick = onSaveOrCreate,
+                        )
+                    }
                     if (!isNew) {
                         EtaTextButton(
                             text = removeText,

@@ -95,6 +95,9 @@ internal fun SiteDetailScreen(
     var showRestore by remember { mutableStateOf(false) }
     // 试跑参数：有必填参数的操作需要用户填，否则只能跑无参操作。
     var testTarget by remember { mutableStateOf<SiteOperation?>(null) }
+    // 关闭后保留最后一次目标，让对话框的退出动画有内容可画。
+    var retainedTestTarget by remember { mutableStateOf<SiteOperation?>(null) }
+    testTarget?.let { retainedTestTarget = it }
     val testArgsState = remember { TextFieldState() }
     var testArgsError by remember { mutableStateOf<String?>(null) }
     // 密钥编辑：缺哪个就列哪个，填了就能用；模型和用户都不用记字段名。
@@ -178,8 +181,7 @@ internal fun SiteDetailScreen(
             }
         },
         overlay = {
-            if (showSecrets) {
-                EtaDialog(onDismissRequest = { showSecrets = false }) {
+                EtaDialog(onDismissRequest = { showSecrets = false }, show = showSecrets) {
                     EtaText(
                         text = stringResource(R.string.sites_secrets_title),
                         style = Eta.typography.subtitle1,
@@ -229,7 +231,6 @@ internal fun SiteDetailScreen(
                         },
                     )
                 }
-            }
             EtaConfirmDialog(
                 show = showDelete,
                 title = stringResource(R.string.sites_delete),
@@ -259,8 +260,7 @@ internal fun SiteDetailScreen(
                 },
                 onDismiss = { showDelete = false },
             )
-            if (showEditor) {
-                EtaDialog(onDismissRequest = { if (!savingEditor) showEditor = false }) {
+                EtaDialog(onDismissRequest = { if (!savingEditor) showEditor = false }, show = showEditor) {
                     EtaText(
                         text = stringResource(R.string.sites_edit_definition),
                         style = Eta.typography.subtitle1,
@@ -314,7 +314,6 @@ internal fun SiteDetailScreen(
                         },
                     )
                 }
-            }
             EtaConfirmDialog(
                 show = showRestore,
                 title = stringResource(R.string.sites_restore),
@@ -341,9 +340,14 @@ internal fun SiteDetailScreen(
                 },
                 onDismiss = { showRestore = false },
             )
-            val target = testTarget
+            // 关闭时保留最后一次非空值，让 EtaDialog 的退出动画播完；否则卸载是同一帧的，动画没机会跑。
+            val target = testTarget ?: retainedTestTarget
             if (target != null) {
-                EtaDialog(onDismissRequest = { testTarget = null }) {
+                EtaDialog(
+                    onDismissRequest = { testTarget = null },
+                    show = testTarget != null,
+                    onDismissFinished = { if (testTarget == null) retainedTestTarget = null },
+                ) {
                     EtaText(
                         text = target.title,
                         style = Eta.typography.subtitle1,

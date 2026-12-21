@@ -37,7 +37,7 @@ fun EtaEmptyState(
                 .size(EtaDimens.emptyIconSize)
                 .clip(EtaShapes.full)
                 .background(Eta.colors.muted)
-                .border(EtaDimens.border, Eta.colors.glassBorder, EtaShapes.full),
+                .border(EtaDimens.border, Eta.colors.border, EtaShapes.full),
             contentAlignment = Alignment.Center,
         ) {
             EtaIcon(

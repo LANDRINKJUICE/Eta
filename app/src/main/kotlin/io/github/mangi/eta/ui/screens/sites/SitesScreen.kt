@@ -134,8 +134,7 @@ internal fun SitesScreen(
             )
         },
         overlay = {
-            if (showImport) {
-                EtaDialog(onDismissRequest = { showImport = false }) {
+                EtaDialog(onDismissRequest = { showImport = false }, show = showImport) {
                     EtaText(
                         text = stringResource(R.string.sites_import),
                         style = Eta.typography.subtitle1,
@@ -185,7 +184,6 @@ internal fun SitesScreen(
                         )
                     }
                 }
-            }
         },
     ) {
         val builtin = rows.filter { it.site.builtin }
