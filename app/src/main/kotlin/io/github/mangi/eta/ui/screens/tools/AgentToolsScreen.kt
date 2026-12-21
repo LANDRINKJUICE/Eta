@@ -162,11 +162,8 @@ fun AgentToolsScreen(
             LazyColumn(
                 state = pageListState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = EtaSpacing.s,
-                    end = EtaSpacing.s,
-                    bottom = EtaSpacing.xxl,
-                ),
+                // 卡片自己带 16dp 页网格外边距；列表再加 8dp 会变成 24dp，与 SectionHeader 不齐。
+                contentPadding = PaddingValues(bottom = EtaSpacing.xxl),
             ) {
                 item(key = "category-filter") {
                     ToolCategoryFilterStrip(
@@ -262,7 +259,8 @@ private fun ToolCategoryFilterStrip(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
+            // 列表横向内边距已去掉，这里补回 16dp 页网格。
+            .padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.xs),
         horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
     ) {
         chips.forEach { (key, label) ->
