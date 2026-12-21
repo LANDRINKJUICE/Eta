@@ -2944,3 +2944,30 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
   手势期间只重绘不重组；删除已无调用者的 Float 版 `rememberEtaPredictiveDismiss`。
 - 卡片内边距：新增 `EtaDimens.cardContentPadding = 16dp`，数据备份/模型管理/提供商详情三处统一。
 - 异步按钮 loading：数据备份导出、提供商详情测试/保存接 `loading`/`loadingText`（此前 loading 实现无调用点）。
+
+### 第十轮第三轮（2026-12-21，CI 50757214102 success，`3db662ce`）
+
+两份只读审查（`review-shell` 壳层/导航/输入区、`review-pages` 页面）后的修复：
+
+- 页面网格：`EtaSectionHeader` 文本起点去掉 +2dp，与 `EtaPageHeader`/卡片同 16dp；新增
+  `EtaDimens.pageHorizontalPadding = 16dp`，15 个页面里 34 处 `EtaCard` 外边距从 12/8dp 统一到 16dp。
+- 顶栏：`HomeTopBarHeight` 60→52dp（与二级页一致）、加 `EtaTopBarDefaults.HorizontalPadding`；
+  `AdaptiveTopAppBar` 底色改 `animateColorAsState`（150ms）不再随滚动硬跳；`TopBarBackdrop` 渐隐刷改用
+  `EtaTopBarDefaults.bandBrush`（消除开/关 progressiveBlur 时的深浅跳变）。
+- Haze：模糊层与输入胶囊共用 `PaddingValues` 与 `EtaShapes.xlarge`，不再在屏幕两侧露出直角灰带。
+- 壳层/输入区（impl-shell2）：`EtaIconButton` 按压 0.94→0.97 + 过渡色；`EtaPopupItem` 与 `EtaActionMenu`
+  行统一 48dp/body1/过渡色/disabled 用 `colors.disabled`；`AgentModelPicker` 三种形态抽 `EtaTopBarModelTrigger`
+  （48dp 热区/32dp 视觉/14dp 圆角/按压 0.97+过渡）；输入栏发送/工具 chip 统一 0.97 + 过渡色；队列条分隔线用
+  `colors.divider`、预览行补按压；侧栏底色/边线/遮罩改 `card`/`divider`/`scrim`、顶栏 56→52dp、品牌名
+  `title3`→`subtitle2`、弹簧 stiffness 146→420（与 `EtaMotion.layout` 一致）；侧栏/输入栏/队列条/聊天体剩余裸
+  tween 与手写 spring 全部走 `etaMotionMs`/`EtaMotion.*`；工作台/会话行选中背景改 `primarySubtle` 不再按亮度调 alpha；
+  删除 3 处死代码；更多菜单一级→二级切换加 150ms AnimatedContent。
+- 页面（impl-pages2）：图片生成设置、能力端点/DeepSeek、定时任务详情的「测试/保存/运行/停止」从整行文字按钮或
+  竖排大按钮改并排等宽 `EtaButton`（Outline/Primary/Destructive）+ `loading`/`loadingText`；定时任务详情与记忆页
+  空态改 `EtaEmptyState`；`ProviderModelsTab.ModelEditDialog` 最后一个手写对话框迁到统一槽位；角色编辑器删重复的
+  顶栏保存入口；预设页三枚文字按钮改 Outline 按钮；站点损坏列表 `ErrorCard` 改 `EtaInfoBar`；站点详情删除动作拆成
+  信息行 + 行尾 destructive 文字按钮；工作区/共享文件夹结果提示改 `EtaInfoBar`；MCP 两处令牌框加显示/隐藏切换；
+  语音设置保存接 loading；调度错误改 `EtaInfoBar(Danger)` + 输入框 `isError`。
+- 导航：`swipeDismiss` 是旧的全屏滑动手势开关、不是返回键开关——**没有**把它接进 `enabled`（否则详情页按返回会
+  直接退桌面）；方向改为从 `poppedRoute`/栈大小推导，`lastSize` 在 `LaunchedEffect` 里立刻更新；
+  退场 reset 加 `dismissed` 快照防快速连按竞态。
