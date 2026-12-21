@@ -440,8 +440,8 @@ private fun UserMessageBubble(
     val visiblePrompt = remember(message.content) {
         AgentFileReferencePromptCodec.parse(message.content)
     }
-    val isDark = Eta.colors.background.luminance() < 0.5f
-    val overlayBubbleColor = if (isDark) Eta.colors.muted else Eta.colors.card
+    // 浮层气泡在浅色下 card 与 background 同为白、又没描边，气泡会直接消失；统一用 muted。
+    val overlayBubbleColor = Eta.colors.muted
     val imagePreviewer = LocalChatImagePreviewer.current
     val hasTextBubble = visiblePrompt.references.isNotEmpty() || visiblePrompt.request.isNotBlank()
     val canCopy = message.content.isNotBlank()
@@ -566,8 +566,8 @@ private fun UserMessageBubble(
                                 },
                             )
                             .padding(
-                                horizontal = if (assistantOverlay) EtaSpacing.xxs * 7 else EtaSpacing.xxs * 8,
-                                vertical = if (assistantOverlay) EtaSpacing.xxs * 9 / 2 else EtaSpacing.xxs * 5 + EtaDimens.border / 2f,
+                                horizontal = if (assistantOverlay) EtaSpacing.m else EtaSpacing.l,
+                                vertical = EtaSpacing.s,
                             ),
                     ) {
                         bubbleContent()
@@ -1286,7 +1286,9 @@ internal fun ThinkingRow(
                     Eta.colors.foreground
                 } else {
                     val dark = Eta.colors.card.luminance() < 0.5f
-                    Eta.colors.foreground.copy(alpha = if (dark) 0.56f else 0.52f)
+                    Eta.colors.foreground.copy(
+                        alpha = if (dark) EtaAlpha.textSecondary else EtaAlpha.textTertiary,
+                    )
                 },
                 modifier = Modifier.weight(1f, fill = !compact),
             )

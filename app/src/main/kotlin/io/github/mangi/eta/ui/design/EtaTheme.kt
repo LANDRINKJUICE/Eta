@@ -29,6 +29,9 @@ object EtaAlpha {
     const val pressed = 0.08f
     const val skeletonMin = 0.45f
     const val skeletonMax = 0.80f
+    /** 次级/三级正文文字不透明度（思考行等），深浅主题共用。 */
+    const val textSecondary = 0.56f
+    const val textTertiary = 0.52f
 }
 
 /**
