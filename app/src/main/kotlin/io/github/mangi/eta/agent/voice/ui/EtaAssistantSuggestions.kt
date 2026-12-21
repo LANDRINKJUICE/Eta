@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.voice.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
@@ -71,79 +72,98 @@ internal fun EtaAssistantSuggestions(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(modifier = Modifier.width(10.dp))
+            // 抽成独立 composable：在 forEach lambda 里调 remember 会按迭代位置分配槽位。
             assistantSuggestionResIds.forEachIndexed { index, resId ->
-                val suggestion = stringResource(resId)
-                val progress = remember(resId) { Animatable(0f) }
-                val opacity = remember(resId) { Animatable(0f) }
-                val interactionSource = remember(resId) { MutableInteractionSource() }
-                val press = rememberAssistantPressMotion()
-                LaunchedEffect(visible) {
-                    if (visible) {
-                        progress.snapTo(0f)
-                        opacity.snapTo(0f)
-                        if (index > 0) delay(index * 42L)
-                        coroutineScope {
-                            launch {
-                                progress.animateTo(
-                                    targetValue = 1f,
-                                    animationSpec = tween(250, easing = suggestionEnterEasing),
-                                )
-                            }
-                            launch {
-                                opacity.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
-                            }
-                        }
-                    } else {
-                        coroutineScope {
-                            launch { progress.animateTo(0f, tween(120)) }
-                            launch { opacity.animateTo(0f, tween(110)) }
-                        }
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .height(EtaDimens.touchTarget)
-                        .assistantPressMotion(press, enabled = visible, cancelOnConsumedMove = true)
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            enabled = visible,
-                            role = Role.Button,
-                        ) { onSuggestionClick(suggestion) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .height(36.dp)
-                            .graphicsLayer {
-                                val p = progress.value
-                                alpha = opacity.value
-                                translationY = (1f - p) * 10.dp.toPx()
-                                val entryScale = (0.93f + 0.07f * p) * press.scale.value
-                                scaleX = entryScale
-                                scaleY = entryScale
-                            }
-                            .assistantCapsule(
-                                surfaceColor = colors.chipBackground,
-                                strokeColor = colors.chipStroke,
-                                dark = colors.dark,
-                                elevation = AssistantCapsuleElevation.Chip,
-                                interactive = visible,
-                                interactionSource = interactionSource,
-                            )
-                            .padding(horizontal = 15.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        EtaText(
-                            text = suggestion,
-                            style = Eta.typography.body1,
-                            color = colors.inputPrimary.copy(alpha = 0.88f),
-                            maxLines = 1,
-                        )
-                    }
-                }
+                AssistantSuggestionChip(
+                    resId = resId,
+                    index = index,
+                    visible = visible,
+                    colors = colors,
+                    onSuggestionClick = onSuggestionClick,
+                )
             }
             Spacer(modifier = Modifier.width(10.dp))
+        }
+    }
+}
+
+/** 单条建议 chip；从 forEachIndexed 抽出来，避免在循环 lambda 里调 remember。 */
+@Composable
+private fun AssistantSuggestionChip(
+    @StringRes resId: Int,
+    index: Int,
+    visible: Boolean,
+    colors: EtaVoicePanelColors,
+    onSuggestionClick: (String) -> Unit,
+) {
+    val suggestion = stringResource(resId)
+    val progress = remember(resId) { Animatable(0f) }
+    val opacity = remember(resId) { Animatable(0f) }
+    val interactionSource = remember(resId) { MutableInteractionSource() }
+    val press = rememberAssistantPressMotion()
+    LaunchedEffect(visible) {
+        if (visible) {
+            progress.snapTo(0f)
+            opacity.snapTo(0f)
+            if (index > 0) delay(index * 42L)
+            coroutineScope {
+                launch {
+                    progress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(250, easing = suggestionEnterEasing),
+                    )
+                }
+                launch {
+                    opacity.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
+                }
+            }
+        } else {
+            coroutineScope {
+                launch { progress.animateTo(0f, tween(120)) }
+                launch { opacity.animateTo(0f, tween(110)) }
+            }
+        }
+    }
+    Box(
+        modifier = Modifier
+            .height(EtaDimens.touchTarget)
+            .assistantPressMotion(press, enabled = visible, cancelOnConsumedMove = true)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = visible,
+                role = Role.Button,
+            ) { onSuggestionClick(suggestion) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .height(36.dp)
+                .graphicsLayer {
+                    val p = progress.value
+                    alpha = opacity.value
+                    translationY = (1f - p) * 10.dp.toPx()
+                    val entryScale = (0.93f + 0.07f * p) * press.scale.value
+                    scaleX = entryScale
+                    scaleY = entryScale
+                }
+                .assistantCapsule(
+                    surfaceColor = colors.chipBackground,
+                    strokeColor = colors.chipStroke,
+                    dark = colors.dark,
+                    elevation = AssistantCapsuleElevation.Chip,
+                    interactive = visible,
+                    interactionSource = interactionSource,
+                )
+                .padding(horizontal = 15.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            EtaText(
+                text = suggestion,
+                style = Eta.typography.body1,
+                color = colors.inputPrimary.copy(alpha = 0.88f),
+                maxLines = 1,
+            )
         }
     }
 }

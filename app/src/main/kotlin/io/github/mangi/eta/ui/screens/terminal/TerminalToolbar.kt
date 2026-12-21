@@ -126,44 +126,57 @@ private fun EnvironmentSegments(
             .padding(EtaDimens.border * 3),
         horizontalArrangement = Arrangement.spacedBy(EtaDimens.border),
     ) {
+        // 抽成独立 composable：在 forEach lambda 里调 remember 会按迭代位置分配槽位。
         options.forEach { option ->
-            val isSelected = option == selected
-            val interaction = remember { MutableInteractionSource() }
-            val pressed by interaction.collectIsPressedAsState()
-            val background = rememberEtaPressedColor(
-                pressed = pressed,
-                resting = if (isSelected) Eta.colors.card else Color.Transparent,
-                pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+            EnvironmentSegment(
+                option = option,
+                selected = option == selected,
+                onSelect = onSelect,
             )
-            val scale = rememberEtaPressScale(pressed)
-            Box(
-                modifier = Modifier
-                    .heightIn(min = EtaDimens.touchTarget)
-                    .clip(EtaShapes.medium)
-                    .background(background)
-                    .semantics {
-                        role = Role.Tab
-                        this.selected = isSelected
-                    }
-                    .clickable(
-                        interactionSource = interaction,
-                        indication = null,
-                        onClick = { onSelect(option) },
-                    )
-                    .graphicsLayer { scaleX = scale; scaleY = scale }
-                    .padding(
-                        horizontal = EtaSpacing.m,
-                        vertical = EtaSpacing.sm,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                EtaText(
-                    text = option.displayName,
-                    style = if (isSelected) Eta.typography.body1Strong else Eta.typography.body1,
-                    color = if (isSelected) Eta.colors.foreground else Eta.colors.mutedForeground,
-                )
-            }
         }
+    }
+}
+
+@Composable
+private fun EnvironmentSegment(
+    option: TerminalEnvironment,
+    selected: Boolean,
+    onSelect: (TerminalEnvironment) -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = if (selected) Eta.colors.card else Color.Transparent,
+        pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+    )
+    val scale = rememberEtaPressScale(pressed)
+    Box(
+        modifier = Modifier
+            .heightIn(min = EtaDimens.touchTarget)
+            .clip(EtaShapes.medium)
+            .background(background)
+            .semantics {
+                role = Role.Tab
+                this.selected = selected
+            }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = { onSelect(option) },
+            )
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .padding(
+                horizontal = EtaSpacing.m,
+                vertical = EtaSpacing.sm,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        EtaText(
+            text = option.displayName,
+            style = if (selected) Eta.typography.body1Strong else Eta.typography.body1,
+            color = if (selected) Eta.colors.foreground else Eta.colors.mutedForeground,
+        )
     }
 }
 
