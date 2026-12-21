@@ -56,6 +56,12 @@ fun EtaTextButton(
         destructive -> colors.destructive
         else -> colors.brandForeground
     }
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Color.Transparent,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = enabled,
+    )
     Box(
         modifier = modifier
             .heightIn(min = EtaDimens.touchTarget)
@@ -75,13 +81,7 @@ fun EtaTextButton(
                 .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                 .heightIn(min = EtaDimens.controlHeight)
                 .clip(EtaShapes.medium)
-                .background(
-                    if (pressed && enabled) {
-                        colors.foreground.copy(alpha = EtaAlpha.pressed)
-                    } else {
-                        Color.Transparent
-                    },
-                )
+                .background(background)
                 .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
                 .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,

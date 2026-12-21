@@ -45,6 +45,12 @@ fun EtaActionMenu(
             val pressed by interaction.collectIsPressedAsState()
             val focused by interaction.collectIsFocusedAsState()
             val pressScale = rememberEtaPressScale(pressed, item.enabled)
+            val pressedBg = rememberEtaPressedColor(
+                pressed = pressed,
+                resting = Color.Transparent,
+                pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+                enabled = item.enabled,
+            )
             // 缩放放在 selectable 之后的内层视觉上：热区保持 48dp 不跟着缩。
             Row(
                 modifier = Modifier
@@ -62,13 +68,7 @@ fun EtaActionMenu(
                         scaleX = pressScale
                         scaleY = pressScale
                     }
-                    .background(
-                        if (pressed) {
-                            colors.foreground.copy(alpha = EtaAlpha.pressed)
-                        } else {
-                            Color.Transparent
-                        },
-                    )
+                    .background(pressedBg)
                     .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
                     .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
                 verticalAlignment = Alignment.CenterVertically,

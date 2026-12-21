@@ -330,6 +330,11 @@ private fun EtaModelPickerOptionRow(
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
     val pressScale = rememberEtaPressScale(pressed)
+    val pressedBg = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = if (selected) colors.primarySubtle else Color.Transparent,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -346,13 +351,7 @@ private fun EtaModelPickerOptionRow(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .background(
-                when {
-                    pressed -> colors.foreground.copy(alpha = EtaAlpha.pressed)
-                    selected -> colors.primarySubtle
-                    else -> Color.Transparent
-                },
-            )
+            .background(pressedBg)
             .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
         verticalAlignment = Alignment.CenterVertically,

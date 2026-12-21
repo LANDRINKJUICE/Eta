@@ -327,6 +327,11 @@ fun EtaSelectDialog(
                 val pressed by interaction.collectIsPressedAsState()
                 val focused by interaction.collectIsFocusedAsState()
                 val pressScale = rememberEtaPressScale(pressed)
+                val pressedBg = rememberEtaPressedColor(
+                    pressed = pressed,
+                    resting = Color.Transparent,
+                    pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -343,13 +348,7 @@ fun EtaSelectDialog(
                             scaleX = pressScale
                             scaleY = pressScale
                         }
-                        .background(
-                            if (pressed) {
-                                colors.foreground.copy(alpha = EtaAlpha.pressed)
-                            } else {
-                                Color.Transparent
-                            },
-                        )
+                        .background(pressedBg)
                         .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
                         .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
                     verticalAlignment = Alignment.CenterVertically,

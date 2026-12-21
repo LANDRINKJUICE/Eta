@@ -64,14 +64,29 @@ fun EtaButton(
         animationSpec = EtaMotion.snappy(),
         label = "eta_button_press",
     )
-    val background = when {
+    val restingBackground = when {
         loading || !enabled -> colors.disabledBackground
-        variant == EtaButtonVariant.Primary -> if (pressed) colors.primaryPressed else colors.primary
-        variant == EtaButtonVariant.Secondary -> if (pressed) colors.secondaryPressed else colors.secondary
-        variant == EtaButtonVariant.Outline -> if (pressed) colors.accent else colors.card
-        variant == EtaButtonVariant.Ghost -> if (pressed) colors.accent else colors.card.copy(alpha = 0f)
-        else -> if (pressed) colors.destructive.copy(alpha = 0.88f) else colors.destructive
+        variant == EtaButtonVariant.Primary -> colors.primary
+        variant == EtaButtonVariant.Secondary -> colors.secondary
+        variant == EtaButtonVariant.Outline -> colors.card
+        variant == EtaButtonVariant.Ghost -> colors.card.copy(alpha = 0f)
+        else -> colors.destructive
     }
+    val pressedBackground = when {
+        loading || !enabled -> colors.disabledBackground
+        variant == EtaButtonVariant.Primary -> colors.primaryPressed
+        variant == EtaButtonVariant.Secondary -> colors.secondaryPressed
+        variant == EtaButtonVariant.Outline -> colors.accent
+        variant == EtaButtonVariant.Ghost -> colors.accent
+        else -> colors.destructive.copy(alpha = 0.88f)
+    }
+    // 按压底色走 150ms 过渡，不瞬变。
+    val background = rememberEtaPressedColor(
+        pressed = pressed && interactive,
+        resting = restingBackground,
+        pressedColor = pressedBackground,
+        enabled = interactive,
+    )
     val borderColor = when {
         !enabled || loading -> colors.disabledBorder
         variant == EtaButtonVariant.Outline -> colors.outlineBorder

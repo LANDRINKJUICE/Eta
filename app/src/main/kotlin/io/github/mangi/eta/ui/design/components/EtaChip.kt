@@ -46,6 +46,17 @@ fun EtaChip(
         animationSpec = EtaMotion.snappy(),
         label = "eta_chip_press",
     )
+    val restingBackground = when {
+        !enabled -> colors.disabledBackground
+        selected -> colors.primarySubtle
+        else -> colors.secondary
+    }
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = restingBackground,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = enabled,
+    )
     Box(
         modifier = modifier
             .heightIn(min = EtaDimens.touchTarget)
@@ -65,14 +76,7 @@ fun EtaChip(
                 .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                 .heightIn(min = EtaDimens.controlHeight)
                 .clip(EtaShapes.full)
-                .background(
-                    when {
-                        !enabled -> colors.disabledBackground
-                        selected -> colors.primarySubtle
-                        pressed -> colors.foreground.copy(alpha = EtaAlpha.pressed)
-                        else -> colors.secondary
-                    },
-                )
+                .background(background)
                 .border(
                     EtaDimens.border,
                     when {

@@ -6,7 +6,9 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.animation.core.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -100,6 +102,22 @@ internal fun rememberEtaPressScale(
     )
     return scale
 }
+
+/**
+ * 按压背景色的统一过渡：150ms ease-out，不瞬变；关动画时直接落终态。
+ * 颜色变化本身也是反馈的一部分，直接切换会显得“跳”。
+ */
+@Composable
+internal fun rememberEtaPressedColor(
+    pressed: Boolean,
+    resting: Color,
+    pressedColor: Color,
+    enabled: Boolean = true,
+): Color = animateColorAsState(
+    targetValue = if (pressed && enabled) pressedColor else resting,
+    animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.colorMs), easing = EtaMotion.easeOut),
+    label = "eta_pressed_color",
+).value
 
 /**
  * 焦点环画在控件边界**外侧**（向外扩一圈），不占布局尺寸、也不盖住 1dp 描边与文字。
