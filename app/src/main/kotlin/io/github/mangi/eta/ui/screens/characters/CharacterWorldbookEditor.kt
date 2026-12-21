@@ -31,6 +31,7 @@ import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.state.CharacterLibraryStore
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 
 @Composable
 private fun CharacterWorldbookEntryEditor(
@@ -117,8 +118,8 @@ internal fun CharacterWorldbookSection(
     )
     AnimatedVisibility(
         visible = expanded,
-        enter = expandVertically(tween(EtaMotion.normal)) + fadeIn(tween(EtaMotion.normal)),
-        exit = shrinkVertically(tween(EtaMotion.normal)) + fadeOut(tween(EtaMotion.normal)),
+        enter = expandVertically(tween(etaMotionMs(EtaMotion.normal))) + fadeIn(tween(etaMotionMs(EtaMotion.normal))),
+        exit = shrinkVertically(tween(etaMotionMs(EtaMotion.normal))) + fadeOut(tween(etaMotionMs(EtaMotion.normal))),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             CharacterTextField(stringResource(R.string.character_worldbook_name_label), book.name, { value -> store.updateWorldbook { it.copy(name = value) } }, enabled, singleLine = true)
@@ -181,8 +182,8 @@ internal fun CharacterWorldbookSection(
                         )
                         AnimatedVisibility(
                             visible = expandedEntry == index,
-                            enter = expandVertically(tween(EtaMotion.normal)) + fadeIn(tween(EtaMotion.normal)),
-                            exit = shrinkVertically(tween(EtaMotion.normal)) + fadeOut(tween(EtaMotion.normal)),
+                            enter = expandVertically(tween(etaMotionMs(EtaMotion.normal))) + fadeIn(tween(etaMotionMs(EtaMotion.normal))),
+                            exit = shrinkVertically(tween(etaMotionMs(EtaMotion.normal))) + fadeOut(tween(etaMotionMs(EtaMotion.normal))),
                         ) {
                             CharacterWorldbookEntryEditor(
                                 entry = entry,

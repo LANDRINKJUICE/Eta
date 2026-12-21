@@ -112,6 +112,7 @@ import io.github.mangi.eta.ui.components.LocalChatImagePreviewer
 import io.github.mangi.eta.ui.components.LocalRoleplayChat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 
 
 /**
@@ -321,12 +322,12 @@ internal fun AgentChatInputBar(
                 isHoldingSpeech -> Eta.colors.brandForeground.copy(alpha = 0.38f)
                 else -> Eta.colors.borderSubtle
             },
-            animationSpec = tween(durationMillis = EtaMotion.fast),
+            animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.fast)),
             label = "input_container_border",
         )
         val inputBorderWidth by animateDpAsState(
             targetValue = if (fieldFocused || isHoldingSpeech) EtaDimens.border else EtaDimens.border / 2f,
-            animationSpec = tween(durationMillis = EtaMotion.fast),
+            animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.fast)),
             label = "input_container_border_width",
         )
         Box(
@@ -361,7 +362,7 @@ internal fun AgentChatInputBar(
                                 isHoldingSpeech -> Eta.colors.brandForeground
                                 else -> Eta.colors.mutedForeground
                             },
-                            animationSpec = tween(durationMillis = EtaMotion.fast),
+                            animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.fast)),
                             label = "input_hint_color",
                         )
                         EtaText(
@@ -495,7 +496,7 @@ internal fun AgentChatInputBar(
                                 canSend -> Eta.colors.primary
                                 else -> Eta.colors.disabledBackground
                             },
-                            animationSpec = tween(durationMillis = EtaMotion.fast),
+                            animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.fast)),
                             label = "send_button_color",
                         )
                         Box(

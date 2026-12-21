@@ -63,6 +63,7 @@ import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 
 internal enum class StickyModifier { OFF, ONCE, LOCKED }
 
@@ -262,7 +263,7 @@ private fun KeyCap(
             pressed -> colors.secondary
             else -> idle
         },
-        animationSpec = tween(durationMillis = EtaMotion.fast, easing = EtaMotion.ease),
+        animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.fast), easing = EtaMotion.ease),
         label = "keyBackground",
     )
     val content = when (sticky) {

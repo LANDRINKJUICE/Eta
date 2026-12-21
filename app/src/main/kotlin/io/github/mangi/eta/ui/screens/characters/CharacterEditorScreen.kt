@@ -45,6 +45,7 @@ import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.design.components.EtaTextField
 import io.github.mangi.eta.ui.state.CharacterLibraryStore
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 
 @Composable
 internal fun CharacterEditorScreen(
@@ -139,8 +140,8 @@ internal fun CharacterEditorScreen(
             item(key = "advanced-content") {
                 AnimatedVisibility(
                     visible = advanced,
-                    enter = expandVertically(tween(EtaMotion.normal)) + fadeIn(tween(EtaMotion.normal)),
-                    exit = shrinkVertically(tween(EtaMotion.normal)) + fadeOut(tween(EtaMotion.normal)),
+                    enter = expandVertically(tween(etaMotionMs(EtaMotion.normal))) + fadeIn(tween(etaMotionMs(EtaMotion.normal))),
+                    exit = shrinkVertically(tween(etaMotionMs(EtaMotion.normal))) + fadeOut(tween(etaMotionMs(EtaMotion.normal))),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         CharacterTextField(stringResource(R.string.character_field_personality), card.personality, { value -> store.updateDraft { it.withEdits(personality = value) } }, !store.busy)

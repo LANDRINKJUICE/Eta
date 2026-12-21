@@ -36,6 +36,7 @@ import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaSecureTextField
 import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 
 internal fun LazyListScope.providerHeadersEditor(
     headers: List<ProviderHeaderDraft>,
@@ -63,7 +64,7 @@ internal fun ProviderHeadersSection(
     ProviderSection(title = stringResource(R.string.provider_i18n_custom_headers)) {
         val chevronRotation by animateFloatAsState(
             targetValue = if (expanded) 180f else 0f,
-            animationSpec = tween(EtaMotion.fast, easing = EtaMotion.easeOut),
+            animationSpec = tween(etaMotionMs(EtaMotion.fast), easing = EtaMotion.easeOut),
         )
         val headersCountTitle = if (headers.isEmpty()) {
             stringResource(R.string.provider_i18n_headers_unset)

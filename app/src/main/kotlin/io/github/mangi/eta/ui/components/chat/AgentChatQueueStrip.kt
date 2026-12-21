@@ -51,6 +51,7 @@ import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.model.QueuedMessageUi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 
 private val QueueExpandedMaxHeight = EtaSpacing.xxxl * 4 + EtaSpacing.l + EtaSpacing.xs
 private val WHITESPACE_REGEX = Regex("\\s+")
@@ -168,8 +169,8 @@ internal fun AgentChatQueueStrip(
 
         AnimatedVisibility(
             visible = expanded && hasMultiple,
-            enter = fadeIn(tween(EtaMotion.fast)) + expandVertically(tween(EtaMotion.normal)),
-            exit = fadeOut(tween(EtaMotion.fast)) + shrinkVertically(tween(EtaMotion.fast)),
+            enter = fadeIn(tween(etaMotionMs(EtaMotion.fast))) + expandVertically(tween(etaMotionMs(EtaMotion.normal))),
+            exit = fadeOut(tween(etaMotionMs(EtaMotion.fast))) + shrinkVertically(tween(etaMotionMs(EtaMotion.fast))),
         ) {
             Column(
                 modifier = Modifier

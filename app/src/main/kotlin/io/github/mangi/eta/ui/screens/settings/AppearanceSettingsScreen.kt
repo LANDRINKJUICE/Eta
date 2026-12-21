@@ -29,6 +29,7 @@ import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import kotlinx.coroutines.launch
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 
 @Composable
 internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
@@ -104,13 +105,13 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
                 AnimatedVisibility(
                     visible = appearance.monetEnabled,
                     enter = expandVertically(
-                        animationSpec = tween(EtaMotion.openMs, easing = EtaMotion.easeOut),
+                        animationSpec = tween(etaMotionMs(EtaMotion.openMs), easing = EtaMotion.easeOut),
                         expandFrom = Alignment.Top,
-                    ) + fadeIn(tween(EtaMotion.fast, easing = EtaMotion.easeOut)),
+                    ) + fadeIn(tween(etaMotionMs(EtaMotion.fast), easing = EtaMotion.easeOut)),
                     exit = shrinkVertically(
-                        animationSpec = tween(EtaMotion.closeMs, easing = EtaMotion.easeIn),
+                        animationSpec = tween(etaMotionMs(EtaMotion.closeMs), easing = EtaMotion.easeIn),
                         shrinkTowards = Alignment.Top,
-                    ) + fadeOut(tween(EtaMotion.fast, easing = EtaMotion.easeIn)),
+                    ) + fadeOut(tween(etaMotionMs(EtaMotion.fast), easing = EtaMotion.easeIn)),
                 ) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs),

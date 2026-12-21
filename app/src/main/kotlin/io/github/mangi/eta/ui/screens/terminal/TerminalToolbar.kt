@@ -47,6 +47,7 @@ import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 
 /** 终端两种视图互相切换的目标；工具栏只显示目标模式的图标，避免文字按钮挤占空间。 */
 internal enum class TerminalModeTarget { CONSOLE, BLOCKS }
@@ -127,7 +128,7 @@ private fun EnvironmentSegments(
             val isSelected = option == selected
             val background by animateColorAsState(
                 targetValue = if (isSelected) Eta.colors.card else Color.Transparent,
-                animationSpec = tween(durationMillis = EtaMotion.fast, easing = EtaMotion.ease),
+                animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.fast), easing = EtaMotion.ease),
                 label = "segmentBackground",
             )
             Box(

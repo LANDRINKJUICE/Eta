@@ -26,6 +26,7 @@ import io.github.mangi.eta.ui.design.components.EtaDropdownItem
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 
 @Composable
 internal fun SpeechConnectionSection(store: SpeechSettingsStore, synthesis: Boolean) {
@@ -150,7 +151,7 @@ private fun QwenDoubaoConnectionSection(store: SpeechSettingsStore, synthesis: B
 
             val chevronRotation by animateFloatAsState(
                 targetValue = if (advanced) 180f else 0f,
-                animationSpec = tween(EtaMotion.fast, easing = EtaMotion.easeOut),
+                animationSpec = tween(etaMotionMs(EtaMotion.fast), easing = EtaMotion.easeOut),
             )
             EtaInfoItem(
                 title = stringResource(R.string.speech_advanced),
