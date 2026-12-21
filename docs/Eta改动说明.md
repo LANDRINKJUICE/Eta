@@ -2923,3 +2923,11 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
   `EtaBadge` 三语义变体改专用边框 token；`rememberEtaMotionScale`/`etaMotionMs` 让系统动画半速也生效，
   导航转场与所有浮层按缩放换算。
 - 只读审查：`review-color`、`review-motion` 各出一份带 `file:line` 的清单，上述修复逐条落实。
+
+### 第十轮 CI 记录
+
+- 50739999838 failure（`PredictiveBackController.kt` 缺 `LaunchedEffect` 导入）→ 681017e8 修；
+  50740603623 failure（`EtaModifiers.kt` 的 `drawOutline` 导入包名错）→ 0ad16736 修；
+  50742147977 failure（`EtaModifiers.kt` 缺 `EtaMotion` 导入）→ 8c9c9d0c 修；
+  50744102507 success（ee55e673：对话框统一槽位 + 组件收敛 + 按压缩放内层 + 图片叠色 token）。
+- 本轮新增静态审计子代理（audit-compile）逐文件核对导入/符号/参数/括号，结论「未发现编译风险」。
