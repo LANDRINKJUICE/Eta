@@ -3038,3 +3038,24 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - `ChatStatsPopover`：宽度 `menuWidth..dialogMaxWidth`、阴影 `dialogShadow`（原先靠 `xxs * 128/164/8` 乘出来）。
 - `EtaVoicePanel`：面板圆角 32→14dp（与 `EtaShapes.sheetTop` 一致），抓手静止宽度用 `EtaDimens.sheetHandleWidth`，
   颜色/透明度动画走 `etaMotionMs(EtaMotion.fast)`。
+
+### 第十轮第七轮：未覆盖页面审查修复（2026-12-21，CI 50799783295 success，`f7af9ed0`）
+
+- 页面网格：角色/能力/图片生成/记忆/站点/提供商/备份等 20+ 个页面的 `EtaCard` 横向外边距 12→16
+  （`EtaDimens.pageHorizontalPadding`），`CharacterCardPadding` 也改为 16；工具页去掉列表 8dp 横向内边距、
+  过滤器补回 16dp。
+- 按钮：健康修复/新增世界书条目/诊断检查/登录退出/社区导入/Root 请求/角色上下文保存等从 `EtaTextButton`
+  改 `EtaButton` 容器按钮，能接 `loading` 的都接上；角色详情与 MCP 删除入口改 Destructive；预设 −/+ 改
+  `EtaIconButton`；角色收藏星标 36→48dp 热区 + 按压。
+- 对话框提交态：`EtaConfirmDialog` 新增 `confirmLoading`（确认转圈、取消禁用），模型提供商删除/重置、
+  浏览器清除数据、MCP 添加、站点编辑/试跑接上；`EtaDialogFooter` 已在上一轮有 `confirmLoading`。
+- 校验错误：MCP/子代理/站点/模型/预设机制的字段错误改 `EtaField(error=…)` + 输入框 `isError`，对话框级
+  错误改 `EtaInfoBar(Danger)`；预设机制文本从外挂红字改 `EtaField`。
+- 空态/加载态：图片生成图库、站点详情、定时任务详情、预设审计、权限健康、站点列表加 loading 区分，
+  加载完成才判空/判不存在；定时任务详情用 `onStart` 区分「未发射」与「不存在」。
+- 反馈：备份导出/导入、图片生成图库、MCP、定时任务、设置页若干处失败从 Toast 改页面级 `EtaInfoBar`；
+  站点损坏文件列表去掉外层 `EtaCard` 消除线套线。
+- 细节：`CharacterEditorScreen` 多行输入 `EtaTextArea(label="")` 去标签重复；`CapabilityComponents` 的
+  `mono` 参数真正生效（等宽字体）；世界书删除加确认框；试跑结果弹窗按钮改「关闭」；`EtaStatusItem` 与
+  终端环境分段、语音建议 chip 的循环内 `remember` 抽成独立 composable（审计 SUSPECT 项）。
+- `CharacterLibraryScreen` 三个 HEAD 遗留未用导入顺手清理。
