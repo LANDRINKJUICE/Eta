@@ -104,7 +104,7 @@ internal fun ModelProviderListScreen(
             EtaField(
                 label = searchLabel,
                 modifier = Modifier.padding(
-                    horizontal = EtaSpacing.m,
+                    horizontal = EtaDimens.pageHorizontalPadding,
                     vertical = EtaSpacing.s,
                 ),
             ) {
@@ -117,11 +117,13 @@ internal fun ModelProviderListScreen(
                 EtaNavItem(
                     title = stringResource(R.string.catalog_i18n_title),
                     summary = stringResource(R.string.catalog_i18n_entry_summary),
+                    // 与下面三条品牌图标同一槽位（24dp 图标 + 8dp 右间距），否则标题起点会错开。
                     startAction = {
                         EtaIcon(
                             icon = Icons.Rounded.TravelExplore,
                             tint = Eta.colors.brandForeground,
-                            size = EtaDimens.icon,
+                            size = EtaSpacing.xxl,
+                            modifier = Modifier.padding(end = EtaSpacing.s),
                         )
                     },
                     onClick = { onNavigate(AppRoute.CommunityCatalog) },
