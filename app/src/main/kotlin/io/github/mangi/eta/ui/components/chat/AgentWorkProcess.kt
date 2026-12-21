@@ -2,9 +2,11 @@ package io.github.mangi.eta.ui.components.chat
 import androidx.compose.material.icons.rounded.ChevronRight
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -40,7 +42,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -126,8 +127,8 @@ internal fun AgentWorkProcess(
         )
         AnimatedVisibility(
             visible = bodyVisible,
-            enter = ExpandDownEnter,
-            exit = CollapseUpExit,
+            enter = ExpandDownEnter(),
+            exit = CollapseUpExit(),
         ) {
             Column(modifier = Modifier.padding(bottom = EtaSpacing.xxs * 3)) {
                 steps.forEachIndexed { index, step ->
@@ -503,18 +504,19 @@ private val WorkDoneIconSize: Dp = EtaSpacing.m + EtaDimens.border + EtaDimens.b
  */
 internal val LocalOnChatItemExpand = staticCompositionLocalOf<() -> Unit> { {} }
 
-internal val ExpandDownEnter: EnterTransition = fadeIn(tween(160)) + expandVertically(
-    animationSpec = spring(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow,
-    ),
+// 顶层 val 里调不到 @Composable 的 etaMotionMs，改成组合期函数，跟随系统动画缩放。
+@Composable
+internal fun ExpandDownEnter(): EnterTransition = fadeIn(
+    tween(etaMotionMs(EtaMotion.fast), easing = EtaMotion.easeOut),
+) + expandVertically(
+    animationSpec = EtaMotion.settle(),
     expandFrom = Alignment.Top,
 )
 
-internal val CollapseUpExit: ExitTransition = fadeOut(tween(120)) + shrinkVertically(
-    animationSpec = spring(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow,
-    ),
+@Composable
+internal fun CollapseUpExit(): ExitTransition = fadeOut(
+    tween(etaMotionMs(EtaMotion.closeMs), easing = EtaMotion.easeIn),
+) + shrinkVertically(
+    animationSpec = EtaMotion.settle(),
     shrinkTowards = Alignment.Top,
 )

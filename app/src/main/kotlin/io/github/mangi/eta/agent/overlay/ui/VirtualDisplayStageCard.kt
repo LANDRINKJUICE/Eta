@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -53,8 +56,12 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.virtualdisplay.VirtualDisplaySnapshot
 import io.github.mangi.eta.agent.virtualdisplay.VirtualTouchEffect
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import kotlin.math.hypot
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -318,26 +325,43 @@ private fun StagePillButton(
     } else {
         Eta.colors.foreground
     }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale = rememberEtaPressScale(pressed)
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = bg,
+        pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+    )
+    // 27dp 视觉高只够当胶囊；外层给 48dp 热区，缩放放在内层，热区不跟着缩。
     Box(
         modifier = Modifier
-            .height(StagePillHeight)
-            .clip(RoundedCornerShape(StagePillCorner))
-            .background(bg)
+            .heightIn(min = EtaDimens.touchTarget)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interaction,
                 indication = null,
+                role = Role.Button,
                 onClick = onClick,
-            )
-            .padding(horizontal = StagePillHorizontalPadding),
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        EtaText(
-            text = label,
-            color = textColor,
-            fontSize = StagePillTextSize,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-        )
+        Box(
+            modifier = Modifier
+                .height(StagePillHeight)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .clip(RoundedCornerShape(StagePillCorner))
+                .background(background)
+                .padding(horizontal = StagePillHorizontalPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            EtaText(
+                text = label,
+                color = textColor,
+                fontSize = StagePillTextSize,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
+        }
     }
 }
 

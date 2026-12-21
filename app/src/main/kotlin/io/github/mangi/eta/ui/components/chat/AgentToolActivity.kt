@@ -233,8 +233,8 @@ internal fun ToolActivityRow(
 
         AnimatedVisibility(
             visible = expanded,
-            enter = ExpandDownEnter,
-            exit = CollapseUpExit,
+            enter = ExpandDownEnter(),
+            exit = CollapseUpExit(),
         ) {
             ToolActivityDetail(
                 message = message,
@@ -322,8 +322,8 @@ internal fun ToolGroupRow(
         }
         AnimatedVisibility(
             visible = expanded,
-            enter = ExpandDownEnter,
-            exit = CollapseUpExit,
+            enter = ExpandDownEnter(),
+            exit = CollapseUpExit(),
         ) {
             Column(modifier = Modifier.padding(bottom = EtaSpacing.xxs * 2)) {
                 group.calls.forEach { call ->

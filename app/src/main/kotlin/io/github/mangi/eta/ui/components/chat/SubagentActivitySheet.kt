@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -488,8 +487,8 @@ private fun SubagentStepRow(
         }
         AnimatedVisibility(
             visible = expanded && hasDetail,
-            enter = ExpandDownEnter,
-            exit = CollapseUpExit,
+            enter = ExpandDownEnter(),
+            exit = CollapseUpExit(),
         ) {
             SelectionContainer {
                 EtaText(
