@@ -78,7 +78,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 import io.github.mangi.eta.ui.components.chat.AgentConversationMessages
 import io.github.mangi.eta.ui.model.AgentChatMessageUi
 import kotlin.math.abs
@@ -620,7 +623,8 @@ private fun BoxScope.AssistantPanel(
     }
 
     val messageRevealOffsetPx = with(density) { 14.dp.toPx() }
-    val sheetCornerRadius = 32.dp
+    // 与全站底部面板同一圆角档位（EtaShapes.sheetTop 14dp），别自己造一套 32dp。
+    val sheetCornerRadius = 14.dp
     val sheetShape = remember { AssistantSheetShape(topRadius = sheetCornerRadius, cornerWeight = 2.6f) }
     val sheetSurfaceVisible = hasMessages || sheetBackgroundAlpha.value > 0.001f
 
@@ -889,19 +893,20 @@ private fun DragHandle(
     modifier: Modifier = Modifier,
 ) {
     // 把手是接管的唯一入口：拉到阈值时变宽并染成主色，配合微文案与触觉反馈提示松手进入本体。
+    // 抓手静止宽度用 EtaDimens.sheetHandleWidth（32dp），拉到阈值再变宽。
     val handleWidth by animateDpAsState(
-        targetValue = if (handoffReady) 52.dp else 36.dp,
+        targetValue = if (handoffReady) 52.dp else EtaDimens.sheetHandleWidth,
         animationSpec = assistantSpring(dampingRatio = 0.88f, responseSeconds = DragHandleResponse),
         label = "assistant_handle_width",
     )
     val handleColor by animateColorAsState(
         targetValue = if (handoffReady) colors.accent else colors.tertiary,
-        animationSpec = tween(160),
+        animationSpec = tween(etaMotionMs(EtaMotion.fast), easing = EtaMotion.easeOut),
         label = "assistant_handle_color",
     )
     val hintAlpha by animateFloatAsState(
         targetValue = if (handoffProgress > 0.18f) 1f else 0f,
-        animationSpec = tween(140),
+        animationSpec = tween(etaMotionMs(EtaMotion.fast), easing = EtaMotion.easeOut),
         label = "assistant_handoff_hint_alpha",
     )
     Box(

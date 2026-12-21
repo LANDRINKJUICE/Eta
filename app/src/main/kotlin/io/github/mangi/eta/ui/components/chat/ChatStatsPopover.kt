@@ -438,7 +438,7 @@ internal fun ChatStatsPopoverPopup(
         properties = PopupProperties(focusable = true),
     ) {
         val cardModifier = Modifier
-            .widthIn(min = EtaSpacing.xxs * 128, max = EtaSpacing.xxs * 164)
+            .widthIn(min = EtaDimens.menuWidth, max = EtaDimens.dialogMaxWidth)
             .graphicsLayer {
                 val p = progress.value.coerceIn(0f, 1f)
                 // 气泡从右下方（圆环/输入栏）弹出：缩放原点贴近触发点。
@@ -449,7 +449,7 @@ internal fun ChatStatsPopoverPopup(
                 alpha = p
             }
             // 阴影与裁切必须同形，否则圆角处会露出暗边。
-            .etaPopoverSurface(EtaShapes.large, shadow = EtaSpacing.xxs * 8)
+            .etaPopoverSurface(EtaShapes.large, shadow = EtaDimens.dialogShadow)
 
         Column(
             modifier = cardModifier.padding(horizontal = EtaSpacing.xxs * 8, vertical = EtaSpacing.xxs * 7),
