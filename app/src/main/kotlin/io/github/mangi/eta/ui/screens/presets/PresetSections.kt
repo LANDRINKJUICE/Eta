@@ -31,7 +31,7 @@ import io.github.mangi.eta.ui.design.EtaDimens
  * 免得同一套规则在几个页面里各写一遍又慢慢走样。
  */
 
-/** 卡片外边距：左右 12dp、底部 12dp，与设置页其余列表同一口径。 */
+/** 卡片外边距：左右 16dp（pageHorizontalPadding）、底部 12dp，与设置页其余列表同一口径。 */
 @Composable
 internal fun PresetCard(
     modifier: Modifier = Modifier,

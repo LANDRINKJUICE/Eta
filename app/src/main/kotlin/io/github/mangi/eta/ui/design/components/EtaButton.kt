@@ -39,7 +39,7 @@ enum class EtaButtonVariant {
 }
 
 /**
- * shadcn Button 解剖：36dp 视觉高、8dp 圆角、14/500 文字、48dp 触控热区。
+ * shadcn Button 解剖：36dp 视觉高、8dp 圆角、14/600 文字、48dp 触控热区。
  * Primary 黑底白字；Secondary 灰底；Outline 白底描边；Ghost 透明；Destructive 红底白字。
  */
 @Composable

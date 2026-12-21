@@ -201,7 +201,7 @@ internal fun PresetScreen(
                         .padding(bottom = EtaSpacing.m),
                     horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                 ) {
-                    // 三枚按钮必须同轴：模板（导航）/ 导入整包 / 导出整包。
+                    // 三枚按钮必须同轴：模板（导航）/ 导入整包 / 导出整包。（此行在 PresetCard 内，16dp 对齐卡内 EtaNavItem 的 16）
                     // 以前中间那枚是"单份导入"、右边是"整包导出"，用户会把它们当成一对逆操作。
                     EtaButton(
                         text = stringResource(R.string.preset_templates_open),

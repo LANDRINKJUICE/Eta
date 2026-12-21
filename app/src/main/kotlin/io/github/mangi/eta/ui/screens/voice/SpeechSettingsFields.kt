@@ -90,7 +90,7 @@ internal fun SpeechNote(text: String, modifier: Modifier = Modifier) {
         style = Eta.typography.caption1,
         color = Eta.colors.mutedForeground,
         modifier = modifier
-            .padding(horizontal = EtaSpacing.xxl)
+            .padding(horizontal = EtaDimens.pageHorizontalPadding)
             .padding(bottom = EtaSpacing.m),
     )
 }
