@@ -77,6 +77,13 @@ private fun EtaItemLayout(
 ) {
     val colors = Eta.colors
     val pressScale = rememberEtaPressScale(pressed, enabled)
+    // 按压底色走 150ms 过渡，和按钮/菜单行同一节奏，不瞬变。
+    val pressedBackground = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Color.Transparent,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = enabled,
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -85,13 +92,7 @@ private fun EtaItemLayout(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .background(
-                if (pressed && enabled) {
-                    colors.foreground.copy(alpha = EtaAlpha.pressed)
-                } else {
-                    Color.Transparent
-                },
-            )
+            .background(pressedBackground)
             .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .heightIn(
                 min = if (summary != null) EtaDimens.itemMinHeightTwoLine else EtaDimens.itemMinHeight,
