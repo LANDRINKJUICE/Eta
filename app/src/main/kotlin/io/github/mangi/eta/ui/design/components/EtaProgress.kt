@@ -49,11 +49,12 @@ fun EtaProgressIndicator(
         ),
         label = "eta_progress_rotation",
     )
+    val loadingDescription = stringResource(R.string.preset_loading)
     Canvas(
         modifier = modifier
             .size(size)
             .graphicsLayer { rotationZ = rotation }
-            .semantics { contentDescription = stringResource(R.string.preset_loading) },
+            .semantics { contentDescription = loadingDescription },
     ) {
         drawArc(
             color = color,
