@@ -29,10 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaSpacing
@@ -82,6 +84,29 @@ private const val BackAlphaFraction = 0.1f
 private const val BackBlurStart = 0.5f
 private val BackBlurMaxRadius = 10.dp
 
+/**
+ * 手势里模糊半径每帧都在变：每帧 new 一个 BlurEffect 就每帧 new 一个
+ * android.graphics.RenderEffect（`asAndroidRenderEffect()` 是实例级缓存）。
+ * 半径按 16 档量化后复用同一个 BlurEffect，0.625dp 一档对模糊观感无差。
+ */
+private class BackBlurEffectCache {
+    private var bucket = 0
+    private var effect: RenderEffect? = null
+
+    fun renderEffect(fraction: Float, maxRadiusPx: Float): RenderEffect? {
+        val next = (fraction * BlurBuckets).roundToInt().coerceIn(0, BlurBuckets)
+        if (next == bucket) return effect
+        bucket = next
+        val radius = maxRadiusPx * next / BlurBuckets
+        effect = if (next == 0) null else BlurEffect(radius, radius, TileMode.Clamp)
+        return effect
+    }
+
+    private companion object {
+        const val BlurBuckets = 16
+    }
+}
+
 /** 边缘手势的位移方向：左缘向右、右缘向左，跟手往哪滑页面就往哪缩。 */
 private fun backShiftDirection(edge: Int): Float = when (edge) {
     BackEventCompat.EDGE_LEFT -> 1f
@@ -105,13 +130,14 @@ private const val FullScreenDismissThreshold = 0.3f
  * 的 restricted suspension scope 不允许调用 backState 的挂起函数（编译期报错），回调里 launch 即可。
  */
 private fun Modifier.fullScreenSwipeDismissGesture(
+    routeKey: EtaNavKey,
     backState: EtaDismissProgressState,
     direction: EtaNavSwipeDirection,
     closeMs: Int,
     motionEnabled: Boolean,
     onDismiss: () -> Unit,
     coroutineScope: CoroutineScope,
-): Modifier = pointerInput(backState, direction, closeMs, motionEnabled) {
+): Modifier = pointerInput(routeKey, backState, direction, closeMs, motionEnabled) {
     val edge = if (direction == EtaNavSwipeDirection.LeftToRight) {
         BackEventCompat.EDGE_LEFT
     } else {
@@ -297,6 +323,9 @@ fun EtaNavDisplay(
     // 挂在根 Box 上（子级先过 Main pass），子级横向滚动消费后这里就落空 → 不抢子级手势。
     val swipeDismissModifier = if (currentSwipeDismiss != null && backStack.size > 1) {
         Modifier.fullScreenSwipeDismissGesture(
+            // routeKey 进 pointerInput 的 key：换页后不重建手势块的话，它捕获的 onDismiss
+            // 还是上一页的 current（poppedRoute 会记错页）。
+            routeKey = current,
             backState = backState,
             direction = currentSwipeDismiss,
             closeMs = closeMs,
@@ -369,6 +398,8 @@ fun EtaNavDisplay(
                 }
                 return@AnimatedContent
             }
+            // 模糊效果按 route 记忆：BlurEffect 实例缓存它的原生 RenderEffect，跨帧复用才不重建。
+            val blurCache = remember(route) { BackBlurEffectCache() }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -389,14 +420,9 @@ fun EtaNavDisplay(
                         clip = p > 0f
                         shape = EtaNavBackShape
                         // 手势过半才起糊，半径随进度线性到 10dp；p=0 必须清空 renderEffect，
-                        // 否则页面静止也常驻模糊层，每次重绘还要新建一个 BlurEffect。
-                        val blurRadius = BackBlurMaxRadius.toPx() *
-                            ((p - BackBlurStart) / (1f - BackBlurStart)).coerceIn(0f, 1f)
-                        renderEffect = if (blurRadius > 0f) {
-                            BlurEffect(blurRadius, blurRadius, TileMode.Clamp)
-                        } else {
-                            null
-                        }
+                        // 否则页面静止也常驻模糊层。
+                        val blurFraction = ((p - BackBlurStart) / (1f - BackBlurStart)).coerceIn(0f, 1f)
+                        renderEffect = blurCache.renderEffect(blurFraction, BackBlurMaxRadius.toPx())
                     },
             ) {
                 saveableStateHolder.SaveableStateProvider(route.toString()) {

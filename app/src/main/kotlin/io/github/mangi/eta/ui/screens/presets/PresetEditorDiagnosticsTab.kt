@@ -178,6 +178,4 @@ internal fun PresetDiagnosticsTab(
             )
         }
     }
-
-    PresetFooterHint(text = stringResource(R.string.preset_page_note))
 }

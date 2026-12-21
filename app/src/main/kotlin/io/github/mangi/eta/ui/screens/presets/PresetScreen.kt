@@ -132,9 +132,6 @@ internal fun PresetScreen(
                 },
                 onEdit = { activePreset?.let { onEdit(it.id) } },
             )
-            if (conversationId == null) {
-                PresetFooterHint(text = stringResource(R.string.preset_no_conversation))
-            }
         }
 
         // ── 预设列表 ────────────────────────────────────────────
@@ -189,7 +186,6 @@ internal fun PresetScreen(
             PresetCard {
                 EtaNavItem(
                     title = stringResource(R.string.preset_new),
-                    summary = stringResource(R.string.preset_new_summary),
                     startAction = { PresetIcon(Icons.Rounded.Add) },
                     onClick = onCreate,
                 )
@@ -242,7 +238,6 @@ internal fun PresetScreen(
                 // 单份导入挪到这里：它和"导出整包"不是一对，和零散的低频操作放一起才对
                 EtaNavItem(
                     title = stringResource(R.string.preset_import_one),
-                    summary = stringResource(R.string.preset_import_one_summary),
                     startAction = { PresetIcon(Icons.Rounded.FileDownload) },
                     onClick = { importer.launch(jsonTypes) },
                 )
@@ -258,7 +253,6 @@ internal fun PresetScreen(
                     onClick = onOpenAudit,
                 )
             }
-            PresetFooterHint(text = stringResource(R.string.preset_page_note))
         }
     }
 }

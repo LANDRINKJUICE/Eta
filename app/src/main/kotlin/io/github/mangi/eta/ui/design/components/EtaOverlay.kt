@@ -191,7 +191,8 @@ internal fun EtaSheetDialog(
         // 放在 Dialog 外面拿到的是 Activity 的视图，parent 链里找不到 DialogWindowProvider。
         val dialogView = LocalView.current
         val blurRadius = with(LocalDensity.current) { EtaSheetBlurRadius.roundToPx() }
-        DisposableEffect(dialogView) {
+        // blurRadius 也是 key：界面缩放改了 LocalDensity 后半径要重算，只按 view 记会停在旧值。
+        DisposableEffect(dialogView, blurRadius) {
             val window = dialogView.findDialogWindow()
             if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 window.setBackgroundBlurRadius(blurRadius)
