@@ -48,7 +48,8 @@ import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaNoticeDialog
 import io.github.mangi.eta.ui.design.components.EtaTabs
-import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.model.PresetUiState
 import kotlinx.coroutines.delay
 
@@ -187,10 +188,13 @@ internal fun PresetEditorScreen(
         title = pageTitle,
         onBack = requestBack,
         actions = {
-            EtaTextButton(
+            // 顶栏的保存是这一页的主操作：用容器按钮 + loading，而不是裸文字。
+            EtaButton(
                 text = stringResource(R.string.preset_save),
                 onClick = onSave,
                 enabled = editor?.canSave == true && !state.isSaving,
+                loading = state.isSaving,
+                variant = EtaButtonVariant.Primary,
             )
             EtaIconButton(
                 icon = Icons.Rounded.MoreVert,

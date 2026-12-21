@@ -2,10 +2,8 @@ package io.github.mangi.eta.ui.screens.presets
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.key
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetFrame
@@ -19,6 +17,8 @@ import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import io.github.mangi.eta.ui.design.components.EtaTextArea
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.PresetEditorUi
 
@@ -55,10 +55,11 @@ internal fun LazyListScope.presetMechanismTab(
                         )
                     }
                 }
-                EtaTextButton(
+                EtaButton(
                     text = stringResource(R.string.preset_editor_arms_reset),
                     onClick = onResetArms,
-                    modifier = Modifier.fillMaxWidth(),
+                    variant = EtaButtonVariant.Outline,
+                    fillWidth = true,
                 )
             }
         }
@@ -113,10 +114,11 @@ internal fun LazyListScope.presetMechanismTab(
                     text = stringResource(R.string.preset_chars_only, assertion.length),
                     isError = assertion.length > PresetStore.MAX_TEXT_CHARS,
                 )
-                EtaTextButton(
+                EtaButton(
                     text = stringResource(R.string.preset_frame_reset),
                     onClick = onResetFrame,
-                    modifier = Modifier.fillMaxWidth(),
+                    variant = EtaButtonVariant.Outline,
+                    fillWidth = true,
                 )
             }
         }
