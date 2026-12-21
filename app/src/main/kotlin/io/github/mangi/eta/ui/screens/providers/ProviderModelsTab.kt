@@ -1028,10 +1028,10 @@ private fun ModelEditDialog(
                         )
                     }
                     onDelete?.let { delete ->
-                        EtaTextButton(
+                        EtaButton(
                             text = stringResource(R.string.ui_delete_model_cf24da),
                             enabled = !isSaving,
-                            destructive = true,
+                            variant = EtaButtonVariant.Destructive,
                             onClick = delete,
                         )
                     }

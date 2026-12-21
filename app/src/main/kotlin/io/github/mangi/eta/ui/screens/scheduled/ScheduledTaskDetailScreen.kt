@@ -311,9 +311,9 @@ internal fun ScheduledTaskDetailScreen(
                         title = stringResource(R.string.scheduled_action_delete_task),
                         onClick = null,
                         endActions = {
-                            EtaTextButton(
+                            EtaButton(
                                 text = stringResource(R.string.scheduled_action_delete_task),
-                                destructive = true,
+                                variant = EtaButtonVariant.Destructive,
                                 onClick = { showDeleteConfirm = true },
                             )
                         },

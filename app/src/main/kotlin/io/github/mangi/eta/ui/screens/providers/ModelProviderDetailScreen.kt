@@ -443,13 +443,14 @@ private fun ProviderConfigTab(
                         )
                     }
                     if (!isNew) {
-                        EtaTextButton(
+                        // 重置/移除是危险动作，用带容器的 Destructive 按钮而不是裸文字：
+                        // 文字按钮在表单底部容易被看成说明文字，也撑不起“这是一个操作”的重量。
+                        EtaButton(
                             text = removeText,
                             enabled = !isWorking && !loginState.isBusy,
-                            destructive = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = EtaSpacing.xs),
+                            variant = EtaButtonVariant.Destructive,
+                            fillWidth = true,
+                            modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 if (provider.isBuiltIn) showResetDialog = true else showDeleteDialog = true
                             },

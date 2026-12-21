@@ -59,6 +59,8 @@ import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextArea
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.AgentModelPickerProjector
 import kotlinx.coroutines.Dispatchers
@@ -543,17 +545,20 @@ private fun SubagentProfileDetailContent(
                 horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m),
             ) {
                 if (onDelete != null) {
-                    EtaTextButton(
+                    EtaButton(
                         text = stringResource(R.string.action_delete),
                         onClick = onDelete,
-                        destructive = true,
+                        variant = EtaButtonVariant.Destructive,
+                        fillWidth = true,
                         modifier = Modifier.weight(1f),
                     )
                 }
                 if (onEdit != null) {
-                    EtaTextButton(
+                    EtaButton(
                         text = stringResource(R.string.action_edit),
                         onClick = onEdit,
+                        variant = EtaButtonVariant.Outline,
+                        fillWidth = true,
                         modifier = Modifier.weight(1f),
                     )
                 }

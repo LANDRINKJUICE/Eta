@@ -29,6 +29,8 @@ import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaSwitchIndicator
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.state.CharacterLibraryStore
 import io.github.mangi.eta.ui.design.components.etaMotionMs
@@ -80,10 +82,11 @@ private fun CharacterWorldbookEntryEditor(
     CharacterTextField(stringResource(R.string.character_worldbook_insertion_order_label), entry.insertionOrder.toString(), { value ->
         value.toIntOrNull()?.takeIf { it >= 0 }?.let { onChange(entry.copy(insertionOrder = it)) }
     }, enabled, singleLine = true)
-    EtaTextButton(
+    EtaButton(
         text = stringResource(R.string.character_worldbook_remove_entry),
         enabled = enabled,
-        destructive = true,
+        variant = EtaButtonVariant.Destructive,
+        fillWidth = true,
         onClick = onDelete,
         modifier = Modifier
             .fillMaxWidth()
