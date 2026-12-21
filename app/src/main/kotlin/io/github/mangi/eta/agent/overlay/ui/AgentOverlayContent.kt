@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.Path
@@ -190,20 +191,23 @@ internal fun AgentOverlayGlow(
     LaunchedEffect(Unit) { shown = true }
     val reveal by animateFloatAsState(if (shown) 1f else 0f, tween(420), label = "edge_reveal")
 
-    val rotation = if (running) {
+    // 旋转是常驻帧时钟：用 State 而不是 .value，只在 drawBehind 里读——写进组合会让整块
+    // 边缘光每帧重组一次，而 running 期间这段动画一直在跑。
+    val edgeRotation: State<Float>? = if (running) {
         val transition = rememberInfiniteTransition(label = "edge_light")
         transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
             label = "edge_rotation",
-        ).value
-    } else 0f
+        )
+    } else null
 
     Box(
         modifier = Modifier.fillMaxSize().drawBehind {
             val density = this.density
             val inset = 1.5f * density
+            val rotation = edgeRotation?.value ?: 0f
             // 光带沿屏幕轮廓的连续曲线走：路径向内收 inset，转角同步减小，保证与屏幕边缘等距。
             val edge = Path().apply {
                 addSquircleRect(
