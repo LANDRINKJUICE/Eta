@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
@@ -182,7 +183,11 @@ fun EtaPageHeader(
 }
 
 @Composable
-fun EtaSectionHeader(text: String) {
+fun EtaSectionHeader(
+    text: String,
+    // 外层已经按 16dp 页网格留过边时传 0，避免双倍缩进。
+    horizontalPadding: Dp = EtaSpacing.l,
+) {
     EtaText(
         text = text,
         style = Eta.typography.caption1Strong,
@@ -191,8 +196,8 @@ fun EtaSectionHeader(text: String) {
             .fillMaxWidth()
             .padding(
                 // 与 EtaPageHeader / 卡片内容同一条 16dp 网格；之前的 +2dp 是页面左边距不齐的来源。
-                start = EtaSpacing.l,
-                end = EtaSpacing.l,
+                start = horizontalPadding,
+                end = horizontalPadding,
                 top = EtaSpacing.xl,
                 bottom = EtaSpacing.s,
             ),

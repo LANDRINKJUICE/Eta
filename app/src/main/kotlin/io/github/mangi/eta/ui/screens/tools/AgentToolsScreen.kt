@@ -32,13 +32,14 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.ui.design.components.EtaInfoBar
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaChip
 import io.github.mangi.eta.ui.design.components.EtaContentScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaTabs
-import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.AgentToolsAction
 import io.github.mangi.eta.ui.model.AgentToolsUiState
 import io.github.mangi.eta.ui.model.ToolGroupUi
@@ -119,8 +120,9 @@ fun AgentToolsScreen(
     ) {
         EtaInfoBar(
             text = stringResource(R.string.capability_enhancements_summary),
-            modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+            modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.s),
         )
+        // tabs 与卡片同一条 16dp 页网格：全宽贴边会让「当前设备/全部能力」看起来和下面割裂。
         EtaTabs(
             tabs = listOf(
                 stringResource(R.string.capability_current_device),
@@ -131,7 +133,9 @@ fun AgentToolsScreen(
                 showAll = index == 1
                 coroutineScope.launch { pagerState.animateScrollToPage(index) }
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.s),
         )
         HorizontalPager(
             state = pagerState,
@@ -195,11 +199,12 @@ fun AgentToolsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(end = EtaSpacing.xl),
+                                .padding(horizontal = EtaDimens.pageHorizontalPadding),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(modifier = Modifier.weight(1f)) {
-                                EtaSectionHeader(text = "${group.title} · $enabledCount/${group.tools.size}")
+                                // SectionHeader 自带 16dp 起点，这里已经在外层加了 16，改成 0 避免双倍。
+                                EtaSectionHeader(text = "${group.title} · $enabledCount/${group.tools.size}", horizontalPadding = EtaDimens.zero)
                             }
                             GroupBatchTogglePill(
                                 allEnabled = allEnabled,
@@ -281,10 +286,12 @@ internal fun GroupBatchTogglePill(
     enabled: Boolean = true,
 ) {
     val label = stringResource(if (allEnabled) R.string.ui_misc_disable_all else R.string.ui_misc_enable_all)
-    EtaTextButton(
+    // 分组批量开关是行尾动作：用描边容器按钮，和左侧 chip 行视觉重量一致。
+    EtaButton(
         text = label,
         onClick = onToggleAll,
         enabled = enabled,
+        variant = EtaButtonVariant.Outline,
         modifier = modifier,
     )
 }
