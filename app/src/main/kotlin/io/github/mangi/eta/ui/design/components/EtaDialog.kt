@@ -1,7 +1,6 @@
 package io.github.mangi.eta.ui.design.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -71,8 +70,7 @@ fun EtaDialog(
                     .widthIn(max = EtaDimens.dialogMaxWidth)
                     .fillMaxWidth()
                     .shadow(EtaDimens.dialogShadow, EtaShapes.xlarge, clip = false)
-                    .clip(EtaShapes.xlarge)
-                    .background(colors.popover)
+                    .etaGlassSurface(EtaShapes.xlarge)
                     .pointerInput(Unit) { detectTapGestures { } },
                 content = content,
             )
@@ -208,9 +206,7 @@ fun EtaSelectDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(EtaShapes.sheetTop)
-                    .background(colors.popover)
-                    .border(EtaDimens.border, colors.border, EtaShapes.sheetTop)
+                    .etaGlassSurface(EtaShapes.sheetTop)
                     .navigationBarsPadding()
                     .padding(bottom = EtaSpacing.s)
                     .pointerInput(Unit) { detectTapGestures { } },

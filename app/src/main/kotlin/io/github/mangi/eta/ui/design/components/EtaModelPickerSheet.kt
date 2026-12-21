@@ -149,8 +149,7 @@ internal fun EtaModelPickerSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(EtaShapes.sheetTop)
-                    .background(colors.popover)
+                    .etaGlassSurface(EtaShapes.sheetTop)
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(bottom = EtaSpacing.s)

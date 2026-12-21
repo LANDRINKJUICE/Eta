@@ -1,7 +1,6 @@
 package io.github.mangi.eta.ui.design.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,8 +72,7 @@ fun EtaBottomSheet(
             Column(
                 modifier = modifier
                     .fillMaxWidth()
-                    .clip(EtaShapes.sheetTop)
-                    .background(Eta.colors.popover)
+                    .etaGlassSurface(EtaShapes.sheetTop)
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(bottom = EtaSpacing.s)

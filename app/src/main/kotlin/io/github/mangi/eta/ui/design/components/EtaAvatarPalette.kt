@@ -13,8 +13,8 @@ internal object EtaAvatarPalette {
         val index = Math.floorMod(name.trim().hashCode(), Hues.size)
         val hue = Hues[index]
         return listOf(
-            Color.hsv(hue, 0.42f, 0.96f),
-            Color.hsv((hue + 18f) % 360f, 0.48f, 0.78f),
+            Color.hsv(hue, 0.18f, 0.62f),
+            Color.hsv((hue + 18f) % 360f, 0.20f, 0.50f),
         )
     }
 }

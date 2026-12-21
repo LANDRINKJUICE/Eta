@@ -2841,3 +2841,9 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
   深色同族去饱和；`EtaAccentPalette.fromSeed` 先把任意 seed 去饱和 55%，默认 accent seed 改 `#44515E`。
 - 新增 `glass/glassBorder/glassHighlight` token 与 `Modifier.etaGlassSurface`；EtaCard 改玻璃表面（半透明底+高光描边+2dp 阴影），行背景透明让玻璃透出。
 - `loadCapabilitySnapshot` 加 2s 缓存，进入各能力页不再重复读盘。
+
+### 第八轮：按钮/弹层玻璃 + 全局低饱和收尾
+
+- EtaButton 重做：1px 描边、按下弹簧缩放、Secondary 用 card 面 + border、Primary 中性主色。
+- EtaDialog/EtaActionMenu/EtaBottomSheet/EtaModelPickerSheet 统一改 `etaGlassSurface`（半透明底+高光描边），去重复 clip/border。
+- Markdown 链接色 `#3482FF`→`#44515E`；EtaAvatarPalette 饱和度 0.42/0.48 → 0.18/0.20。

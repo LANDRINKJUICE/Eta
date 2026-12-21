@@ -2,14 +2,15 @@ package io.github.mangi.eta.ui.design.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -33,6 +34,10 @@ enum class EtaButtonVariant {
     Destructive,
 }
 
+/**
+ * Fluent Button 形态：32dp 视觉高 / 6dp 圆角 / 1px 描边 / 按下 0.95 弹簧缩放。
+ * Primary 用中性主色 + 深一档描边；Secondary 用卡片面 + 边框；Destructive 用低饱和语义色。
+ */
 @Composable
 fun EtaButton(
     text: String,
@@ -54,8 +59,14 @@ fun EtaButton(
     val background = when {
         !enabled -> colors.disabledBackground
         variant == EtaButtonVariant.Primary -> if (pressed) colors.primaryPressed else colors.primary
-        variant == EtaButtonVariant.Secondary -> if (pressed) colors.accent else colors.secondary
+        variant == EtaButtonVariant.Secondary -> if (pressed) colors.accent else colors.card
         else -> if (pressed) colors.destructiveBorder.copy(alpha = 0.30f) else colors.destructiveSubtle
+    }
+    val borderColor = when {
+        !enabled -> colors.borderSubtle
+        variant == EtaButtonVariant.Primary -> colors.primaryPressed.copy(alpha = 0.55f)
+        variant == EtaButtonVariant.Secondary -> colors.border
+        else -> colors.destructiveBorder
     }
     val contentColor = when {
         !enabled -> colors.disabled
@@ -82,6 +93,7 @@ fun EtaButton(
                 .heightIn(min = EtaDimens.controlHeight)
                 .clip(EtaShapes.medium)
                 .background(background)
+                .border(EtaDimens.border, borderColor, EtaShapes.medium)
                 .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
                 .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
