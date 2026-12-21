@@ -25,6 +25,7 @@ import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import kotlin.math.roundToInt
 
 /** 读取系统动画时长缩放（0 表示关闭动画）；0.5 这类半速也要按比例缩短，不能只看是否等于 0。 */
