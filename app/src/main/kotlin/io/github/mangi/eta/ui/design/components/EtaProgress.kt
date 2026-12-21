@@ -12,7 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -23,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.delay
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -87,4 +92,25 @@ fun EtaProgress(
                 .background(Eta.colors.brandCompound),
         )
     }
+}
+
+
+/**
+ * 短暂 loading 不闪转圈：只有 loading 持续超过 [delayMs] 才返回 true。
+ *
+ * 进入页面/返回时状态对象必然重建，先 `loaded=false` 一帧再变成 true（读盘通常 <50ms），
+ * 直接画 EtaProgressIndicator 就变成「一瞬间的转圈」。延迟一小段再显示，快加载根本不会出现。
+ */
+@Composable
+fun rememberEtaDelayedLoading(loading: Boolean, delayMs: Long = 180L): Boolean {
+    var visible by remember(loading) { mutableStateOf(false) }
+    LaunchedEffect(loading) {
+        if (loading) {
+            delay(delayMs)
+            visible = true
+        } else {
+            visible = false
+        }
+    }
+    return visible
 }

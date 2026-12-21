@@ -26,6 +26,7 @@ import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaInfoBar
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.rememberEtaDelayedLoading
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 
 /** 一级宫格：四格分别进三张二级页和现有站点页。 */
@@ -48,14 +49,18 @@ internal fun CapabilitiesScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val loadingVisible = rememberEtaDelayedLoading(!state.loaded)
+
     EtaScaffoldPage(title = stringResource(R.string.capability_title), onBack = onBack) {
         if (!state.loaded) {
-            item(key = "loading") {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = EtaSpacing.xxxl),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    EtaProgressIndicator()
+            if (loadingVisible) {
+                item(key = "loading") {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = EtaSpacing.xxxl),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EtaProgressIndicator()
+                    }
                 }
             }
             return@EtaScaffoldPage

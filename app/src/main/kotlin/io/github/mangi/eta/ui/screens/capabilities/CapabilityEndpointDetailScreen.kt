@@ -37,6 +37,7 @@ import io.github.mangi.eta.ui.design.components.EtaInfoBar
 import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaNoticeDialog
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.rememberEtaDelayedLoading
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSelectDialog
@@ -107,6 +108,7 @@ internal fun CapabilityEndpointDetailScreen(
         else -> stringResource(R.string.capability_endpoint_detail_title)
     }
     val draft = form.draft
+    val loadingVisible = rememberEtaDelayedLoading(!form.loaded)
 
     EtaScaffoldPage(
         title = title,
@@ -171,12 +173,14 @@ internal fun CapabilityEndpointDetailScreen(
         },
     ) {
         if (!form.loaded && form.readFailure == null) {
-            item(key = "loading") {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = EtaSpacing.xxxl),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    EtaProgressIndicator()
+            if (loadingVisible) {
+                item(key = "loading") {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = EtaSpacing.xxxl),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EtaProgressIndicator()
+                    }
                 }
             }
             return@EtaScaffoldPage

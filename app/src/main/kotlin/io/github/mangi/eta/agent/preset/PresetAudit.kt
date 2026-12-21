@@ -47,9 +47,12 @@ internal object PresetAudit {
      */
     fun recent(context: Context, limit: Int = 50): List<PresetAuditEntry> = synchronized(lock) {
         val dir = PresetStore.root(context)
+        // 一份日志上限 1 MiB，两份最多上万行；原来全量 JSONObject 解析要好几秒，点开页面一直转圈。
+        // merge 只取最近 limit 条：每份文件只留尾部最可能入选的 2 倍行数就够（时间相同的边界也覆盖）。
+        val cap = (limit.coerceIn(1, MAX_ENTRIES) * 2).coerceAtMost(MAX_ENTRIES * 2)
         mergeRecent(
-            older = readLines(File(dir, ROTATED_NAME)),
-            current = readLines(File(dir, FILE_NAME)),
+            older = readLines(File(dir, ROTATED_NAME)).takeLast(cap),
+            current = readLines(File(dir, FILE_NAME)).takeLast(cap),
             limit = limit,
         )
     }

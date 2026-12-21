@@ -56,6 +56,7 @@ import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.rememberEtaDelayedLoading
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSecureTextField
@@ -225,19 +226,23 @@ internal fun ImageGenSettingsScreen(
         stringResource(R.string.imagegen_gallery_summary_empty)
     }
 
+    val loadingVisible = rememberEtaDelayedLoading(store.loading)
+
     EtaScaffoldPage(
         title = stringResource(R.string.image_gen_settings_title),
         onBack = onBack,
     ) {
         if (store.loading) {
-            item(key = "loading") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = EtaSpacing.xxxl),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    EtaProgressIndicator()
+            if (loadingVisible) {
+                item(key = "loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = EtaSpacing.xxxl),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EtaProgressIndicator()
+                    }
                 }
             }
             return@EtaScaffoldPage

@@ -27,6 +27,7 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.rememberEtaDelayedLoading
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 
@@ -67,18 +68,21 @@ internal fun CapabilityDetailScreen(
     }
     val failure = state.failure
     val failureText = if (failure != null) failure.text() else null
+    val loadingVisible = rememberEtaDelayedLoading(!state.loaded)
 
     EtaScaffoldPage(
         title = stringResource(capability.titleRes),
         onBack = onBack,
     ) {
         if (!state.loaded) {
-            item(key = "loading") {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = EtaSpacing.xxxl),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    EtaProgressIndicator()
+            if (loadingVisible) {
+                item(key = "loading") {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = EtaSpacing.xxxl),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EtaProgressIndicator()
+                    }
                 }
             }
             return@EtaScaffoldPage

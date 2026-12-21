@@ -371,7 +371,13 @@ private fun ProviderConfigTab(
                 )
             }
             EtaSectionHeader(text = stringResource(R.string.ui_system_prompt_word_193981))
-            EtaCard {
+            // 这一块之前是唯一没有 16dp 页边距的 EtaCard：左右贴屏幕边，和上下卡片对不齐。
+            EtaCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                    .padding(bottom = EtaSpacing.m),
+            ) {
                 val promptLabel = stringResource(R.string.ui_leave_blank_to_use_the_default_mobile_agent_prompt_w_21e7c8)
                 EtaField(
                     label = promptLabel,

@@ -284,13 +284,13 @@ internal fun PresetEditorScreen(
                     onSelect = { tabIndex = it },
                 )
             }
-            // 状态点常驻一个槽位：不把状态行堆成第三层，也不让 Tab 行随提示出现而变宽变窄。
+            // 状态点只在有状态时占位：之前常驻 48dp 槽位把 Tab 条右端挤短 48dp，和下方卡片对不齐。
             val status = statusText
-            Box(
-                modifier = Modifier.size(EtaDimens.touchTarget),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (status != null) {
+            if (status != null) {
+                Box(
+                    modifier = Modifier.size(EtaDimens.touchTarget),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Box(
                         modifier = Modifier
                             .size(EtaDimens.touchTarget)

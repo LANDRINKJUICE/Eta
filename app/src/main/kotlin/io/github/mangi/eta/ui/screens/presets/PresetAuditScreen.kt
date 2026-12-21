@@ -23,6 +23,7 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBadge
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.rememberEtaDelayedLoading
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaText
@@ -59,6 +60,7 @@ internal fun PresetAuditScreen(
     }
 
     val names = state.presets.associate { it.id to it.name }
+    val loadingVisible = rememberEtaDelayedLoading(!auditLoaded.value)
 
     EtaScaffoldPage(
         title = stringResource(R.string.route_preset_audit),
@@ -67,13 +69,15 @@ internal fun PresetAuditScreen(
         item(key = "preset_audit_section") {
             EtaSectionHeader(text = stringResource(R.string.preset_audit_section))
             if (!auditLoaded.value) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = EtaSpacing.xxxl),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    EtaProgressIndicator()
+                if (loadingVisible) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = EtaSpacing.xxxl),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EtaProgressIndicator()
+                    }
                 }
             } else if (state.audit.isEmpty()) {
                 EtaEmptyState(

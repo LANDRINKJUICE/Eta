@@ -178,8 +178,7 @@ internal fun ConsoleKeyBar(
             contentPadding = PaddingValues(horizontal = EtaSpacing.s + EtaSpacing.xxs),
             horizontalArrangement = Arrangement.spacedBy(EtaSpacing.sm),
         ) {
-            // 键位是固定常量列表，补 key 让重排/横向滑动时按 key 复用条目而不是按位置重建。
-            items(BAR_KEYS, key = { it }) { key ->
+            items(BAR_KEYS) { key ->
                 when (key) {
                     is BarKey.Special -> KeyCap(
                         label = key.label,

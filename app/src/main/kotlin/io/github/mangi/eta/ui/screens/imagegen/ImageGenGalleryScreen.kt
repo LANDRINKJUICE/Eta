@@ -53,6 +53,7 @@ import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoBar
 import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.rememberEtaDelayedLoading
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaText
 import java.text.SimpleDateFormat
@@ -138,6 +139,7 @@ internal fun ImageGenGalleryScreen(
     }
 
     val rows = remember(records) { records.chunked(2) }
+    val loadingVisible = rememberEtaDelayedLoading(loading)
 
     EtaScaffoldPage(
         title = stringResource(R.string.image_gen_gallery_title),
@@ -191,14 +193,16 @@ internal fun ImageGenGalleryScreen(
             }
         }
         when {
-            loading -> item(key = "loading") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = EtaSpacing.xxxl),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    EtaProgressIndicator()
+            loading -> if (loadingVisible) {
+                item(key = "loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = EtaSpacing.xxxl),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EtaProgressIndicator()
+                    }
                 }
             }
             records.isEmpty() -> {

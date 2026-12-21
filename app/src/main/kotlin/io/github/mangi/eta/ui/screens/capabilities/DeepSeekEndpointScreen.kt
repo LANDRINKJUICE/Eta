@@ -34,6 +34,7 @@ import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaInfoBar
 import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.rememberEtaDelayedLoading
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaText
@@ -83,6 +84,7 @@ internal fun DeepSeekEndpointScreen(
         // 弹窗开着时返回先关弹窗，否则这一层按下去什么都不发生。
         onBackCompleted = { discardConfirmVisible = !discardConfirmVisible },
     )
+    val loadingVisible = rememberEtaDelayedLoading(!form.loaded)
 
     EtaScaffoldPage(
         title = stringResource(R.string.capability_row_deepseek),
@@ -110,12 +112,14 @@ internal fun DeepSeekEndpointScreen(
         },
     ) {
         if (!form.loaded && form.readFailure == null) {
-            item(key = "loading") {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = EtaSpacing.xxxl),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    EtaProgressIndicator()
+            if (loadingVisible) {
+                item(key = "loading") {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = EtaSpacing.xxxl),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EtaProgressIndicator()
+                    }
                 }
             }
             return@EtaScaffoldPage
