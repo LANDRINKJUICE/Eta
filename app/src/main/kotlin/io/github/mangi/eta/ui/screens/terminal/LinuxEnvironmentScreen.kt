@@ -57,7 +57,8 @@ import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
-import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.navigation.AppRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -542,39 +543,40 @@ internal fun LinuxEnvironmentScreen(
                                 if (profileUi.target == InstallTarget.MAGPIE &&
                                     (ready || InstallTarget.MAGPIE in runtimeRemovable)
                                 ) {
-                                    EtaTextButton(
+                                    EtaButton(
                                         text = stringResource(R.string.magpie_uninstall),
                                         enabled = !magpieBusy,
-                                        destructive = true,
+                                        variant = EtaButtonVariant.Destructive,
                                         onClick = { if (!magpieBusy) magpieUninstallConfirm = true },
                                     )
                                 }
                                 if (profileUi.target == InstallTarget.DSH &&
                                     (ready || InstallTarget.DSH in runtimeRemovable)
                                 ) {
-                                    EtaTextButton(
+                                    EtaButton(
                                         text = stringResource(R.string.dsh_uninstall),
                                         enabled = !dshBusy,
-                                        destructive = true,
+                                        variant = EtaButtonVariant.Destructive,
                                         onClick = { if (!dshBusy) dshUninstallConfirm = true },
                                     )
                                 }
                                 if (profileUi.target == InstallTarget.OPENCODE &&
                                     (ready || InstallTarget.OPENCODE in runtimeRemovable)
                                 ) {
-                                    EtaTextButton(
+                                    EtaButton(
                                         text = stringResource(R.string.open_code_uninstall),
                                         enabled = !openCodeBusy,
-                                        destructive = true,
+                                        variant = EtaButtonVariant.Destructive,
                                         onClick = { if (!openCodeBusy) openCodeUninstallConfirm = true },
                                     )
                                 }
                                 // 已安装就不再显示「已安装」这个灰按钮：
                                 // 有「卸载」就说明装好了，多一个只读标签只会把行撑成两行。
                                 if (!ready) {
-                                    EtaTextButton(
+                                    EtaButton(
                                         text = primaryText,
                                         enabled = primaryEnabled,
+                                        variant = EtaButtonVariant.Outline,
                                         onClick = onPrimaryClick,
                                     )
                                 }
@@ -617,9 +619,10 @@ internal fun LinuxEnvironmentScreen(
                         endActions = {
                             // 已安装就不再显示「已安装」灰按钮（和上面三个面板行同样处理）。
                             if (!apkAnalysisReady) {
-                                EtaTextButton(
+                                EtaButton(
                                     text = apkButtonText,
                                     enabled = apkEnabled,
+                                    variant = EtaButtonVariant.Outline,
                                     onClick = onApkInstall,
                                 )
                             }
