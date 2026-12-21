@@ -3127,3 +3127,11 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - **全局预测返回动效重做**：BackScale .06→.10 / Shift .16→.04 / Alpha .15→.10；pop 分支 `ContentTransform(targetContentZIndex=-1f)` 让退场页留上层 +
   fadeIn(closeMs) 落位；普通返回同 fade-through 150ms；reset 从 pageMs(260) → closeMs+16ms；去掉 >=1 条件。
 - **perf 第二轮**：`AgentOverlayGlow` 的 infinite transition `.value` 在组合期读 → 改 `State<Float>?` + drawBehind 读。
+
+### 第十二轮补记：微交互/触觉/加载态（`1f852c29` / `52f838f8` / `26ff3935`）
+
+- 聊天展开行补按压反馈（RunTraceRow 模式）：`AgentChatQueueStrip` 头部、`AgentToolActivity` 的行/组行、`AgentWorkProcess` 的 AgentWorkHeader、`SubagentActivitySheet` 主行/Prompt 卡/StepRow —— 同一 interactionSource + rememberEtaPressScale + rememberEtaPressedColor + etaFocusRing。
+- `EtaChip` border/text 与 `EtaCheckbox` 背景/边框改 animateColorAsState；Checkbox 勾选图标 AnimatedVisibility fade+scale；`EtaExpandableText` 加 animateContentSize(layout)。
+- 6 处裸 switch（MCP×2 / 定时任务 / 工具卡 / 站点 / 角色世界书 + EtaHeroCard）换 interactionSource+indication=null+48dp 热区+按压缩放；`EtaSwitchItem` / `EtaCheckbox` / `EtaTabs` 值变化时 HapticFeedbackType.Confirm。
+- 11 处有异步状态的 EtaConfirmDialog 补 `confirmLoading`（备份导入 / 能力端点确认删除 / 角色删除 / 记忆清空 / 模型删除×2 / 技能×2 / 三个运行时卸载）；删掉无调用方的 `ui/components/DialogActions.kt`。
+- 删掉 `ConsoleKeyBar` 的不可保存 Lazy key 已在此前 ef6a1acc。
