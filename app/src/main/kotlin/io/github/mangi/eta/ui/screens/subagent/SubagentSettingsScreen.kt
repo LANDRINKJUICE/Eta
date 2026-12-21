@@ -61,7 +61,6 @@ import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextArea
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
-import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.AgentModelPickerProjector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -476,8 +475,9 @@ internal fun SubagentSettingsScreen(
                         description = stringResource(R.string.subagent_settings_empty_summary),
                         icon = Icons.Rounded.JoinLeft,
                         action = {
-                            EtaTextButton(
+                            EtaButton(
                                 text = stringResource(R.string.subagent_settings_create),
+                                variant = EtaButtonVariant.Primary,
                                 onClick = {
                                     editorError = null
                                     editorDraft = CustomSubagentDraft()

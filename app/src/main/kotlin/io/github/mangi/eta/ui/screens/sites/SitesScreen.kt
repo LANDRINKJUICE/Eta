@@ -60,7 +60,8 @@ import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchIndicator
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextArea
-import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.screens.browser.AgentBrowserActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -221,8 +222,9 @@ internal fun SitesScreen(
                         description = stringResource(R.string.sites_empty_summary),
                         icon = Icons.Rounded.Language,
                         action = {
-                            EtaTextButton(
+                            EtaButton(
                                 text = stringResource(R.string.sites_import),
+                                variant = EtaButtonVariant.Primary,
                                 onClick = {
                                     importError = null
                                     importText.setTextAndPlaceCursorAtEnd("")

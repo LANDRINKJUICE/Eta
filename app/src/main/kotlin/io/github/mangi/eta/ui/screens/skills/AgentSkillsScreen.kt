@@ -29,7 +29,8 @@ import io.github.mangi.eta.ui.design.components.EtaNoticeDialog
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
-import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.model.AgentSkillsAction
 import io.github.mangi.eta.ui.model.AgentSkillsUiState
 import io.github.mangi.eta.ui.model.SkillItemUi
@@ -240,9 +241,10 @@ fun AgentSkillsScreen(
                     title = stringResource(R.string.ui_no_skills_installed_yet_4e960f),
                     description = stringResource(R.string.skills_choose_package),
                     action = {
-                        EtaTextButton(
+                        EtaButton(
                             text = stringResource(R.string.skills_import_zip),
                             enabled = !operationPending,
+                            variant = EtaButtonVariant.Primary,
                             onClick = openZipPicker,
                         )
                     },
