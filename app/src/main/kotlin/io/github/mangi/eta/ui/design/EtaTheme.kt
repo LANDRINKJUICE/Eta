@@ -64,6 +64,10 @@ data class EtaColors(
     val ring: Color,
     val disabled: Color,
     val disabledBackground: Color,
+    /** 玻璃/亚克力表面：浅色半透明白，深色半透明抬升面。 */
+    val glass: Color,
+    val glassBorder: Color,
+    val glassHighlight: Color,
     val isDark: Boolean,
 ) {
     companion object {
@@ -74,14 +78,14 @@ data class EtaColors(
             cardForeground = Color(0xFF242424),
             popover = Color(0xFFFFFFFF),
             popoverForeground = Color(0xFF242424),
-            primary = Color(0xFF0F6CBD),
-            primaryHover = Color(0xFF115EA3),
-            primaryPressed = Color(0xFF0C3B5E),
+            primary = Color(0xFF44515E),
+            primaryHover = Color(0xFF37424D),
+            primaryPressed = Color(0xFF2A333C),
             primaryForeground = Color(0xFFFFFFFF),
-            primarySubtle = Color(0xFFEBF3FC),
-            primarySubtleForeground = Color(0xFF0F6CBD),
-            brandForeground = Color(0xFF0F6CBD),
-            brandCompound = Color(0xFF0F6CBD),
+            primarySubtle = Color(0xFFEDEFF1),
+            primarySubtleForeground = Color(0xFF44515E),
+            brandForeground = Color(0xFF44515E),
+            brandCompound = Color(0xFF44515E),
             onCompound = Color(0xFFFFFFFF),
             secondary = Color(0xFFF0F0F0),
             secondaryForeground = Color(0xFF242424),
@@ -89,20 +93,23 @@ data class EtaColors(
             mutedForeground = Color(0xFF616161),
             accent = Color(0xFFF0F0F0),
             accentForeground = Color(0xFF242424),
-            destructive = Color(0xFFB10E1C),
+            destructive = Color(0xFF8C4444),
             destructiveForeground = Color(0xFFFFFFFF),
-            destructiveSubtle = Color(0xFFFDF3F4),
-            destructiveBorder = Color(0xFFEEACB2),
-            success = Color(0xFF0E700E),
-            successSubtle = Color(0xFFF1FAF1),
-            warning = Color(0xFFBC4B09),
-            warningSubtle = Color(0xFFFFF9F5),
+            destructiveSubtle = Color(0xFFF6EFEF),
+            destructiveBorder = Color(0xFFC7AFAF),
+            success = Color(0xFF4C6B57),
+            successSubtle = Color(0xFFEFF3F0),
+            warning = Color(0xFF7A6440),
+            warningSubtle = Color(0xFFF4F1EA),
             border = Color(0xFFE0E0E0),
             borderSubtle = Color(0xFFF0F0F0),
             input = Color(0xFFD1D1D1),
-            ring = Color(0xFF0F6CBD),
+            ring = Color(0xFF5A6875),
             disabled = Color(0xFFBDBDBD),
             disabledBackground = Color(0xFFF0F0F0),
+            glass = Color(0xB8FFFFFF),
+            glassBorder = Color(0x14000000),
+            glassHighlight = Color(0x99FFFFFF),
             isDark = false,
         )
 
@@ -113,14 +120,14 @@ data class EtaColors(
             cardForeground = Color(0xFFFFFFFF),
             popover = Color(0xFF333333),
             popoverForeground = Color(0xFFFFFFFF),
-            primary = Color(0xFF115EA3),
-            primaryHover = Color(0xFF0F6CBD),
-            primaryPressed = Color(0xFF0C3B5E),
+            primary = Color(0xFF5C6975),
+            primaryHover = Color(0xFF67747F),
+            primaryPressed = Color(0xFF4A545D),
             primaryForeground = Color(0xFFFFFFFF),
-            primarySubtle = Color(0xFF082338),
-            primarySubtleForeground = Color(0xFF479EF5),
-            brandForeground = Color(0xFF479EF5),
-            brandCompound = Color(0xFF479EF5),
+            primarySubtle = Color(0xFF23282D),
+            primarySubtleForeground = Color(0xFFB6C2CC),
+            brandForeground = Color(0xFFB6C2CC),
+            brandCompound = Color(0xFF9AA8B4),
             onCompound = Color(0xFF242424),
             secondary = Color(0xFF333333),
             secondaryForeground = Color(0xFFFFFFFF),
@@ -128,20 +135,23 @@ data class EtaColors(
             mutedForeground = Color(0xFFADADAD),
             accent = Color(0xFF333333),
             accentForeground = Color(0xFFFFFFFF),
-            destructive = Color(0xFFE37D80),
-            destructiveForeground = Color(0xFFFFFFFF),
-            destructiveSubtle = Color(0xFF3B0509),
-            destructiveBorder = Color(0xFFC50F1F),
-            success = Color(0xFF54B054),
-            successSubtle = Color(0xFF052505),
-            warning = Color(0xFFFAA06B),
-            warningSubtle = Color(0xFF4A1E04),
+            destructive = Color(0xFFC99A9A),
+            destructiveForeground = Color(0xFF1A1212),
+            destructiveSubtle = Color(0xFF2A1E1E),
+            destructiveBorder = Color(0xFF6A4A4A),
+            success = Color(0xFF9BB6A4),
+            successSubtle = Color(0xFF1D2620),
+            warning = Color(0xFFC2AE86),
+            warningSubtle = Color(0xFF2A2519),
             border = Color(0xFF525252),
             borderSubtle = Color(0xFF3D3D3D),
             input = Color(0xFF666666),
-            ring = Color(0xFF479EF5),
+            ring = Color(0xFF9AA8B4),
             disabled = Color(0xFF5C5C5C),
             disabledBackground = Color(0xFF333333),
+            glass = Color(0xB3292929),
+            glassBorder = Color(0x1FFFFFFF),
+            glassHighlight = Color(0x14FFFFFF),
             isDark = true,
         )
 
@@ -169,6 +179,7 @@ data class EtaColors(
                 borderSubtle = Color(0xFF242424),
                 divider = Color(0xFF242424).copy(alpha = 0.55f),
                 input = Color(0xFF3A3A3A),
+                glass = Color(0xB3121212),
             )
         }
     }
@@ -266,10 +277,12 @@ internal data class EtaAccentPalette(
     val ring: Color,
 ) {
     companion object {
-        private val DefaultBrand = Color(0xFF0F6CBD)
+        private val DefaultBrand = Color(0xFF44515E)
 
         fun fromSeed(seed: Color, dark: Boolean): EtaAccentPalette {
             if (isDefaultBrand(seed)) return default(dark)
+            // 用户偏好中性低饱和：把任意强调色向灰阶压 55%，保留色相但不刺眼。
+            val seed = desaturate(seed, 0.55f)
             val surface = if (dark) Color(0xFF292929) else Color(0xFFFFFFFF)
             val canvas = if (dark) Color(0xFF1F1F1F) else Color(0xFFF5F5F5)
             val primary = ensureContrast(seed, Color.White, 4.5f, towardWhite = false)
@@ -298,29 +311,39 @@ internal data class EtaAccentPalette(
 
         fun default(dark: Boolean): EtaAccentPalette = if (dark) {
             EtaAccentPalette(
-                primary = Color(0xFF115EA3),
-                primaryHover = Color(0xFF0F6CBD),
-                primaryPressed = Color(0xFF0C3B5E),
-                primaryForeground = Color.White,
-                primarySubtle = Color(0xFF082338),
-                primarySubtleForeground = Color(0xFF479EF5),
-                brandForeground = Color(0xFF479EF5),
-                brandCompound = Color(0xFF479EF5),
-                onCompound = Color(0xFF242424),
-                ring = Color(0xFF479EF5),
+                primary = Color(0xFF5C6975),
+                primaryHover = Color(0xFF67747F),
+                primaryPressed = Color(0xFF4A545D),
+                primaryForeground = Color(0xFFFFFFFF),
+                primarySubtle = Color(0xFF23282D),
+                primarySubtleForeground = Color(0xFFB6C2CC),
+                brandForeground = Color(0xFFB6C2CC),
+                brandCompound = Color(0xFF9AA8B4),
+                onCompound = Color(0xFF14181C),
+                ring = Color(0xFF9AA8B4),
             )
         } else {
             EtaAccentPalette(
-                primary = Color(0xFF0F6CBD),
-                primaryHover = Color(0xFF115EA3),
-                primaryPressed = Color(0xFF0C3B5E),
+                primary = Color(0xFF44515E),
+                primaryHover = Color(0xFF37424D),
+                primaryPressed = Color(0xFF2A333C),
                 primaryForeground = Color.White,
-                primarySubtle = Color(0xFFEBF3FC),
-                primarySubtleForeground = Color(0xFF0F6CBD),
-                brandForeground = Color(0xFF0F6CBD),
-                brandCompound = Color(0xFF0F6CBD),
+                primarySubtle = Color(0xFFEDEFF1),
+                primarySubtleForeground = Color(0xFF44515E),
+                brandForeground = Color(0xFF44515E),
+                brandCompound = Color(0xFF44515E),
                 onCompound = Color.White,
-                ring = Color(0xFF0F6CBD),
+                ring = Color(0xFF5A6875),
+            )
+        }
+
+        private fun desaturate(color: Color, amount: Float): Color {
+            val gray = color.red * 0.299f + color.green * 0.587f + color.blue * 0.114f
+            return Color(
+                red = color.red + (gray - color.red) * amount,
+                green = color.green + (gray - color.green) * amount,
+                blue = color.blue + (gray - color.blue) * amount,
+                alpha = color.alpha,
             )
         }
 

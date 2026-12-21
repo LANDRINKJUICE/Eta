@@ -32,7 +32,7 @@ import top.yukonga.miuix.kmp.theme.platformDynamicColors
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 
 /** MiuixTheme 与 EtaTheme 的共同默认强调色；避免在多处重复写色值。 */
-private val DefaultAccentSeed = Color(0xFF0F6CBD)
+private val DefaultAccentSeed = Color(0xFF44515E)
 
 @Composable
 fun AgentAppTheme(

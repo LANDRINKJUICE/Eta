@@ -57,8 +57,35 @@ internal data class CapabilitySnapshot(
     val activeEndpointByCapability: Map<String, String>,
 )
 
+private object CapabilitySnapshotCache {
+    private const val TTL_MS = 2_000L
+    private var value: CapabilitySnapshot? = null
+    private var cachedAt = 0L
+
+    @Synchronized
+    fun get(now: Long): CapabilitySnapshot? =
+        value?.takeIf { now - cachedAt < TTL_MS }
+
+    @Synchronized
+    fun put(snapshot: CapabilitySnapshot, now: Long) {
+        value = snapshot
+        cachedAt = now
+    }
+
+    @Synchronized
+    fun invalidate() {
+        value = null
+    }
+}
+
 /** 一级宫格与二级页读同一份数据；文件与 cookie 都在调用方的 IO 线程里读。 */
 internal suspend fun loadCapabilitySnapshot(context: Context): CapabilitySnapshot {
+    val now = android.os.SystemClock.elapsedRealtime()
+    CapabilitySnapshotCache.get(now)?.let { return it }
+    return loadCapabilitySnapshotUncached(context).also { CapabilitySnapshotCache.put(it, now) }
+}
+
+private suspend fun loadCapabilitySnapshotUncached(context: Context): CapabilitySnapshot {
     val settings = WebToolsSettingsRepository.settings()
     // 密钥库解不开时不能当成"没有密钥"：调用方要能分开"未配置"与"读不到"这两种结论。
     var credentialsFailure: String? = null

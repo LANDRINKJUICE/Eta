@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -61,8 +60,7 @@ fun EtaCard(
         modifier = modifier
             .fillMaxWidth()
             .shadow(EtaDimens.cardShadow, EtaShapes.large, clip = false)
-            .clip(EtaShapes.large)
-            .background(colors.card),
+            .etaGlassSurface(EtaShapes.large),
         content = content,
     )
 }
@@ -83,7 +81,7 @@ private fun EtaItemLayout(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(if (pressed && enabled) colors.accent else colors.card)
+            .background(if (pressed && enabled) colors.accent else Color.Transparent)
             .then(Modifier.etaFocusRing(focused))
             .heightIn(
                 min = if (summary != null) EtaDimens.itemMinHeightTwoLine else EtaDimens.itemMinHeight,

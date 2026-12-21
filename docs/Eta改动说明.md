@@ -2834,3 +2834,10 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 ### 第六轮：模型列表真正懒加载（设计评审 P0）
 
 - ProviderModelsTab 的 `filteredModels.forEach` 一次组合全部模型行 → 改为 LazyColumn `items(items=filteredModels, key, contentType)`，每行独立 EtaCard。直接消除配置→模型切换的卡顿根因。
+
+### 第七轮：中性低饱和配色 + 玻璃卡片质感 + 能力快照缓存
+
+- EtaTheme 全面中性低饱和：浅色 primary `#44515E`、success `#4C6B57`、warning `#7A6440`、destructive `#8C4444`；
+  深色同族去饱和；`EtaAccentPalette.fromSeed` 先把任意 seed 去饱和 55%，默认 accent seed 改 `#44515E`。
+- 新增 `glass/glassBorder/glassHighlight` token 与 `Modifier.etaGlassSurface`；EtaCard 改玻璃表面（半透明底+高光描边+2dp 阴影），行背景透明让玻璃透出。
+- `loadCapabilitySnapshot` 加 2s 缓存，进入各能力页不再重复读盘。
