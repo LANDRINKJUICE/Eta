@@ -3002,3 +3002,25 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
   思考行次级文字 alpha 收进 `EtaAlpha.textSecondary/textTertiary`。
 - 终端键帽：外层 48dp 热区 + 内层按压缩放；按下优先于 sticky 状态（Ctrl/Alt 锁定后按下仍有反馈）。
 - Linux 环境行 `endActions` 改 Row：半装残留（未就绪但可卸载）时安装与卸载按钮不再叠在同一 Box 里。
+
+### 第十轮第六轮：对话流/终端/浮层/语音审查修复（2026-12-21，CI 50783820341 success，`fa5c73ba`）
+
+- 对话流（impl-chat3）：空态硬编码颜色/尺寸改 token，主标题改 `subtitle1`，`SuggestionCard` 接按压缩放/过渡色；
+  输入栏编辑提示对齐 16dp、边框宽度动画删除改固定 1dp 只动颜色、附件缩略图解码中显示进度圈；
+  思考行标题改 `body1`、图标尺寸统一 `iconSmall`、边框统一 hairline/border、折叠动画改组合期 `etaMotionMs` 函数；
+  附件删除按钮 48dp 热区 + 按压；生图卡/站点卡加载失败态给图标+文案、分享/保存加 loading 与 try/finally；
+  图集点击放大补 `sourceBoundsProvider` 原位共享边界；图片查看器空态给进度圈/失败图标、遮罩改 `scrim`；
+  Markdown 复制按钮 48dp 且 `tint` 真正生效、任务列表 checkbox 有可读描述。
+- 终端/浮层/语音（impl-terminal3）：环境分段、终端底栏发送/停止、会话列表行改 48dp 热区 + 按压缩放/过渡色；
+  会话行状态移到第二行并加 ellipsis；Linux 环境结果改页面级 `EtaInfoBar`（新增 `resultTone`），DSH/OpenCode 卸载
+  结果不再只弹 Toast；忙碌按钮接 `loading`；可选工具卡外边距统一 `pageHorizontalPadding`。
+  悬浮胶囊改 `etaPopoverSurface`（实底 + 1px 边 + 中性阴影），头部与 CapsuleAction 加 48dp 热区 + 按压；
+  边缘光改单色 `foreground`；结果卡操作改 `EtaButton`；地址栏底部加 `EtaProgress(snapshot.progress)`，
+  浏览器错误改页面级 `EtaInfoBar`；语音按压 0.85→0.95–0.97，`ink` 用 `foreground × EtaAlpha.pressed`，
+  阴影用 `cardShadow/dialogShadow`，语音球改单色；多处 36/38/44dp 热区统一 48dp；波形/边缘光/电平柱
+  接 `rememberEtaMotionEnabled`（关闭时落终态，不再满速循环）；语音识别/试听加载态给进度圈并禁用；
+  `SpeechTextField` 加 `error` 参数并透传 `EtaField(error)`。
+- `EtaStatusItem` 加按压缩放与 150ms 过渡色；侧栏 dock 按钮弹簧改 `EtaMotion.snappy()`。
+- 编译修复（`fa5c73ba`）：`transitionSpec` 里的 `etaMotionMs` 全部提到组合期（SpeechControls 两处）、
+  `ChatImageViewer` scrim 提到组合期并补 `Column` 导入、补 `Color`/`getValue` 导入、两处
+  `padding(horizontal, top)` 改链式调用。
