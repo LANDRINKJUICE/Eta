@@ -43,6 +43,7 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBadge
 import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
 import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaDialog
@@ -64,7 +65,6 @@ import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextArea
-import io.github.mangi.eta.ui.design.components.EtaTextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -628,21 +628,18 @@ internal fun SiteDetailScreen(
         }
 
         item(key = "delete") {
+            // 一张整齐的删除卡：整行一个 Destructive 按钮，不再重复同文案的标题行。
             EtaCard(
                 modifier = Modifier
                     .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
-                EtaInfoItem(
-                    title = stringResource(R.string.sites_delete),
-                    summary = stringResource(R.string.sites_delete_summary),
-                    endActions = {
-                        EtaTextButton(
-                            text = stringResource(R.string.sites_delete),
-                            destructive = true,
-                            onClick = { showDelete = true },
-                        )
-                    },
+                EtaButton(
+                    text = stringResource(R.string.sites_delete),
+                    variant = EtaButtonVariant.Destructive,
+                    fillWidth = true,
+                    onClick = { showDelete = true },
+                    modifier = Modifier.padding(EtaSpacing.m),
                 )
             }
         }
