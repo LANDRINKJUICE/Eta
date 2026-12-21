@@ -11,9 +11,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.ui.design.Eta
@@ -43,6 +41,8 @@ import io.github.mangi.eta.ui.design.components.etaMotionMs
 import io.github.mangi.eta.ui.design.components.EtaNavKey
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.rememberEtaMotionEnabled
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlin.reflect.KClass
 
 /** 全屏侧滑返回方向（跟着布局方向 LTR/RTL 走）：和系统 PredictiveBackHandler 无关，只是 entry 声明的全屏手势方向。 */
@@ -101,65 +101,30 @@ private const val FullScreenDismissThreshold = 0.3f
  * 缩放 / 模糊 / 圆角 / 底板全由 backState 决定）。设置里的「全屏侧滑返回」就是
  * swipeDismiss 这个字段：只有当前 entry 声明了它（且还有上一页）才会挂这个手势。
  *
- * 用 touch slop + 手动消费（不用 detectHorizontalDragGestures）：回调里要顺序调用
- * backState 的挂起函数（dragTo / animateProgressTo），非挂起回调里只能靠 scope.launch，
- * 顺序会乱。
+ * 用 `detectHorizontalDragGestures` 的非挂起回调 + `scope.launch` 驱动共享状态：`awaitEachGesture`
+ * 的 restricted suspension scope 不允许调用 backState 的挂起函数（编译期报错），回调里 launch 即可。
  */
-private suspend fun PointerInputScope.fullScreenSwipeDismissGesture(
+private fun Modifier.fullScreenSwipeDismissGesture(
     backState: EtaDismissProgressState,
     direction: EtaNavSwipeDirection,
     closeMs: Int,
     motionEnabled: Boolean,
     onDismiss: () -> Unit,
-) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        val startX = down.position.x
-        // 等横向 touch slop。子级横向滚动（LazyRow / 轮播）先消费了这一事件时这里返回 null，
-        // 把横移让给子级——所以这个手势不会抢列表/轮播的横向滚动。
-        val slopChange = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
-            change.consume()
-        } ?: return@awaitEachGesture
-        // 方向必须与 swipeDismiss 一致：LeftToRight 从左缘向右滑（EDGE_LEFT）、RightToLeft 反之。
-        // 方向反了 progress 落 0（不跟手），不会把整页拉歪。
-        val edge = if (direction == EtaNavSwipeDirection.LeftToRight) {
-            BackEventCompat.EDGE_LEFT
-        } else {
-            BackEventCompat.EDGE_RIGHT
-        }
-        val sign = if (direction == EtaNavSwipeDirection.LeftToRight) 1f else -1f
-        // 屏宽一半为 1.0：0.3 阈值 ≈ 屏宽 15%。
-        val halfWidth = (size.width.coerceAtLeast(1) * 0.5f)
-        fun progressAt(x: Float): Float = ((x - startX) * sign / halfWidth).coerceIn(0f, 1f)
+    coroutineScope: CoroutineScope,
+): Modifier = pointerInput(backState, direction, closeMs, motionEnabled) {
+    val edge = if (direction == EtaNavSwipeDirection.LeftToRight) {
+        BackEventCompat.EDGE_LEFT
+    } else {
+        BackEventCompat.EDGE_RIGHT
+    }
+    val sign = if (direction == EtaNavSwipeDirection.LeftToRight) 1f else -1f
+    // 屏宽一半为 1.0：0.3 阈值 ≈ 屏宽 15%。
+    val halfWidth = (size.width.coerceAtLeast(1) * 0.5f)
+    var totalDx = 0f
+    var tracking = false
 
-        backState.beginDrag(edge)
-        backState.dragTo(progressAt(slopChange.position.x))
-
-        var cancelled = false
-        var pointerId = slopChange.id
-        while (true) {
-            val event = awaitPointerEvent()
-            val change = event.changes.firstOrNull { it.id == pointerId }
-            if (change == null) {
-                cancelled = true
-                break
-            }
-            // 主 pass 是子级先看，别的 gesture 消费了（isConsumed）就退让，不接着拖。
-            if (change.isConsumed) {
-                cancelled = true
-                break
-            }
-            if (!change.pressed) break
-            backState.dragTo(progressAt(change.position.x))
-            change.consume()
-        }
-
-        if (!cancelled && backState.value() >= FullScreenDismissThreshold) {
-            // 提交：和系统预测返回同一条收尾——先补到 1 再走同一 onDismiss（poppedRoute + onBack），
-            // 这样 AnimatedContent 的退场过渡、LaunchedEffect 的 reset 都走现成流程。
-            backState.animateProgressTo(1f, tween(closeMs, easing = EtaMotion.easeOut))
-            onDismiss()
-        } else {
+    fun resetToRest() {
+        coroutineScope.launch {
             backState.animateProgressTo(
                 target = 0f,
                 spec = if (motionEnabled) EtaMotion.settle() else tween(0),
@@ -168,6 +133,45 @@ private suspend fun PointerInputScope.fullScreenSwipeDismissGesture(
             backState.updateEdge(BackEventCompat.EDGE_NONE)
         }
     }
+
+    detectHorizontalDragGestures(
+        onDragStart = { _ ->
+            tracking = true
+            totalDx = 0f
+            coroutineScope.launch { backState.beginDrag(edge) }
+        },
+        onHorizontalDrag = { change, dragAmount ->
+            if (!tracking) return@detectHorizontalDragGestures
+            totalDx += dragAmount
+            // 方向必须与 swipeDismiss 一致：LeftToRight 从左缘向右滑（EDGE_LEFT）、RightToLeft 反之。
+            // 方向反了 progress 落 0（不跟手），不会把整页拉歪。
+            coroutineScope.launch {
+                backState.dragTo((totalDx * sign / halfWidth).coerceIn(0f, 1f))
+            }
+            change.consume()
+        },
+        onDragEnd = {
+            if (tracking) {
+                tracking = false
+                if (backState.value() >= FullScreenDismissThreshold) {
+                    // 提交：和系统预测返回同一条收尾——先补到 1 再走同一 onDismiss（poppedRoute + onBack），
+                    // 这样 AnimatedContent 的退场过渡、LaunchedEffect 的 reset 都走现成流程。
+                    coroutineScope.launch {
+                        backState.animateProgressTo(1f, tween(closeMs, easing = EtaMotion.easeOut))
+                        onDismiss()
+                    }
+                } else {
+                    resetToRest()
+                }
+            }
+        },
+        onDragCancel = {
+            if (tracking) {
+                tracking = false
+                resetToRest()
+            }
+        },
+    )
 }
 
 /** 手势期间垫在底下的上一页占位层：随进度从 0.94 放大回 1（只做变换，不组合上一页）。 */
@@ -288,21 +292,21 @@ fun EtaNavDisplay(
     // AnimatedContent 的页面内容 lambda 跟着换实例，手势首帧就要把页面树重跑一遍（卡一帧）。
     val gestureActive = remember { derivedStateOf { backState.value() > 0f && poppedRoute == null } }
 
+    val swipeDismissScope = rememberCoroutineScope()
     // 全屏侧滑与系统边缘预测返回共用 backState 同一套 progress：拖动 /= 另一套动画。
     // 挂在根 Box 上（子级先过 Main pass），子级横向滚动消费后这里就落空 → 不抢子级手势。
     val swipeDismissModifier = if (currentSwipeDismiss != null && backStack.size > 1) {
-        Modifier.pointerInput(current, currentSwipeDismiss, closeMs, motionEnabled) {
-            fullScreenSwipeDismissGesture(
-                backState = backState,
-                direction = currentSwipeDismiss,
-                closeMs = closeMs,
-                motionEnabled = motionEnabled,
-                onDismiss = {
-                    poppedRoute = current
-                    onBack()
-                },
-            )
-        }
+        Modifier.fullScreenSwipeDismissGesture(
+            backState = backState,
+            direction = currentSwipeDismiss,
+            closeMs = closeMs,
+            motionEnabled = motionEnabled,
+            onDismiss = {
+                poppedRoute = current
+                onBack()
+            },
+            coroutineScope = swipeDismissScope,
+        )
     } else {
         Modifier
     }

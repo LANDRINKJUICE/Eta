@@ -62,14 +62,14 @@ internal fun EtaScrim(
     progress: () -> Float,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    alpha: Float = 1f,
+    alphaScale: Float = 1f,
 ) {
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }
-            .background(Eta.colors.scrim.copy(alpha = Eta.colors.scrim.alpha * alpha))
+            .background(Eta.colors.scrim.copy(alpha = Eta.colors.scrim.alpha * alphaScale))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -215,7 +215,7 @@ internal fun EtaSheetDialog(
             contentAlignment = Alignment.BottomCenter,
         ) {
             // 遮罩比居中对话框略淡：玻璃面板要透出被模糊的背景，压太暗模糊就看不出来了。
-            EtaScrim(visual, onDismiss = { if (show) onDismiss() }, alpha = 0.6f)
+            EtaScrim(visual, onDismiss = { if (show) onDismiss() }, alphaScale = 0.6f)
             Column(
                 modifier = modifier
                     .fillMaxWidth()
@@ -275,7 +275,7 @@ private fun View.findDialogWindow(): Window? {
     while (node != null) {
         if (node is DialogWindowProvider) return node.window
         if (node === root) break
-        node = (node as? ViewGroup)?.parent
+        node = (node as? ViewGroup)?.parent as? View
     }
     return null
 }
