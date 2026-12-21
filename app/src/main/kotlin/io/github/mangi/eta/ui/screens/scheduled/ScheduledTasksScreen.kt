@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -57,6 +58,7 @@ import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchIndicator
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.navigation.AppRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -249,6 +251,9 @@ private fun ScheduledTaskCard(
     )
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val switchInteraction = remember { MutableInteractionSource() }
+    val switchPressed by switchInteraction.collectIsPressedAsState()
+    val switchScale = rememberEtaPressScale(switchPressed)
 
     EtaCard(
         modifier = Modifier
@@ -305,13 +310,26 @@ private fun ScheduledTaskCard(
                 }
             }
             Box(
-                modifier = Modifier.toggleable(
-                    value = task.enabled,
-                    role = Role.Switch,
-                    onValueChange = onToggle,
-                ),
+                modifier = Modifier
+                    .toggleable(
+                        value = task.enabled,
+                        interactionSource = switchInteraction,
+                        indication = null,
+                        enabled = true,
+                        role = Role.Switch,
+                        onValueChange = onToggle,
+                    )
+                    .heightIn(min = EtaDimens.touchTarget),
+                contentAlignment = Alignment.Center,
             ) {
-                EtaSwitchIndicator(checked = task.enabled)
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = switchScale
+                        scaleY = switchScale
+                    },
+                ) {
+                    EtaSwitchIndicator(checked = task.enabled)
+                }
             }
         }
     }

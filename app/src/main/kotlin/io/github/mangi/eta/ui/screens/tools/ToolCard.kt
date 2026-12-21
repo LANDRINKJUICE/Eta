@@ -2,7 +2,10 @@ package io.github.mangi.eta.ui.screens.tools
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
@@ -14,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.R
@@ -21,6 +25,7 @@ import io.github.mangi.eta.agent.tool.AgentToolCapabilities
 import io.github.mangi.eta.agent.tool.RootRequirement
 import io.github.mangi.eta.ui.components.iconForTool
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBadge
 import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
@@ -30,6 +35,7 @@ import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaNoticeDialog
 import io.github.mangi.eta.ui.design.components.EtaSwitchIndicator
 import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.model.AgentToolsAction
 import io.github.mangi.eta.ui.model.ToolItemUi
 import io.github.mangi.eta.ui.model.actualToolName
@@ -64,6 +70,9 @@ internal fun ToolSwitchRow(
         else -> null
     }
     val iconVector = iconForTool(tool.id)
+    val switchInteraction = remember { MutableInteractionSource() }
+    val switchPressed by switchInteraction.collectIsPressedAsState()
+    val switchScale = rememberEtaPressScale(switchPressed)
 
     EtaInfoItem(
         title = tool.title,
@@ -101,13 +110,26 @@ internal fun ToolSwitchRow(
                     onClick = { showDescription = true },
                 )
                 Box(
-                    modifier = Modifier.toggleable(
-                        value = checked,
-                        role = Role.Switch,
-                        onValueChange = onCheckedChange,
-                    ),
+                    modifier = Modifier
+                        .toggleable(
+                            value = checked,
+                            interactionSource = switchInteraction,
+                            indication = null,
+                            enabled = true,
+                            role = Role.Switch,
+                            onValueChange = onCheckedChange,
+                        )
+                        .heightIn(min = EtaDimens.touchTarget),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    EtaSwitchIndicator(checked = checked)
+                    Box(
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = switchScale
+                            scaleY = switchScale
+                        },
+                    ) {
+                        EtaSwitchIndicator(checked = checked)
+                    }
                 }
             }
         },

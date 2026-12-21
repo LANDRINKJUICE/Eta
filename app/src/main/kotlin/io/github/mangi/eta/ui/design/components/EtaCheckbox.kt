@@ -24,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -43,6 +45,7 @@ fun EtaCheckbox(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val focused by interactionSource.collectIsFocusedAsState()
+    val haptics = LocalHapticFeedback.current
     val motionEnabled = rememberEtaMotionEnabled()
     val pressScale by animateFloatAsState(
         targetValue = if (pressed && enabled && motionEnabled) 0.94f else 1f,
@@ -86,7 +89,11 @@ fun EtaCheckbox(
                 indication = null,
                 enabled = enabled,
                 role = Role.Checkbox,
-                onValueChange = onCheckedChange,
+                onValueChange = { value ->
+                    // 状态真的翻转才给确认触觉；disabled 或值未变不震。
+                    if (value != checked) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    onCheckedChange(value)
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {

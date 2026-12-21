@@ -6,9 +6,12 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
@@ -17,7 +20,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -25,6 +30,7 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.roleplay.CharacterBookEntryDraft
 import io.github.mangi.eta.agent.roleplay.CharacterWorldbook
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
@@ -37,6 +43,7 @@ import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.state.CharacterLibraryStore
 import io.github.mangi.eta.ui.design.components.etaMotionMs
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 
 @Composable
 private fun CharacterWorldbookEntryEditor(
@@ -178,15 +185,30 @@ internal fun CharacterWorldbookSection(
                             summary = entrySummary,
                             onClick = { onExpandEntry(if (expandedEntry == index) null else index) },
                             endActions = {
+                                val switchInteraction = remember { MutableInteractionSource() }
+                                val switchPressed by switchInteraction.collectIsPressedAsState()
+                                val switchScale = rememberEtaPressScale(switchPressed, enabled)
                                 Box(
-                                    modifier = Modifier.toggleable(
-                                        value = entry.enabled,
-                                        enabled = enabled,
-                                        role = Role.Switch,
-                                        onValueChange = onToggleEntry,
-                                    ),
+                                    modifier = Modifier
+                                        .toggleable(
+                                            value = entry.enabled,
+                                            interactionSource = switchInteraction,
+                                            indication = null,
+                                            enabled = enabled,
+                                            role = Role.Switch,
+                                            onValueChange = onToggleEntry,
+                                        )
+                                        .heightIn(min = EtaDimens.touchTarget),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    EtaSwitchIndicator(checked = entry.enabled, enabled = enabled)
+                                    Box(
+                                        modifier = Modifier.graphicsLayer {
+                                            scaleX = switchScale
+                                            scaleY = switchScale
+                                        },
+                                    ) {
+                                        EtaSwitchIndicator(checked = entry.enabled, enabled = enabled)
+                                    }
                                 }
                             },
                         )

@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
@@ -40,6 +42,7 @@ fun EtaTabs(
     enabled: Boolean = true,
 ) {
     val colors = Eta.colors
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier = modifier
             .clip(EtaShapes.large)
@@ -82,7 +85,13 @@ fun EtaTabs(
                         indication = null,
                         enabled = enabled,
                         role = Role.Button,
-                        onClick = { onSelect(index) },
+                        onClick = {
+                            // 切到不同项才震；重复点当前项不震。
+                            if (index != selectedIndex) {
+                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            }
+                            onSelect(index)
+                        },
                     ),
                 contentAlignment = Alignment.Center,
             ) {

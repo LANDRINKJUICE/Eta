@@ -2,10 +2,13 @@ package io.github.mangi.eta.ui.screens.sites
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
@@ -26,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -62,6 +66,7 @@ import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextArea
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.screens.browser.AgentBrowserActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -335,6 +340,9 @@ private fun SiteRowItem(
             stringResource(R.string.sites_capabilities_count, it.size)
         },
     ).joinToString(" · ")
+    val switchInteraction = remember { MutableInteractionSource() }
+    val switchPressed by switchInteraction.collectIsPressedAsState()
+    val switchScale = rememberEtaPressScale(switchPressed)
     EtaNavItem(
         title = row.site.name,
         summary = summary,
@@ -346,13 +354,26 @@ private fun SiteRowItem(
         },
         endActions = {
             Box(
-                modifier = Modifier.toggleable(
-                    value = row.enabled,
-                    role = Role.Switch,
-                    onValueChange = onToggle,
-                ),
+                modifier = Modifier
+                    .toggleable(
+                        value = row.enabled,
+                        interactionSource = switchInteraction,
+                        indication = null,
+                        enabled = true,
+                        role = Role.Switch,
+                        onValueChange = onToggle,
+                    )
+                    .heightIn(min = EtaDimens.touchTarget),
+                contentAlignment = Alignment.Center,
             ) {
-                EtaSwitchIndicator(checked = row.enabled)
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = switchScale
+                        scaleY = switchScale
+                    },
+                ) {
+                    EtaSwitchIndicator(checked = row.enabled)
+                }
             }
         },
     )

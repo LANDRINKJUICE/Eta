@@ -37,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.mangi.eta.ui.design.Eta
@@ -193,6 +195,9 @@ fun EtaHeroCard(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
+    val switchInteraction = remember { MutableInteractionSource() }
+    val switchPressed by switchInteraction.collectIsPressedAsState()
+    val switchScale = rememberEtaPressScale(switchPressed, switchEnabled)
     val rowModifier = if (onClick != null) {
         modifier.clickable(
             interactionSource = interaction,
@@ -238,14 +243,26 @@ fun EtaHeroCard(
                             Spacer(modifier = Modifier.width(EtaSpacing.s))
                         }
                         Box(
-                            modifier = Modifier.toggleable(
-                                value = switchChecked,
-                                enabled = switchEnabled,
-                                role = Role.Switch,
-                                onValueChange = toggle,
-                            ),
+                            modifier = Modifier
+                                .toggleable(
+                                    value = switchChecked,
+                                    interactionSource = switchInteraction,
+                                    indication = null,
+                                    enabled = switchEnabled,
+                                    role = Role.Switch,
+                                    onValueChange = toggle,
+                                )
+                                .heightIn(min = EtaDimens.touchTarget),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            EtaSwitchIndicator(checked = switchChecked, enabled = switchEnabled)
+                            Box(
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = switchScale
+                                    scaleY = switchScale
+                                },
+                            ) {
+                                EtaSwitchIndicator(checked = switchChecked, enabled = switchEnabled)
+                            }
                         }
                     }
                 }
@@ -268,6 +285,7 @@ fun EtaSwitchItem(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
+    val haptics = LocalHapticFeedback.current
     EtaItemLayout(
         title = title,
         summary = summary,
@@ -280,7 +298,11 @@ fun EtaSwitchItem(
             indication = null,
             enabled = enabled,
             role = Role.Switch,
-            onValueChange = onCheckedChange,
+            onValueChange = { value ->
+                // 只在值真的变化时给一次确认触觉；重复点已选中的项不震。
+                if (value != checked) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                onCheckedChange(value)
+            },
         ),
         startAction = startAction,
         endActions = endActions,

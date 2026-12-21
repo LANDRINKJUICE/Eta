@@ -6,11 +6,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -74,6 +78,7 @@ import io.github.mangi.eta.ui.design.components.EtaSecureTextField
 import io.github.mangi.eta.ui.design.components.EtaSwitchIndicator
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.markdown.MarkdownTone
 import io.github.mangi.eta.ui.markdown.StaticMarkdown
 import io.github.mangi.eta.ui.navigation.AppRoute
@@ -640,6 +645,11 @@ private fun McpToolSwitchRow(
     var hasVisualOverflow by remember(collapsedPreview) { mutableStateOf(false) }
     var expanded by rememberSaveable(tool.name) { mutableStateOf(false) }
     val canExpand = rawDescription.isNotBlank() && (isinherentlyMultiLine || hasVisualOverflow || expanded)
+    val rowInteraction = remember { MutableInteractionSource() }
+    val rowPressed by rowInteraction.collectIsPressedAsState()
+    val switchInteraction = remember { MutableInteractionSource() }
+    val switchPressed by switchInteraction.collectIsPressedAsState()
+    val switchScale = rememberEtaPressScale(switchPressed)
 
     Column(
         modifier = modifier
@@ -650,12 +660,16 @@ private fun McpToolSwitchRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = EtaDimens.touchTarget)
                 .toggleable(
                     value = checked,
+                    interactionSource = rowInteraction,
+                    indication = null,
                     enabled = true,
                     role = Role.Switch,
                     onValueChange = onCheckedChange,
-                ),
+                )
+                .graphicsLayer { alpha = if (rowPressed) 0.94f else 1f },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -677,13 +691,26 @@ private fun McpToolSwitchRow(
             }
             Spacer(Modifier.width(EtaSpacing.m))
             Box(
-                modifier = Modifier.toggleable(
-                    value = checked,
-                    role = Role.Switch,
-                    onValueChange = onCheckedChange,
-                ),
+                modifier = Modifier
+                    .toggleable(
+                        value = checked,
+                        interactionSource = switchInteraction,
+                        indication = null,
+                        enabled = true,
+                        role = Role.Switch,
+                        onValueChange = onCheckedChange,
+                    )
+                    .heightIn(min = EtaDimens.touchTarget),
+                contentAlignment = Alignment.Center,
             ) {
-                EtaSwitchIndicator(checked = checked)
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = switchScale
+                        scaleY = switchScale
+                    },
+                ) {
+                    EtaSwitchIndicator(checked = checked)
+                }
             }
         }
 
