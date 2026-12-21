@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -65,8 +66,9 @@ fun EtaTabs(
                     pressed -> colors.foreground.copy(alpha = EtaAlpha.pressed)
                     else -> Color.Transparent
                 },
+                // 颜色过渡也随系统动画缩放换算，半速/关闭时一致。
                 animationSpec = tween(
-                    durationMillis = if (motionEnabled) EtaMotion.colorMs else 0,
+                    durationMillis = etaMotionMs(EtaMotion.colorMs),
                     easing = EtaMotion.easeOut,
                 ),
                 label = "eta_tab_bg_$index",
@@ -74,31 +76,39 @@ fun EtaTabs(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                     .heightIn(min = EtaDimens.touchTarget)
-                    .clip(EtaShapes.medium)
-                    .background(background)
-                    .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
                     .clickable(
                         interactionSource = interaction,
                         indication = null,
                         enabled = enabled,
                         role = Role.Button,
                         onClick = { onSelect(index) },
-                    )
-                    .padding(horizontal = EtaSpacing.s),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
-                EtaText(
-                    text = label,
-                    style = if (selected) Eta.typography.body1Strong else Eta.typography.body1,
-                    color = when {
-                        !enabled -> colors.disabled
-                        selected -> colors.foreground
-                        else -> colors.mutedForeground
-                    },
-                    maxLines = 1,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = EtaDimens.touchTarget)
+                        // 缩放/底色都在 clickable 之后的内层：热区不缩、命中不变。
+                        .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                        .clip(EtaShapes.medium)
+                        .background(background)
+                        .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
+                        .padding(horizontal = EtaSpacing.s),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EtaText(
+                        text = label,
+                        style = if (selected) Eta.typography.body1Strong else Eta.typography.body1,
+                        color = when {
+                            !enabled -> colors.disabled
+                            selected -> colors.foreground
+                            else -> colors.mutedForeground
+                        },
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

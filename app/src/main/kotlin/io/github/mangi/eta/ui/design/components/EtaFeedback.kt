@@ -51,12 +51,19 @@ fun EtaInfoBar(
         EtaInfoTone.Warning -> colors.warning
         EtaInfoTone.Danger -> colors.destructive
     }
+    // 边框跟 tone 走：和 EtaBadge 同一套语义描边 token，不要一边语义色一边中性灰。
+    val borderColor = when (tone) {
+        EtaInfoTone.Info -> colors.border
+        EtaInfoTone.Success -> colors.successBorder
+        EtaInfoTone.Warning -> colors.warningBorder
+        EtaInfoTone.Danger -> colors.destructiveBorder
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(EtaShapes.large)
             .background(background)
-            .border(EtaDimens.border, Eta.colors.border, EtaShapes.large)
+            .border(EtaDimens.border, borderColor, EtaShapes.large)
             .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {

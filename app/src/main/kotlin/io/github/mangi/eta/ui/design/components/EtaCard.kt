@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,9 +76,15 @@ private fun EtaItemLayout(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = Eta.colors
+    val pressScale = rememberEtaPressScale(pressed, enabled)
     Row(
         modifier = modifier
             .fillMaxWidth()
+            // EtaItemLayout 在 clickable/toggleable 之后（内层），这里的缩放只缩视觉、不缩热区。
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .background(
                 if (pressed && enabled) {
                     colors.foreground.copy(alpha = EtaAlpha.pressed)
@@ -85,7 +92,7 @@ private fun EtaItemLayout(
                     Color.Transparent
                 },
             )
-            .then(Modifier.etaFocusRing(focused))
+            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .heightIn(
                 min = if (summary != null) EtaDimens.itemMinHeightTwoLine else EtaDimens.itemMinHeight,
             )
@@ -397,7 +404,7 @@ fun EtaSwitchIndicator(
             else -> Color.Transparent
         },
         animationSpec = tween(
-            durationMillis = if (motionEnabled) EtaMotion.fast else 0,
+            durationMillis = etaMotionMs(EtaMotion.fast),
             easing = EtaMotion.easeOut,
         ),
     )
@@ -408,7 +415,7 @@ fun EtaSwitchIndicator(
             else -> colors.mutedForeground
         },
         animationSpec = tween(
-            durationMillis = if (motionEnabled) EtaMotion.fast else 0,
+            durationMillis = etaMotionMs(EtaMotion.fast),
             easing = EtaMotion.easeOut,
         ),
     )

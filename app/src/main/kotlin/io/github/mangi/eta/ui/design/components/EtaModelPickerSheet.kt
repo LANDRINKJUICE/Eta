@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -391,6 +392,7 @@ private fun EtaModelPickerOptionRow(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
+    val pressScale = rememberEtaPressScale(pressed)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -402,6 +404,11 @@ private fun EtaModelPickerOptionRow(
                 role = Role.RadioButton,
                 onClick = onClick,
             )
+            // 缩放放在 selectable 之后的内层视觉上：热区不缩。
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .background(
                 when {
                     pressed -> colors.foreground.copy(alpha = EtaAlpha.pressed)
@@ -409,7 +416,7 @@ private fun EtaModelPickerOptionRow(
                     else -> Color.Transparent
                 },
             )
-            .then(Modifier.etaFocusRing(focused))
+            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {

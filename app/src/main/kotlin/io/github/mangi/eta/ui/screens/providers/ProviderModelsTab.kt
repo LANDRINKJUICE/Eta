@@ -316,18 +316,22 @@ internal fun ProviderModelsTab(
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
-                                val failPrefix = stringResource(R.string.page_fail_3e3c80)
-                                message?.takeIf { it.isNotBlank() }?.let { text ->
-                                    EtaInfoBar(
-                                        text = text,
-                                        tone = if (text.startsWith(failPrefix)) {
-                                            EtaInfoTone.Danger
-                                        } else {
-                                            EtaInfoTone.Success
-                                        },
-                                    )
-                                }
                             }
+                        }
+                        // 结果提示放在动作卡片外：InfoBar 自带语义底+边框，套进卡片会线套线。
+                        val failPrefix = stringResource(R.string.page_fail_3e3c80)
+                        message?.takeIf { it.isNotBlank() }?.let { text ->
+                            EtaInfoBar(
+                                text = text,
+                                tone = if (text.startsWith(failPrefix)) {
+                                    EtaInfoTone.Danger
+                                } else {
+                                    EtaInfoTone.Success
+                                },
+                                modifier = Modifier
+                                    .padding(horizontal = EtaSpacing.m)
+                                    .padding(bottom = EtaSpacing.m),
+                            )
                         }
                     }
                 }

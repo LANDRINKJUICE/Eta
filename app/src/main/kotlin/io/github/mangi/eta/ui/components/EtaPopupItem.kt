@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,8 @@ import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.etaFocusRing
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.design.components.EtaText
 
 /**
@@ -60,14 +63,14 @@ internal fun EtaPopupItem(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
+    val pressScale = rememberEtaPressScale(pressed, enabled)
     val haptics = LocalHapticFeedback.current
     val color = if (enabled) contentColor else contentColor.copy(alpha = 0.4f)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = EtaDimens.itemMinHeight)
-            .clip(EtaShapes.medium)
-            .background(if (pressed && enabled) Eta.colors.accent else Color.Transparent)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -80,6 +83,14 @@ internal fun EtaPopupItem(
                 },
                 onClick = onClick,
             )
+            // 缩放/底色/焦点环都在 combinedClickable 之后的内层：热区不缩。
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(EtaShapes.medium)
+            .background(if (pressed && enabled) Eta.colors.accent else Color.Transparent)
+            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {

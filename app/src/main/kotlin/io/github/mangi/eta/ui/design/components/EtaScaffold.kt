@@ -220,17 +220,7 @@ fun EtaIconButton(
     )
     Box(
         modifier = modifier
-            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .size(EtaDimens.touchTarget)
-            .clip(EtaShapes.medium)
-            .background(
-                if (pressed && enabled) {
-                    colors.foreground.copy(alpha = EtaAlpha.pressed)
-                } else {
-                    Color.Transparent
-                },
-            )
-            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -240,11 +230,28 @@ fun EtaIconButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        EtaIcon(
-            icon = icon,
-            contentDescription = contentDescription,
-            tint = if (enabled) colors.foreground else colors.disabled,
-            size = EtaDimens.iconSmallButton,
-        )
+        // 缩放只作用于内层视觉（背景+图标），48dp 热区不跟着缩。
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                .clip(EtaShapes.medium)
+                .background(
+                    if (pressed && enabled) {
+                        colors.foreground.copy(alpha = EtaAlpha.pressed)
+                    } else {
+                        Color.Transparent
+                    },
+                )
+                .then(Modifier.etaFocusRing(focused, EtaShapes.medium)),
+            contentAlignment = Alignment.Center,
+        ) {
+            EtaIcon(
+                icon = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) colors.foreground else colors.disabled,
+                size = EtaDimens.iconSmallButton,
+            )
+        }
     }
 }

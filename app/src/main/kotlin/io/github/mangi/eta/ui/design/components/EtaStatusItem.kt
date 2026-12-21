@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 
 /**
@@ -50,7 +51,7 @@ fun EtaStatusItem(
                     colors.card
                 },
             )
-            .then(Modifier.etaFocusRing(focused))
+            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .heightIn(
                 min = if (summary != null) {
                     EtaDimens.itemMinHeightTwoLine

@@ -452,19 +452,25 @@ private fun ProviderConfigTab(
                             },
                         )
                     }
-                    testStatus?.takeIf { it.isNotBlank() }?.let { message ->
-                        EtaInfoBar(
-                            text = message,
-                            tone = if (message.startsWith(failPrefix)) EtaInfoTone.Danger else EtaInfoTone.Success,
-                        )
-                    }
-                    status?.let { message ->
-                        EtaInfoBar(
-                            text = message,
-                            tone = if (message.startsWith(failPrefix)) EtaInfoTone.Danger else EtaInfoTone.Success,
-                        )
-                    }
                 }
+            }
+            // 结果提示放在动作卡片外：InfoBar 自带语义底+边框，套进卡片会线套线。
+            val statusModifier = Modifier
+                .padding(horizontal = EtaSpacing.m)
+                .padding(top = EtaSpacing.s)
+            testStatus?.takeIf { it.isNotBlank() }?.let { message ->
+                EtaInfoBar(
+                    text = message,
+                    tone = if (message.startsWith(failPrefix)) EtaInfoTone.Danger else EtaInfoTone.Success,
+                    modifier = statusModifier,
+                )
+            }
+            status?.let { message ->
+                EtaInfoBar(
+                    text = message,
+                    tone = if (message.startsWith(failPrefix)) EtaInfoTone.Danger else EtaInfoTone.Success,
+                    modifier = statusModifier,
+                )
             }
         }
 

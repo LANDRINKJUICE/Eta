@@ -15,10 +15,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 
 data class EtaActionMenuItem(
@@ -42,6 +44,8 @@ fun EtaActionMenu(
             val interaction = remember { MutableInteractionSource() }
             val pressed by interaction.collectIsPressedAsState()
             val focused by interaction.collectIsFocusedAsState()
+            val pressScale = rememberEtaPressScale(pressed, item.enabled)
+            // 缩放放在 selectable 之后的内层视觉上：热区保持 48dp 不跟着缩。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -54,6 +58,10 @@ fun EtaActionMenu(
                         role = Role.Button,
                         onClick = { onSelect(index) },
                     )
+                    .graphicsLayer {
+                        scaleX = pressScale
+                        scaleY = pressScale
+                    }
                     .background(
                         if (pressed) {
                             colors.foreground.copy(alpha = EtaAlpha.pressed)
@@ -61,7 +69,7 @@ fun EtaActionMenu(
                             Color.Transparent
                         },
                     )
-                    .then(Modifier.etaFocusRing(focused))
+                    .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
                     .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

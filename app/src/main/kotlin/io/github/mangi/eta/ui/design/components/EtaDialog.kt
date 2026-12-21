@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -325,6 +326,7 @@ fun EtaSelectDialog(
                 val interaction = remember { MutableInteractionSource() }
                 val pressed by interaction.collectIsPressedAsState()
                 val focused by interaction.collectIsFocusedAsState()
+                val pressScale = rememberEtaPressScale(pressed)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -336,6 +338,11 @@ fun EtaSelectDialog(
                             role = Role.RadioButton,
                             onClick = { onSelect(index) },
                         )
+                        // 缩放放在 selectable 之后的内层视觉上：热区不缩。
+                        .graphicsLayer {
+                            scaleX = pressScale
+                            scaleY = pressScale
+                        }
                         .background(
                             if (pressed) {
                                 colors.foreground.copy(alpha = EtaAlpha.pressed)
@@ -343,7 +350,7 @@ fun EtaSelectDialog(
                                 Color.Transparent
                             },
                         )
-                        .then(Modifier.etaFocusRing(focused))
+                        .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
                         .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

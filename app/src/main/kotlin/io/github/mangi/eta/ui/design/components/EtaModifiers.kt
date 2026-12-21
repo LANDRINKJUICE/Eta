@@ -3,7 +3,9 @@ package io.github.mangi.eta.ui.design.components
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +49,25 @@ internal fun rememberEtaMotionEnabled(): Boolean = rememberEtaMotionScale() > 0f
 internal fun etaMotionMs(baseMs: Int): Int {
     val scale = rememberEtaMotionScale()
     return (baseMs * scale).roundToInt()
+}
+
+/**
+ * 按压反馈的统一缩放：0.97 配 snappy 弹簧，关动画时锁 1。
+ * 调用方要把它放在 clickable/selectable **之后**（内层），这样只缩视觉、不缩 48dp 热区。
+ */
+@Composable
+internal fun rememberEtaPressScale(
+    pressed: Boolean,
+    enabled: Boolean = true,
+    pressedScale: Float = 0.97f,
+): Float {
+    val motionEnabled = rememberEtaMotionEnabled()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled && motionEnabled) pressedScale else 1f,
+        animationSpec = EtaMotion.snappy(),
+        label = "eta_press_scale",
+    )
+    return scale
 }
 
 /**

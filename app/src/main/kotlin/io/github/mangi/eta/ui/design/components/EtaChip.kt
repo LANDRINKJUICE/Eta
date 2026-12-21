@@ -48,7 +48,6 @@ fun EtaChip(
     )
     Box(
         modifier = modifier
-            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .heightIn(min = EtaDimens.touchTarget)
             .widthIn(min = EtaDimens.touchTarget)
             .clickable(
@@ -62,6 +61,8 @@ fun EtaChip(
     ) {
         Row(
             modifier = Modifier
+                // 缩放放在 clickable 之后的内层视觉上：48dp 热区不跟着缩。
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                 .heightIn(min = EtaDimens.controlHeight)
                 .clip(EtaShapes.full)
                 .background(

@@ -48,12 +48,13 @@ fun EtaBadge(
         EtaBadgeVariant.Success -> colors.success
         EtaBadgeVariant.Warning -> colors.warning
     }
+    // shadcn Badge 只有 outline 需要边框；default/secondary 是纯填充，再描一圈会变成小线框。
     val borderColor = when (variant) {
         EtaBadgeVariant.Outline -> colors.border
         EtaBadgeVariant.Destructive -> colors.destructiveBorder
         EtaBadgeVariant.Success -> colors.successBorder
         EtaBadgeVariant.Warning -> colors.warningBorder
-        else -> colors.borderSubtle
+        else -> Color.Transparent
     }
     Box(
         modifier = modifier

@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 
 data class EtaDropdownOption(
@@ -62,7 +63,7 @@ fun EtaDropdownItemWithSummary(
                     colors.card
                 },
             )
-            .then(Modifier.etaFocusRing(focused))
+            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .heightIn(min = EtaDimens.itemMinHeight)
             .clickable(
                 interactionSource = interaction,
@@ -134,7 +135,7 @@ fun EtaDropdownItemWithSummary(
                                 Eta.colors.popover
                             },
                         )
-                        .etaFocusRing(focused)
+                        .etaFocusRing(focused, EtaShapes.medium)
                         .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

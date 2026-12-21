@@ -155,17 +155,15 @@ internal fun DataBackupScreen(
         },
     ) {
         item(key = "warning") {
-            EtaCard(
+            // InfoBar 自带语义底 + 边框，不再套一层 EtaCard（卡片套卡片、线套线）。
+            EtaInfoBar(
+                text = stringResource(R.string.data_backup_warning_title) +
+                    "\n" + stringResource(R.string.data_backup_warning_summary),
+                tone = EtaInfoTone.Warning,
                 modifier = Modifier
                     .padding(horizontal = EtaSpacing.m)
                     .padding(top = EtaSpacing.s, bottom = EtaSpacing.m),
-            ) {
-                EtaInfoBar(
-                    text = stringResource(R.string.data_backup_warning_title) +
-                        "\n" + stringResource(R.string.data_backup_warning_summary),
-                    tone = EtaInfoTone.Warning,
-                )
-            }
+            )
         }
         item(key = "actions") {
             EtaSectionHeader(text = stringResource(R.string.data_backup_actions))
@@ -204,13 +202,17 @@ internal fun DataBackupScreen(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    if (busy) {
-                        EtaInfoBar(
-                            text = stringResource(R.string.data_backup_working),
-                            tone = EtaInfoTone.Info,
-                        )
-                    }
                 }
+            }
+            // 进度提示放在动作卡片外：InfoBar 自带底色+边框，套进卡片会线套线。
+            if (busy) {
+                EtaInfoBar(
+                    text = stringResource(R.string.data_backup_working),
+                    tone = EtaInfoTone.Info,
+                    modifier = Modifier
+                        .padding(horizontal = EtaSpacing.m)
+                        .padding(bottom = EtaSpacing.m),
+                )
             }
         }
     }

@@ -58,7 +58,6 @@ fun EtaTextButton(
     }
     Box(
         modifier = modifier
-            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .heightIn(min = EtaDimens.touchTarget)
             .widthIn(min = EtaDimens.touchTarget)
             .clickable(
@@ -72,6 +71,8 @@ fun EtaTextButton(
     ) {
         Row(
             modifier = Modifier
+                // 缩放放在 clickable 之后的内层视觉上：热区保持 48dp，不跟着缩。
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                 .heightIn(min = EtaDimens.controlHeight)
                 .clip(EtaShapes.medium)
                 .background(
