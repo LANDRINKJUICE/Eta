@@ -3064,3 +3064,31 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 
 - `ScheduledTaskDetailScreen` 手动运行/停止的结果从 Toast 改页面级 `EtaInfoBar`（Started=Success、
   AlreadyRunning=Warning、NotFound=Danger、stopping=Info）；首轮 CI 因 foojay 插件解析瞬时失败，rerun 通过。
+
+### 第十轮第八轮：第十一轮截图反馈（2026-12-21 深夜，`5cd03d07`/`a0028771`/`68c468df`）
+
+用户真机 18 张截图反馈修复：
+- **预测返回**：`EtaNavDisplay` 的 graphicsLayer 条件 `if (route == poppedRoute)` 在未提交手势期（poppedRoute==null）
+  永远 0 → 完全不跟手（用户说「预测返回失效」）。改为 `poppedRoute == null || route == poppedRoute`；
+  `rememberSaveableStateHolder()` + `SaveableStateProvider(route.toString())` 保存每页状态（返回不再重置滚动），
+  离栈 route `removeState`；外层 Box 加 `Eta.colors.background` 兜底防黑帧。
+- **侧栏**：`conversationPaneEdgeBorderColor` 由 `divider`(55% 白) 改 `borderSubtle`（暗色细线不再刺眼）。
+- **更多选项 / 统计气泡**：删「更多选项」标题（两处）；`etaPopoverSurface` 加 `background` 参数 → 两个 popup 用
+  `popover.copy(alpha=.93f)` 半透明玻璃感 + `EtaPopupScrim` 淡入遮罩；缩放起点 0.92→1、popMs/closeMs 对齐、
+  统计气泡 transformOrigin 随锚点；「压缩上下文」改「压缩对话」；底部按钮改 Outline 居中。
+- **工具能力**：EtaTabs/信息条/分组头对齐 16dp 网格（EtaSectionHeader 加 horizontalPadding 参数）；批量开关改
+  Outline 按钮。
+- **模型提供商**：第一条 TravelExplore 图标与品牌图标同槽位（24dp + 8dp 尾距）；搜索框 16dp；详情页 EtaTabs 加 16dp。
+- **编辑模型**：恢复自动改 Outline 按钮与删除模型同高；支持思考的 EtaSwitchItem 改内联开关行（与字段同网格）。
+- **删除重复**：定时任务详情/站点详情底部改成一张整行 Destructive 按钮的卡，不再重复同文案标题。
+- **AI 生图**：多处 12/20dp 横向 padding 统一 16dp；试画预览卡改 cardContentPadding。
+- **请求方式**：`CapabilityEndpointDetailScreen` 把「请求方式+请求头」两列拆为各自整宽一行。
+- **浏览器地址栏**：16dp 页边距；地址卡 40dp 高胶囊（`muted` 底）+ 48dp 交互层；提交箭头改 32dp 圆底。
+- **会话预设**：新建卡按钮行 16dp；「更多」卡补外边距；详情 tab 行 16dp；「展开全部」改小号粗体+chevron；
+  「载入示例/检测」并排等宽 Outline+Primary。
+- **角色**：添加备用开场白改 Outline 全宽按钮。
+- **终端**：`AdaptiveTopAppBar` 背景画在 inset 之前（状态栏不再露 #303030 灰条）；环境分段 54→40dp 视觉、键帽宽度
+  40→36、工具条 16dp 网格。
+- **渲染性能**：`rememberEtaMotionScale` 的 ContentObserver 改 CompositionLocal（全应用一次订阅，原 104 处调用点）；
+  AITypingIndicator/rememberActivePulse/生成图占位/RunningDot/EtaSkeleton 的动画值从组合期读改 graphicsLayer/drawBehind
+  读；多处 Brush 改 remember；rotate 改 graphicsLayer；ConsoleKeyBar items 补 key。
