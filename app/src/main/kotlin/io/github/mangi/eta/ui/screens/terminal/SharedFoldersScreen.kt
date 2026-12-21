@@ -490,7 +490,7 @@ private fun SharedFolderPickerBody(
             EtaButton(
                 text = stringResource(R.string.action_cancel),
                 onClick = onDismiss,
-                variant = EtaButtonVariant.Secondary,
+                variant = EtaButtonVariant.Outline,
                 modifier = Modifier.weight(1f),
             )
             EtaButton(

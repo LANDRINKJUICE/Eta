@@ -164,7 +164,7 @@ internal fun SitesScreen(
                         EtaButton(
                             text = stringResource(R.string.action_cancel),
                             onClick = { showImport = false },
-                            variant = EtaButtonVariant.Secondary,
+                            variant = EtaButtonVariant.Outline,
                             modifier = Modifier.weight(1f),
                         )
                         EtaButton(

@@ -406,7 +406,7 @@ internal fun ScheduledTaskEditorScreen(
                         EtaButton(
                             text = stringResource(R.string.action_cancel),
                             onClick = { showTimePicker = false },
-                            variant = EtaButtonVariant.Secondary,
+                            variant = EtaButtonVariant.Outline,
                             modifier = Modifier.weight(1f),
                         )
                         EtaButton(

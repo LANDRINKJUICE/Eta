@@ -520,7 +520,7 @@ private fun DialogFooter(
         EtaButton(
             text = stringResource(R.string.action_cancel),
             onClick = onCancel,
-            variant = EtaButtonVariant.Secondary,
+            variant = EtaButtonVariant.Outline,
             modifier = Modifier.weight(1f),
         )
         EtaButton(

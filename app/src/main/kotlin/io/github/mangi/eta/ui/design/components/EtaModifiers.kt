@@ -7,6 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -45,14 +48,32 @@ internal fun etaMotionMs(baseMs: Int): Int {
     return (baseMs * scale).roundToInt()
 }
 
+/**
+ * 焦点环画在控件边界**外侧**（向外扩一圈），不占布局尺寸、也不盖住 1dp 描边与文字。
+ * 早先用同 bounds 的 border，2dp 环会压在内侧，看起来像边框变粗而不是焦点提示。
+ */
 @Composable
 fun Modifier.etaFocusRing(
     focused: Boolean,
     shape: Shape = RectangleShape,
-): Modifier = if (focused) {
-    border(EtaDimens.focusRing, Eta.colors.ring, shape)
-} else {
-    this
+): Modifier {
+    if (!focused) return this
+    val color = Eta.colors.ring
+    val stroke = EtaDimens.focusRing
+    return drawWithContent {
+        drawContent()
+        val strokePx = stroke.toPx()
+        if (size.width <= 0f || size.height <= 0f) return@drawWithContent
+        val outline = shape.createOutline(size, layoutDirection, this)
+        // 把轮廓按 (size + 2*stroke)/size 放大，让 2dp 环落在边界外侧。
+        scale(
+            scaleX = (size.width + strokePx * 2f) / size.width,
+            scaleY = (size.height + strokePx * 2f) / size.height,
+            pivot = center,
+        ) {
+            drawOutline(outline, color, style = Stroke(width = strokePx))
+        }
+    }
 }
 
 /**

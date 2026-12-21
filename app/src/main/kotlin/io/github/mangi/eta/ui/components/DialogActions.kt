@@ -35,7 +35,7 @@ fun DialogActions(
             onClick = onCancel,
             modifier = Modifier.weight(1f),
             enabled = cancelEnabled,
-            variant = EtaButtonVariant.Secondary,
+            variant = EtaButtonVariant.Outline,
         )
         EtaButton(
             text = confirmText,

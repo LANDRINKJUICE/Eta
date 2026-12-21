@@ -235,7 +235,7 @@ internal fun McpServersScreen(
                         EtaButton(
                             text = stringResource(R.string.action_cancel),
                             onClick = { showAdd = false },
-                            variant = EtaButtonVariant.Secondary,
+                            variant = EtaButtonVariant.Outline,
                             modifier = Modifier.weight(1f),
                         )
                         EtaButton(
@@ -486,7 +486,7 @@ internal fun McpServerDetailScreen(
                         EtaButton(
                             text = stringResource(R.string.action_cancel),
                             onClick = { showToken = false },
-                            variant = EtaButtonVariant.Secondary,
+                            variant = EtaButtonVariant.Outline,
                             modifier = Modifier.weight(1f),
                         )
                         EtaButton(
