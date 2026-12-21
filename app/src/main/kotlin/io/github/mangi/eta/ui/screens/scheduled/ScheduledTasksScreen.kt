@@ -61,6 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import io.github.mangi.eta.ui.design.EtaDimens
 
 @Composable
 internal fun ScheduledTasksScreen(
@@ -138,7 +139,7 @@ internal fun ScheduledTasksScreen(
                 EtaCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     ScheduledTaskPresets.all.forEach { preset ->
@@ -190,7 +191,7 @@ private fun HealthBannerCard(
     EtaCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = EtaSpacing.m)
+            .padding(horizontal = EtaDimens.pageHorizontalPadding)
             .padding(top = EtaSpacing.s, bottom = EtaSpacing.m),
     ) {
         Column(

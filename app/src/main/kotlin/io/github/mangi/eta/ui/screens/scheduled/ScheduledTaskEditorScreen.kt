@@ -72,6 +72,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import io.github.mangi.eta.ui.design.EtaDimens
 
 @Composable
 internal fun ScheduledTaskEditorScreen(
@@ -406,7 +407,7 @@ internal fun ScheduledTaskEditorScreen(
             EtaCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaInputField(
@@ -459,7 +460,7 @@ internal fun ScheduledTaskEditorScreen(
             EtaCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 when (triggerKind) {
@@ -524,7 +525,7 @@ internal fun ScheduledTaskEditorScreen(
             EtaCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaDropdownItem(
@@ -546,7 +547,7 @@ internal fun ScheduledTaskEditorScreen(
             EtaCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaNavItem(
@@ -569,7 +570,7 @@ internal fun ScheduledTaskEditorScreen(
                 EtaCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     EtaNavItem(
@@ -595,7 +596,7 @@ internal fun ScheduledTaskEditorScreen(
                 EtaCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     EtaSwitchItem(
@@ -642,7 +643,7 @@ internal fun ScheduledTaskEditorScreen(
                 EtaCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     EtaDropdownItem(

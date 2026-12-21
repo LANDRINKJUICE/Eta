@@ -409,7 +409,7 @@ private fun ProviderConfigTab(
             EtaCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(top = EtaSpacing.s),
             ) {
                 Column(

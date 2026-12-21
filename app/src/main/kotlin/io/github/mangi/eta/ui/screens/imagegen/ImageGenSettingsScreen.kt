@@ -60,6 +60,7 @@ import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSecureTextField
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.EtaDimens
 
 @Composable
 internal fun ImageGenSettingsScreen(
@@ -245,7 +246,7 @@ internal fun ImageGenSettingsScreen(
             EtaCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(top = EtaSpacing.s, bottom = EtaSpacing.m),
             ) {
                 EtaSwitchItem(
@@ -261,7 +262,7 @@ internal fun ImageGenSettingsScreen(
             EtaCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaDropdownItem(
@@ -327,7 +328,7 @@ internal fun ImageGenSettingsScreen(
             EtaCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 Column(
@@ -461,7 +462,7 @@ internal fun ImageGenSettingsScreen(
             EtaCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaDropdownItem(
@@ -558,7 +559,7 @@ internal fun ImageGenSettingsScreen(
             EtaCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaNavItem(

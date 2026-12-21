@@ -22,6 +22,7 @@ import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.model.PresetEditorUi
+import io.github.mangi.eta.ui.design.EtaDimens
 
 /**
  * 会话预设各页共用的展示件。
@@ -38,7 +39,7 @@ internal fun PresetCard(
 ) {
     EtaCard(
         modifier = modifier
-            .padding(horizontal = EtaSpacing.m)
+            .padding(horizontal = EtaDimens.pageHorizontalPadding)
             .padding(bottom = EtaSpacing.m),
         content = content,
     )

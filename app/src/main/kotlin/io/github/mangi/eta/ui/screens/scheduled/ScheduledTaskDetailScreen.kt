@@ -55,6 +55,7 @@ import io.github.mangi.eta.ui.navigation.AppRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.mangi.eta.ui.design.EtaDimens
 
 @Composable
 internal fun ScheduledTaskDetailScreen(
@@ -206,7 +207,7 @@ internal fun ScheduledTaskDetailScreen(
                 EtaCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     Column(
@@ -254,7 +255,7 @@ internal fun ScheduledTaskDetailScreen(
                     EtaCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = EtaSpacing.m)
+                            .padding(horizontal = EtaDimens.pageHorizontalPadding)
                             .padding(bottom = EtaSpacing.m),
                     ) {
                         Column(
@@ -370,7 +371,7 @@ private fun TaskControlCard(
     EtaCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = EtaSpacing.m)
+            .padding(horizontal = EtaDimens.pageHorizontalPadding)
             .padding(top = EtaSpacing.s, bottom = EtaSpacing.m),
     ) {
         Column(
