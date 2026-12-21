@@ -51,9 +51,8 @@ import io.github.mangi.eta.data.repository.McpServerRepository
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
-import io.github.mangi.eta.ui.design.components.EtaButton
-import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaDangerActionCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaDialog
 import io.github.mangi.eta.ui.design.components.EtaDialogContent
@@ -592,18 +591,10 @@ internal fun McpServerDetailScreen(
         }
 
         item(key = "delete") {
-            EtaCard(
-                modifier = Modifier
-                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
-                    .padding(top = EtaSpacing.xs, bottom = EtaSpacing.m),
-            ) {
-                EtaButton(
-                    text = stringResource(R.string.mcp_delete_server),
-                    onClick = { showDelete = true },
-                    variant = EtaButtonVariant.Destructive,
-                    fillWidth = true,
-                )
-            }
+            EtaDangerActionCard(
+                text = stringResource(R.string.mcp_delete_server),
+                onClick = { showDelete = true },
+            )
         }
     }
 }

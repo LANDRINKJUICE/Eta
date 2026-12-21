@@ -42,6 +42,7 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaDangerActionCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaIconButton
@@ -328,20 +329,10 @@ internal fun ScheduledTaskDetailScreen(
                 }
             }
             item(key = "danger_zone") {
-                // 一张整齐的删除卡：整行一个 Destructive 按钮，不要再重复一遍同文案的标题。
-                EtaCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.l),
-                ) {
-                    EtaButton(
-                        text = stringResource(R.string.scheduled_action_delete_task),
-                        variant = EtaButtonVariant.Destructive,
-                        fillWidth = true,
-                        onClick = { showDeleteConfirm = true },
-                        modifier = Modifier.padding(EtaSpacing.m),
-                    )
-                }
+                EtaDangerActionCard(
+                    text = stringResource(R.string.scheduled_action_delete_task),
+                    onClick = { showDeleteConfirm = true },
+                )
             }
         }
     }

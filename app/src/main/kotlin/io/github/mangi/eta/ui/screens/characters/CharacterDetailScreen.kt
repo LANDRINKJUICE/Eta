@@ -20,9 +20,8 @@ import io.github.mangi.eta.agent.roleplay.RoleplayBinding
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
-import io.github.mangi.eta.ui.design.components.EtaButton
-import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaDangerActionCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaNoticeDialog
@@ -226,15 +225,11 @@ internal fun CharacterDetailScreen(
             }
         }
         item(key = "danger") {
-            EtaCard(modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(bottom = EtaSpacing.m)) {
-                EtaButton(
-                    text = stringResource(R.string.character_action_delete),
-                    onClick = { showDeleteConfirm = true },
-                    enabled = !store.busy,
-                    variant = EtaButtonVariant.Destructive,
-                    fillWidth = true,
-                )
-            }
+            EtaDangerActionCard(
+                text = stringResource(R.string.character_action_delete),
+                onClick = { showDeleteConfirm = true },
+                enabled = !store.busy,
+            )
         }
     }
 }
