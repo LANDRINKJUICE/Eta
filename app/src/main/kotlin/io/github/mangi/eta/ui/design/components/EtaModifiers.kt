@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -38,9 +39,28 @@ import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
 import kotlin.math.roundToInt
 
+/**
+ * 系统动画缩放的窗口级单一来源，由 AgentAppTheme 提供一次。
+ *
+ * 按压反馈几乎每个可点控件都要读这个值，早先每个组合实例各注册一个 ContentObserver：
+ * 一次 registerContentObserver 就是一次 binder 调用 + 一个常驻 observer，聊天列表里
+ * 几十上百个实例会明显拖慢首帧与页面切换。
+ * 用 compositionLocalOf 而不是 static 版本：值极少变（用户改系统动画时长），
+ * 但变了只需重组真正读过它的控件，不必整棵树重组。
+ */
+internal val LocalEtaMotionScale = compositionLocalOf<Float?> { null }
+
 /** 读取系统动画时长缩放（0 表示关闭动画）；0.5 这类半速也要按比例缩短，不能只看是否等于 0。 */
 @Composable
-internal fun rememberEtaMotionScale(): Float {
+internal fun rememberEtaMotionScale(): Float =
+    LocalEtaMotionScale.current ?: rememberSystemEtaMotionScale()
+
+/**
+ * 直接订阅系统设置的兜底实现：只给没有主题包裹的预览/测试用，
+ * 生产路径由 AgentAppTheme 提供 [LocalEtaMotionScale]，组件不再各自注册 observer。
+ */
+@Composable
+internal fun rememberSystemEtaMotionScale(): Float {
     val context = LocalContext.current
     var scale by remember(context) {
         mutableFloatStateOf(
@@ -150,9 +170,15 @@ fun Modifier.etaFocusRing(
 /**
  * 浮层表面（菜单/抽屉/提示）：实底 popover + 1px 发丝描边。
  * 早先的“半透明 + 渐变洗光”在深色下会发灰发脏，已弃用；真正的模糊交给 [etaHazeBlur]。
+ * [background] 给独立 window 的 popup 用：它够不到 Haze（模糊只能同窗口），
+ * 传一层带 α 的 popover 让背后内容透出来当玻璃感；默认实底不透明。
  */
 @Composable
-fun Modifier.etaPopoverSurface(shape: Shape, shadow: Dp? = null): Modifier {
+fun Modifier.etaPopoverSurface(
+    shape: Shape,
+    shadow: Dp? = null,
+    background: Color = Color.Unspecified,
+): Modifier {
     val colors = Eta.colors
     var surface = this
     // 阴影要在裁切前画，否则圆角外的阴影会被同形裁掉；默认无阴影，避免所有浮层都抬高。
@@ -164,7 +190,7 @@ fun Modifier.etaPopoverSurface(shape: Shape, shadow: Dp? = null): Modifier {
     }
     return surface
         .clip(shape)
-        .background(colors.popover)
+        .background(if (background == Color.Unspecified) colors.popover else background)
         .border(EtaDimens.border, colors.border, shape)
 }
 

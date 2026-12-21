@@ -23,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -154,8 +153,13 @@ private fun RunningDot(color: Color) {
         modifier = Modifier
             .padding(start = EtaSpacing.m)
             .size(EtaSpacing.s - EtaSpacing.xxs)
-            .scale(0.85f + 0.30f * pulse.value)
-            .graphicsLayer { alpha = 0.35f + 0.65f * pulse.value }
+            // 缩放与透明度一起放在图层里读动画值：用 Modifier.scale 会在组合期取值，圆点每帧重组。
+            .graphicsLayer {
+                val scale = 0.85f + 0.30f * pulse.value
+                scaleX = scale
+                scaleY = scale
+                alpha = 0.35f + 0.65f * pulse.value
+            }
             .clip(EtaShapes.full)
             .background(color)
             .semantics { contentDescription = "" },

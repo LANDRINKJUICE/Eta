@@ -81,6 +81,13 @@ internal fun CharacterPortraitCard(
         resting = Color.Transparent,
         pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
     )
+    // 底部渐暗只依赖图底色：角色库是长列表，逐卡片重组重算渐变没有意义。
+    val imageScrimGradient = remember(colors.imageScrim) {
+        Brush.verticalGradient(
+            0.45f to Color.Transparent,
+            1f to colors.imageScrim.copy(alpha = 0.62f),
+        )
+    }
     BoxWithConstraints(
         modifier = modifier
             .aspectRatio(CharacterPortraitAspect)
@@ -105,10 +112,7 @@ internal fun CharacterPortraitCard(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                Brush.verticalGradient(
-                    0.45f to Color.Transparent,
-                    1f to colors.imageScrim.copy(alpha = 0.62f),
-                ),
+                    imageScrimGradient,
                 ),
         )
         Box(

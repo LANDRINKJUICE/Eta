@@ -12,7 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.AsrProvider
@@ -162,7 +162,8 @@ private fun QwenDoubaoConnectionSection(store: SpeechSettingsStore, synthesis: B
                         contentDescription = stringResource(
                             if (advanced) R.string.speech_collapse else R.string.speech_expand,
                         ),
-                        modifier = Modifier.rotate(chevronRotation),
+                        // 旋转在图层里读：写成 Modifier 参数会让整段高级设置跟着箭头动画逐帧重组。
+                        modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
                     )
                 },
             )

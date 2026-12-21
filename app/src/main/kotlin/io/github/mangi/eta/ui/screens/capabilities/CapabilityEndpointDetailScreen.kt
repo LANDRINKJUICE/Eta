@@ -216,26 +216,20 @@ internal fun CapabilityEndpointDetailScreen(
                         value = form.draftApiKey,
                         onChange = { key -> form.editEndpointApiKey(key) },
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
-                    ) {
-                        CapabilityChoiceField(
-                            label = stringResource(R.string.web_tools_http_method),
-                            value = draft.method.name,
-                            onClick = { methodPickerVisible = true },
-                            modifier = Modifier.weight(1f),
-                        )
-                        CapabilityField(
-                            label = stringResource(R.string.capability_field_headers),
-                            value = draft.headersText,
-                            placeholder = stringResource(R.string.capability_field_optional),
-                            mono = true,
-                            singleLine = false,
-                            onChange = { headers -> form.editEndpoint { it.copy(headersText = headers) } },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    // 请求方式与请求头并排时左边矮右边高，看起来像扯开了两块，所以两者各自整宽单列。
+                    CapabilityChoiceField(
+                        label = stringResource(R.string.web_tools_http_method),
+                        value = draft.method.name,
+                        onClick = { methodPickerVisible = true },
+                    )
+                    CapabilityField(
+                        label = stringResource(R.string.capability_field_headers),
+                        value = draft.headersText,
+                        placeholder = stringResource(R.string.capability_field_optional),
+                        mono = true,
+                        singleLine = false,
+                        onChange = { headers -> form.editEndpoint { it.copy(headersText = headers) } },
+                    )
                     // GET 不发请求体，模板显示出来也不会生效。
                     if (draft.method == WebHttpMethod.POST) {
                         CapabilityField(

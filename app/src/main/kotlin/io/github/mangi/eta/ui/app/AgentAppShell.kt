@@ -89,6 +89,7 @@ import io.github.mangi.eta.ui.design.components.EtaBackdrop
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaTopBarDefaults
 import io.github.mangi.eta.ui.design.components.etaPopoverSurface
+import io.github.mangi.eta.ui.design.components.EtaPopupScrim
 import io.github.mangi.eta.ui.design.components.etaMotionMs
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddComment
@@ -341,10 +342,12 @@ private fun HomeTopBar(
 ) {
     val surfaceColor = Eta.colors.background
     val progressiveSource = progressiveTopBarBackdrop(backdrop)
+    // 底色只在主题切换时变：记住顶栏渐变，首页顶栏随运行时状态频繁重组时不必逐帧新建。
+    val fallbackBrush = remember(surfaceColor) { EtaTopBarDefaults.bandBrush(surfaceColor) }
     TopBarBackdrop(
         progressiveBackdrop = progressiveSource,
         backgroundColor = surfaceColor,
-        fallbackBrush = EtaTopBarDefaults.bandBrush(surfaceColor),
+        fallbackBrush = fallbackBrush,
         hazeState = hazeState,
     ) {
         Row(
@@ -614,6 +617,8 @@ private fun AnchoredOverflowMenu(
             }
         }
     }
+    // 先铺一层随 progress 淡入的遮罩（全屏 Popup，排在菜单窗口下面），菜单才有“浮起来”的层次。
+    EtaPopupScrim(progress = { progress.value }, onDismiss = onDismissRequest)
     Popup(
         popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
@@ -626,14 +631,15 @@ private fun AnchoredOverflowMenu(
                 // 从右上角（菜单按钮处）向下弹出：缩放原点在触发器一侧，而不是从中心放大。
                 .graphicsLayer {
                     val p = progress.value.coerceIn(0f, 1f)
-                    val scale = 0.94f + 0.06f * p
+                    val scale = 0.92f + 0.08f * p
                     scaleX = scale
                     scaleY = scale
                     transformOrigin = TransformOrigin(1f, 0f)
                     alpha = p
                 }
                 .shadow(EtaDimens.cardShadow, EtaShapes.large, clip = false)
-                .etaPopoverSurface(EtaShapes.large)
+                // popup 是独立 window，Haze 够不到：用半透明的 popover 透出底下内容，补出玻璃感。
+                .etaPopoverSurface(EtaShapes.large, background = Eta.colors.popover.copy(alpha = 0.93f))
                 .padding(vertical = EtaSpacing.xs),
             content = content,
         )

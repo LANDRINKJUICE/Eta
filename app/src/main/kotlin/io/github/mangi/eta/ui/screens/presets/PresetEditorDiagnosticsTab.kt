@@ -26,7 +26,6 @@ import io.github.mangi.eta.ui.design.components.EtaExpandableText
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaTextArea
-import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.PresetEditorUi
 
 /** 自测样本：一遍命中就会走重试臂，用户可拿它验证判定是否在跑。 */
@@ -148,17 +147,22 @@ internal fun PresetDiagnosticsTab(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m),
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
             ) {
-                EtaTextButton(
+                // 两枚都是同款容器按钮：左边载入样本只是个辅助动作，之前用无框 text 按钮
+                // 与右边描边的「检测」同排，看起来像一行字加一个框。
+                EtaButton(
                     text = stringResource(R.string.preset_diag_sample),
                     onClick = onLoadSample,
+                    variant = EtaButtonVariant.Outline,
+                    fillWidth = true,
                     modifier = Modifier.weight(1f),
                 )
                 EtaButton(
                     text = stringResource(R.string.preset_diag_check),
                     onClick = onCheck,
-                    variant = EtaButtonVariant.Outline,
+                    variant = EtaButtonVariant.Primary,
+                    fillWidth = true,
                     modifier = Modifier.weight(1f),
                 )
             }

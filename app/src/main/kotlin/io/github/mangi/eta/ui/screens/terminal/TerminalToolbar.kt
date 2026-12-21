@@ -75,7 +75,8 @@ internal fun TerminalToolbar(
         modifier = modifier
             .fillMaxWidth()
             .height(EtaDimens.topBarHeight)
-            .padding(horizontal = EtaSpacing.m),
+            // 与上方顶栏标题同一条 16dp 页网格；原来 12dp 比标题多缩进 4dp。
+            .padding(horizontal = EtaDimens.pageHorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EnvironmentSegments(
@@ -123,7 +124,8 @@ private fun EnvironmentSegments(
         modifier = Modifier
             .clip(EtaShapes.large)
             .background(Eta.colors.secondary)
-            .padding(EtaDimens.border * 3),
+            // 只留左右 3dp 轨道内边：上下再留会把 48dp 热区撑成 54dp 的大块，顶满整条工具栏。
+            .padding(horizontal = EtaDimens.border * 3),
         horizontalArrangement = Arrangement.spacedBy(EtaDimens.border),
     ) {
         // 抽成独立 composable：在 forEach lambda 里调 remember 会按迭代位置分配槽位。
@@ -151,11 +153,11 @@ private fun EnvironmentSegment(
         pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
     )
     val scale = rememberEtaPressScale(pressed)
+    // 外层保留 48dp 整块热区，内层视觉只有 40dp：之前整个分段块 54dp 高，
+    // 在 52dp 的工具栏里顶到上下边，和旁边的图标也不在一个视觉高度上。
     Box(
         modifier = Modifier
             .heightIn(min = EtaDimens.touchTarget)
-            .clip(EtaShapes.medium)
-            .background(background)
             .semantics {
                 role = Role.Tab
                 this.selected = selected
@@ -164,21 +166,30 @@ private fun EnvironmentSegment(
                 interactionSource = interaction,
                 indication = null,
                 onClick = { onSelect(option) },
-            )
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .padding(
-                horizontal = EtaSpacing.m,
-                vertical = EtaSpacing.sm,
             ),
         contentAlignment = Alignment.Center,
     ) {
-        EtaText(
-            text = option.displayName,
-            style = if (selected) Eta.typography.body1Strong else Eta.typography.body1,
-            color = if (selected) Eta.colors.foreground else Eta.colors.mutedForeground,
-        )
+        Box(
+            modifier = Modifier
+                .height(EnvironmentSegmentHeight)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .clip(EtaShapes.medium)
+                .background(background)
+                // 左右留白 12 → 10：这组分段控件比右侧三个图标宽出一倍还多，缩一档才不抢戏。
+                .padding(horizontal = EtaSpacing.s + EtaSpacing.xxs),
+            contentAlignment = Alignment.Center,
+        ) {
+            EtaText(
+                text = option.displayName,
+                style = if (selected) Eta.typography.body1Strong else Eta.typography.body1,
+                color = if (selected) Eta.colors.foreground else Eta.colors.mutedForeground,
+            )
+        }
     }
 }
+
+/** 分段块的内层视觉高度：比 48dp 热区矮一档，紧凑且不破触控下限。 */
+private val EnvironmentSegmentHeight = EtaDimens.controlHeight + EtaSpacing.s
 
 @Composable
 private fun ToolbarIcon(

@@ -39,7 +39,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
@@ -153,7 +152,8 @@ internal fun AgentChatQueueStrip(
                                 contentDescription = null,
                                 modifier = Modifier
                                     .size(EtaSpacing.m + EtaDimens.border)
-                                    .rotate(chevronRotation),
+                                    // 旋转放在图层里读：写在 Modifier 参数上会让整条队列在展开动画的每一帧重组。
+                                    .graphicsLayer { rotationZ = chevronRotation },
                                 tint = Eta.colors.brandForeground,
                             )
                         }

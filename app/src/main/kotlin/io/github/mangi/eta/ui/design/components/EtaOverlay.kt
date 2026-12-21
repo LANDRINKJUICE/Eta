@@ -31,8 +31,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.PopupPositionProvider
 import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismissState
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -59,6 +66,34 @@ internal fun EtaScrim(
                 onClick = onDismiss,
             ),
     )
+}
+
+/**
+ * 锚定 popup（溢出菜单 / 统计气泡）的全屏遮罩：独立 window 里再开一层全屏 Popup 画 scrim。
+ * 这类 popup 是独立 window，Haze 够不到；用一层随 [progress] 淡入的 scrim 补上“浮起来”的反馈。
+ */
+@Composable
+internal fun EtaPopupScrim(
+    progress: () -> Float,
+    onDismiss: () -> Unit,
+) {
+    Popup(
+        popupPositionProvider = FullscreenPopupPositionProvider,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = false),
+    ) {
+        // scrim 本身按整屏遮罩调（浅 40% / 深 60%），锚定 popup 只取 35% 就够“浮起来”，不抢内容。
+        EtaScrim(progress = { progress() * 0.35f }, onDismiss = onDismiss)
+    }
+}
+
+private object FullscreenPopupPositionProvider : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset = IntOffset.Zero
 }
 
 /** 面板表面：实底 popover + 1px 描边 + 浮层阴影，随进度缩放淡入。 */

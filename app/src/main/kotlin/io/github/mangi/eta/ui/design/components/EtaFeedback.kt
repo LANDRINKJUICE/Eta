@@ -90,7 +90,9 @@ fun EtaSkeleton(
 ) {
     val motionEnabled = rememberEtaMotionEnabled()
     val transition = rememberInfiniteTransition(label = "eta_skeleton")
-    val alpha by transition.animateFloat(
+    // 用 State 而不是 by 委托：alpha 每帧变，组合期读会让整个骨架块每帧重组；
+    // 放进 graphicsLayer 的绘制 lambda 只在绘制阶段读，不触发重组。
+    val alpha = transition.animateFloat(
         initialValue = EtaAlpha.skeletonMin,
         targetValue = if (motionEnabled) EtaAlpha.skeletonMax else EtaAlpha.skeletonMin,
         animationSpec = infiniteRepeatable(
@@ -102,6 +104,7 @@ fun EtaSkeleton(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(Eta.colors.muted.copy(alpha = alpha)),
+            .graphicsLayer { this.alpha = alpha.value }
+            .background(Eta.colors.muted),
     )
 }

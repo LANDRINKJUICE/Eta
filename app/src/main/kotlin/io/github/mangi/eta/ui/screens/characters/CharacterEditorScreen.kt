@@ -33,6 +33,7 @@ import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIcon
@@ -41,7 +42,6 @@ import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaText
-import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.design.components.EtaTextArea
 import io.github.mangi.eta.ui.design.components.EtaTextField
 import io.github.mangi.eta.ui.state.CharacterLibraryStore
@@ -108,12 +108,14 @@ internal fun CharacterEditorScreen(
                 val onAddGreeting: () -> Unit = {
                     store.updateDraft { it.withEdits(alternateGreetings = it.alternateGreetings + "") }
                 }
-                EtaTextButton(
+                // 整行描边按钮：之前是居中无框文字按钮，和上面的备用开场白输入框看着是两套控件。
+                EtaButton(
                     text = addGreetingText,
                     onClick = onAddGreeting,
                     enabled = !store.busy,
+                    variant = EtaButtonVariant.Outline,
+                    fillWidth = true,
                     modifier = Modifier
-                        .fillMaxWidth()
                         .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 )

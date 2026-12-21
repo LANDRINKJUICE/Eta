@@ -271,6 +271,8 @@ internal fun PresetEditorScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                // Tab 条与下方卡片同一条 16dp 页网格：之前贴满屏幕，看起来和卡片不是一套。
+                .padding(horizontal = EtaDimens.pageHorizontalPadding)
                 .padding(vertical = EtaSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {

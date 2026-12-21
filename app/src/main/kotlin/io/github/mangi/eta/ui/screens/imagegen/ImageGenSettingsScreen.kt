@@ -308,7 +308,7 @@ internal fun ImageGenSettingsScreen(
                     tone = EtaInfoTone.Success,
                     icon = Icons.Rounded.Check,
                     modifier = Modifier
-                        .padding(horizontal = EtaSpacing.xl)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 )
             }
@@ -318,7 +318,7 @@ internal fun ImageGenSettingsScreen(
                     tone = EtaInfoTone.Warning,
                     icon = Icons.Rounded.ErrorOutline,
                     modifier = Modifier
-                        .padding(horizontal = EtaSpacing.xl)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 )
             }
@@ -556,7 +556,7 @@ internal fun ImageGenSettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
                 horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
             ) {
@@ -614,7 +614,7 @@ private fun ImageGenFeedbackBlock(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s),
+            .padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.s),
         verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
     ) {
         if (!error.isNullOrBlank()) {
@@ -639,7 +639,7 @@ private fun ImageGenFeedbackBlock(
                     .clip(EtaShapes.large)
                     .background(Eta.colors.card)
                     .clickable { onPreviewTestImage(previewRecord.filePath) }
-                    .padding(EtaSpacing.m),
+                    .padding(EtaDimens.cardContentPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m),
             ) {

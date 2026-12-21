@@ -58,10 +58,12 @@ fun AdaptiveTopAppBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            // 底色必须在 inset 之前：窗口背景（Theme.Material 的深灰 #303030）会从状态栏那条缝里露出来，
+            // 和页面主体 #0A0A0A 形成一道色差。先用 containerColor 铺满整条，再让 inset 往里缩内容。
+            .background(containerColor)
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-            )
-            .background(containerColor),
+            ),
     ) {
         Row(
             modifier = Modifier

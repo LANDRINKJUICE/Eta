@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,8 +117,10 @@ internal fun CharacterAvatar(
 
 @Composable
 internal fun CharacterMonogram(name: String, size: Dp, modifier: Modifier = Modifier.size(size)) {
+    // 字标渐变由名字哈希出两个 HSV 色，算一次就能复用：列表滚动时每个头像都重算一遍是白给的分配。
+    val gradient = remember(name) { Brush.linearGradient(monogramGradient(name)) }
     Box(
-        modifier = modifier.background(Brush.linearGradient(monogramGradient(name))),
+        modifier = modifier.background(gradient),
         contentAlignment = Alignment.Center,
     ) {
         EtaText(

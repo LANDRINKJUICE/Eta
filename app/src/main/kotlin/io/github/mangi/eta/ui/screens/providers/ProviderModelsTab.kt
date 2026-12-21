@@ -14,6 +14,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -32,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
@@ -75,8 +78,10 @@ import io.github.mangi.eta.data.repository.catalog.RemoteModelFetcher
 import io.github.mangi.eta.ui.components.DecimalDigits
 import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
+import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBadge
 import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
@@ -97,9 +102,11 @@ import io.github.mangi.eta.ui.design.components.EtaInfoBar
 import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
-import io.github.mangi.eta.ui.design.components.EtaSwitchItem
+import io.github.mangi.eta.ui.design.components.EtaSwitchIndicator
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.etaFocusRing
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import io.github.mangi.eta.ui.model.ModelSearchQuery
 import io.github.mangi.eta.ui.model.formatCompactTokenCount
 import kotlinx.coroutines.CancellationException
@@ -973,16 +980,55 @@ private fun ModelEditDialog(
                     )
                 }
             }
-            EtaSwitchItem(
-                title = thinkingTitle,
-                summary = thinkingSummary,
-                checked = reasoningEnabled,
+            // 正文已按 16dp 缩进，而 EtaSwitchItem 自带 16dp 内边距 + 64dp 行高，
+            // 放进对话框会比上面的字段再深一级、把这一段撑成独立卡片；这里改成与字段同网格的内联开关行。
+            val thinkingInteraction = remember { MutableInteractionSource() }
+            val thinkingPressed by thinkingInteraction.collectIsPressedAsState()
+            val thinkingFocused by thinkingInteraction.collectIsFocusedAsState()
+            val thinkingBackground = rememberEtaPressedColor(
+                pressed = thinkingPressed,
+                resting = Color.Transparent,
+                pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
                 enabled = !isSaving,
-                onCheckedChange = { enabled ->
-                    reasoningOverrideActive = true
-                    reasoningEnabled = enabled
-                },
             )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = EtaDimens.touchTarget)
+                    .toggleable(
+                        value = reasoningEnabled,
+                        interactionSource = thinkingInteraction,
+                        indication = null,
+                        enabled = !isSaving,
+                        role = Role.Switch,
+                        onValueChange = { enabled ->
+                            reasoningOverrideActive = true
+                            reasoningEnabled = enabled
+                        },
+                    )
+                    .background(thinkingBackground, EtaShapes.medium)
+                    .then(Modifier.etaFocusRing(thinkingFocused, EtaShapes.medium))
+                    .padding(vertical = EtaSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    EtaText(
+                        text = thinkingTitle,
+                        style = Eta.typography.body1Strong,
+                        color = if (isSaving) Eta.colors.disabled else Eta.colors.foreground,
+                        maxLines = 2,
+                    )
+                    EtaText(
+                        text = thinkingSummary,
+                        style = Eta.typography.caption1,
+                        color = Eta.colors.mutedForeground,
+                        maxLines = 2,
+                        modifier = Modifier.padding(top = EtaSpacing.xxs),
+                    )
+                }
+                Spacer(modifier = Modifier.width(EtaSpacing.m))
+                EtaSwitchIndicator(checked = reasoningEnabled, enabled = !isSaving)
+            }
             if (reasoningEnabled) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
@@ -1019,13 +1065,21 @@ private fun ModelEditDialog(
             }
             if (reasoningOverrideActive || onDelete != null) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // 恢复自动改成和删除模型同高的描边钮，两个并排时各占一半：
+                    // 裸文字按钮挨着红块时，「改回自动」会被读成删除的附属说明而不是并列动作。
+                    // 只剩一个动作时不给 weight/fillWidth，保持自然宽度靠左，不把单个按钮拉成整行色块。
+                    val paired = reasoningOverrideActive && onDelete != null
                     if (reasoningOverrideActive) {
-                        EtaTextButton(
+                        EtaButton(
                             text = stringResource(R.string.ui_restore_automatic_8d4e1e),
                             enabled = !isSaving,
+                            variant = EtaButtonVariant.Outline,
+                            fillWidth = paired,
+                            modifier = if (paired) Modifier.weight(1f) else Modifier,
                             onClick = ::resetAutomaticReasoning,
                         )
                     }
@@ -1034,6 +1088,8 @@ private fun ModelEditDialog(
                             text = stringResource(R.string.ui_delete_model_cf24da),
                             enabled = !isSaving,
                             variant = EtaButtonVariant.Destructive,
+                            fillWidth = paired,
+                            modifier = if (paired) Modifier.weight(1f) else Modifier,
                             onClick = delete,
                         )
                     }

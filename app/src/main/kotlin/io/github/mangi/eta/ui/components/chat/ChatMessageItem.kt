@@ -77,6 +77,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -256,7 +257,8 @@ fun AITypingIndicator(modifier: Modifier = Modifier) {
     ) {
         repeat(3) { index ->
             val delay = index * EtaMotion.fast
-            val alpha by infiniteTransition.animateFloat(
+            // 动画值只在绘制阶段读取：写进组合会让这三个点每帧重组一次。
+            val dotAlpha = infiniteTransition.animateFloat(
                 initialValue = 0.3f,
                 targetValue = 1f,
                 animationSpec = infiniteRepeatable(
@@ -272,7 +274,7 @@ fun AITypingIndicator(modifier: Modifier = Modifier) {
             Box(
                 modifier = Modifier
                     .size(EtaSpacing.xxs * 3)
-                    .graphicsLayer(alpha = alpha)
+                    .graphicsLayer { alpha = dotAlpha.value }
                     .background(Eta.colors.mutedForeground, CircleShape)
             )
         }
@@ -282,15 +284,16 @@ fun AITypingIndicator(modifier: Modifier = Modifier) {
 /**
  * 只有正在执行的状态才持有无限动画。历史思考和工具条目保持静态，避免长会话里
  * 每个已完成节点都持续产生帧时钟与状态更新。
+ * 返回 State 而不是 Float：调用方在 graphicsLayer 里读值，帧间只失效绘制，不触发重组。
  */
 @Composable
 internal fun rememberActivePulse(
     active: Boolean,
     label: String,
-): Float {
-    if (!active) return 1f
+): State<Float>? {
+    if (!active) return null
     val transition = rememberInfiniteTransition(label = label)
-    val alpha by transition.animateFloat(
+    return transition.animateFloat(
         initialValue = 0.58f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -299,7 +302,6 @@ internal fun rememberActivePulse(
         ),
         label = "${label}_alpha",
     )
-    return alpha
 }
 
 @Composable
@@ -862,7 +864,7 @@ private fun ContextCompactionMarker(
                 contentDescription = null,
                 modifier = Modifier
                     .size(EtaDimens.iconSmall)
-                    .graphicsLayer(alpha = if (message.running) pulseAlpha else 1f),
+                    .graphicsLayer { alpha = pulseAlpha?.value ?: 1f },
                 tint = if (message.running) {
                     Eta.colors.brandForeground
                 } else {
@@ -1274,7 +1276,7 @@ internal fun ThinkingRow(
                     contentDescription = null,
                     modifier = Modifier
                         .size(EtaDimens.iconSmall)
-                        .graphicsLayer(alpha = if (message.isStreaming) pulseAlpha else 1f),
+                        .graphicsLayer { alpha = pulseAlpha?.value ?: 1f },
                     tint = if (message.isStreaming) {
                         Eta.colors.brandForeground
                     } else {
@@ -1392,6 +1394,10 @@ private fun ThinkingTailWindow(
     val maxHeight = with(LocalDensity.current) {
         (THINKING_TAIL_WINDOW_LINES * THINKING_LINE_HEIGHT_SP).sp.toDp()
     }
+    // 渐隐遮罩是固定色，按组合缓存一次：流式期间这块区域每帧重绘，逐帧新建 Brush 是白给的分配。
+    val tailFadeBrush = remember {
+        Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Black)
+    }
     Box(
         modifier = modifier
             .heightIn(max = maxHeight)
@@ -1402,10 +1408,7 @@ private fun ThinkingTailWindow(
                 drawContent()
                 if (size.height >= maxHeight.toPx() - 1f) {
                     drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.35f to Color.Black,
-                        ),
+                        brush = tailFadeBrush,
                         blendMode = BlendMode.DstIn,
                     )
                 }

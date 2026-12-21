@@ -23,6 +23,8 @@ import io.github.mangi.eta.ui.components.captureGlassBackdrop
 import io.github.mangi.eta.ui.components.rememberGlassBackdrop
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaTheme
+import io.github.mangi.eta.ui.design.components.LocalEtaMotionScale
+import io.github.mangi.eta.ui.design.components.rememberSystemEtaMotionScale
 
 /** 中性低饱和主色：默认蓝灰来自单一 HSV 种子，避免把色值散落到组件里。 */
 private val DefaultAccentSeed = Color(0xFF171717)
@@ -54,6 +56,9 @@ fun AgentAppTheme(
         else -> appearance.accentColor.seedColor()
     }
     val pureBlack = appearance.monetEnabled && appearance.pureBlackEnabled && isDark
+    // 动画缩放在主题层订阅一次：按压反馈是最高频的读取点，逐控件注册 ContentObserver
+    // 会让每个可点元素各留一个 binder 观察者。
+    val motionScale = rememberSystemEtaMotionScale()
 
     // EtaTheme 是唯一主题源；顶层不再套任何第三方主题，弹层宿主由 TopLayerHost 自己承担。
     EtaTheme(
@@ -61,7 +66,10 @@ fun AgentAppTheme(
         accentSeed = etaAccentSeed,
         pureBlack = pureBlack,
     ) {
-        CompositionLocalProvider(LocalAppearanceSettings provides appearance) {
+        CompositionLocalProvider(
+            LocalAppearanceSettings provides appearance,
+            LocalEtaMotionScale provides motionScale,
+        ) {
             if (provideGlassHost) {
                 val surfaceColor = Eta.colors.card
                 val delegateBackdrop = rememberGlassBackdrop(surfaceColor)

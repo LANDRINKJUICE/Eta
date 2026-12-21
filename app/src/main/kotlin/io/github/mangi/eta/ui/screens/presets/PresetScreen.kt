@@ -196,7 +196,8 @@ internal fun PresetScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = EtaSpacing.m)
+                        // 与卡片外边距同一条 16dp 页网格，按钮行不再比上下卡片缩进一档。
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                     horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                 ) {
@@ -232,6 +233,11 @@ internal fun PresetScreen(
             EtaExpandableCard(
                 title = stringResource(R.string.preset_more),
                 summary = stringResource(R.string.preset_more_summary),
+                // 它自己和上面几张卡一样是 EtaCard：之前漏了页网格外边距，整张卡贴到屏幕两边，
+                // 和同屏其它卡对不上。
+                modifier = Modifier
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                    .padding(bottom = EtaSpacing.m),
             ) {
                 // 单份导入挪到这里：它和"导出整包"不是一对，和零散的低频操作放一起才对
                 EtaNavItem(

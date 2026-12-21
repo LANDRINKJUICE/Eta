@@ -147,7 +147,8 @@ private val BAR_KEYS: List<BarKey> = listOf(
 )
 
 private val KEY_HEIGHT = EtaDimens.controlHeight + EtaSpacing.xs
-private val KEY_MIN_WIDTH = EtaDimens.icon + EtaSpacing.xl
+// 键帽尺寸收到 36dp 起、内边距 8：原来 40dp + 10 的键帽在 36dp 高的一排里显得又高又宽。
+private val KEY_MIN_WIDTH = EtaDimens.icon + EtaSpacing.l
 private const val REPEAT_DELAY_MS = 380L
 private const val REPEAT_INTERVAL_MS = 55L
 
@@ -177,7 +178,8 @@ internal fun ConsoleKeyBar(
             contentPadding = PaddingValues(horizontal = EtaSpacing.s + EtaSpacing.xxs),
             horizontalArrangement = Arrangement.spacedBy(EtaSpacing.sm),
         ) {
-            items(BAR_KEYS) { key ->
+            // 键位是固定常量列表，补 key 让重排/横向滑动时按 key 复用条目而不是按位置重建。
+            items(BAR_KEYS, key = { it }) { key ->
                 when (key) {
                     is BarKey.Special -> KeyCap(
                         label = key.label,
@@ -331,7 +333,7 @@ private fun KeyCap(
                 .clip(EtaShapes.medium)
                 .background(background)
                 .border(EtaDimens.border, borderColor, EtaShapes.medium)
-                .padding(horizontal = EtaSpacing.s + EtaSpacing.xxs),
+                .padding(horizontal = EtaSpacing.s),
             contentAlignment = Alignment.Center,
         ) {
             when {

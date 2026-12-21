@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -246,7 +247,7 @@ internal fun SpeechDictationButton(
     val tapActive = state.active && !state.holdToTalk && state.phase != EtaSpeechPhase.RECOGNIZING
     val recognizing = state.phase == EtaSpeechPhase.RECOGNIZING
 
-    val holdProgress by animateFloatAsState(
+    val holdProgressState = animateFloatAsState(
         targetValue = if (holdVisualActive) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
         label = "mic_hold_progress",
@@ -264,8 +265,10 @@ internal fun SpeechDictationButton(
 
     var pulseLevel by remember { mutableFloatStateOf(0f) }
     var pulsePhase by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(holdVisualActive, holdProgress > 0.01f) {
-        if (!holdVisualActive && holdProgress <= 0.01f) {
+    // 只把这个阈值当作启停开关：直接读动画值会让整个麦克风在按住期间的每一帧都重组。
+    val holdProgressActive by remember { derivedStateOf { holdProgressState.value > 0.01f } }
+    LaunchedEffect(holdVisualActive, holdProgressActive) {
+        if (!holdVisualActive && !holdProgressActive) {
             pulseLevel = 0f
             pulsePhase = 0f
             return@LaunchedEffect
@@ -296,7 +299,6 @@ internal fun SpeechDictationButton(
     val primaryColor = Eta.colors.brandCompound
     val onPrimaryColor = Eta.colors.onCompound
     val errorColor = StatusError
-    val holdFillColor = lerp(primaryColor, errorColor, cancelProgress)
     val glyphState = when {
         holdVisualActive && holdCancelling -> MicGlyphState.HOLD_CANCEL
         holdVisualActive -> MicGlyphState.HOLD_TALKING
@@ -329,6 +331,7 @@ internal fun SpeechDictationButton(
         modifier = modifier
             .size(MicButtonSize)
             .graphicsLayer {
+                val holdProgress = holdProgressState.value
                 val scale = pressScale.value * (1f + 0.18f * holdProgress - 0.06f * cancelProgress)
                 scaleX = scale
                 scaleY = scale
@@ -337,6 +340,9 @@ internal fun SpeechDictationButton(
             }
             .drawBehind {
                 val radius = MicVisualSize.toPx() / 2f
+                // 动画值全部在绘制阶段读：写进组合会让整个麦克风按钮跟着按住/取消动画逐帧重组。
+                val holdProgress = holdProgressState.value
+                val holdFillColor = lerp(primaryColor, errorColor, cancelProgress)
                 if (tapActiveProgress > 0.005f) {
                     drawCircle(
                         color = primaryColor.copy(alpha = 0.12f * tapActiveProgress),

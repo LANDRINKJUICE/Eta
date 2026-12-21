@@ -61,6 +61,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -170,7 +171,8 @@ private fun GeneratingPlaceholderCard(
         }
     }
     val transition = rememberInfiniteTransition(label = "gen_img_shimmer")
-    val pulse by transition.animateFloat(
+    // 呼吸值只在绘制/图层阶段读取：写进组合会让整张卡片每帧重组一次（含下面的文字与图标）。
+    val pulse = transition.animateFloat(
         initialValue = 0.36f,
         targetValue = 0.85f,
         animationSpec = infiniteRepeatable(
@@ -198,15 +200,18 @@ private fun GeneratingPlaceholderCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(aspectRatio)
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            accent.copy(alpha = EtaAlpha.skeletonMin * pulse),
-                            accent.copy(alpha = EtaAlpha.skeletonMax * pulse),
-                            accent.copy(alpha = EtaAlpha.skeletonMin * pulse),
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                accent.copy(alpha = EtaAlpha.skeletonMin),
+                                accent.copy(alpha = EtaAlpha.skeletonMax),
+                                accent.copy(alpha = EtaAlpha.skeletonMin),
+                            ),
                         ),
-                    ),
-                ),
+                        alpha = pulse.value,
+                    )
+                },
             contentAlignment = Alignment.Center,
         ) {
             Column(
@@ -224,8 +229,10 @@ private fun GeneratingPlaceholderCard(
                     EtaIcon(
                         icon = Icons.Rounded.AutoAwesome,
                         contentDescription = null,
-                        tint = accent.copy(alpha = pulse),
-                        modifier = Modifier.size(EtaSpacing.xxs * 11),
+                        tint = accent,
+                        modifier = Modifier
+                            .size(EtaSpacing.xxs * 11)
+                            .graphicsLayer { alpha = pulse.value },
                     )
                 }
                 val requestedCount = payload?.requestedCount ?: 1

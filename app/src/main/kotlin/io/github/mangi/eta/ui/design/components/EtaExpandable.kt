@@ -130,9 +130,12 @@ fun EtaExpandableText(
                 .padding(top = EtaSpacing.s),
         )
         if (hasVisualOverflow || expanded) {
+            // 小号粗体 + chevron（与 EtaExpandableCard 同套），贴着正文左对齐，不再是一个默认字号的独立控件。
             EtaTextButton(
                 text = if (expanded) collapseText else expandText,
                 onClick = { expanded = !expanded },
+                textStyle = Eta.typography.caption1Strong,
+                leadingIcon = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
             )
         }
     }

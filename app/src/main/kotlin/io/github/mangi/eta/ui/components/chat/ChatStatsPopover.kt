@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.components.chat
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.components.etaMotionMs
 import io.github.mangi.eta.ui.design.components.etaPopoverSurface
+import io.github.mangi.eta.ui.design.components.EtaPopupScrim
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -10,7 +11,8 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaRichText
-import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -383,15 +385,15 @@ internal fun ContextUsageStatsPopoverPopup(
         }
 
         if (canCompact) {
-            Spacer(Modifier.height(EtaSpacing.xxs * 6))
-            val compactLabel = stringResource(R.string.context_compact_action)
-            EtaTextButton(
-                text = compactLabel,
+            StatsSectionDivider()
+            EtaButton(
+                text = stringResource(R.string.context_compact_action),
                 onClick = {
                     onDismissRequest()
                     onCompact()
                 },
-                modifier = Modifier.fillMaxWidth(),
+                variant = EtaButtonVariant.Outline,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
     }
@@ -413,8 +415,8 @@ internal fun ChatStatsPopoverPopup(
     // 关闭时保留组合把退出动画播完，否则点外部/返回会瞬间消失。
     var rendered by remember { mutableStateOf(show) }
     val progress = remember { Animatable(0f) }
-    val openMs = etaMotionMs(EtaMotion.fast)
-    val closeMs = etaMotionMs(EtaMotion.pressMs)
+    val openMs = etaMotionMs(EtaMotion.popMs)
+    val closeMs = etaMotionMs(EtaMotion.closeMs)
     LaunchedEffect(show, openMs, closeMs) {
         if (show) {
             rendered = true
@@ -432,6 +434,8 @@ internal fun ChatStatsPopoverPopup(
     }
     if (!show && !rendered) return
 
+    // 与菜单同一套：先铺一层随 progress 淡入的遮罩，再画气泡窗口。
+    EtaPopupScrim(progress = { progress.value }, onDismiss = onDismissRequest)
     Popup(
         popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
@@ -441,15 +445,20 @@ internal fun ChatStatsPopoverPopup(
             .widthIn(min = EtaDimens.menuWidth, max = EtaDimens.dialogMaxWidth)
             .graphicsLayer {
                 val p = progress.value.coerceIn(0f, 1f)
-                // 气泡从右下方（圆环/输入栏）弹出：缩放原点贴近触发点。
-                val scale = 0.96f + 0.04f * p
+                // 缩放原点落在触发它的按钮上（位置由定位器按锚点算），而不是固定角落。
+                val scale = 0.92f + 0.08f * p
                 scaleX = scale
                 scaleY = scale
-                transformOrigin = TransformOrigin(1f, 1f)
+                transformOrigin = TransformOrigin(positionProvider.anchorOriginX, positionProvider.anchorOriginY)
                 alpha = p
             }
             // 阴影与裁切必须同形，否则圆角处会露出暗边。
-            .etaPopoverSurface(EtaShapes.large, shadow = EtaDimens.dialogShadow)
+            // popup 是独立 window，Haze 够不到：用半透明的 popover 透出底下内容，补出玻璃感。
+            .etaPopoverSurface(
+                EtaShapes.large,
+                shadow = EtaDimens.dialogShadow,
+                background = Eta.colors.popover.copy(alpha = 0.93f),
+            )
 
         Column(
             modifier = cardModifier.padding(horizontal = EtaSpacing.xxs * 8, vertical = EtaSpacing.xxs * 7),
@@ -610,6 +619,12 @@ private class StatsPopoverPositionProvider(
     private val marginPx = with(density) { (EtaSpacing.xxs * 6).roundToPx() }
     private val verticalGapPx = with(density) { (EtaSpacing.xxs * 4).roundToPx() }
 
+    /** 锚点中心在气泡里的相对坐标：缩放原点落在触发它的按钮上。 */
+    var anchorOriginX = 0.5f
+        private set
+    var anchorOriginY = 1f
+        private set
+
     override fun calculatePosition(
         anchorBounds: IntRect,
         windowSize: IntSize,
@@ -631,6 +646,12 @@ private class StatsPopoverPositionProvider(
             aboveY.coerceAtLeast(marginPx)
         } else {
             belowY.coerceAtMost((windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx))
+        }
+        if (popupContentSize.width > 0 && popupContentSize.height > 0) {
+            anchorOriginX = (((anchorBounds.left + anchorBounds.right) / 2f - x) / popupContentSize.width)
+                .coerceIn(0f, 1f)
+            anchorOriginY = (((anchorBounds.top + anchorBounds.bottom) / 2f - y) / popupContentSize.height)
+                .coerceIn(0f, 1f)
         }
         return IntOffset(x, y)
     }

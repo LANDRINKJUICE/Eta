@@ -20,7 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
@@ -83,7 +83,8 @@ internal fun ProviderHeadersSection(
                     contentDescription = toggleDescription,
                     tint = Eta.colors.mutedForeground,
                     size = EtaDimens.iconSmall,
-                    modifier = Modifier.rotate(chevronRotation),
+                    // 旋转在图层里读：写成 Modifier 参数会让整段展开区跟着箭头动画逐帧重组。
+                    modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
                 )
             },
             onClick = { onExpandedChange(!expanded) },

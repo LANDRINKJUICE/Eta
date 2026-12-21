@@ -85,6 +85,15 @@ internal fun CharacterHero(
     val isDark = colors.isDark
     val image = rememberCharacterImage(profile.avatarPath, HeroAvatarHeight)
     val glowColor = Eta.colors.brandCompound
+    // 融底渐变只随底色变化：记住它，避免每次重组都为这张大图重新建一份渐变。
+    val fadeToBackground = remember(colors.background) {
+        Brush.verticalGradient(
+            0f to colors.background,
+            0.20f to colors.background.copy(alpha = 0f),
+            0.68f to colors.background.copy(alpha = 0.25f),
+            1f to colors.background,
+        )
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -132,12 +141,7 @@ internal fun CharacterHero(
                     .matchParentSize()
                     .background(
                         // 上下两端都融回页面底色：顶部不在顶栏下切出硬边，底部自然接到下方分组。
-                        Brush.verticalGradient(
-                            0f to colors.background,
-                            0.20f to colors.background.copy(alpha = 0f),
-                            0.68f to colors.background.copy(alpha = 0.25f),
-                            1f to colors.background,
-                        ),
+                        fadeToBackground,
                     ),
             )
         }
