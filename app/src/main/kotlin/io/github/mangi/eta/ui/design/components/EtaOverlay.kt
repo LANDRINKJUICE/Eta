@@ -180,10 +180,16 @@ internal fun EtaSheetDialog(
                     )
                 }
                 if (title != null) {
+                    // 与 EtaDialogTitle 同一字阶：同一套浮层外壳，标题不应忽大忽小。
                     EtaText(
                         text = title,
-                        style = Eta.typography.subtitle2,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+                        style = Eta.typography.subtitle1,
+                        modifier = Modifier.padding(
+                            start = EtaSpacing.l,
+                            end = EtaSpacing.l,
+                            top = EtaSpacing.s,
+                            bottom = EtaSpacing.xs,
+                        ),
                     )
                 }
                 content()
