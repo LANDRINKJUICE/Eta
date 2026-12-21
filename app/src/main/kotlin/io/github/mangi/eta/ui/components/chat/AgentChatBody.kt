@@ -184,6 +184,7 @@ internal fun AgentChatBody(
     onHistoryViewportChanged: (Boolean) -> Unit = {},
     isDrawerOpen: Boolean = false,
     topInset: Dp = EtaDimens.zero,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
     val visibleMessages = remember(messages, messageEdit?.targetMessageId, messageEdit?.preserveFollowingMessages) {
@@ -313,6 +314,7 @@ internal fun AgentChatBody(
             onLoadEarlierMessages = onLoadEarlierMessages,
             onHistoryViewportChanged = onHistoryViewportChanged,
             topInset = topInset,
+            hazeState = hazeState,
             modifier = modifier,
         )
     }
@@ -376,10 +378,13 @@ private fun AgentChatScaffold(
     onLoadEarlierMessages: () -> Unit,
     onHistoryViewportChanged: (Boolean) -> Unit,
     topInset: Dp,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
     // 消息流铺满整屏，输入栏浮在它上面：这样输入栏才能用 Haze 真实模糊背后的消息。
-    val hazeState = rememberHazeState()
+    // 外部 state 让顶栏与输入栏模糊同一份源；没有外部 state 时保留独立可用。
+    val fallbackHazeState = rememberHazeState()
+    val effectiveHazeState = hazeState ?: fallbackHazeState
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val bottomInset = with(density) { bottomBarHeightPx.toDp() }
@@ -387,7 +392,7 @@ private fun AgentChatScaffold(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(hazeState),
+                .hazeSource(effectiveHazeState),
         ) {
             if (!hasMessages) {
                 EmptyChatState(
@@ -429,7 +434,7 @@ private fun AgentChatScaffold(
         }
         AgentChatBottomBar(
             input = input,
-            hazeState = hazeState,
+            hazeState = effectiveHazeState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .onSizeChanged { bottomBarHeightPx = it.height },

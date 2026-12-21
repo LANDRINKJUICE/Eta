@@ -18,6 +18,8 @@ import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Dashboard
@@ -82,7 +84,9 @@ import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaDropdownItem
 import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaLanguageItem
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
@@ -170,26 +174,23 @@ private fun SettingsPageContent(
     }
     var checkingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<AppLatestRelease?>(null) }
+    // 更新检查结果留在页面上（InfoBar），Toast 一闪而过看不到“已是最新/检查失败”。
+    var updateCheckMessage by remember { mutableStateOf<Pair<String, EtaInfoTone>?>(null) }
     val checkForUpdate: () -> Unit = {
         if (!checkingUpdate) {
             checkingUpdate = true
+            updateCheckMessage = null
             coroutineScope.launch {
                 val release = runCatching {
                     withContext(Dispatchers.IO) { AppUpdateChecker.fetchLatest() }
                 }.getOrNull()
                 checkingUpdate = false
                 when {
-                    release == null -> Toast.makeText(
-                        context.applicationContext,
-                        context.getString(R.string.ui_update_check_failed),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    release == null -> updateCheckMessage =
+                        context.getString(R.string.ui_update_check_failed) to EtaInfoTone.Danger
                     AppUpdateChecker.isNewer(release.version, appVersionName) -> availableUpdate = release
-                    else -> Toast.makeText(
-                        context.applicationContext,
-                        context.getString(R.string.ui_update_already_latest),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    else -> updateCheckMessage =
+                        context.getString(R.string.ui_update_already_latest) to EtaInfoTone.Info
                 }
             }
         }
@@ -782,6 +783,17 @@ private fun SettingsPageContent(
                     summary = stringResource(R.string.ui_about_github_star_hint),
                     startAction = { SettingsIcon(Icons.Rounded.Code) },
                     onClick = { openUrl("https://github.com/Mangi-11/Eta") },
+                )
+            }
+        }
+        // 更新检查结果放在分组卡片外：InfoBar 自带语义底+边框，套进卡片会线套线。
+        updateCheckMessage?.let { (message, tone) ->
+            item(key = "update_check_feedback") {
+                EtaInfoBar(
+                    text = message,
+                    tone = tone,
+                    icon = if (tone == EtaInfoTone.Danger) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                    modifier = Modifier.padding(horizontal = EtaSpacing.l).padding(bottom = EtaSpacing.m),
                 )
             }
         }

@@ -4,8 +4,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
+import dev.chrisbanes.haze.HazeState
+import io.github.mangi.eta.ui.app.LocalHomeHazeState
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.components.chat.AgentChatBody
 import io.github.mangi.eta.ui.components.chat.AgentConversationLoadState
@@ -38,6 +41,7 @@ internal fun AgentHomeScreen(
     isDrawerOpen: Boolean = false,
     isBranching: Boolean = false,
     topInset: Dp = EtaDimens.zero,
+    hazeState: HazeState? = LocalHomeHazeState.current,
     modifier: Modifier = Modifier,
 ) {
     // key 内保持完整分支，避免提前返回遗留无法转换为 DEX 的编译器标记。
@@ -47,7 +51,7 @@ internal fun AgentHomeScreen(
                 isLoading = isLoadingConversation,
                 failed = conversationLoadFailed,
                 onRetry = { onAction(AgentHomeAction.RetryConversationLoad) },
-                modifier = modifier,
+                modifier = modifier.padding(top = topInset),
             )
         } else {
             val browser = remember(conversationKey) {
@@ -61,6 +65,7 @@ internal fun AgentHomeScreen(
                     messages = state.messages,
                     modelPickerState = modelPickerState,
                     topInset = topInset,
+                    hazeState = hazeState,
                     isCompacting = state.isCompacting,
                     isBranching = isBranching,
                     input = state.input,

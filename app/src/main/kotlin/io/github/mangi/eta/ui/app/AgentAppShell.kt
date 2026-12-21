@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -154,16 +156,15 @@ internal fun AgentAppShell(
 ) {
     val pageContent: @Composable () -> Unit = {
         val pageBackdrop = rememberGlassBackdrop()
-        Column(
-            // 只由顶栏自己消费系统栏 inset。这里再套一层会把整棵子树推低一个状态栏高度，
-            // 且与 HomeTopBar / AdaptiveTopAppBar / EtaScaffoldPage 的 inset 叠成两三倍。
-            modifier = Modifier.fillMaxSize(),
-        ) {
+        val hazeState = rememberHazeState()
+        val isHome = currentRoute is AppRoute.Home
+        val topBar: @Composable (EtaBackdrop?) -> Unit = { effectiveBackdrop ->
             if (currentRoute !is AppRoute.Settings) {
                 AgentTopBar(
                     route = currentRoute,
                     isCurrentRoute = isCurrentRoute,
-                    backdrop = pageBackdrop,
+                    backdrop = effectiveBackdrop,
+                    hazeState = hazeState.takeIf { isHome },
                     onBack = onBack,
                     onOpenConversationPane = onOpenConversationPane,
                     onNewConversation = onNewConversation,
@@ -182,14 +183,39 @@ internal fun AgentAppShell(
                     onOpenCharacter = onOpenCharacter,
                 )
             }
-            CompositionLocalProvider(LocalGlassPageBackdrop provides pageBackdrop) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .weight(1f)
-                        .captureGlassBackdrop(pageBackdrop),
-                ) {
-                    content(PaddingValues())
+        }
+        // 只有 Home 顶栏模糊消息流：内容先画、顶栏后画，Haze 才能在同一窗口取到源。
+        if (isHome) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    val topBarInset = with(LocalDensity.current) {
+                        WindowInsets.systemBars
+                            .only(WindowInsetsSides.Top)
+                            .getTop(this)
+                            .toDp() + EtaDimens.topBarHeight
+                    }
+                    CompositionLocalProvider(LocalHomeHazeState provides hazeState) {
+                        content(PaddingValues(top = topBarInset))
+                    }
+                }
+                topBar(pageBackdrop)
+            }
+        } else {
+            Column(
+                // 只由顶栏自己消费系统栏 inset。这里再套一层会把整棵子树推低一个状态栏高度，
+                // 且与 HomeTopBar / AdaptiveTopAppBar / EtaScaffoldPage 的 inset 叠成两三倍。
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                topBar(pageBackdrop)
+                CompositionLocalProvider(LocalGlassPageBackdrop provides pageBackdrop) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .weight(1f)
+                            .captureGlassBackdrop(pageBackdrop),
+                    ) {
+                        content(PaddingValues())
+                    }
                 }
             }
         }
@@ -243,6 +269,7 @@ private fun AgentTopBar(
     route: AppRoute?,
     isCurrentRoute: Boolean,
     backdrop: EtaBackdrop?,
+    hazeState: HazeState? = null,
     onBack: () -> Unit,
     onOpenConversationPane: () -> Unit,
     onNewConversation: () -> Unit,
@@ -264,6 +291,7 @@ private fun AgentTopBar(
     if (isHome && homeModelPickerState != null) {
         HomeTopBar(
             backdrop = backdrop,
+            hazeState = hazeState,
             isCurrentRoute = isCurrentRoute,
             onOpenConversationPane = onOpenConversationPane,
             onNewConversation = onNewConversation,
@@ -299,6 +327,7 @@ private fun AgentTopBar(
 @Composable
 private fun HomeTopBar(
     backdrop: EtaBackdrop?,
+    hazeState: HazeState? = null,
     isCurrentRoute: Boolean,
     onOpenConversationPane: () -> Unit,
     onNewConversation: () -> Unit,
@@ -317,6 +346,7 @@ private fun HomeTopBar(
         progressiveBackdrop = progressiveSource,
         backgroundColor = surfaceColor,
         fallbackBrush = EtaTopBarDefaults.bandBrush(surfaceColor),
+        hazeState = hazeState,
     ) {
         Row(
             modifier = Modifier
