@@ -30,7 +30,6 @@ import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaButton
-import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.model.AgentSkillsAction
 import io.github.mangi.eta.ui.model.AgentSkillsUiState
 import io.github.mangi.eta.ui.model.SkillItemUi
