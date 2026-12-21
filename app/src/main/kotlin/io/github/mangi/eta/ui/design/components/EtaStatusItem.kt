@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
@@ -41,17 +42,17 @@ fun EtaStatusItem(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
+    val scale = rememberEtaPressScale(pressed, enabled)
+    // 与 EtaItemLayout 同一节奏：按压色 150ms 过渡，缩放只作用于内层视觉。
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = colors.card,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = enabled,
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                if (pressed && enabled) {
-                    colors.foreground.copy(alpha = EtaAlpha.pressed)
-                } else {
-                    colors.card
-                },
-            )
-            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .heightIn(
                 min = if (summary != null) {
                     EtaDimens.itemMinHeightTwoLine
@@ -65,30 +66,39 @@ fun EtaStatusItem(
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
-            )
-            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            EtaText(
-                text = title,
-                style = Eta.typography.body1Strong,
-                color = if (enabled) colors.foreground else colors.disabled,
-                maxLines = 2,
-            )
-            if (summary != null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .background(background)
+                .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
+                .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 EtaText(
-                    text = summary,
-                    style = Eta.typography.caption1,
-                    color = if (summaryError) colors.destructive else colors.mutedForeground,
+                    text = title,
+                    style = Eta.typography.body1Strong,
+                    color = if (enabled) colors.foreground else colors.disabled,
                     maxLines = 2,
-                    modifier = Modifier.padding(top = EtaSpacing.xxs),
                 )
+                if (summary != null) {
+                    EtaText(
+                        text = summary,
+                        style = Eta.typography.caption1,
+                        color = if (summaryError) colors.destructive else colors.mutedForeground,
+                        maxLines = 2,
+                        modifier = Modifier.padding(top = EtaSpacing.xxs),
+                    )
+                }
             }
-        }
-        if (endActions != null) {
-            Box(modifier = Modifier.padding(start = EtaSpacing.s)) {
-                endActions()
+            if (endActions != null) {
+                Box(modifier = Modifier.padding(start = EtaSpacing.s)) {
+                    endActions()
+                }
             }
         }
     }
