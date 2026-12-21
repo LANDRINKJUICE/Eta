@@ -1339,7 +1339,7 @@
   <string name="data_backup_failed">Backup operation failed</string>
   <string name="data_backup_file_open_failed">Unable to open the selected file</string>
   <string name="context_compaction">Context compaction</string>
-  <string name="context_compact_action">Compact context</string>
+  <string name="context_compact_action">Compact conversation</string>
   <string name="settings_auto_compaction">Automatic context compaction</string>
   <string name="voice_audio_permission">请在 Eta 应用权限中允许麦克风，然后重新唤醒；点击麦克风可打开设置</string>
   <string name="voice_use_keyboard">切换键盘输入</string>

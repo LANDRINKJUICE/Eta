@@ -106,7 +106,7 @@ internal fun conversationPaneContainerColor(): Color = Eta.colors.card
 internal fun conversationPaneCardColor(): Color = Eta.colors.muted
 
 @Composable
-internal fun conversationPaneEdgeBorderColor(): Color = Eta.colors.divider
+internal fun conversationPaneEdgeBorderColor(): Color = Eta.colors.borderSubtle
 
 @Composable
 internal fun ConversationPaneTopBar(

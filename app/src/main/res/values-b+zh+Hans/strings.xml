@@ -1229,7 +1229,7 @@
   <string name="context_usage_after_response">完成首次回复后显示实测用量</string>
   <string name="context_usage_previous_response">%1$s\n上轮实测</string>
   <string name="context_compaction">上下文压缩</string>
-  <string name="context_compact_action">压缩上下文</string>
+  <string name="context_compact_action">压缩对话</string>
   <string name="settings_auto_compaction">自动压缩上下文</string>
   <string name="context_usage_description">上下文用量：%1$s</string>
   <string name="memory_budget_summary">每次对话自动携带最多 %1$s 字，其余按需读取</string>

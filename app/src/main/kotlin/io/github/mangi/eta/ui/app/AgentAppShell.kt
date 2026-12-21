@@ -87,7 +87,6 @@ import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBackdrop
 import io.github.mangi.eta.ui.design.components.EtaIconButton
-import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTopBarDefaults
 import io.github.mangi.eta.ui.design.components.etaPopoverSurface
 import io.github.mangi.eta.ui.design.components.etaMotionMs
@@ -439,11 +438,6 @@ private fun TopBarOverflowMenu(
                 onDismissRequest = { showMenu = false },
                 show = showMenu,
             ) {
-                EtaText(
-                    text = stringResource(R.string.action_more),
-                    style = Eta.typography.subtitle2,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-                )
                 EtaPopupItem(
                     text = newConversationText,
                     icon = Icons.Rounded.AddComment,
@@ -500,11 +494,6 @@ private fun TopBarOverflowMenu(
                 onDismissRequest = { subMenuEntry = null; showMenu = false },
                 show = showMenu,
             ) {
-                EtaText(
-                    text = stringResource(R.string.action_more),
-                    style = Eta.typography.subtitle2,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-                )
                 AnimatedContent(
                     targetState = activeSubMenuEntry,
                     transitionSpec = {

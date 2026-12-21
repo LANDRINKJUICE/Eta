@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +82,9 @@ fun EtaNavDisplay(
     // remember 住会把首帧的旧值冻结在里面。手势期间进度只在 graphicsLayer 里读，不会触发重组，
     // 所以重建只发生在真正的状态变化时。
     val scope = EtaNavEntryScope().apply(entries)
+    // 页面离开组合（push 子页）后 rememberSaveable 状态会被丢弃；用 SaveableStateHolder
+    // 保存每个 route 的 saveable 状态，返回时滚动位置/筛选等不再重置。
+    val saveableStateHolder = rememberSaveableStateHolder()
     val current = backStack.lastOrNull() ?: return
     val previous = backStack.getOrNull(backStack.size - 2)
 
@@ -123,12 +128,19 @@ fun EtaNavDisplay(
         // lastSize 立刻跟上栈大小，否则快速连点返回时 direction 会一直读到旧基准。
         lastSize.intValue = backStack.size
     }
+    // 永久离开栈的 route 清掉它的已保存状态，避免 SaveableStateHolder 无限累积。
+    val lastKeys = remember { mutableStateOf<Set<String>>(emptySet()) }
+    val currentKeys = backStack.map { it.toString() }.toSet()
+    LaunchedEffect(currentKeys) {
+        (lastKeys.value - currentKeys).forEach(saveableStateHolder::removeState)
+        lastKeys.value = currentKeys
+    }
 
     // 只在手势真正开始后才组合上一页：常驻组合会让底下的重页面（聊天流）一直白跑
     // 组合与副作用；而用 derivedStateOf 只在“是否在手势中”翻转时重组，不是每帧。
     val gestureActive by remember { derivedStateOf { backState.value() > 0f && poppedRoute == null } }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize().background(Eta.colors.background)) {
         if (previous != null && gestureActive) {
             @Suppress("UNCHECKED_CAST")
             val previousEntry = scope.entries.entries.firstOrNull { it.key.isInstance(previous) }?.value
@@ -198,7 +210,12 @@ fun EtaNavDisplay(
                     .fillMaxSize()
                     .graphicsLayer {
                         // 返回手势期间当前页跟随手指右移、缩小、降透明；退场后只有被退出的那页继续读它。
-                        val p = if (route == poppedRoute) backState.value().coerceIn(0f, 1f) else 0f
+                        // poppedRoute == null 就是手势进行中（未提交）：当前页必须读，否则完全不跟手。
+                        val p = if (poppedRoute == null || route == poppedRoute) {
+                            backState.value().coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
                         translationX = size.width * BackShiftFraction * p
                         val scale = 1f - BackScaleFraction * p
                         scaleX = scale
@@ -208,7 +225,9 @@ fun EtaNavDisplay(
                         shape = EtaNavBackShape
                     },
             ) {
-                entry.content(route)
+                saveableStateHolder.SaveableStateProvider(route.toString()) {
+                    entry.content(route)
+                }
             }
         }
     }
