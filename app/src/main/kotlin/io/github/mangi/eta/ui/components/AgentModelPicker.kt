@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -214,8 +215,9 @@ internal fun AgentTopBarChatHeader(
                     showBorder = true,
                     contentPadding = PaddingValues(
                         start = EtaSpacing.m,
+                        top = EtaSpacing.xxs,
                         end = if (enabled) EtaSpacing.s + EtaSpacing.xs else EtaSpacing.m + EtaSpacing.xs,
-                        vertical = EtaSpacing.xxs,
+                        bottom = EtaSpacing.xxs,
                     ),
                 ) {
                     ModelBrandMark(

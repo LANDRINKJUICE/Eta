@@ -196,6 +196,8 @@ fun ConversationSidePaneScaffold(
             }
         }
 
+        // drawWithContent 是非组合 lambda，颜色必须在组合期取好。
+        val scrimColor = Eta.colors.scrim
         Box(
             modifier = Modifier.fillMaxSize()
                 .clipToBounds()
@@ -248,9 +250,7 @@ fun ConversationSidePaneScaffold(
                                 drawContent()
                                 val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress *
                                     (1f - paneBackProgress())
-                                drawRect(
-                                    Eta.colors.scrim.copy(alpha = ConversationPaneMetrics.ChatScrimAlpha * progress),
-                                )
+                                drawRect(scrimColor.copy(alpha = scrimColor.alpha * ConversationPaneMetrics.ChatScrimAlpha * progress))
                             }
                             .background(Eta.colors.background),
                     ) {

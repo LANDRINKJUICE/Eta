@@ -648,6 +648,7 @@ private fun PendingImageStrip(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    val closeMs = etaMotionMs(EtaMotion.closeMs)
     val imagePreviewer = LocalChatImagePreviewer.current
     val itemBounds = remember { HashMap<String, Rect>() }
     var previousCount by remember { mutableIntStateOf(images.size) }
