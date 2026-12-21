@@ -684,6 +684,7 @@ internal fun LinuxEnvironmentScreen(
         title = stringResource(R.string.magpie_uninstall_confirm_title),
         description = stringResource(R.string.magpie_uninstall_confirm_message),
         confirmText = stringResource(R.string.magpie_uninstall),
+        confirmLoading = magpieBusy,
         destructive = true,
         onDismiss = { magpieUninstallConfirm = false },
         onConfirm = {
@@ -715,6 +716,7 @@ internal fun LinuxEnvironmentScreen(
         title = stringResource(R.string.dsh_uninstall_confirm_title),
         description = stringResource(R.string.dsh_uninstall_confirm_message),
         confirmText = stringResource(R.string.dsh_uninstall),
+        confirmLoading = dshBusy,
         destructive = true,
         onDismiss = { dshUninstallConfirm = false },
         onConfirm = {
@@ -752,6 +754,7 @@ internal fun LinuxEnvironmentScreen(
         title = stringResource(R.string.open_code_uninstall_confirm_title),
         description = stringResource(R.string.open_code_uninstall_confirm_message),
         confirmText = stringResource(R.string.open_code_uninstall),
+        confirmLoading = openCodeBusy,
         destructive = true,
         onDismiss = { openCodeUninstallConfirm = false },
         onConfirm = {

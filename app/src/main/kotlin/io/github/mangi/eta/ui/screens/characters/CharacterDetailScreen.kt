@@ -122,6 +122,7 @@ internal fun CharacterDetailScreen(
                 },
                 onDismiss = { showDeleteConfirm = false },
                 confirmEnabled = !store.busy && profile != null,
+                confirmLoading = store.busy,
                 destructive = true,
             )
             EtaNoticeDialog(

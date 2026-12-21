@@ -149,6 +149,7 @@ internal fun DataBackupScreen(
                 description = stringResource(R.string.data_backup_import_confirm_summary),
                 confirmText = confirmImportText,
                 confirmEnabled = !busy,
+                confirmLoading = busy,
                 destructive = true,
                 onConfirm = onConfirmImport,
                 onDismiss = onDismissImport,

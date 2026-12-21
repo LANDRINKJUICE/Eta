@@ -86,6 +86,7 @@ fun AgentSkillsScreen(
                 },
                 confirmText = stringResource(R.string.skills_replace),
                 confirmEnabled = !operationPending && activeReplacement != null,
+                confirmLoading = operationPending,
                 onConfirm = { onAction(AgentSkillsAction.ConfirmZipReplacement) },
                 onDismiss = { onAction(AgentSkillsAction.CancelZipReplacement) },
             )
@@ -99,6 +100,7 @@ fun AgentSkillsScreen(
                 },
                 confirmText = stringResource(R.string.ui_delete_3755f5),
                 confirmEnabled = !operationPending && activeDeleteSkill != null,
+                confirmLoading = operationPending,
                 destructive = true,
                 onConfirm = {
                     val target = activeDeleteSkill

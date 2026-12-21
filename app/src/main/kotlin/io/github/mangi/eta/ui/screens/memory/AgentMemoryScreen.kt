@@ -110,6 +110,7 @@ internal fun AgentMemoryScreen(
                 description = stringResource(R.string.ui_the_entire_contents_of_memory_md_will_be_deleted_and_83a8ac),
                 confirmText = stringResource(R.string.memory_clear),
                 confirmEnabled = !state.isSaving,
+                confirmLoading = state.isSaving,
                 destructive = true,
                 onConfirm = {
                     showClearDialog = false

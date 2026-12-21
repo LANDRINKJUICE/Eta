@@ -139,6 +139,7 @@ internal fun CapabilityEndpointDetailScreen(
                 // 名字与"删的是不是生效那份"都由状态层按列表同一套规则给，对话框不再自己拼。
                 description = form.deleteConfirmMessage,
                 confirmText = stringResource(R.string.action_delete),
+                confirmLoading = form.saving,
                 destructive = true,
                 onConfirm = { form.confirmDelete(onDeleted = onBack) },
                 onDismiss = { form.cancelDelete() },
