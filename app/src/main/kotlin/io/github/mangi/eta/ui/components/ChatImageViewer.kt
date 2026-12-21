@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -242,12 +243,14 @@ private fun ChatImageViewerOverlay(
     }
     val sourceCornerPx = with(LocalDensity.current) { request.sourceCornerRadius.toPx() }
 
+    // drawBehind 不是组合上下文，颜色必须在组合期取好。
+    val viewerScrim = Eta.colors.scrim
     Box(
         modifier = Modifier
             .fillMaxSize()
             .drawBehind {
                 drawRect(
-                    Eta.colors.scrim.copy(
+                    viewerScrim.copy(
                         alpha = (0.94f * progress.value * (1f - previewBackProgress())).coerceIn(0f, 1f),
                     ),
                 )

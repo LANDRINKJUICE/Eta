@@ -225,6 +225,11 @@ internal fun SpeechDictationButton(
     val haptics = LocalHapticFeedback.current
     val animScope = rememberCoroutineScope()
     val motionEnabled = rememberEtaMotionEnabled()
+    // transitionSpec 不是 @Composable，时长必须在组合期算好再传进去。
+    val glyphEnterMs = etaMotionMs(130)
+    val glyphScaleInMs = etaMotionMs(170)
+    val glyphExitMs = etaMotionMs(90)
+    val glyphScaleOutMs = etaMotionMs(110)
     val requestTapPermission = rememberSpeechPermission { if (enabled) controller.start(holdToTalk = false) }
     val requestPermissionOnly = rememberSpeechPermission {}
 
@@ -513,9 +518,9 @@ internal fun SpeechDictationButton(
         AnimatedContent(
             targetState = glyphState,
             transitionSpec = {
-                (fadeIn(tween(etaMotionMs(130))) + scaleIn(tween(etaMotionMs(170), easing = FastOutSlowInEasing), initialScale = 0.70f))
+                (fadeIn(tween(glyphEnterMs)) + scaleIn(tween(glyphScaleInMs, easing = FastOutSlowInEasing), initialScale = 0.70f))
                     .togetherWith(
-                        fadeOut(tween(etaMotionMs(90))) + scaleOut(tween(etaMotionMs(110)), targetScale = 0.70f),
+                        fadeOut(tween(glyphExitMs)) + scaleOut(tween(glyphScaleOutMs), targetScale = 0.70f),
                     )
             },
             label = "mic_glyph_transition",
@@ -621,6 +626,11 @@ internal fun SpeechInputFeedback(
                 )
             }
 
+            // transitionSpec 不是 @Composable，时长必须在组合期算好。
+            val feedbackEnterMs = etaMotionMs(130)
+            val feedbackSlideInMs = etaMotionMs(150)
+            val feedbackExitMs = etaMotionMs(90)
+            val feedbackSlideOutMs = etaMotionMs(100)
             val displayMode = when {
                 state.error != null -> 0
                 isHoldCancel -> 1
@@ -632,9 +642,9 @@ internal fun SpeechInputFeedback(
             AnimatedContent(
                 targetState = displayMode,
                 transitionSpec = {
-                    (fadeIn(tween(etaMotionMs(130))) + slideInVertically(tween(etaMotionMs(150))) { it / 4 })
+                    (fadeIn(tween(feedbackEnterMs)) + slideInVertically(tween(feedbackSlideInMs)) { it / 4 })
                         .togetherWith(
-                            fadeOut(tween(etaMotionMs(90))) + slideOutVertically(tween(etaMotionMs(100))) { -it / 4 },
+                            fadeOut(tween(feedbackExitMs)) + slideOutVertically(tween(feedbackSlideOutMs)) { -it / 4 },
                         )
                 },
                 modifier = Modifier.weight(1f),

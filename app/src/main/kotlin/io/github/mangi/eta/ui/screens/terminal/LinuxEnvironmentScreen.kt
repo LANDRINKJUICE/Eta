@@ -434,10 +434,9 @@ internal fun LinuxEnvironmentScreen(
                     EtaInfoBar(
                         text = message,
                         tone = resultTone,
-                        modifier = Modifier.padding(
-                            horizontal = EtaDimens.pageHorizontalPadding,
-                            top = EtaSpacing.s,
-                        ),
+                        modifier = Modifier
+                            .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                            .padding(top = EtaSpacing.s),
                     )
                 }
             }

@@ -169,10 +169,9 @@ internal fun AgentBrowserScreen(
                 tone = EtaInfoTone.Danger,
                 actionText = stringResource(R.string.action_close),
                 onAction = { browserError = null },
-                modifier = Modifier.padding(
-                    horizontal = EtaDimens.pageHorizontalPadding,
-                    top = EtaSpacing.s,
-                ),
+                modifier = Modifier
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                    .padding(top = EtaSpacing.s),
             )
         }
         BrowserWebViewHost(session = session, modifier = Modifier.weight(1f))
