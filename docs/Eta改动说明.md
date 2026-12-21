@@ -3135,3 +3135,17 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 6 处裸 switch（MCP×2 / 定时任务 / 工具卡 / 站点 / 角色世界书 + EtaHeroCard）换 interactionSource+indication=null+48dp 热区+按压缩放；`EtaSwitchItem` / `EtaCheckbox` / `EtaTabs` 值变化时 HapticFeedbackType.Confirm。
 - 11 处有异步状态的 EtaConfirmDialog 补 `confirmLoading`（备份导入 / 能力端点确认删除 / 角色删除 / 记忆清空 / 模型删除×2 / 技能×2 / 三个运行时卸载）；删掉无调用方的 `ui/components/DialogActions.kt`。
 - 删掉 `ConsoleKeyBar` 的不可保存 Lazy key 已在此前 ef6a1acc。
+
+### 第十三轮：真机反馈三轮（2026-12-22 凌晨，`1a1be809` → `70d9e553`）
+
+- **底部小卡片玻璃**：`EtaSheetDialog` 面板 popover→0.86 半透 + `DialogWindowProvider.window.setBackgroundBlurRadius(24dp)`（API31+），EtaScrim alphaScale=0.6（浅色 0.45）；`EtaDialog` 不变。`EtaBottomSheet.title` 改 `String?`。
+- **选择模型**：AgentModelPicker 的「选择模型」EtaDialogTitle / EtaBottomSheet title 去掉；`AgentTopBarChatHeader` 标题与模型行加 2dp vertical spread。
+- **闪跳**：CapabilitiesState/CapabilityDetailState/ImageGenSettingsStore/SiteDetailScreen 加「上次快照」进程缓存；McpServerDetail `collectAsStateWithLifecycle<List<McpServerSetting>?>(initialValue=null)` 首帧不再显示 missing。
+- **工具能力**：删顶部重复 `EtaInfoBar(capability_enhancements_summary)`。
+- **侧栏搜索 dock**：CoordinatedDockSearchLayout → Row(搜索框 weight1f + AnimatedVisibility 图标组) + animateContentSize。
+- **浏览器顶栏**：前进按钮 AnimatedVisibility(canGoForward)，间距统一、地址胶囊 40dp。
+- **终端**：SessionListDialog → EtaBottomSheet + EtaInfoItem 行/空态+主按钮；TerminalToolbar 去 52dp 固定盒改 48+8dp、EnvironmentSegments 轨道 drawBehind 34dp、角标位置、EtaDivider；ConsoleScreen 16dp 网格；BlockList top 8dp。
+- **预测返回**：`BackEventCompat.swipeEdge` 方向（左右缘 direction）、p>0.5 渐变 BlurEffect(10dp)、`BackBlurEffectCache` 复用实例；全屏侧滑返回重新接回 `swipeDismiss` 设置（detectHorizontalDragGestures + scope.launch 共享 backState；routeKey）；`EtaNavDisplay` 90% 缩放等上一轮已做。
+- **外观与主题重做**：预览卡（Aa+语义色块）、主题模式 EtaTabs 三选、强调色 9 色点 FlowRow、界面缩放 4 档（90/100/110/120%）→ AppearanceSettings.uiScale + DataStore + AgentAppTheme LocalDensity。
+- **文案精简**：Preset 页删 6 处冗余 summary/页脚、缩短 12 条 zh/en 长句、删 4 条死串。
+- **perf**：`AgentOverlayGlow` 已前；本轮 `BlurEffect` 缓存、window blur 随 uiScale 重算、全屏侧滑 routeKey 修复。
