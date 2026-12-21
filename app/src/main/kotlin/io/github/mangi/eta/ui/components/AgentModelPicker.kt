@@ -477,85 +477,90 @@ internal fun ModelPickerSheetContent(
     val sheetHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() } * 0.68f
     val searchLabel = stringResource(R.string.ui_search_model_df5586)
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(sheetHeight),
-    ) {
-        EtaInputField(
-            state = queryState,
-            label = searchLabel,
-            placeholder = searchLabel,
+    // 面板是满屏宽的 sheet，搜索框跟着铺满会显得过宽突兀：内容收进 dialogMaxWidth 并居中，
+    // 与 EtaDialog 的 340 上限同网格，两侧留出对称留白。
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Column(
             modifier = Modifier
+                .widthIn(max = EtaDimens.dialogMaxWidth)
                 .fillMaxWidth()
-                .padding(horizontal = EtaSpacing.l)
-                .padding(top = EtaSpacing.xs, bottom = EtaSpacing.s),
-        )
-        if (pickerState.providerGroups.size > 1) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = EtaSpacing.l),
-                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
-                modifier = Modifier.padding(bottom = EtaSpacing.s),
-            ) {
-                item(key = "all") {
-                    ChoiceChip(
-                        text = stringResource(R.string.model_picker_filter_all),
-                        selected = providerFilter == null,
-                        onClick = { providerFilter = null },
-                    )
-                }
-                items(pickerState.providerGroups, key = { it.providerId }) { group ->
-                    ChoiceChip(
-                        text = group.providerName,
-                        selected = providerFilter == group.providerId,
-                        onClick = {
-                            providerFilter = if (providerFilter == group.providerId) null else group.providerId
-                        },
-                    )
-                }
-            }
-        }
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(vertical = EtaSpacing.xs),
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+                .height(sheetHeight),
         ) {
-            if (entries.isEmpty()) {
-                item(key = "empty") {
-                    EtaText(
-                        text = stringResource(R.string.page_no_matching_model_found_ae7e96),
-                        style = Eta.typography.body1,
-                        color = Eta.colors.mutedForeground,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = EtaSpacing.xl, vertical = EtaSpacing.xxxl * 2),
-                    )
+            EtaInputField(
+                state = queryState,
+                label = searchLabel,
+                placeholder = searchLabel,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = EtaSpacing.l)
+                    .padding(top = EtaSpacing.xs, bottom = EtaSpacing.s),
+            )
+            if (pickerState.providerGroups.size > 1) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = EtaSpacing.l),
+                    horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                    modifier = Modifier.padding(bottom = EtaSpacing.s),
+                ) {
+                    item(key = "all") {
+                        ChoiceChip(
+                            text = stringResource(R.string.model_picker_filter_all),
+                            selected = providerFilter == null,
+                            onClick = { providerFilter = null },
+                        )
+                    }
+                    items(pickerState.providerGroups, key = { it.providerId }) { group ->
+                        ChoiceChip(
+                            text = group.providerName,
+                            selected = providerFilter == group.providerId,
+                            onClick = {
+                                providerFilter = if (providerFilter == group.providerId) null else group.providerId
+                            },
+                        )
+                    }
                 }
             }
-            items(entries, key = { it.key }) { entry ->
-                when (entry) {
-                    is ModelSheetEntry.Follow -> ModelPickerRow(
-                        title = entry.option.title,
-                        subtitle = entry.option.subtitle,
-                        modelId = entry.option.modelId,
-                        sourceType = entry.option.sourceType,
-                        selected = isFollowSelected,
-                        onClick = { select(null) },
-                    )
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(vertical = EtaSpacing.xs),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                if (entries.isEmpty()) {
+                    item(key = "empty") {
+                        EtaText(
+                            text = stringResource(R.string.page_no_matching_model_found_ae7e96),
+                            style = Eta.typography.body1,
+                            color = Eta.colors.mutedForeground,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = EtaSpacing.xl, vertical = EtaSpacing.xxxl * 2),
+                        )
+                    }
+                }
+                items(entries, key = { it.key }) { entry ->
+                    when (entry) {
+                        is ModelSheetEntry.Follow -> ModelPickerRow(
+                            title = entry.option.title,
+                            subtitle = entry.option.subtitle,
+                            modelId = entry.option.modelId,
+                            sourceType = entry.option.sourceType,
+                            selected = isFollowSelected,
+                            onClick = { select(null) },
+                        )
 
-                    is ModelSheetEntry.Header -> ModelProviderLabel(entry.name)
-                    is ModelSheetEntry.Option -> ModelPickerRow(
-                        title = entry.model.displayName,
-                        subtitle = entry.model.modelId.takeIf {
-                            !it.equals(entry.model.displayName, ignoreCase = true)
-                        },
-                        modelId = entry.model.modelId,
-                        sourceType = entry.model.providerSourceType,
-                        selected = entry.model.id == effectiveSelectedId,
-                        onClick = { select(entry.model.id) },
-                    )
+                        is ModelSheetEntry.Header -> ModelProviderLabel(entry.name)
+                        is ModelSheetEntry.Option -> ModelPickerRow(
+                            title = entry.model.displayName,
+                            subtitle = entry.model.modelId.takeIf {
+                                !it.equals(entry.model.displayName, ignoreCase = true)
+                            },
+                            modelId = entry.model.modelId,
+                            sourceType = entry.model.providerSourceType,
+                            selected = entry.model.id == effectiveSelectedId,
+                            onClick = { select(entry.model.id) },
+                        )
+                    }
                 }
             }
         }

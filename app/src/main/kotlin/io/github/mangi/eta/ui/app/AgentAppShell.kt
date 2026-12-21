@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -154,9 +155,12 @@ internal fun AgentAppShell(
     onOpenCharacter: () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    // 首页聊天区与侧栏共用同一份 Haze source：侧栏打开时页面被整体推右，
+    // 两者在同一个窗口里，侧栏的模糊层也要能引用这份 state 才能与首页的玻璃质感一致。
+    val homeHazeState = rememberHazeState()
+
     val pageContent: @Composable () -> Unit = {
         val pageBackdrop = rememberGlassBackdrop()
-        val hazeState = rememberHazeState()
         val isHome = currentRoute is AppRoute.Home
         val topBar: @Composable (EtaBackdrop?) -> Unit = { effectiveBackdrop ->
             if (currentRoute !is AppRoute.Settings) {
@@ -164,7 +168,7 @@ internal fun AgentAppShell(
                     route = currentRoute,
                     isCurrentRoute = isCurrentRoute,
                     backdrop = effectiveBackdrop,
-                    hazeState = hazeState.takeIf { isHome },
+                    hazeState = homeHazeState.takeIf { isHome },
                     onBack = onBack,
                     onOpenConversationPane = onOpenConversationPane,
                     onNewConversation = onNewConversation,
@@ -194,7 +198,7 @@ internal fun AgentAppShell(
                             .getTop(this)
                             .toDp() + EtaDimens.topBarHeight
                     }
-                    CompositionLocalProvider(LocalHomeHazeState provides hazeState) {
+                    CompositionLocalProvider(LocalHomeHazeState provides homeHazeState) {
                         content(PaddingValues(top = topBarInset))
                     }
                 }
@@ -245,6 +249,7 @@ internal fun AgentAppShell(
                 onOpenPermissions = onOpenPermissions,
                 activeModelLabel = homeModelPickerState?.selectedModel?.displayName,
                 hasPermissionAttention = hasPermissionAttention,
+                hazeState = homeHazeState,
             ) {
                 pageContent()
             }
@@ -509,43 +514,47 @@ private fun TopBarOverflowMenu(
                     },
                     label = "runtime_submenu",
                 ) { entry ->
-                    EtaPopupItem(
-                        text = stringResource(entry.stopLabelRes),
-                        icon = Icons.Rounded.Close,
-                        onClick = {
-                            subMenuEntry = null
-                            showMenu = false
-                            onStopRuntime(entry)
-                        },
-                    )
-                    EtaPopupItem(
-                        text = stringResource(R.string.action_copy_login_link),
-                        icon = Icons.Rounded.ContentCopy,
-                        onClick = {
-                            subMenuEntry = null
-                            showMenu = false
-                            onCopyPanelLink(entry)
-                        },
-                    )
-                    if (entry == RuntimePanelEntry.OPENCODE) {
+                    // AnimatedContent 会把每个子项都摆到同一个 contentAlignment 位置（TopStart），
+                    // 直接放多个 EtaPopupItem 会全部叠在同一格（用户看到「复制登录链接」和「关闭 X」压在一起）。
+                    Column {
                         EtaPopupItem(
-                            text = stringResource(R.string.open_code_copy_password),
+                            text = stringResource(entry.stopLabelRes),
+                            icon = Icons.Rounded.Close,
+                            onClick = {
+                                subMenuEntry = null
+                                showMenu = false
+                                onStopRuntime(entry)
+                            },
+                        )
+                        EtaPopupItem(
+                            text = stringResource(R.string.action_copy_login_link),
                             icon = Icons.Rounded.ContentCopy,
                             onClick = {
                                 subMenuEntry = null
                                 showMenu = false
-                                scope.launch {
-                                    val password = SettingsDataStore.openCodeServerPassword()
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("opencode", password))
-                                    Toast.makeText(
-                                        context,
-                                        R.string.open_code_password_copied,
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
+                                onCopyPanelLink(entry)
                             },
                         )
+                        if (entry == RuntimePanelEntry.OPENCODE) {
+                            EtaPopupItem(
+                                text = stringResource(R.string.open_code_copy_password),
+                                icon = Icons.Rounded.ContentCopy,
+                                onClick = {
+                                    subMenuEntry = null
+                                    showMenu = false
+                                    scope.launch {
+                                        val password = SettingsDataStore.openCodeServerPassword()
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("opencode", password))
+                                        Toast.makeText(
+                                            context,
+                                            R.string.open_code_password_copied,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -618,19 +627,32 @@ private fun AnchoredOverflowMenu(
         }
     }
     // 先铺一层随 progress 淡入的遮罩（全屏 Popup，排在菜单窗口下面），菜单才有“浮起来”的层次。
-    EtaPopupScrim(progress = { progress.value }, onDismiss = onDismissRequest)
+    // 返回手势状态建在 Popup 的 composition 里才绑得上 popup 窗口的返回分发器（建在外层会挂到 Activity，
+    // popup 有焦点时收不到）。遮罩是另一个全屏 window，只能经这个 holder 读同一份手势进度。
+    val backState = remember { mutableStateOf<EtaDismissProgressState?>(null) }
+    EtaPopupScrim(
+        progress = { progress.value * (1f - (backState.value?.value() ?: 0f)) },
+        onDismiss = onDismissRequest,
+    )
     Popup(
         popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true),
     ) {
+        val predictiveBack = rememberEtaPredictiveDismissState(
+            enabled = show,
+            onDismiss = onDismissRequest,
+            resetKey = show,
+        )
+        SideEffect { backState.value = predictiveBack }
         Column(
             modifier = Modifier
                 // 下拉菜单用标准面板宽，不再是贴边展开的一整条横幅。
                 .width(EtaDimens.menuWidth)
                 // 从右上角（菜单按钮处）向下弹出：缩放原点在触发器一侧，而不是从中心放大。
                 .graphicsLayer {
-                    val p = progress.value.coerceIn(0f, 1f)
+                    // 手势期只在绘制期读 backProgress，不触发组合期重组。
+                    val p = (progress.value * (1f - predictiveBack.value())).coerceIn(0f, 1f)
                     val scale = 0.92f + 0.08f * p
                     scaleX = scale
                     scaleY = scale

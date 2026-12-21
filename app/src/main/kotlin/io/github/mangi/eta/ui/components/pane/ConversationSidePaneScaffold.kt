@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.chrisbanes.haze.HazeState
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.app.LocalTopLayer
 import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismissState
@@ -88,6 +89,7 @@ fun ConversationSidePaneScaffold(
     modifier: Modifier = Modifier,
     activeModelLabel: String? = null,
     hasPermissionAttention: Boolean = false,
+    hazeState: HazeState? = null,
     content: @Composable () -> Unit,
 ) {
     // 直接观察当前场景生命周期状态本身，需在进入 CREATED/STOPPED 时仍能收到变更，故不使用 collectAsStateWithLifecycle。
@@ -201,7 +203,9 @@ fun ConversationSidePaneScaffold(
         Box(
             modifier = Modifier.fillMaxSize()
                 .clipToBounds()
-                .background(conversationPaneContainerColor())
+                // 侧栏的半透明玻璃面要透出首页同款底色，不能被实底 card 盖住：
+                // 0.86 的 panel 叠在 card 上还是那块死板的实底。
+                .background(Eta.colors.background)
                 // 手势由共同容器拥有，侧栏和聊天舞台均可拖动；子级先处理滚动与选择。
                 .anchoredDraggable(
                     state = paneDragState,
@@ -225,6 +229,7 @@ fun ConversationSidePaneScaffold(
                         isRevealed = isRevealed,
                         activeModelLabel = activeModelLabel,
                         hasPermissionAttention = hasPermissionAttention,
+                        hazeState = hazeState,
                         onSearchChange = onSearchChange,
                         onNewConversation = onNewConversation,
                         onConversationSelected = onConversationSelected,

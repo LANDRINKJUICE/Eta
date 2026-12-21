@@ -2,7 +2,7 @@ package io.github.mangi.eta.ui.app
 
 import android.util.Log
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -58,10 +58,15 @@ class EtaNavEntry<T : EtaNavKey>(
 /** 推入/返回方向由导航动作决定；不能从已被 pop 的栈里反推（旧栈顶已不在栈中）。 */
 private enum class EtaNavDirection { Push, Pop }
 
-/** 手势期间当前页的位移、缩放、淡出与圆角：progress 0..1 线性映射，松手由调用方提交。 */
-private const val BackShiftFraction = 0.16f
-private const val BackScaleFraction = 0.06f
-private const val BackAlphaFraction = 0.15f
+/**
+ * 返回手势里当前页的跟手变换（Android 15 预测返回规范：当前页缩到 90%、圆角、向滑动侧略移）。
+ * 规范给的 x 位移是 (屏宽/20 − 8dp)≈ 屏宽 3~4%，取 0.04；缩到 90% 比旧版 0.94 更接近规范。
+ * 只做 transform：位移/缩放/透明度都是同一个 progress 的线性函数，跟手阶段不能再叠 easing
+ * （easing 只属于松手后的提交/回弹）。
+ */
+private const val BackShiftFraction = 0.04f
+private const val BackScaleFraction = 0.1f
+private const val BackAlphaFraction = 0.1f
 
 /** 手势期间垫在底下的上一页占位层：随进度从 0.94 放大回 1（只做变换，不组合上一页）。 */
 private const val PreviousRestScale = 0.94f
@@ -145,13 +150,14 @@ fun EtaNavDisplay(
         },
     )
 
-    // 不能把栈大小当 resetKey：pop 会让它立刻变，进度在提交帧被归零 → 旧页闪回原位。
-    // 改为等退出转场播完（pageMs）再归零，期间只有被退出的那页读这个进度。
+    // 退出转场播完后再归零：多等一个帧间隔，等 AnimatedContent 真正把旧页从组合里摘掉——
+    // 卡在 closeMs 那一帧归零会和转场结束抢先后，旧页会闪回满尺寸。原来等 pageMs(260) 又太长：
+    // 转场 150ms 就结束，多出的 110ms 里 poppedRoute 仍非空，direction 一直是 Pop（再 push 会被判成
+    // 退场过渡），期间起新手势还会从旧 p 值起步。两处的 exit 时长都是 closeMs，改要同步。
     LaunchedEffect(current, backStack.size) {
         val dismissed = poppedRoute ?: return@LaunchedEffect
-        // 让 AnimatedContent 的退出转场先跑完（pageMs），再归零；中途再 push 会换 key 重跑。
-        kotlinx.coroutines.delay(pageMs.toLong())
-        if (poppedRoute == dismissed && backState.value() >= 1f) {
+        kotlinx.coroutines.delay(closeMs.toLong() + 16L)
+        if (poppedRoute == dismissed) {
             backState.reset()
             poppedRoute = null
         }
@@ -184,18 +190,25 @@ fun EtaNavDisplay(
             transitionSpec = {
                 // pageMs/closeMs 已按系统动画缩放换算过：缩放为 0 时直接切页。
                 if (direction == EtaNavDirection.Pop && poppedRoute != null) {
-                    // 手势已经把上一页跟到终态（提交前补到了 1）：新栈顶直接落位，
-                    // 不再 fadeIn+slideIn 一次——那会让刚跟手看到的上一页“闪一下再淡入”。
-                    EnterTransition.None togetherWith
-                        (fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
-                            slideOutHorizontally(tween(closeMs, easing = EtaMotion.easeIn)) { it / 6 })
+                    // 手势提交后：被退出的那页还停在跟手终态（缩小 + 圆角 + 右移），要继续盖在新页上面
+                    // 退场才接得上手感。AnimatedContent 同 zIndex 时目标页在上（后放的盖住先放的），
+                    // 会把刚看到的“卡片”瞬间盖掉 → targetContentZIndex = -1 让退场页留在上层。
+                    // 新页用 fadeIn(closeMs) 落位（和退场同时长），两页交叠做 fade-through，不硬切。
+                    ContentTransform(
+                        targetContentEnter = fadeIn(tween(closeMs, easing = EtaMotion.easeOut)),
+                        initialContentExit = fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
+                            slideOutHorizontally(tween(closeMs, easing = EtaMotion.easeIn)) { it / 6 },
+                        targetContentZIndex = -1f,
+                    )
                 } else if (direction == EtaNavDirection.Push) {
                     (fadeIn(tween(pageMs, easing = EtaMotion.easeOut)) +
                         slideInHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { it / 6 }) togetherWith
                         fadeOut(tween(closeMs, easing = EtaMotion.easeIn))
                 } else {
-                    (fadeIn(tween(pageMs, easing = EtaMotion.easeOut)) +
-                        slideInHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { -it / 12 }) togetherWith
+                    // 普通返回（无手势，点返回键）：和手势提交同一个 fade-through（新页淡入、旧页淡出+右移），
+                    // 两条返回路径观感统一。原来 enter 用 pageMs(260) 的 fadeIn+slideIn{-it/12}：
+                    // 旧页 150ms 就没了、新页还要再滑 110ms，悬在空背景上，看着就是“卡”。
+                    fadeIn(tween(closeMs, easing = EtaMotion.easeOut)) togetherWith
                         (fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
                             slideOutHorizontally(tween(closeMs, easing = EtaMotion.easeIn)) { it / 6 })
                 }

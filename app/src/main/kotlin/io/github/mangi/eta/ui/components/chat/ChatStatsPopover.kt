@@ -35,6 +35,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -64,6 +65,8 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.core.AppStrings
 import io.github.mangi.eta.ui.model.AgentContextUsageUi
 import io.github.mangi.eta.ui.model.TokenUsageUi
+import io.github.mangi.eta.ui.app.EtaDismissProgressState
+import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismissState
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -435,16 +438,29 @@ internal fun ChatStatsPopoverPopup(
     if (!show && !rendered) return
 
     // 与菜单同一套：先铺一层随 progress 淡入的遮罩，再画气泡窗口。
-    EtaPopupScrim(progress = { progress.value }, onDismiss = onDismissRequest)
+    // 返回手势状态建在 Popup 的 composition 里才绑得上 popup 窗口的返回分发器（建在外层会挂到 Activity，
+    // popup 有焦点时收不到）。遮罩是另一个全屏 window，只能经这个 holder 读同一份手势进度。
+    val backState = remember { mutableStateOf<EtaDismissProgressState?>(null) }
+    EtaPopupScrim(
+        progress = { progress.value * (1f - (backState.value?.value() ?: 0f)) },
+        onDismiss = onDismissRequest,
+    )
     Popup(
         popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true),
     ) {
+        val predictiveBack = rememberEtaPredictiveDismissState(
+            enabled = show,
+            onDismiss = onDismissRequest,
+            resetKey = show,
+        )
+        SideEffect { backState.value = predictiveBack }
         val cardModifier = Modifier
             .widthIn(min = EtaDimens.menuWidth, max = EtaDimens.dialogMaxWidth)
             .graphicsLayer {
-                val p = progress.value.coerceIn(0f, 1f)
+                // 手势期只在绘制期读 backProgress，不触发组合期重组。
+                val p = (progress.value * (1f - predictiveBack.value())).coerceIn(0f, 1f)
                 // 缩放原点落在触发它的按钮上（位置由定位器按锚点算），而不是固定角落。
                 val scale = 0.92f + 0.08f * p
                 scaleX = scale

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -134,71 +135,81 @@ internal fun EtaModelPickerSheet(
     }
 
     EtaSheetDialog(onDismiss = onDismiss, title = title, show = show, modifier = Modifier.imePadding()) {
-        EtaModelSearchField(
-            state = searchState,
-            label = stringResource(R.string.ui_search_model_df5586),
-            modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.xs),
-        )
-        if (pickerState.providerGroups.size > 1) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = EtaSpacing.l),
-                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
-                modifier = Modifier.padding(bottom = EtaSpacing.s),
+        // 面板是满屏宽的 sheet，搜索框跟着铺满会显得过宽突兀：内容收进 dialogMaxWidth 并居中，
+        // 与 EtaDialog 的 340 上限同网格，两侧留出对称留白。
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = EtaDimens.dialogMaxWidth)
+                    .fillMaxWidth(),
             ) {
-                item(key = "all") {
-                    EtaChip(
-                        text = stringResource(R.string.model_picker_filter_all),
-                        selected = providerFilter == null,
-                        onClick = { providerFilter = null },
-                    )
+                EtaModelSearchField(
+                    state = searchState,
+                    label = stringResource(R.string.ui_search_model_df5586),
+                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.xs),
+                )
+                if (pickerState.providerGroups.size > 1) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = EtaSpacing.l),
+                        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                        modifier = Modifier.padding(bottom = EtaSpacing.s),
+                    ) {
+                        item(key = "all") {
+                            EtaChip(
+                                text = stringResource(R.string.model_picker_filter_all),
+                                selected = providerFilter == null,
+                                onClick = { providerFilter = null },
+                            )
+                        }
+                        items(pickerState.providerGroups, key = { it.providerId }) { group ->
+                            EtaChip(
+                                text = group.providerName,
+                                selected = providerFilter == group.providerId,
+                                onClick = {
+                                    providerFilter = if (providerFilter == group.providerId) null else group.providerId
+                                },
+                            )
+                        }
+                    }
                 }
-                items(pickerState.providerGroups, key = { it.providerId }) { group ->
-                    EtaChip(
-                        text = group.providerName,
-                        selected = providerFilter == group.providerId,
-                        onClick = {
-                            providerFilter = if (providerFilter == group.providerId) null else group.providerId
-                        },
-                    )
-                }
-            }
-        }
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(top = EtaSpacing.xxs, bottom = EtaSpacing.l),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = EtaDimens.selectMaxHeight),
-        ) {
-            if (entries.isEmpty()) {
-                item(key = "empty") {
-                    EtaText(
-                        text = stringResource(R.string.page_no_matching_model_found_ae7e96),
-                        style = Eta.typography.body1.copy(textAlign = TextAlign.Center),
-                        color = colors.mutedForeground,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = EtaSpacing.xl, vertical = EtaSpacing.xxxl),
-                    )
-                }
-            }
-            items(entries, key = { it.key }, contentType = { it::class }) { entry ->
-                when (entry) {
-                    is EtaModelPickerEntry.Follow -> EtaModelPickerOptionRow(
-                        title = entry.title,
-                        subtitle = entry.subtitle,
-                        selected = isFollowSelected,
-                        onClick = { selection(null) },
-                    )
-                    is EtaModelPickerEntry.Header -> EtaModelProviderHeader(name = entry.name)
-                    is EtaModelPickerEntry.Option -> EtaModelPickerOptionRow(
-                        title = entry.model.displayName,
-                        subtitle = entry.model.modelId.takeIf {
-                            !it.equals(entry.model.displayName, ignoreCase = true)
-                        },
-                        selected = entry.model.id == effectiveSelectedId,
-                        onClick = { selection(entry.model.id) },
-                    )
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(top = EtaSpacing.xxs, bottom = EtaSpacing.l),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = EtaDimens.selectMaxHeight),
+                ) {
+                    if (entries.isEmpty()) {
+                        item(key = "empty") {
+                            EtaText(
+                                text = stringResource(R.string.page_no_matching_model_found_ae7e96),
+                                style = Eta.typography.body1.copy(textAlign = TextAlign.Center),
+                                color = colors.mutedForeground,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = EtaSpacing.xl, vertical = EtaSpacing.xxxl),
+                            )
+                        }
+                    }
+                    items(entries, key = { it.key }, contentType = { it::class }) { entry ->
+                        when (entry) {
+                            is EtaModelPickerEntry.Follow -> EtaModelPickerOptionRow(
+                                title = entry.title,
+                                subtitle = entry.subtitle,
+                                selected = isFollowSelected,
+                                onClick = { selection(null) },
+                            )
+                            is EtaModelPickerEntry.Header -> EtaModelProviderHeader(name = entry.name)
+                            is EtaModelPickerEntry.Option -> EtaModelPickerOptionRow(
+                                title = entry.model.displayName,
+                                subtitle = entry.model.modelId.takeIf {
+                                    !it.equals(entry.model.displayName, ignoreCase = true)
+                                },
+                                selected = entry.model.id == effectiveSelectedId,
+                                onClick = { selection(entry.model.id) },
+                            )
+                        }
+                    }
                 }
             }
         }

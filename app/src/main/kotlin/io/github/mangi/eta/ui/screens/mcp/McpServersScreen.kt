@@ -91,7 +91,10 @@ internal fun McpServersScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    val servers by McpServerRepository.serversFlow().collectAsStateWithLifecycle(initialValue = emptyList())
+    // 首帧用 null 表示「flow 还没发第一笔」：先用 emptyList 会闪一次「还没有服务器」的空态。
+    val serverList by McpServerRepository.serversFlow()
+        .collectAsStateWithLifecycle<List<McpServerSetting>?>(initialValue = null)
+    val servers = serverList.orEmpty()
     var showAdd by remember { mutableStateOf(false) }
     val nameState = remember { TextFieldState() }
     val urlState = remember { TextFieldState() }
@@ -262,7 +265,9 @@ internal fun McpServersScreen(
                     .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
-                if (servers.isEmpty()) {
+                if (serverList == null) {
+                    // 首帧还在等 flow 的第一笔：什么都不画，不能把空态当作真的一份都没有。
+                } else if (servers.isEmpty()) {
                     EtaEmptyState(
                         title = stringResource(R.string.mcp_empty_title),
                         description = stringResource(R.string.mcp_empty_summary),

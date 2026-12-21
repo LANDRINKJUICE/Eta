@@ -22,6 +22,7 @@ import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
 import io.github.mangi.eta.ui.design.components.etaFocusRing
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
+import io.github.mangi.eta.ui.design.components.etaHazeBlur
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -78,6 +79,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import dev.chrisbanes.haze.HazeState
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.model.ConversationPaneUiState
 import io.github.mangi.eta.ui.model.ConversationSummaryUi
@@ -114,6 +116,7 @@ internal fun ConversationPanePanel(
     onOpenCharacters: () -> Unit,
     onOpenPermissions: () -> Unit,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
 ) {
     // state.conversations 已由 AgentAppState 按标题、预览与消息内容过滤。
     val query = state.searchQuery.trim()
@@ -133,16 +136,25 @@ internal fun ConversationPanePanel(
             .fillMaxHeight()
             .background(containerColor),
     ) {
+        if (hazeState != null) {
+            // 首页的 Haze 源（消息流）在侧栏打开时被整体推到面板右侧，不在面板下方——
+            // 所以这层 blur 当前取不到任何 source，真正让面板不像实底的只有上面 0.86 的半透底。
+            // 仍按首页同一套参数挂上：日后侧栏改成覆盖式布局（源在面板下）时它自动生效。
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .etaHazeBlur(hazeState, blurRadius = EtaDimens.glassBlur),
+            )
+        }
         Box(modifier = Modifier.fillMaxSize()) {
             // 测量顶栏与底栏真实高度（含安全区与 IME），同步给滚动画布的 contentPadding，
             // 使列表自然穿梭于顶底浮层之下并分别被各自 backdrop 采样，同时避免 Subcompose 重组开销。
             Layout(
                 modifier = Modifier.fillMaxSize(),
                 content = {
+                    // 不在这里再铺一层容器色：面板顶层已是半透明玻璃面，再叠一层 alpha 会叠到接近实底。
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(containerColor),
+                        modifier = Modifier.fillMaxSize(),
                     ) {
                         LazyColumn(
                             state = listState,

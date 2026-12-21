@@ -99,8 +99,12 @@ internal object ConversationPanelMetrics {
     val EmptyVerticalPadding = EtaSpacing.xxs * 18
 }
 
+/**
+ * 侧栏表面色：86% 半透明 card，配 [ConversationPanePanel] 的 Haze 层，跟首页的玻璃质感对齐。
+ * 不能做实底——用户反馈侧栏是死板实底、和首页的模糊玻璃不搭。
+ */
 @Composable
-internal fun conversationPaneContainerColor(): Color = Eta.colors.card
+internal fun conversationPaneContainerColor(): Color = Eta.colors.card.copy(alpha = 0.86f)
 
 @Composable
 internal fun conversationPaneCardColor(): Color = Eta.colors.muted
