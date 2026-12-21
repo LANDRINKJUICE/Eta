@@ -2869,3 +2869,9 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
   更多选项 Popup 按真实 anchor 定位；输入框改玻璃底 + 统一 `InputToolChip`（48dp/32dp/按压/焦点）；
   侧栏 dock/工作台/会话行统一 48dp 与按压焦点；聊天卡、代码块改玻璃表面并去分割线。
 - 全仓 `top.yukonga.miuix` 引用 = 0（依赖仍在 build.gradle，后续可移除）。
+
+### 第九轮 CI 记录
+
+- 50720151713 failure（EtaCheckbox 语法/getValue、EtaModifiers matchParentSize 导入、EtaProgress 在 semantics 里调 stringResource、CharacterPortraitCard getValue）
+  → 修复 a2b846b0 → CI 50720913716 success。
+- 全仓 `top.yukonga.miuix` 引用 = 0（build.gradle 的 Miuix 依赖暂留）。
