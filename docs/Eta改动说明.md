@@ -3059,3 +3059,8 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
   `mono` 参数真正生效（等宽字体）；世界书删除加确认框；试跑结果弹窗按钮改「关闭」；`EtaStatusItem` 与
   终端环境分段、语音建议 chip 的循环内 `remember` 抽成独立 composable（审计 SUSPECT 项）。
 - `CharacterLibraryScreen` 三个 HEAD 遗留未用导入顺手清理。
+
+### 第十轮第七轮补充（2026-12-21，CI 50801920934 success，`371a0504`）
+
+- `ScheduledTaskDetailScreen` 手动运行/停止的结果从 Toast 改页面级 `EtaInfoBar`（Started=Success、
+  AlreadyRunning=Warning、NotFound=Danger、stopping=Info）；首轮 CI 因 foojay 插件解析瞬时失败，rerun 通过。
