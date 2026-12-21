@@ -179,7 +179,7 @@ fun EtaDropdownItemWithSummary(
                         if (selected) {
                             EtaIcon(
                                 icon = Icons.Rounded.Check,
-                                tint = Eta.colors.brandForeground,
+                                tint = Eta.colors.brandCompound,
                                 size = EtaDimens.iconSmallButton,
                             )
                         }

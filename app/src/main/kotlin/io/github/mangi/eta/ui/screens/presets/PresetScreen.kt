@@ -332,7 +332,7 @@ private fun PresetSelectAction(
             } else {
                 Icons.Rounded.RadioButtonUnchecked
             },
-            tint = if (selected) Eta.colors.brandForeground else Eta.colors.mutedForeground,
+            tint = if (selected) Eta.colors.brandCompound else Eta.colors.mutedForeground,
             contentDescription = stringResource(R.string.preset_use_this),
             size = EtaDimens.icon,
         )

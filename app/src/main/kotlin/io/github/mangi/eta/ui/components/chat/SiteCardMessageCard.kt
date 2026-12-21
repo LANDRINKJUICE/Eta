@@ -411,7 +411,7 @@ private fun SiteGalleryCard(
                 items(count = imagePaths.size) { position ->
                     val selectedThumb = position == index
                     val thumbBorder by animateColorAsState(
-                        targetValue = if (selectedThumb) Eta.colors.brandForeground else outline,
+                        targetValue = if (selectedThumb) Eta.colors.brandCompound else outline,
                     )
                     val thumb = rememberChatImageBitmap(imagePaths[position], maxDimensionPx = thumbPx)
                     Box(

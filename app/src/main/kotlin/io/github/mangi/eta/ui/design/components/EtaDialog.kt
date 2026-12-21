@@ -360,9 +360,10 @@ fun EtaSelectDialog(
                         modifier = Modifier.weight(1f),
                     )
                     if (selected) {
+                        // 选中指示器统一用 brandCompound（与开关/复选同一套选中色）。
                         EtaIcon(
                             icon = Icons.Rounded.Check,
-                            tint = colors.brandForeground,
+                            tint = colors.brandCompound,
                             size = EtaDimens.iconSmallButton,
                         )
                     }

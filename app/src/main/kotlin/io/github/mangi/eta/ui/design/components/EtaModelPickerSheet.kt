@@ -378,7 +378,7 @@ private fun EtaModelPickerOptionRow(
             Spacer(modifier = Modifier.width(EtaSpacing.s))
             EtaIcon(
                 icon = Icons.Rounded.Check,
-                tint = colors.brandForeground,
+                tint = colors.brandCompound,
                 contentDescription = stringResource(R.string.ui_current_model_a0af8f),
                 size = EtaDimens.iconSmallButton,
             )

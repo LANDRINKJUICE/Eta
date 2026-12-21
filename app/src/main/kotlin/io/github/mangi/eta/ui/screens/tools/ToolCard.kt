@@ -75,7 +75,7 @@ internal fun ToolSwitchRow(
             Box(modifier = Modifier.padding(end = EtaSpacing.s)) {
                 EtaIcon(
                     icon = iconVector,
-                    tint = if (checked) Eta.colors.brandForeground else Eta.colors.mutedForeground,
+                    tint = if (checked) Eta.colors.brandCompound else Eta.colors.mutedForeground,
                 )
             }
         },

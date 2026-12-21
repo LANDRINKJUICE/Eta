@@ -583,7 +583,7 @@ private fun RowScope.ListMarker(
                     icon = if (item.checked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
                     contentDescription = null,
                     size = EtaDimens.icon - EtaSpacing.xs / 2,
-                    tint = if (item.checked) Eta.colors.brandForeground else style.markerColor,
+                    tint = if (item.checked) Eta.colors.brandCompound else style.markerColor,
                 )
             }
         }
