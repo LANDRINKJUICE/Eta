@@ -93,7 +93,7 @@ internal fun CommunityCatalogScreen(
             EtaField(
                 label = providerSearchLabel,
                 modifier = Modifier.padding(
-                    horizontal = EtaSpacing.m,
+                    horizontal = EtaDimens.pageHorizontalPadding,
                     vertical = EtaSpacing.s,
                 ),
             ) {
@@ -158,7 +158,11 @@ internal fun CommunityCatalogScreen(
             }
         } else {
             item(key = "provider_results") {
-                EtaCard {
+                EtaCard(
+                    modifier = Modifier
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                        .padding(bottom = EtaSpacing.m),
+                ) {
                     providers.forEach { provider ->
                         val modelsCountText = pluralStringResource(
                             R.plurals.catalog_i18n_importable_models_count,
@@ -290,7 +294,7 @@ internal fun CommunityCatalogProviderScreen(
                     text = stringResource(errorRes),
                     tone = EtaInfoTone.Danger,
                     modifier = Modifier.padding(
-                        horizontal = EtaSpacing.m,
+                        horizontal = EtaDimens.pageHorizontalPadding,
                         vertical = EtaSpacing.xs,
                     ),
                 )
@@ -300,7 +304,7 @@ internal fun CommunityCatalogProviderScreen(
             EtaField(
                 label = modelSearchLabel,
                 modifier = Modifier.padding(
-                    horizontal = EtaSpacing.m,
+                    horizontal = EtaDimens.pageHorizontalPadding,
                     vertical = EtaSpacing.s,
                 ),
             ) {
@@ -356,7 +360,11 @@ internal fun CommunityCatalogProviderScreen(
             }
         } else {
             item(key = "model_results") {
-                EtaCard {
+                EtaCard(
+                    modifier = Modifier
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                        .padding(bottom = EtaSpacing.m),
+                ) {
                     filteredModels.forEach { model ->
                         val contextLabel = stringResource(
                             R.string.catalog_i18n_context_tokens,

@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
@@ -127,7 +128,7 @@ fun AgentSkillsScreen(
             EtaSectionHeader(stringResource(R.string.ui_install_087db6))
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.l)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaNavItem(
@@ -155,7 +156,7 @@ fun AgentSkillsScreen(
                 EtaSectionHeader(stringResource(R.string.ui_built_in_skills_1ceedf))
                 EtaCard(
                     modifier = Modifier
-                        .padding(horizontal = EtaSpacing.l)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     builtinInstalled.forEach { skill ->
@@ -178,7 +179,7 @@ fun AgentSkillsScreen(
                 EtaSectionHeader(stringResource(R.string.ui_user_skills_748e7f))
                 EtaCard(
                     modifier = Modifier
-                        .padding(horizontal = EtaSpacing.l)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     userInstalled.forEach { skill ->
@@ -202,7 +203,7 @@ fun AgentSkillsScreen(
                 EtaSectionHeader(stringResource(R.string.ui_removed_4e5c49))
                 EtaCard(
                     modifier = Modifier
-                        .padding(horizontal = EtaSpacing.l)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     removed.forEach { skill ->

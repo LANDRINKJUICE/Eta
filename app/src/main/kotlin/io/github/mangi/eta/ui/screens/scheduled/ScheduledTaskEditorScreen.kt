@@ -691,7 +691,7 @@ internal fun ScheduledTaskEditorScreen(
                 loadingText = stringResource(R.string.page_saving_a032e8),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             )
         }

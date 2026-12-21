@@ -244,7 +244,7 @@ private fun PathBar(path: String) {
         style = Eta.typography.caption1.copy(fontFamily = EtaMonospace),
         color = Eta.colors.mutedForeground,
         modifier = Modifier
-            .padding(horizontal = EtaSpacing.xl + EtaSpacing.s)
+            .padding(horizontal = EtaSpacing.l)
             .padding(top = EtaSpacing.xs, bottom = EtaSpacing.s),
     )
 }
@@ -271,7 +271,7 @@ private fun HintText(message: String) {
         style = Eta.typography.caption1,
         color = Eta.colors.mutedForeground,
         modifier = Modifier
-            .padding(horizontal = EtaSpacing.xl + EtaSpacing.s)
+            .padding(horizontal = EtaSpacing.l)
             .padding(bottom = EtaSpacing.s),
     )
 }

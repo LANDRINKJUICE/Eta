@@ -78,6 +78,7 @@ import io.github.mangi.eta.data.update.AppLatestRelease
 import io.github.mangi.eta.data.update.AppUpdateChecker
 import io.github.mangi.eta.ui.state.EnhancementSettingsHistory
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBadge
 import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
@@ -104,7 +105,7 @@ import androidx.compose.runtime.setValue
 private fun SettingsGroupCard(content: @Composable ColumnScope.() -> Unit) {
     EtaCard(
         modifier = Modifier
-            .padding(horizontal = EtaSpacing.l)
+            .padding(horizontal = EtaDimens.pageHorizontalPadding)
             .padding(bottom = EtaSpacing.m),
         content = content,
     )
@@ -784,7 +785,7 @@ private fun SettingsPageContent(
                     text = message,
                     tone = tone,
                     icon = if (tone == EtaInfoTone.Danger) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.l).padding(bottom = EtaSpacing.m),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(bottom = EtaSpacing.m),
                 )
             }
         }
@@ -793,7 +794,7 @@ private fun SettingsPageContent(
                 EtaInfoBar(
                     text = message,
                     tone = tone,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.l).padding(bottom = EtaSpacing.m),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(bottom = EtaSpacing.m),
                 )
             }
         }

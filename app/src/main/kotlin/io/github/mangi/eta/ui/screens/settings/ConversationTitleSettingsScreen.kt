@@ -20,6 +20,7 @@ import io.github.mangi.eta.data.model.enabledModel
 import io.github.mangi.eta.data.repository.ProviderRepository
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaDropdownItem
@@ -158,7 +159,7 @@ internal fun ConversationTitleSettingsScreen(
             EtaSectionHeader(groupTitle)
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.l)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaSwitchItem(
@@ -194,7 +195,7 @@ internal fun ConversationTitleSettingsScreen(
                 color = Eta.colors.mutedForeground,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.l)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             )
         }

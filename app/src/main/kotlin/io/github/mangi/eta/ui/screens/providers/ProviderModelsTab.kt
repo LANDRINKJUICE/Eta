@@ -349,7 +349,7 @@ internal fun ProviderModelsTab(
                 EtaField(
                     label = searchLabel,
                     modifier = Modifier.padding(
-                        horizontal = EtaSpacing.m,
+                        horizontal = EtaDimens.pageHorizontalPadding,
                         vertical = EtaSpacing.s,
                     ),
                 ) {
@@ -393,7 +393,7 @@ internal fun ProviderModelsTab(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs),
+                                .padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.xs),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -423,7 +423,7 @@ internal fun ProviderModelsTab(
                     EtaCard(
                         modifier = Modifier
                             .padding(horizontal = EtaDimens.pageHorizontalPadding)
-                            .padding(bottom = EtaSpacing.xxs),
+                            .padding(bottom = EtaSpacing.m),
                     ) {
                                 ModelListItem(
                                     model = model,

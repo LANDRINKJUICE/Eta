@@ -32,7 +32,7 @@ fun EtaDangerActionCard(
             enabled = enabled,
             variant = EtaButtonVariant.Destructive,
             fillWidth = true,
-            modifier = Modifier.padding(EtaSpacing.m),
+            modifier = Modifier.padding(EtaDimens.cardContentPadding),
         )
     }
 }

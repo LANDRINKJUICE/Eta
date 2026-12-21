@@ -51,6 +51,8 @@ import io.github.mangi.eta.data.repository.McpServerRepository
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaDangerActionCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
@@ -239,11 +241,14 @@ internal fun McpServersScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(end = EtaSpacing.xl),
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(modifier = Modifier.weight(1f)) {
-                    EtaSectionHeader(text = stringResource(R.string.mcp_configured_servers, servers.size))
+                    EtaSectionHeader(
+                        text = stringResource(R.string.mcp_configured_servers, servers.size),
+                        horizontalPadding = EtaDimens.zero,
+                    )
                 }
                 if (totalTools > 0) {
                     GroupBatchTogglePill(
@@ -263,8 +268,9 @@ internal fun McpServersScreen(
                         description = stringResource(R.string.mcp_empty_summary),
                         icon = Icons.Rounded.Hub,
                         action = {
-                            EtaTextButton(
+                            EtaButton(
                                 text = stringResource(R.string.mcp_add_server),
+                                variant = EtaButtonVariant.Primary,
                                 onClick = { showAdd = true },
                             )
                         },
@@ -521,7 +527,7 @@ internal fun McpServerDetailScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(end = EtaSpacing.xl),
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(modifier = Modifier.weight(1f)) {
@@ -531,6 +537,7 @@ internal fun McpServerDetailScreen(
                             stringResource(R.string.mcp_tools_count, server.tools.size),
                             enabledCount,
                         ),
+                        horizontalPadding = EtaDimens.zero,
                     )
                 }
                 if (server.tools.isNotEmpty()) {

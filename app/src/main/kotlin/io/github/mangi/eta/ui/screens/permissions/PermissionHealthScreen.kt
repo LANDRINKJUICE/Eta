@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.components.label
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBadge
 import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
@@ -67,7 +68,7 @@ fun PermissionHealthScreen(
                 EtaSectionHeader(stringResource(R.string.ui_permissions_and_status_35f368))
                 EtaCard(
                     modifier = Modifier
-                        .padding(horizontal = EtaSpacing.l)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     state.items.forEach { item ->

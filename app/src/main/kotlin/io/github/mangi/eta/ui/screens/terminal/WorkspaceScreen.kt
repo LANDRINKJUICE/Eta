@@ -183,7 +183,7 @@ internal fun WorkspaceScreen(onBack: () -> Unit) {
                     onAction = { message = null },
                     modifier = Modifier
                         .animateItem()
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 )
             }

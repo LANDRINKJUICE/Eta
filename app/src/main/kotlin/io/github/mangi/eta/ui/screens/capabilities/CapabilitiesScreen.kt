@@ -19,6 +19,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.WebToolBackend
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
@@ -75,7 +76,7 @@ internal fun CapabilitiesScreen(
                 text = stringResource(R.string.tool_capability_list_desc),
                 tone = EtaInfoTone.Info,
                 icon = Icons.Rounded.Language,
-                modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+                modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.s),
             )
         }
         item(key = "grid") {
@@ -92,7 +93,7 @@ internal fun CapabilitiesScreen(
             EtaCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.l)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(top = EtaSpacing.xs),
             ) {
                 CapabilityTile(
@@ -146,7 +147,7 @@ internal fun CapabilitiesScreen(
                 EtaInfoBar(
                     text = message,
                     tone = EtaInfoTone.Danger,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.s),
                 )
             }
         }
@@ -155,7 +156,7 @@ internal fun CapabilitiesScreen(
                 EtaInfoBar(
                     text = message,
                     tone = EtaInfoTone.Warning,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.s),
                 )
             }
         }

@@ -144,7 +144,7 @@ private fun EtaPageTopBar(
             .windowInsetsPadding(WindowInsets.statusBars)
             .horizontalCutoutPadding()
             .height(EtaDimens.topBarHeight)
-            .padding(horizontal = EtaSpacing.s),
+            .padding(horizontal = EtaTopBarDefaults.HorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {

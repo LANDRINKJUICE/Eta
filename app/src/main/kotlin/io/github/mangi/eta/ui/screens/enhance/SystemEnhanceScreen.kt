@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
@@ -42,7 +43,7 @@ fun SystemEnhanceScreen(
         item(key = "access") {
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.l)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(top = EtaSpacing.s, bottom = EtaSpacing.m),
             ) {
                 EtaInfoItem(
@@ -71,7 +72,7 @@ fun SystemEnhanceScreen(
         item(key = "framework-help") {
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.l)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaInfoItem(
@@ -84,7 +85,7 @@ fun SystemEnhanceScreen(
             EtaSectionHeader(stringResource(R.string.capability_root_features))
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.l)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaInfoItem(
@@ -105,7 +106,7 @@ fun SystemEnhanceScreen(
             EtaSectionHeader(stringResource(R.string.capability_system_features))
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.l)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaInfoItem(

@@ -259,7 +259,7 @@ internal fun SharedFoldersScreen(
                     onAction = { notice = null },
                     modifier = Modifier
                         .animateItem()
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 )
             }
@@ -269,7 +269,7 @@ internal fun SharedFoldersScreen(
                 text = stringResource(R.string.shared_folders_footer),
                 style = Eta.typography.caption1,
                 color = Eta.colors.mutedForeground,
-                modifier = Modifier.animateItem().padding(horizontal = EtaSpacing.xl + EtaSpacing.s),
+                modifier = Modifier.animateItem().padding(horizontal = EtaSpacing.l),
             )
         }
     }

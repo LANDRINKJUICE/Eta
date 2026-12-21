@@ -253,7 +253,7 @@ private fun ScheduledTaskCard(
     EtaCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs),
+            .padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.xs),
     ) {
         Row(
             modifier = Modifier

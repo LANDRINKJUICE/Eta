@@ -222,7 +222,7 @@ internal fun DataBackupScreen(
                     text = stringResource(R.string.data_backup_working),
                     tone = EtaInfoTone.Info,
                     modifier = Modifier
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 )
             }

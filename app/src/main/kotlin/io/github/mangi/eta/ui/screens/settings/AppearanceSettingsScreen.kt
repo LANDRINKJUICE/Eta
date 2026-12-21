@@ -21,6 +21,7 @@ import io.github.mangi.eta.data.model.AppearanceSettings
 import io.github.mangi.eta.data.model.AppearanceThemeMode
 import io.github.mangi.eta.data.repository.AppearanceSettingsRepository
 import io.github.mangi.eta.ui.app.LocalAppearanceSettings
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
@@ -82,7 +83,7 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
             EtaSectionHeader(text = stringResource(R.string.appearance_group_color))
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.l)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaDropdownItem(
@@ -152,7 +153,7 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
             EtaSectionHeader(text = stringResource(R.string.appearance_group_interface))
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.l)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaSwitchItem(
