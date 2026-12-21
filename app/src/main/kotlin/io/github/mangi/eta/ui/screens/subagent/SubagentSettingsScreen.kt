@@ -41,11 +41,10 @@ import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBadge
 import io.github.mangi.eta.ui.design.components.EtaBottomSheet
-import io.github.mangi.eta.ui.design.components.EtaButton
-import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDialogFooter
 import io.github.mangi.eta.ui.design.components.EtaDropdownItem
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaField
@@ -399,7 +398,7 @@ internal fun SubagentSettingsScreen(
                             )
                         }
                     }
-                    DialogFooter(
+                    EtaDialogFooter(
                         confirmText = stringResource(R.string.action_save),
                         onCancel = { editorDraft = null },
                         onConfirm = { editorDraft?.let(onSaveDraft) },
@@ -502,32 +501,6 @@ internal fun SubagentSettingsScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DialogFooter(
-    confirmText: String,
-    onCancel: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
-    ) {
-        EtaButton(
-            text = stringResource(R.string.action_cancel),
-            onClick = onCancel,
-            variant = EtaButtonVariant.Outline,
-            modifier = Modifier.weight(1f),
-        )
-        EtaButton(
-            text = confirmText,
-            onClick = onConfirm,
-            modifier = Modifier.weight(1f),
-        )
     }
 }
 

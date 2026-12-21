@@ -910,14 +910,17 @@ private fun ModelEditDialog(
             stringResource(R.string.provider_context_window_value, formatCompactTokenCount(contextValue))
         else -> stringResource(R.string.provider_context_window_usage)
     }
+    // 只关闭（置 editingModel=null），retained 的清理交给 EtaDialog 退出动画结束后的回调，
+    // 否则这里同步清空 retained 会让调用方下一帧把整个对话框卸载，退出动画播不出来。
     val dismiss: () -> Unit = {
-        if (!isSaving) {
-            onDismiss()
-            onDismissFinished()
-        }
+        if (!isSaving) onDismiss()
     }
 
-    EtaDialog(onDismissRequest = dismiss, show = show) {
+    EtaDialog(
+        onDismissRequest = dismiss,
+        show = show,
+        onDismissFinished = onDismissFinished,
+    ) {
         EtaText(
             text = dialogTitle,
             style = Eta.typography.subtitle1,

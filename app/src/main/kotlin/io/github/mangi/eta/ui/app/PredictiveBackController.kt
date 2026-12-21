@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.ui.design.EtaMotion
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 import io.github.mangi.eta.ui.design.components.rememberEtaMotionEnabled
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -72,6 +73,8 @@ internal fun rememberEtaPredictiveDismissState(
     resetKey: Any? = null,
 ): EtaDismissProgressState {
     val motionEnabled = rememberEtaMotionEnabled()
+    // 松手提交时把跟手进度补到 1 的时长：手势停在 0.7 直接 dismiss 会让画面跳变。
+    val commitMs = etaMotionMs(EtaMotion.closeMs)
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
@@ -84,6 +87,10 @@ internal fun rememberEtaPredictiveDismissState(
             // 每次新手势从 0 起算：上一次提交后进度停在终值，直接 collect 会从旧值跳变。
             progress.snapTo(0f)
             events.collect { event -> progress.snapTo(event.progress.coerceIn(0f, 1f)) }
+            // 松手提交：先把手势补到终态再 dismiss，消费方的 `1 - progress` 才能连续落到 0。
+            if (progress.value < 1f) {
+                progress.animateTo(1f, tween(commitMs, easing = EtaMotion.easeOut))
+            }
             currentOnDismiss()
         } catch (cancelled: CancellationException) {
             // 手势取消：起一个独立协程做回弹。必须在当前协程里 rethrow，

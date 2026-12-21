@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,6 +103,7 @@ internal fun EtaSheetDialog(
     // 关闭时先播完退出动画再卸载，否则点击遮罩/返回键会瞬间消失。
     var rendered by remember { mutableStateOf(show) }
     val progress = remember { Animatable(0f) }
+    val currentFinished by rememberUpdatedState(onDismissFinished)
     LaunchedEffect(show, openMs, closeMs) {
         if (show) {
             rendered = true
@@ -122,10 +124,12 @@ internal fun EtaSheetDialog(
             )
             rendered = false
             // 退出动画播完才通知调用方清 retained 数据，否则面板还在屏幕上内容就空了。
-            onDismissFinished()
+            currentFinished()
         }
     }
-    if (!rendered) return
+    // show 为真时绝不因 rendered 早退：rendered 在 LaunchedEffect 里才置 true，
+    // 用 `if (!rendered) return` 会让打开的首帧是空帧。
+    if (!show && !rendered) return
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,6 +61,7 @@ fun EtaDialog(
     // 关闭时先播完退出动画再卸载，否则点遮罩/返回会瞬间消失。
     var rendered by remember { mutableStateOf(show) }
     val progress = remember { Animatable(0f) }
+    val currentFinished by rememberUpdatedState(onDismissFinished)
     LaunchedEffect(show, openMs, closeMs) {
         if (show) {
             rendered = true
@@ -79,10 +82,12 @@ fun EtaDialog(
             )
             rendered = false
             // 退出动画播完才通知调用方清 retained 数据，否则对话框还在屏幕上内容就空了。
-            onDismissFinished()
+            currentFinished()
         }
     }
-    if (!rendered) return
+    // show 为真时绝不因 rendered 早退：rendered 是在 LaunchedEffect 里才置 true 的，
+    // 用 `if (!rendered) return` 会让打开的首帧是空帧（用户看到 UI 迟一帧出现）。
+    if (!show && !rendered) return
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(
@@ -112,10 +117,85 @@ fun EtaDialog(
                     .widthIn(max = EtaDimens.dialogMaxWidth)
                     .fillMaxWidth()
                     .etaOverlayPanel(EtaShapes.xlarge, visual, fromScale = 0.94f)
+                    // decorFitsSystemWindows=false 后系统不再帮我们避让键盘；表单弹窗必须自己让位。
+                    .imePadding()
                     .pointerInput(Unit) { detectTapGestures { } },
                 content = content,
             )
         }
+    }
+}
+
+/**
+ * 对话框标题槽：横向 16dp、上 16dp、下 8dp，与 [EtaDialogFooter] 同一套边距。
+ * 自定义对话框一律用它，别再在调用点各自手写 padding——那是“有的贴边、有的内缩”的来源。
+ */
+@Composable
+fun EtaDialogTitle(text: String) {
+    EtaText(
+        text = text,
+        style = Eta.typography.subtitle1,
+        modifier = Modifier.padding(
+            start = EtaSpacing.l,
+            end = EtaSpacing.l,
+            top = EtaSpacing.l,
+            bottom = EtaSpacing.s,
+        ),
+    )
+}
+
+/** 对话框正文槽：横向 16dp + 限高滚动，200% 字体与长表单都不会溢出面板。 */
+@Composable
+fun EtaDialogContent(
+    modifier: Modifier = Modifier,
+    scrollable: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = EtaSpacing.l)
+            .heightIn(max = EtaDimens.selectMaxHeight)
+            .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+        content = content,
+    )
+}
+
+/**
+ * 对话框按钮区：右对齐、取消=描边、确认=主按钮/红，横向 16dp。
+ * 全仓弹窗共用这一个 footer，避免同一 App 出现「平分整行 / 右对齐 / 文字按钮」三种取消写法。
+ */
+@Composable
+fun EtaDialogFooter(
+    confirmText: String,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+    cancelText: String? = null,
+    cancelEnabled: Boolean = true,
+    confirmEnabled: Boolean = true,
+    destructive: Boolean = false,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EtaButton(
+            text = cancelText ?: stringResource(R.string.action_cancel),
+            onClick = onCancel,
+            enabled = cancelEnabled,
+            variant = EtaButtonVariant.Outline,
+        )
+        EtaButton(
+            text = confirmText,
+            onClick = onConfirm,
+            enabled = confirmEnabled,
+            variant = if (destructive) EtaButtonVariant.Destructive else EtaButtonVariant.Primary,
+        )
     }
 }
 
@@ -130,9 +210,10 @@ fun EtaConfirmDialog(
     confirmEnabled: Boolean = true,
     destructive: Boolean = false,
     cancelText: String? = null,
+    onDismissFinished: () -> Unit = {},
 ) {
     val resolvedCancel = cancelText ?: stringResource(R.string.action_cancel)
-    EtaDialog(onDismissRequest = onDismiss, show = show) {
+    EtaDialog(onDismissRequest = onDismiss, show = show, onDismissFinished = onDismissFinished) {
         Column(modifier = Modifier.padding(EtaSpacing.l)) {
             EtaText(
                 text = title,
@@ -180,8 +261,9 @@ fun EtaNoticeDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     confirmVariant: EtaButtonVariant = EtaButtonVariant.Primary,
+    onDismissFinished: () -> Unit = {},
 ) {
-    EtaDialog(onDismissRequest = onDismiss, show = show) {
+    EtaDialog(onDismissRequest = onDismiss, show = show, onDismissFinished = onDismissFinished) {
         Column(
             modifier = Modifier
                 .padding(EtaSpacing.l)
@@ -224,9 +306,15 @@ fun EtaSelectDialog(
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit,
     show: Boolean = true,
+    onDismissFinished: () -> Unit = {},
 ) {
     val colors = Eta.colors
-    EtaSheetDialog(onDismiss = onDismiss, title = title, show = show) {
+    EtaSheetDialog(
+        onDismiss = onDismiss,
+        title = title,
+        show = show,
+        onDismissFinished = onDismissFinished,
+    ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()

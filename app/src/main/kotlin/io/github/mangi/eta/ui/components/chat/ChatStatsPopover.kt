@@ -424,7 +424,7 @@ internal fun ChatStatsPopoverPopup(
             rendered = false
         }
     }
-    if (!rendered) return
+    if (!show && !rendered) return
 
     Popup(
         popupPositionProvider = positionProvider,

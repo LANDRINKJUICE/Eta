@@ -545,7 +545,7 @@ private fun AnchoredOverflowMenu(
             rendered = false
         }
     }
-    if (!rendered) return
+    if (!show && !rendered) return
     val density = LocalDensity.current
     val marginPx = with(density) { EtaSpacing.s.roundToPx() }
     val gapPx = with(density) { EtaSpacing.xs.roundToPx() }

@@ -3,7 +3,6 @@ package io.github.mangi.eta.ui.screens.sites
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -43,11 +42,10 @@ import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBadge
 import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
-import io.github.mangi.eta.ui.design.components.EtaButton
-import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDialogFooter
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIconButton
@@ -206,7 +204,7 @@ internal fun SiteDetailScreen(
                             }
                         }
                     }
-                    DialogFooter(
+                    EtaDialogFooter(
                         confirmText = stringResource(R.string.action_save),
                         onCancel = { showSecrets = false },
                         onConfirm = {
@@ -283,7 +281,7 @@ internal fun SiteDetailScreen(
                             modifier = Modifier.padding(start = EtaSpacing.l, end = EtaSpacing.l, top = EtaSpacing.s),
                         )
                     }
-                    DialogFooter(
+                    EtaDialogFooter(
                         confirmText = stringResource(R.string.action_save),
                         confirmEnabled = !savingEditor,
                         onCancel = { showEditor = false },
@@ -370,7 +368,7 @@ internal fun SiteDetailScreen(
                             modifier = Modifier.padding(start = EtaSpacing.l, end = EtaSpacing.l, top = EtaSpacing.s),
                         )
                     }
-                    DialogFooter(
+                    EtaDialogFooter(
                         confirmText = stringResource(R.string.sites_test),
                         confirmEnabled = testing == null,
                         onCancel = { testTarget = null },
@@ -650,34 +648,6 @@ internal fun SiteDetailScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DialogFooter(
-    confirmText: String,
-    onCancel: () -> Unit,
-    onConfirm: () -> Unit,
-    confirmEnabled: Boolean = true,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
-    ) {
-        EtaButton(
-            text = stringResource(R.string.action_cancel),
-            onClick = onCancel,
-            variant = EtaButtonVariant.Outline,
-            modifier = Modifier.weight(1f),
-        )
-        EtaButton(
-            text = confirmText,
-            onClick = onConfirm,
-            enabled = confirmEnabled,
-            modifier = Modifier.weight(1f),
-        )
     }
 }
 

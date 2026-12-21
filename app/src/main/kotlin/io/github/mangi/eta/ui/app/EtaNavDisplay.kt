@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.app
 
 import android.util.Log
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -146,7 +147,13 @@ fun EtaNavDisplay(
             targetState = current,
             transitionSpec = {
                 // pageMs/closeMs 已按系统动画缩放换算过：缩放为 0 时直接切页。
-                if (direction == EtaNavDirection.Push) {
+                if (direction == EtaNavDirection.Pop && poppedRoute != null) {
+                    // 手势已经把上一页跟到终态（提交前补到了 1）：新栈顶直接落位，
+                    // 不再 fadeIn+slideIn 一次——那会让刚跟手看到的上一页“闪一下再淡入”。
+                    EnterTransition.None togetherWith
+                        (fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
+                            slideOutHorizontally(tween(closeMs, easing = EtaMotion.easeIn)) { it / 6 })
+                } else if (direction == EtaNavDirection.Push) {
                     (fadeIn(tween(pageMs, easing = EtaMotion.easeOut)) +
                         slideInHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { it / 6 }) togetherWith
                         fadeOut(tween(closeMs, easing = EtaMotion.easeIn))
