@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +41,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -64,6 +66,7 @@ import io.github.mangi.eta.ui.design.components.EtaText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import io.github.mangi.eta.ui.design.components.etaMotionMs
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 
 internal enum class StickyModifier { OFF, ONCE, LOCKED }
 
@@ -257,10 +260,11 @@ private fun KeyCap(
 
     val idle = if (subtle) Color.Transparent else colors.primarySubtle
     val background by animateColorAsState(
+        // 按下优先于 sticky 状态：Ctrl/Alt 锁定后按下仍要能看出“按到了”。
         targetValue = when {
+            pressed -> colors.secondary
             sticky == StickyModifier.LOCKED -> colors.primary
             sticky == StickyModifier.ONCE -> colors.primarySubtle
-            pressed -> colors.secondary
             else -> idle
         },
         animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.fast), easing = EtaMotion.ease),
@@ -277,13 +281,12 @@ private fun KeyCap(
         else -> colors.border.copy(alpha = 0.7f)
     }
 
+    val pressScale = rememberEtaPressScale(pressed, pressedScale = 0.97f)
+    // 外层 48dp 热区承载手势，内层 36dp 视觉才缩放：键帽不跟着缩，热区也不低于触控下限。
     Box(
         modifier = modifier
-            .height(KEY_HEIGHT)
+            .heightIn(min = EtaDimens.touchTarget)
             .widthIn(min = KEY_MIN_WIDTH)
-            .clip(EtaShapes.medium)
-            .background(background)
-            .border(EtaDimens.border, borderColor, EtaShapes.medium)
             .semantics {
                 role = Role.Button
                 this.contentDescription = contentDescription
@@ -318,28 +321,38 @@ private fun KeyCap(
                         }
                     },
                 )
-            }
-            .padding(horizontal = EtaSpacing.s + EtaSpacing.xxs),
+            },
         contentAlignment = Alignment.Center,
     ) {
-        when {
-            icon != null -> EtaIcon(
-                icon = icon,
-                contentDescription = null,
-                tint = content,
-                size = EtaDimens.icon,
-                modifier = Modifier.rotate(iconRotation),
-            )
-            label != null -> EtaText(
-                text = label,
-                style = if (monospace) {
-                    Eta.typography.body1.copy(fontFamily = EtaMonospace)
-                } else {
-                    Eta.typography.body1
-                },
-                color = content,
-                maxLines = 1,
-            )
+        Box(
+            modifier = Modifier
+                .height(KEY_HEIGHT)
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                .clip(EtaShapes.medium)
+                .background(background)
+                .border(EtaDimens.border, borderColor, EtaShapes.medium)
+                .padding(horizontal = EtaSpacing.s + EtaSpacing.xxs),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                icon != null -> EtaIcon(
+                    icon = icon,
+                    contentDescription = null,
+                    tint = content,
+                    size = EtaDimens.icon,
+                    modifier = Modifier.rotate(iconRotation),
+                )
+                label != null -> EtaText(
+                    text = label,
+                    style = if (monospace) {
+                        Eta.typography.body1.copy(fontFamily = EtaMonospace)
+                    } else {
+                        Eta.typography.body1
+                    },
+                    color = content,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
