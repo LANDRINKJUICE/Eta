@@ -176,6 +176,7 @@ fun EtaDialogFooter(
     cancelText: String? = null,
     cancelEnabled: Boolean = true,
     confirmEnabled: Boolean = true,
+    confirmLoading: Boolean = false,
     destructive: Boolean = false,
 ) {
     Row(
@@ -191,10 +192,12 @@ fun EtaDialogFooter(
             enabled = cancelEnabled,
             variant = EtaButtonVariant.Outline,
         )
+        // 提交中按钮自己转圈并禁用：只换文字时用户分不清“在工作”还是“没刷新”。
         EtaButton(
             text = confirmText,
             onClick = onConfirm,
-            enabled = confirmEnabled,
+            enabled = confirmEnabled && !confirmLoading,
+            loading = confirmLoading,
             variant = if (destructive) EtaButtonVariant.Destructive else EtaButtonVariant.Primary,
         )
     }

@@ -1044,6 +1044,7 @@ private fun ModelEditDialog(
             onConfirm = { onSubmit(updated()) },
             cancelEnabled = !isSaving,
             confirmEnabled = confirmEnabled,
+            confirmLoading = isSaving,
             destructive = false,
         )
     }
