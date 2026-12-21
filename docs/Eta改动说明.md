@@ -2971,3 +2971,18 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 导航：`swipeDismiss` 是旧的全屏滑动手势开关、不是返回键开关——**没有**把它接进 `enabled`（否则详情页按返回会
   直接退桌面）；方向改为从 `poppedRoute`/栈大小推导，`lastSize` 在 `LaunchedEffect` 里立刻更新；
   退场 reset 加 `dismissed` 快照防快速连按竞态。
+
+### 第十轮第四轮：按钮体系收尾（2026-12-21，CI 50767415969 success，`aaec871e`）
+
+用户点名「保存、卸载、测试、恢复内置等按钮要好看、不要乱七八糟」，按此收尾：
+
+- 危险动作不再用裸文字按钮：`ModelProviderDetailScreen` 的重置内置配置/移除提供商改 `EtaButton(Destructive)`；
+  `CharacterWorldbookEditor` 删除条目、`ProviderModelsTab` 删除模型、`ScheduledTaskDetailScreen` 删除任务、
+  `SubagentSettingsScreen` 删除子代理都改 `Destructive` 按钮；子代理的编辑改 `Outline` 按钮。
+- 安装/卸载（`LinuxEnvironmentScreen`）：卸载三个面板改 `Destructive` 小按钮，安装/启动与 APK 分析安装改 `Outline` 按钮。
+- 保存（`PresetEditorScreen` 顶栏、`PresetEditorMechanismTab` 两处重置）改 `Primary + loading` / `Outline` 容器按钮。
+- 空状态主操作（技能导入、子代理新建、站点导入）改 `Primary` 按钮，不再是 `EtaTextButton`。
+- `EtaItemLayout`（所有列表项）按压底色也改 `rememberEtaPressedColor`（150ms），与按钮/菜单行同一节奏。
+- 面板标题字阶与对话框统一（`EtaSheetDialog` title 用 `subtitle1`）；用户气泡形状收进 `EtaShapes.chatBubble`
+  （14dp + 右下 4dp 收角）；聊天工具 chip 去边框改低透明底、建议 chip 改 `card + outlineBorder`，区分行内层级。
+- 删无人调用的 `EtaTopBarDefaults.ButtonSize`。
