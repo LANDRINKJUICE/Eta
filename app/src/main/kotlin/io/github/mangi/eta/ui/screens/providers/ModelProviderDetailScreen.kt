@@ -415,7 +415,7 @@ private fun ProviderConfigTab(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(EtaSpacing.l),
+                        .padding(EtaDimens.cardContentPadding),
                     verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                 ) {
                     // 两个主操作并排：测试=描边次要，保存=黑底主按钮，同一行等宽。

@@ -284,7 +284,7 @@ internal fun ProviderModelsTab(
                                 .padding(bottom = EtaSpacing.m),
                         ) {
                             Column(
-                                modifier = Modifier.padding(EtaSpacing.l),
+                                modifier = Modifier.padding(EtaDimens.cardContentPadding),
                                 verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                             ) {
                                 // 与数据备份页、提供商详情页同一套：两个动作并排等宽，

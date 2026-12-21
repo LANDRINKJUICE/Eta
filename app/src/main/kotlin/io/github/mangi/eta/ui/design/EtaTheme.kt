@@ -468,6 +468,8 @@ object EtaDimens {
     val switchTravel = 20.dp
     val dialogMaxWidth = 340.dp
     val selectMaxHeight = 420.dp
+    /** 卡片内自定义内容（表单/动作区）的统一内边距，避免各页 12/16 漂移。 */
+    val cardContentPadding = 16.dp
     val dialogShadow = 16.dp
     val cardShadow = 2.dp
     val glassBlur = 18.dp

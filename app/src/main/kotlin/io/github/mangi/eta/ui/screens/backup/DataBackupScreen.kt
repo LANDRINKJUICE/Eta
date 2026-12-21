@@ -23,6 +23,7 @@ import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.core.safeLogType
 import io.github.mangi.eta.core.safeStackTrace
 import io.github.mangi.eta.data.repository.backup.EtaBackupSummary
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
@@ -173,7 +174,7 @@ internal fun DataBackupScreen(
                     .padding(bottom = EtaSpacing.m),
             ) {
                 Column(
-                    modifier = Modifier.padding(EtaSpacing.m),
+                    modifier = Modifier.padding(EtaDimens.cardContentPadding),
                     verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                 ) {
                     // 两个动作并排一行、各自等宽，不再是两块铺满整行的灰砖。
