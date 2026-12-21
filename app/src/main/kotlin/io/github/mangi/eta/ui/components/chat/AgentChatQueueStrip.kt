@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
@@ -53,6 +55,7 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.etaFocusRing
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import io.github.mangi.eta.ui.model.QueuedMessageUi
@@ -93,6 +96,17 @@ internal fun AgentChatQueueStrip(
         label = "queue_chevron",
     )
     val first = queuedMessages.first()
+    // 只有多条时才可展开：单条不挂按压反馈，避免“按了却没反应”的假反馈。
+    val headerInteraction = remember { MutableInteractionSource() }
+    val headerPressed by headerInteraction.collectIsPressedAsState()
+    val headerFocused by headerInteraction.collectIsFocusedAsState()
+    val headerScale = rememberEtaPressScale(headerPressed, enabled = hasMultiple)
+    val headerBackground = rememberEtaPressedColor(
+        pressed = headerPressed,
+        resting = Color.Transparent,
+        pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = hasMultiple,
+    )
 
     Column(
         modifier = modifier
@@ -121,11 +135,19 @@ internal fun AgentChatQueueStrip(
                     .clip(EtaShapes.large)
                     .then(
                         if (hasMultiple) {
-                            Modifier.clickable { expanded = !expanded }
+                            Modifier.clickable(
+                                interactionSource = headerInteraction,
+                                indication = null,
+                                role = Role.Button,
+                                onClick = { expanded = !expanded },
+                            )
                         } else {
                             Modifier
                         },
                     )
+                    .graphicsLayer { scaleX = headerScale; scaleY = headerScale }
+                    .background(headerBackground, EtaShapes.large)
+                    .then(Modifier.etaFocusRing(headerFocused, EtaShapes.large))
                     .padding(horizontal = EtaSpacing.xxs, vertical = EtaSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

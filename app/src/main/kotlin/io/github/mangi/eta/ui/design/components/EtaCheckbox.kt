@@ -1,6 +1,12 @@
 package io.github.mangi.eta.ui.design.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -43,6 +49,34 @@ fun EtaCheckbox(
         animationSpec = EtaMotion.snappy(),
         label = "eta_checkbox_press",
     )
+    // checked 也是状态切换：和按压一样需要颜色过渡，否则勾选瞬间底色/描边会“跳”。
+    val boxBackground by animateColorAsState(
+        targetValue = when {
+            checked && enabled -> colors.brandCompound
+            !enabled -> colors.disabledBackground
+            else -> colors.card
+        },
+        animationSpec = tween(
+            durationMillis = etaMotionMs(EtaMotion.colorMs),
+            easing = EtaMotion.easeOut,
+        ),
+        label = "eta_checkbox_bg",
+    )
+    val boxBorder by animateColorAsState(
+        targetValue = when {
+            checked -> colors.brandCompound
+            enabled -> colors.input
+            else -> colors.disabledBorder
+        },
+        animationSpec = tween(
+            durationMillis = etaMotionMs(EtaMotion.colorMs),
+            easing = EtaMotion.easeOut,
+        ),
+        label = "eta_checkbox_border",
+    )
+    // 只切显隐会硬跳一下；缩放进场让勾号和底色过渡落在同一拍。
+    val glyphEnterMs = etaMotionMs(120)
+    val glyphExitMs = etaMotionMs(90)
     Box(
         modifier = modifier
             .size(EtaDimens.touchTarget)
@@ -61,26 +95,23 @@ fun EtaCheckbox(
                 .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                 .size(EtaDimens.checkboxSize)
                 .clip(EtaShapes.small)
-                .background(
-                    when {
-                        checked && enabled -> colors.brandCompound
-                        !enabled -> colors.disabledBackground
-                        else -> colors.card
-                    },
-                )
+                .background(boxBackground)
                 .border(
                     EtaDimens.border,
-                    when {
-                        checked -> colors.brandCompound
-                        enabled -> colors.input
-                        else -> colors.disabledBorder
-                    },
+                    boxBorder,
                     EtaShapes.small,
                 )
                 .then(Modifier.etaFocusRing(focused, EtaShapes.small)),
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) {
+            AnimatedVisibility(
+                visible = checked,
+                enter = fadeIn(tween(glyphEnterMs)) + scaleIn(
+                    animationSpec = tween(glyphEnterMs),
+                    initialScale = 0.8f,
+                ),
+                exit = fadeOut(tween(glyphExitMs)),
+            ) {
                 EtaIcon(
                     icon = Icons.Rounded.Check,
                     tint = colors.onCompound,

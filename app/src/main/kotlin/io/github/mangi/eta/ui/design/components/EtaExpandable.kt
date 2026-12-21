@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui.design.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -127,6 +128,8 @@ fun EtaExpandableText(
             },
             modifier = Modifier
                 .fillMaxWidth()
+                // maxLines 改变的是测量高度：不加布局动画会瞬跳，用布局弹簧过渡。
+                .animateContentSize(animationSpec = EtaMotion.layout())
                 .padding(top = EtaSpacing.s),
         )
         if (hasVisualOverflow || expanded) {

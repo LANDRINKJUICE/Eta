@@ -1,15 +1,22 @@
 package io.github.mangi.eta.ui.components.chat
 import androidx.compose.material.icons.rounded.ChevronRight
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaBottomSheet
+import io.github.mangi.eta.ui.design.components.etaFocusRing
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,14 +40,17 @@ import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.mangi.eta.R
@@ -98,14 +108,31 @@ internal fun SubagentActivityRow(
             else -> message.outcomeLine() ?: stringResource(R.string.subagent_status_completed)
         }
     }
+    val rowShape = RoundedCornerShape(EtaSpacing.xxs * 5)
+    val rowInteraction = remember { MutableInteractionSource() }
+    val rowPressed by rowInteraction.collectIsPressedAsState()
+    val rowFocused by rowInteraction.collectIsFocusedAsState()
+    val rowScale = rememberEtaPressScale(rowPressed)
+    val rowBackground = rememberEtaPressedColor(
+        pressed = rowPressed,
+        resting = Color.Transparent,
+        pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+    )
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = WorkRowHeight)
-                .clip(RoundedCornerShape(EtaSpacing.xxs * 5))
-                .clickable { showInspector = true }
+                .clip(rowShape)
+                .clickable(
+                    interactionSource = rowInteraction,
+                    indication = null,
+                    role = Role.Button,
+                ) { showInspector = true }
+                .graphicsLayer { scaleX = rowScale; scaleY = rowScale }
+                .background(rowBackground, rowShape)
+                .then(Modifier.etaFocusRing(rowFocused, rowShape))
                 .padding(vertical = EtaSpacing.xxs * 3),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -222,6 +249,15 @@ private fun SubagentInspectorContent(
     // 使用稳定 messageId 作 key，避免启动瞬间 subagentId 从空变为 sub_1 时重置展开状态。
     var promptExpanded by rememberSaveable(messageId) { mutableStateOf(false) }
     val pulse = rememberDrawPhasePulse(active = running)
+    val promptInteraction = remember { MutableInteractionSource() }
+    val promptPressed by promptInteraction.collectIsPressedAsState()
+    val promptFocused by promptInteraction.collectIsFocusedAsState()
+    val promptScale = rememberEtaPressScale(promptPressed)
+    val promptBackground = rememberEtaPressedColor(
+        pressed = promptPressed,
+        resting = Color.Transparent,
+        pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+    )
 
     Column(
         modifier = Modifier
@@ -279,7 +315,14 @@ private fun SubagentInspectorContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(EtaShapes.large).background(color = Eta.colors.muted)
-                    .clickable { promptExpanded = !promptExpanded }
+                    .clickable(
+                        interactionSource = promptInteraction,
+                        indication = null,
+                        role = Role.Button,
+                    ) { promptExpanded = !promptExpanded }
+                    .graphicsLayer { scaleX = promptScale; scaleY = promptScale }
+                    .background(promptBackground, EtaShapes.large)
+                    .then(Modifier.etaFocusRing(promptFocused, EtaShapes.large))
                     .padding(horizontal = EtaSpacing.xxs * 7, vertical = EtaSpacing.xxs * 6),
                 verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 2),
             ) {
@@ -455,14 +498,39 @@ private fun SubagentStepRow(
     }
     val running = step.status == SubagentStepSnapshot.STATUS_RUNNING
     val failed = step.status == SubagentStepSnapshot.STATUS_FAILED
+    val stepShape = RoundedCornerShape(EtaSpacing.xxs * 4)
+    val stepInteraction = remember { MutableInteractionSource() }
+    val stepPressed by stepInteraction.collectIsPressedAsState()
+    val stepFocused by stepInteraction.collectIsFocusedAsState()
+    // 没有 detail 的步骤不可展开，也就不要按压缩放。
+    val stepScale = rememberEtaPressScale(stepPressed, enabled = hasDetail)
+    val stepBackground = rememberEtaPressedColor(
+        pressed = stepPressed,
+        resting = Color.Transparent,
+        pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = hasDetail,
+    )
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = WorkRowHeight)
-                .clip(RoundedCornerShape(EtaSpacing.xxs * 4))
-                .then(if (hasDetail) Modifier.clickable { expanded = !expanded } else Modifier)
+                .clip(stepShape)
+                .then(
+                    if (hasDetail) {
+                        Modifier.clickable(
+                            interactionSource = stepInteraction,
+                            indication = null,
+                            role = Role.Button,
+                        ) { expanded = !expanded }
+                    } else {
+                        Modifier
+                    },
+                )
+                .graphicsLayer { scaleX = stepScale; scaleY = stepScale }
+                .background(stepBackground, stepShape)
+                .then(Modifier.etaFocusRing(stepFocused, stepShape))
                 .padding(vertical = EtaSpacing.xxs * 5 / 2),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -1,13 +1,17 @@
 package io.github.mangi.eta.ui.components.chat
 import androidx.compose.material.icons.rounded.ChevronRight
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.etaFocusRing
 import io.github.mangi.eta.ui.design.components.etaMotionMs
 import io.github.mangi.eta.ui.design.components.rememberEtaMotionEnabled
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -26,6 +30,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -65,6 +72,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -170,12 +178,30 @@ private fun AgentWorkHeader(
     val isDark = colors.card.luminance() < 0.5f
     val mutedInk = colors.foreground.copy(alpha = if (isDark) 0.56f else 0.52f)
     val iconInk = colors.foreground.copy(alpha = if (isDark) 0.50f else 0.45f)
+    val headerShape = RoundedCornerShape(EtaSpacing.xxs * 4)
+    val headerInteraction = remember { MutableInteractionSource() }
+    val headerPressed by headerInteraction.collectIsPressedAsState()
+    val headerFocused by headerInteraction.collectIsFocusedAsState()
+    val headerScale = rememberEtaPressScale(headerPressed)
+    val headerBackground = rememberEtaPressedColor(
+        pressed = headerPressed,
+        resting = Color.Transparent,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = WorkRowHeight)
-            .clip(RoundedCornerShape(EtaSpacing.xxs * 4))
-            .clickable(onClick = onClick),
+            .clip(headerShape)
+            .clickable(
+                interactionSource = headerInteraction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .graphicsLayer { scaleX = headerScale; scaleY = headerScale }
+            .background(headerBackground, headerShape)
+            .then(Modifier.etaFocusRing(headerFocused, headerShape)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.width(WorkGutterWidth), contentAlignment = Alignment.Center) {

@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.components.chat
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.rounded.Image
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
@@ -9,6 +10,9 @@ import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.etaFocusRing
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
@@ -16,6 +20,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +52,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.pluralStringResource
@@ -53,6 +62,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.browser.BrowserSessionSnapshot
 import io.github.mangi.eta.agent.overlay.toolDisplayName
@@ -158,16 +168,32 @@ internal fun ToolActivityRow(
     val hasDetail = !message.command.isNullOrBlank() ||
         resultDetail != null ||
         showBrowserShortcut
+    val rowShape = RoundedCornerShape(EtaSpacing.xxs * 5)
+    val rowInteraction = remember { MutableInteractionSource() }
+    val rowPressed by rowInteraction.collectIsPressedAsState()
+    val rowFocused by rowInteraction.collectIsFocusedAsState()
+    // 没有展开详情时不给按压反馈：行不可点，缩一下会像是点了没反应。
+    val rowScale = rememberEtaPressScale(rowPressed, enabled = hasDetail)
+    val rowBackground = rememberEtaPressedColor(
+        pressed = rowPressed,
+        resting = Color.Transparent,
+        pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = hasDetail,
+    )
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = WorkRowHeight)
-                .clip(RoundedCornerShape(EtaSpacing.xxs * 5))
+                .clip(rowShape)
                 .then(
                     if (hasDetail) {
-                        Modifier.clickable {
+                        Modifier.clickable(
+                            interactionSource = rowInteraction,
+                            indication = null,
+                            role = Role.Button,
+                        ) {
                             val nextExpanded = !expanded
                             if (nextExpanded) onExpandItem()
                             expanded = nextExpanded
@@ -176,6 +202,9 @@ internal fun ToolActivityRow(
                         Modifier
                     },
                 )
+                .graphicsLayer { scaleX = rowScale; scaleY = rowScale }
+                .background(rowBackground, rowShape)
+                .then(Modifier.etaFocusRing(rowFocused, rowShape))
                 .padding(vertical = EtaSpacing.xxs * 3),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -270,18 +299,35 @@ internal fun ToolGroupRow(
         )
         else -> null
     }
+    val rowShape = RoundedCornerShape(EtaSpacing.xxs * 5)
+    val rowInteraction = remember { MutableInteractionSource() }
+    val rowPressed by rowInteraction.collectIsPressedAsState()
+    val rowFocused by rowInteraction.collectIsFocusedAsState()
+    val rowScale = rememberEtaPressScale(rowPressed)
+    val rowBackground = rememberEtaPressedColor(
+        pressed = rowPressed,
+        resting = Color.Transparent,
+        pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+    )
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = WorkRowHeight)
-                .clip(RoundedCornerShape(EtaSpacing.xxs * 5))
-                .clickable {
+                .clip(rowShape)
+                .clickable(
+                    interactionSource = rowInteraction,
+                    indication = null,
+                    role = Role.Button,
+                ) {
                     val nextExpanded = !expanded
                     if (nextExpanded) onExpandItem()
                     expanded = nextExpanded
                 }
+                .graphicsLayer { scaleX = rowScale; scaleY = rowScale }
+                .background(rowBackground, rowShape)
+                .then(Modifier.etaFocusRing(rowFocused, rowShape))
                 .padding(vertical = EtaSpacing.xxs * 3),
             verticalAlignment = Alignment.CenterVertically,
         ) {

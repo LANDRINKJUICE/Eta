@@ -1,6 +1,8 @@
 package io.github.mangi.eta.ui.design.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,6 +59,31 @@ fun EtaChip(
         pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
         enabled = enabled,
     )
+    // 选中切换是状态过渡不是按压：底色已有过渡，描边/文字直跳会看着像闪一下。
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> colors.disabledBorder
+            selected -> colors.ring
+            else -> colors.border
+        },
+        animationSpec = tween(
+            durationMillis = etaMotionMs(EtaMotion.colorMs),
+            easing = EtaMotion.easeOut,
+        ),
+        label = "eta_chip_border",
+    )
+    val textColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> colors.disabled
+            selected -> colors.primarySubtleForeground
+            else -> colors.secondaryForeground
+        },
+        animationSpec = tween(
+            durationMillis = etaMotionMs(EtaMotion.colorMs),
+            easing = EtaMotion.easeOut,
+        ),
+        label = "eta_chip_text",
+    )
     Box(
         modifier = modifier
             .heightIn(min = EtaDimens.touchTarget)
@@ -79,11 +106,7 @@ fun EtaChip(
                 .background(background)
                 .border(
                     EtaDimens.border,
-                    when {
-                        !enabled -> colors.disabledBorder
-                        selected -> colors.ring
-                        else -> colors.border
-                    },
+                    borderColor,
                     EtaShapes.full,
                 )
                 .then(Modifier.etaFocusRing(focused, EtaShapes.full))
@@ -93,11 +116,7 @@ fun EtaChip(
             EtaText(
                 text = text,
                 style = Eta.typography.caption1Strong,
-                color = when {
-                    !enabled -> colors.disabled
-                    selected -> colors.primarySubtleForeground
-                    else -> colors.secondaryForeground
-                },
+                color = textColor,
                 maxLines = 1,
             )
         }
