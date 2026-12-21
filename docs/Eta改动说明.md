@@ -2986,3 +2986,19 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 面板标题字阶与对话框统一（`EtaSheetDialog` title 用 `subtitle1`）；用户气泡形状收进 `EtaShapes.chatBubble`
   （14dp + 右下 4dp 收角）；聊天工具 chip 去边框改低透明底、建议 chip 改 `card + outlineBorder`，区分行内层级。
 - 删无人调用的 `EtaTopBarDefaults.ButtonSize`。
+
+### 第十轮第五轮：顶栏真模糊 + 对话流/终端审查修复（2026-12-21，CI 50778205790 success，`5c5e807c`）
+
+- 顶栏真实模糊：Home 内容改为叠放（内容先画、顶栏后画），壳层 `rememberHazeState()` 经
+  `LocalHomeHazeState` 同时提供给 `HomeTopBar` 的 `TopBarBackdrop` 与 `AgentChatBody` 的消息流/输入栏，
+  `progressiveBlurEnabled` 开关现在真正控制「模糊 / 实底渐变」；关闭时仍走 `fallbackBrush`。
+- 输入栏 Haze 层补 `windowInsetsPadding(bottomBarInsets)`，与输入胶囊底边对齐（导航栏/手势条不再错位）。
+- `EtaColors.hazeTint` 收进 token（浅 20% 白 / 深 22% 黑），`etaHazeBlur` 不再硬编码 `0x` 颜色。
+- `EtaDialogFooter` 新增 `confirmLoading`，模型编辑对话框保存中转圈；`ProviderModelsTab` 接上。
+- 设置页更新检查结果改页面级 `EtaInfoBar`（检查失败=Danger、已是最新=Info），不再只弹 Toast。
+- 对话流热区与按压：消息动作按钮、思考行展开头、运行轨迹行、建议 chip、附件删除按钮都改成外层 48dp 热区
+  + 内层按压缩放（0.97）+ 过渡色 + 焦点环；`AnswerActionButton` 按压底色改过渡色。
+- 浮层用户气泡浅色下改用 `muted` 底（原先 card==background 会消失）；气泡内边距改 token 档位；
+  思考行次级文字 alpha 收进 `EtaAlpha.textSecondary/textTertiary`。
+- 终端键帽：外层 48dp 热区 + 内层按压缩放；按下优先于 sticky 状态（Ctrl/Alt 锁定后按下仍有反馈）。
+- Linux 环境行 `endActions` 改 Row：半装残留（未就绪但可卸载）时安装与卸载按钮不再叠在同一 Box 里。
