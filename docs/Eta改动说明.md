@@ -3032,3 +3032,9 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
   三处调用同步加括号。
 - `VirtualDisplayStageCard.StagePillButton` 外层补 48dp 热区 + 内层按压缩放 + 150ms 过渡色
   （此前 27dp 高、裸 clickable 无按压）。
+
+### 第十轮第六轮收尾（2026-12-21，CI 50788794646 success，`88abe6d3`）
+
+- `ChatStatsPopover`：宽度 `menuWidth..dialogMaxWidth`、阴影 `dialogShadow`（原先靠 `xxs * 128/164/8` 乘出来）。
+- `EtaVoicePanel`：面板圆角 32→14dp（与 `EtaShapes.sheetTop` 一致），抓手静止宽度用 `EtaDimens.sheetHandleWidth`，
+  颜色/透明度动画走 `etaMotionMs(EtaMotion.fast)`。
