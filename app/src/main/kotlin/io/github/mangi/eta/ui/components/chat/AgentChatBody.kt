@@ -1093,6 +1093,8 @@ private fun AgentChatBottomBar(
         Box(
             modifier = Modifier
                 .matchParentSize()
+                // 与胶囊吃同一份底部 inset：否则导航栏/手势条圆角屏上模糊底边会下沉错位。
+                .windowInsetsPadding(bottomBarInsets)
                 .padding(barPadding)
                 .etaHazeBlur(hazeState, shape = EtaShapes.xlarge, blurRadius = EtaDimens.glassBlur),
         )
