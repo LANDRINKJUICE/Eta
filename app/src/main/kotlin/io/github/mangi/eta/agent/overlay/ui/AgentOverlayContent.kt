@@ -16,6 +16,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,6 +78,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -85,10 +88,15 @@ import io.github.mangi.eta.ui.markdown.StaticMarkdown
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.virtualdisplay.VirtualDisplaySnapshot
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import io.github.mangi.eta.agent.overlay.AgentOverlayPhase
@@ -98,15 +106,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import kotlin.math.min
 
-// 边缘流光取主题强调色与相邻冷暖色，避免高饱和彩虹在浅色页面上喧宾夺主。
-// 用 HSV 描述连续色相，避免写死十六进制色值。
-private val EdgeLightColors = listOf(
-    Color.hsv(212f, 0.52f, 1f),
-    Color.hsv(255f, 0.39f, 1f),
-    Color.hsv(335f, 0.38f, 1f),
-    Color.hsv(32f, 0.46f, 1f),
-    Color.hsv(212f, 0.52f, 1f),
-)
+/**
+ * 边缘流光只取主题前景色，靠 alpha 阶梯区分强弱；多色相扫光会和 neutral 主界面割裂。
+ * 返回 ARGB 供底层 Paint 直接消费，避免每帧重组时重复分配 Compose Color 列表。
+ */
+@Composable
+private fun rememberEdgeLightColors(): IntArray {
+    val glow = Eta.colors.foreground
+    return remember(glow) {
+        listOf(
+            glow.copy(alpha = 0f),
+            glow.copy(alpha = 0.28f),
+            glow.copy(alpha = 0.52f),
+            glow.copy(alpha = 0.78f),
+            glow.copy(alpha = 0f),
+        ).map { it.toArgb() }.toIntArray()
+    }
+}
 
 /**
  * Miuix 的 squircle 曲线只用于绘制屏幕边缘光带；这里按同样的连续曲率半径自己画，
@@ -169,6 +185,7 @@ internal fun AgentOverlayGlow(
     if (phase != AgentOverlayPhase.RUNNING && phase != AgentOverlayPhase.PAUSED) return
     val running = phase == AgentOverlayPhase.RUNNING
     val pausedAccent = overlayPhaseAccent(AgentOverlayPhase.PAUSED)
+    val edgeLightColors = rememberEdgeLightColors()
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     val reveal by animateFloatAsState(if (shown) 1f else 0f, tween(420), label = "edge_reveal")
@@ -207,7 +224,7 @@ internal fun AgentOverlayGlow(
                     return@drawIntoCanvas
                 }
                 val shader = android.graphics.SweepGradient(
-                    size.width / 2f, size.height / 2f, EdgeLightColors.map { it.toArgb() }.toIntArray(), null,
+                    size.width / 2f, size.height / 2f, edgeLightColors, null,
                 ).apply {
                     setLocalMatrix(android.graphics.Matrix().apply { setRotate(rotation, size.width / 2f, size.height / 2f) })
                 }
@@ -368,7 +385,7 @@ internal fun AgentResultCard(
             exit = slideOutVertically(tween(ResultCardExitMs)) { it } + fadeOut(tween(ResultCardExitMs)),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            val cardShape = RoundedCornerShape(ResultCardCorner)
+            val cardShape = EtaShapes.xlarge
             val cardBg = Eta.colors.popover
             Column(
                 modifier = Modifier
@@ -376,7 +393,7 @@ internal fun AgentResultCard(
                     .heightIn(max = ResultCardMaxHeight)
                     .graphicsLayer { translationY = settledOffset }
                     .shadow(
-                        elevation = ResultCardElevation,
+                        elevation = EtaDimens.dialogShadow,
                         shape = cardShape,
                         ambientColor = Color.Black.copy(alpha = 0.18f),
                     )
@@ -486,6 +503,9 @@ private fun ResultCardActions(
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
+    val copyInteraction = remember { MutableInteractionSource() }
+    val copyPressed by copyInteraction.collectIsPressedAsState()
+    val copyScale = rememberEtaPressScale(copyPressed)
     LaunchedEffect(copied) {
         if (copied) {
             delay(1_400)
@@ -496,13 +516,14 @@ private fun ResultCardActions(
         modifier = Modifier.fillMaxWidth().padding(start = EtaSpacing.l, end = EtaSpacing.l, top = EtaSpacing.xs, bottom = EtaSpacing.m),
         horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s + EtaSpacing.xs),
     ) {
-        // 复制是图标按钮，主次两个文字按钮分别是"完成"（留在当前应用）与"回到 Eta"或"打开画面"。
+        // 复制是图标按钮，热区与两个文字按钮对齐到 48dp；缩放只作用在内层视觉上。
         Box(
             modifier = Modifier
-                .size(ResultCardCopyButtonSize)
-                .clip(CircleShape)
-                .background(Eta.colors.secondary)
+                .size(EtaDimens.touchTarget)
                 .clickable(
+                    interactionSource = copyInteraction,
+                    indication = null,
+                    role = Role.Button,
                     onClick = {
                         clipboard.setText(AnnotatedString(content))
                         copied = true
@@ -510,12 +531,24 @@ private fun ResultCardActions(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            EtaIcon(
-                icon = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                contentDescription = stringResource(if (copied) R.string.copy_copied else R.string.ui_copy_4edd1d),
-                modifier = Modifier.size(ResultCardCopyIconSize),
-                tint = Eta.colors.mutedForeground,
-            )
+            Box(
+                modifier = Modifier
+                    .size(ResultCardCopyButtonSize)
+                    .graphicsLayer {
+                        scaleX = copyScale
+                        scaleY = copyScale
+                    }
+                    .clip(CircleShape)
+                    .background(Eta.colors.secondary),
+                contentAlignment = Alignment.Center,
+            ) {
+                EtaIcon(
+                    icon = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                    contentDescription = stringResource(if (copied) R.string.copy_copied else R.string.ui_copy_4edd1d),
+                    modifier = Modifier.size(ResultCardCopyIconSize),
+                    tint = Eta.colors.mutedForeground,
+                )
+            }
         }
         val doneText = stringResource(R.string.overlay_result_done)
         val primaryText = if (hasVirtualDisplayApp && onOpenVirtualApp != null) {
@@ -524,24 +557,24 @@ private fun ResultCardActions(
             stringResource(R.string.overlay_result_open_eta)
         }
         val onPrimary = if (hasVirtualDisplayApp && onOpenVirtualApp != null) onOpenVirtualApp else onOpenEta
-        EtaTextButton(
+        EtaButton(
             text = doneText,
             onClick = onDone,
+            variant = EtaButtonVariant.Ghost,
             modifier = Modifier.weight(1f),
         )
-        EtaTextButton(
+        EtaButton(
             text = primaryText,
             onClick = onPrimary,
+            variant = EtaButtonVariant.Primary,
             modifier = Modifier.weight(1f),
         )
     }
 }
 
-private val ResultCardCorner = 28.dp
 private const val ResultCardExitMs = 200
 private const val ResultCardAutoDismissMs = 8_000L
 private val ResultCardMaxHeight = 420.dp
-private val ResultCardElevation = 16.dp
 private val ResultCardHandleWidth = 36.dp
 private val ResultCardHandleHeight = 4.dp
 private val ResultCardDismissThreshold = 96.dp

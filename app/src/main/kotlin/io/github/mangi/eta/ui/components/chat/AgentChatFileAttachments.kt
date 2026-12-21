@@ -3,6 +3,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
@@ -16,14 +17,15 @@ import io.github.mangi.eta.ui.design.components.EtaTextField
 import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
 import io.github.mangi.eta.ui.design.components.EtaActionMenu
 import io.github.mangi.eta.ui.design.components.EtaPopupPositionProvider
+import io.github.mangi.eta.ui.design.components.etaMotionMs
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +45,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -73,7 +77,7 @@ import io.github.mangi.eta.ui.model.PendingFileReferenceUi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-internal val ChatInputPopupMargin = EtaSpacing.xxs * 4
+internal val ChatInputPopupMargin = EtaSpacing.s
 
 @Composable
 internal fun AgentAttachmentPickerButton(
@@ -207,17 +211,14 @@ internal fun PendingFileReferenceStrip(
                 modifier = Modifier
                     .animateItem(
                         fadeInSpec = null,
-                        placementSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
-                        ),
-                        fadeOutSpec = tween(durationMillis = 120),
+                        placementSpec = EtaMotion.layout(),
+                        fadeOutSpec = tween(etaMotionMs(EtaMotion.closeMs), easing = EtaMotion.easeIn),
                     )
                     .attachmentItemEntrance()
                     .height(EtaSpacing.xxs * 21)
                     .widthIn(max = EtaSpacing.xxs * 125)
                     .clip(EtaShapes.large).background(color = Eta.colors.muted)
-                    .border(width = EtaDimens.border / 2f, color = Eta.colors.border.copy(alpha = 0.5f), EtaShapes.large)
+                    .border(width = EtaDimens.hairline, color = Eta.colors.divider, EtaShapes.large)
                     .padding(start = EtaSpacing.xxs * 6, end = EtaSpacing.xxs * 2),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 4),
@@ -229,7 +230,7 @@ internal fun PendingFileReferenceStrip(
                         Icons.Rounded.Description
                     },
                     contentDescription = null,
-                    modifier = Modifier.size(EtaSpacing.xxs * 9),
+                    modifier = Modifier.size(EtaDimens.iconSmallButton),
                     tint = Eta.colors.brandForeground,
                 )
                 EtaText(
@@ -241,17 +242,31 @@ internal fun PendingFileReferenceStrip(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                val removeInteraction = remember { MutableInteractionSource() }
+                val removePressed by removeInteraction.collectIsPressedAsState()
+                val removeScale = rememberEtaPressScale(removePressed)
+                val removeBackground = rememberEtaPressedColor(
+                    pressed = removePressed,
+                    resting = Eta.colors.muted,
+                    pressedColor = Eta.colors.accent,
+                )
                 Box(
                     modifier = Modifier
-                        .size(EtaSpacing.xxs * 16)
+                        .size(EtaDimens.touchTarget)
                         .clip(CircleShape)
-                        .clickable { onRemoveReference(pending.id) },
+                        .background(removeBackground)
+                        .clickable(
+                            interactionSource = removeInteraction,
+                            indication = null,
+                            onClick = { onRemoveReference(pending.id) },
+                        )
+                        .graphicsLayer { scaleX = removeScale; scaleY = removeScale },
                     contentAlignment = Alignment.Center,
                 ) {
                     EtaIcon(
                         icon = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.ui_remove_file_reference_04bbfc),
-                        modifier = Modifier.size(EtaSpacing.xxs * 15 / 2),
+                        modifier = Modifier.size(EtaDimens.iconSmall),
                         tint = Eta.colors.mutedForeground,
                     )
                 }
@@ -268,10 +283,7 @@ internal fun Modifier.attachmentItemEntrance(): Modifier = composed {
     LaunchedEffect(Unit) {
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = 420f,
-            ),
+            animationSpec = EtaMotion.layout(),
         )
     }
     graphicsLayer {
@@ -301,7 +313,7 @@ internal fun SentFileReferenceFlow(
                     .height(EtaSpacing.xxs * 19)
                     .widthIn(max = EtaSpacing.xxs * 140)
                     .clip(EtaShapes.large).background(color = Eta.colors.card)
-                    .border(width = EtaDimens.border / 2f, color = Eta.colors.border.copy(alpha = 0.45f), EtaShapes.large)
+                    .border(width = EtaDimens.hairline, color = Eta.colors.divider, EtaShapes.large)
                     .padding(horizontal = EtaSpacing.xxs * 11 / 2),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 4),

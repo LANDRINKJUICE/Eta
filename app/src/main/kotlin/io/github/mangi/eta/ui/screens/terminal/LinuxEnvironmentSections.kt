@@ -2,8 +2,8 @@ package io.github.mangi.eta.ui.screens.terminal
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -15,12 +15,12 @@ import io.github.mangi.eta.agent.terminal.LinuxExecutionBackend
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaDropdownItemWithSummary
 import io.github.mangi.eta.ui.design.components.EtaDropdownOption
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaText
-import io.github.mangi.eta.ui.design.components.EtaTextButton
 
 @Composable
 internal fun LinuxEnvironmentStatusCard(
@@ -28,7 +28,6 @@ internal fun LinuxEnvironmentStatusCard(
     mode: String,
     summary: String,
     busy: Boolean,
-    message: String?,
     actionText: String?,
     actionEnabled: Boolean,
     onAction: () -> Unit,
@@ -62,19 +61,15 @@ internal fun LinuxEnvironmentStatusCard(
                     modifier = Modifier.weight(1f),
                 )
             }
-            message?.let {
-                EtaText(
-                    text = it,
-                    style = Eta.typography.caption1,
-                    color = Eta.colors.mutedForeground,
-                )
-            }
             actionText?.let {
-                EtaTextButton(
+                EtaButton(
                     text = it,
-                    enabled = actionEnabled,
-                    onClick = onAction,
+                    enabled = actionEnabled && !busy,
+                    loading = busy,
+                    loadingText = it,
+                    fillWidth = true,
                     modifier = Modifier.fillMaxWidth(),
+                    onClick = onAction,
                 )
             }
         }

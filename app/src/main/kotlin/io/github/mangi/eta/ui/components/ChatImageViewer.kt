@@ -38,7 +38,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -68,6 +67,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -82,7 +82,9 @@ import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismissState
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaText
+import java.io.File
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -245,8 +247,8 @@ private fun ChatImageViewerOverlay(
             .fillMaxSize()
             .drawBehind {
                 drawRect(
-                    Color.Black.copy(
-                        alpha = 0.94f * (progress.value * (1f - previewBackProgress())).coerceIn(0f, 1f),
+                    Eta.colors.scrim.copy(
+                        alpha = (0.94f * progress.value * (1f - previewBackProgress())).coerceIn(0f, 1f),
                     ),
                 )
             },
@@ -258,6 +260,7 @@ private fun ChatImageViewerOverlay(
                 translateY = -hostWindowOffset.y,
             )
             HeroZoomableImageCanvas(
+                source = request.images[0],
                 bitmap = bitmap,
                 progress = { (progress.value * (1f - previewBackProgress())).coerceIn(0f, 1f) },
                 closing = !targetOpen,
@@ -298,6 +301,7 @@ private fun ChatImageViewerOverlay(
                     null
                 }
                 HeroZoomableImageCanvas(
+                    source = request.images[page],
                     bitmap = bitmap,
                     progress = { (progress.value * (1f - previewBackProgress())).coerceIn(0f, 1f) },
                     closing = !targetOpen,
@@ -465,6 +469,7 @@ private fun ViewerActionPill(
 
 @Composable
 private fun HeroZoomableImageCanvas(
+    source: String,
     bitmap: ImageBitmap?,
     progress: () -> Float,
     closing: Boolean,
@@ -480,6 +485,13 @@ private fun HeroZoomableImageCanvas(
     val offsetY = remember { Animatable(0f) }
     val clipPath = remember { Path() }
     val imageDescription = stringResource(R.string.chat_image_attachment)
+    val sourceMissing = remember(source, bitmap) {
+        bitmap == null && if (source.startsWith("data:", ignoreCase = true)) {
+            source.substringAfter("base64,", "").isBlank()
+        } else {
+            !File(source.removePrefix("file://").trim()).isFile
+        }
+    }
     val isZoomed by remember { derivedStateOf { scale.value > 1.02f } }
 
     LaunchedEffect(isZoomed) {
@@ -515,7 +527,34 @@ private fun HeroZoomableImageCanvas(
                     indication = null,
                     onClick = onDismiss,
                 ),
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+            ) {
+                if (sourceMissing) {
+                    EtaIcon(
+                        icon = Icons.Rounded.BrokenImage,
+                        contentDescription = null,
+                        tint = Eta.colors.imageOnSurfaceMuted,
+                        size = EtaDimens.icon,
+                    )
+                    EtaText(
+                        text = stringResource(R.string.imagegen_card_image_missing),
+                        style = Eta.typography.caption1,
+                        color = Eta.colors.imageOnSurfaceMuted,
+                    )
+                } else {
+                    EtaProgressIndicator(size = EtaDimens.progressSize)
+                    EtaText(
+                        text = stringResource(R.string.preset_loading),
+                        style = Eta.typography.caption1,
+                        color = Eta.colors.imageOnSurfaceMuted,
+                    )
+                }
+            }
+        }
         return
     }
 

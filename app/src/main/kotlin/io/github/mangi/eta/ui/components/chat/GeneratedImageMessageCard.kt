@@ -1,17 +1,21 @@
 package io.github.mangi.eta.ui.components.chat
 import androidx.compose.foundation.border
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Image
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.etaMotionMs
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -20,6 +24,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,7 +64,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -69,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.imagegen.GeneratedImageActivityPayload
@@ -168,7 +174,7 @@ private fun GeneratingPlaceholderCard(
         initialValue = 0.36f,
         targetValue = 0.85f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            animation = tween(etaMotionMs(EtaMotion.progressMs), easing = EtaMotion.ease),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "gen_img_pulse",
@@ -186,7 +192,7 @@ private fun GeneratingPlaceholderCard(
             .widthIn(max = maxCardWidth)
             .fillMaxWidth()
             .clip(EtaShapes.large).background(color = surfaceBg)
-            .border(EtaDimens.border * 0.75f, accent.copy(alpha = 0.16f), EtaShapes.large),
+            .border(EtaDimens.border, Eta.colors.borderSubtle, EtaShapes.large),
     ) {
         Box(
             modifier = Modifier
@@ -195,9 +201,9 @@ private fun GeneratingPlaceholderCard(
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            accent.copy(alpha = 0.08f * pulse),
-                            accent.copy(alpha = 0.18f * pulse),
-                            accent.copy(alpha = 0.06f * pulse),
+                            accent.copy(alpha = EtaAlpha.skeletonMin * pulse),
+                            accent.copy(alpha = EtaAlpha.skeletonMax * pulse),
+                            accent.copy(alpha = EtaAlpha.skeletonMin * pulse),
                         ),
                     ),
                 ),
@@ -212,7 +218,7 @@ private fun GeneratingPlaceholderCard(
                     modifier = Modifier
                         .size(EtaSpacing.xxs * 22)
                         .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.14f)),
+                        .background(Eta.colors.primarySubtle),
                     contentAlignment = Alignment.Center,
                 ) {
                     EtaIcon(
@@ -277,11 +283,12 @@ private fun GeneratedImagesGalleryCard(
     val imagePaths = remember(payload.images) { payload.images.map { it.filePath } }
     var promptExpanded by rememberSaveable(messageId) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
 
     val surfaceBg = Eta.colors.muted
     val titleColor = Eta.colors.foreground
     val summaryColor = Eta.colors.mutedForeground
-    val borderColor = Eta.colors.border.copy(alpha = 0.14f)
+    val borderColor = Eta.colors.borderSubtle
     val maxWidth = if (assistantOverlay) EtaSpacing.xxs * 138 else EtaSpacing.xxs * 162
 
     val openPreviewAt: (Int) -> Unit = { idx ->
@@ -290,7 +297,7 @@ private fun GeneratedImagesGalleryCard(
             initialIndex = idx,
             groupKey = messageId,
             sourceBoundsProvider = { page -> imageBounds[page] },
-            sourceCornerRadius = EtaSpacing.xxs * 8,
+            sourceCornerRadius = EtaSpacing.l,
             onEditImage = onEditImage?.let { editCb ->
                 { path -> editCb(toAttachableUri(path)) }
             },
@@ -371,18 +378,23 @@ private fun GeneratedImagesGalleryCard(
                         else -> stringResource(R.string.action_save)
                     },
                     enabled = !saving,
+                    loading = saving,
                     surfaceBg = surfaceBg,
                     contentColor = titleColor,
                     onClick = {
                         if (saving) return@ImageCardChipButton
                         saving = true
                         scope.launch {
-                            val okCount = withContext(Dispatchers.IO) {
-                                payload.images.count { img ->
-                                    GeneratedImageStore.saveToSystemGallery(context, img.filePath).isSuccess
+                            var okCount = 0
+                            try {
+                                okCount = withContext(Dispatchers.IO) {
+                                    payload.images.count { img ->
+                                        GeneratedImageStore.saveToSystemGallery(context, img.filePath).isSuccess
+                                    }
                                 }
+                            } finally {
+                                saving = false
                             }
-                            saving = false
                             if (okCount > 0) {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                 val msg = if (okCount == 1) {
@@ -404,14 +416,23 @@ private fun GeneratedImagesGalleryCard(
                 ImageCardChipButton(
                     icon = Icons.Rounded.Share,
                     label = stringResource(R.string.imagegen_card_action_share),
+                    enabled = !sharing,
+                    loading = sharing,
                     surfaceBg = surfaceBg,
                     contentColor = titleColor,
                     onClick = {
+                        if (sharing) return@ImageCardChipButton
+                        sharing = true
                         scope.launch {
-                            val res = withContext(Dispatchers.IO) {
-                                GeneratedImageStore.shareImage(context, firstPath)
+                            var failed = false
+                            try {
+                                failed = withContext(Dispatchers.IO) {
+                                    GeneratedImageStore.shareImage(context, firstPath).isFailure
+                                }
+                            } finally {
+                                sharing = false
                             }
-                            if (res.isFailure) {
+                            if (failed) {
                                 Toast.makeText(
                                     context,
                                     resources.getString(R.string.imagegen_card_share_failed),
@@ -521,7 +542,7 @@ private fun GeneratedImageTile(
                 alpha = if (previewer?.isPresenting(groupKey, index) == true) 0f else 1f
             }
             .clip(EtaShapes.large).background(color = surfaceBg)
-            .border(EtaDimens.border * 0.75f, borderColor, EtaShapes.large)
+            .border(EtaDimens.border, borderColor, EtaShapes.large)
             .clickable(enabled = bitmap != null && previewer != null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -554,11 +575,9 @@ private fun GeneratedImageTile(
                 }
             }
             else -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(surfaceBg),
-                )
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    EtaProgressIndicator(size = EtaDimens.progressSize)
+                }
             }
         }
     }
@@ -571,27 +590,49 @@ internal fun ImageCardChipButton(
     surfaceBg: Color,
     contentColor: Color,
     enabled: Boolean = true,
+    loading: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale = rememberEtaPressScale(pressed, enabled)
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = surfaceBg,
+        pressedColor = Eta.colors.accent,
+        enabled = enabled,
+    )
+    val interactive = enabled && !loading
     Row(
         modifier = Modifier
             .clip(CircleShape)
-            .background(surfaceBg)
-            .clickable(enabled = enabled, onClick = onClick)
+            .background(background)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = interactive,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .padding(horizontal = EtaSpacing.xxs * 5, vertical = EtaSpacing.xxs * 3),
         horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        EtaIcon(
-            icon = icon,
-            contentDescription = label,
-            tint = contentColor.copy(alpha = if (enabled) 0.85f else 0.4f),
-            modifier = Modifier.size(EtaSpacing.xxs * 7),
-        )
+        if (loading) {
+            EtaProgressIndicator(size = EtaDimens.iconSmall)
+        } else {
+            EtaIcon(
+                icon = icon,
+                contentDescription = label,
+                tint = if (interactive) contentColor else Eta.colors.disabled,
+                modifier = Modifier.size(EtaDimens.iconSmall),
+            )
+        }
         EtaText(
             text = label,
             fontSize = Eta.typography.caption1.fontSize,
-            color = contentColor.copy(alpha = if (enabled) 0.88f else 0.4f),
+            color = if (interactive) contentColor else Eta.colors.disabled,
         )
     }
 }
@@ -602,9 +643,8 @@ private fun GeneratedImageStatusNotice(
     title: String,
     detail: String?,
 ) {
-    val dark = Eta.colors.card.luminance() < 0.5f
     val bg = if (isError) {
-        Eta.colors.destructive.copy(alpha = if (dark) 0.16f else 0.09f)
+        Eta.colors.destructiveSubtle
     } else {
         Eta.colors.muted
     }

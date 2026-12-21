@@ -1,17 +1,17 @@
 package io.github.mangi.eta.ui.screens.terminal
 
 import androidx.compose.ui.draw.clip
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -38,8 +39,8 @@ import io.github.mangi.eta.agent.terminal.TerminalEnvironment
 import io.github.mangi.eta.ui.state.displayName
 import io.github.mangi.eta.ui.components.StatusSuccess
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
-import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBadge
@@ -47,7 +48,8 @@ import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
-import io.github.mangi.eta.ui.design.components.etaMotionMs
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 
 /** 终端两种视图互相切换的目标；工具栏只显示目标模式的图标，避免文字按钮挤占空间。 */
 internal enum class TerminalModeTarget { CONSOLE, BLOCKS }
@@ -126,13 +128,17 @@ private fun EnvironmentSegments(
     ) {
         options.forEach { option ->
             val isSelected = option == selected
-            val background by animateColorAsState(
-                targetValue = if (isSelected) Eta.colors.card else Color.Transparent,
-                animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.fast), easing = EtaMotion.ease),
-                label = "segmentBackground",
+            val interaction = remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            val background = rememberEtaPressedColor(
+                pressed = pressed,
+                resting = if (isSelected) Eta.colors.card else Color.Transparent,
+                pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
             )
+            val scale = rememberEtaPressScale(pressed)
             Box(
                 modifier = Modifier
+                    .heightIn(min = EtaDimens.touchTarget)
                     .clip(EtaShapes.medium)
                     .background(background)
                     .semantics {
@@ -140,12 +146,13 @@ private fun EnvironmentSegments(
                         this.selected = isSelected
                     }
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = interaction,
                         indication = null,
                         onClick = { onSelect(option) },
                     )
+                    .graphicsLayer { scaleX = scale; scaleY = scale }
                     .padding(
-                        horizontal = EtaSpacing.m + EtaSpacing.xxs,
+                        horizontal = EtaSpacing.m,
                         vertical = EtaSpacing.sm,
                     ),
                 contentAlignment = Alignment.Center,

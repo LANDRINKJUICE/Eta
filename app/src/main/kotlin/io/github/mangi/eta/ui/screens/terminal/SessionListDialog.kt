@@ -2,6 +2,8 @@ package io.github.mangi.eta.ui.screens.terminal
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,9 +16,14 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.mangi.eta.R
@@ -25,7 +32,9 @@ import io.github.mangi.eta.ui.state.displayName
 import io.github.mangi.eta.ui.components.EtaMonospace
 import io.github.mangi.eta.ui.components.StatusSuccess
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaCard
@@ -33,6 +42,8 @@ import io.github.mangi.eta.ui.design.components.EtaDialog
 import io.github.mangi.eta.ui.design.components.EtaDialogContent
 import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 
 @Immutable
 internal data class SessionDialogRow(
@@ -100,7 +111,6 @@ private fun SessionRow(
         Row(
             modifier = Modifier
                 .background(if (row.active) Eta.colors.primarySubtle else Eta.colors.card)
-                .clickable(onClick = onSelect)
                 .padding(
                     start = EtaSpacing.m + EtaSpacing.xxs,
                     end = EtaSpacing.xs,
@@ -109,44 +119,72 @@ private fun SessionRow(
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StatusDot(
-                color = when {
-                    !row.alive -> Eta.colors.destructive
-                    row.running -> StatusSuccess
-                    else -> Eta.colors.mutedForeground.copy(alpha = 0.5f)
-                },
+            val interaction = remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            val pressedBackground = rememberEtaPressedColor(
+                pressed = pressed,
+                resting = Color.Transparent,
+                pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
             )
-            Column(
+            val scale = rememberEtaPressScale(pressed)
+            Row(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = EtaSpacing.m),
+                    .heightIn(min = EtaDimens.touchTarget)
+                    .clip(EtaShapes.medium)
+                    .background(pressedBackground)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onSelect,
+                    )
+                    .padding(horizontal = EtaSpacing.s),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    EtaText(
-                        text = row.environment.displayName,
-                        style = Eta.typography.body1Strong,
-                        color = if (row.active) Eta.colors.primarySubtleForeground else Eta.colors.foreground,
-                    )
-                    EtaText(
-                        text = if (row.active) {
-                            stringResource(R.string.terminal_session_current) + " · " + sessionStateLabel(row)
-                        } else {
-                            sessionStateLabel(row)
+                Row(
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StatusDot(
+                        color = when {
+                            !row.alive -> Eta.colors.destructive
+                            row.running -> StatusSuccess
+                            else -> Eta.colors.disabled
                         },
-                        style = Eta.typography.caption1,
-                        color = Eta.colors.mutedForeground,
-                        modifier = Modifier.padding(start = EtaSpacing.s),
                     )
-                }
-                if (row.subtitle.isNotEmpty()) {
-                    EtaText(
-                        text = row.subtitle,
-                        style = Eta.typography.caption1.copy(fontFamily = EtaMonospace),
-                        color = Eta.colors.mutedForeground,
-                        maxLines = 1,
-                        overflow = TextOverflow.StartEllipsis,
-                        modifier = Modifier.padding(top = EtaSpacing.xxs),
-                    )
+                    Column(modifier = Modifier.padding(start = EtaSpacing.m)) {
+                        EtaText(
+                            text = row.environment.displayName,
+                            style = Eta.typography.body1Strong,
+                            color = if (row.active) Eta.colors.primarySubtleForeground else Eta.colors.foreground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        EtaText(
+                            text = buildList {
+                                if (row.active) add(stringResource(R.string.terminal_session_current))
+                                add(sessionStateLabel(row))
+                            }.joinToString(" · "),
+                            style = Eta.typography.caption1,
+                            color = Eta.colors.mutedForeground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (row.subtitle.isNotEmpty()) {
+                            EtaText(
+                                text = row.subtitle,
+                                style = Eta.typography.caption1.copy(fontFamily = EtaMonospace),
+                                color = Eta.colors.mutedForeground,
+                                maxLines = 1,
+                                overflow = TextOverflow.StartEllipsis,
+                                modifier = Modifier.padding(top = EtaSpacing.xxs),
+                            )
+                        }
+                    }
                 }
             }
             RowIconAction(

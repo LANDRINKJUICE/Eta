@@ -9,6 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -27,7 +29,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -107,7 +108,11 @@ import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.etaMotionMs
+import io.github.mangi.eta.ui.design.components.rememberEtaMotionEnabled
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
 import androidx.compose.runtime.getValue
@@ -178,7 +183,8 @@ internal fun rememberSpeechPermission(onGranted: () -> Unit): () -> Unit {
 private const val HOLD_TO_TALK_THRESHOLD_MS = 150L
 private val HoldCancelMargin = EtaSpacing.xxxl + EtaSpacing.xs
 private val HoldMaxMagneticOffset = EtaSpacing.xs + EtaSpacing.xxs / 2
-private val MicButtonSize = EtaDimens.icon + EtaSpacing.xs * 4
+private val MicVisualSize = EtaDimens.icon + EtaSpacing.xs * 4
+private val MicButtonSize = EtaDimens.touchTarget
 private val SpeechFeedbackHeight = EtaSpacing.xxxl + EtaSpacing.s - EtaSpacing.xxs
 private val SpeechFeedbackCorner = SpeechFeedbackHeight / 2
 private val PressDownSpring = spring<Float>(dampingRatio = 0.78f, stiffness = 860f)
@@ -218,6 +224,7 @@ internal fun SpeechDictationButton(
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val animScope = rememberCoroutineScope()
+    val motionEnabled = rememberEtaMotionEnabled()
     val requestTapPermission = rememberSpeechPermission { if (enabled) controller.start(holdToTalk = false) }
     val requestPermissionOnly = rememberSpeechPermission {}
 
@@ -241,7 +248,7 @@ internal fun SpeechDictationButton(
     )
     val tapActiveProgress by animateFloatAsState(
         targetValue = if (tapActive) 1f else 0f,
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = etaMotionMs(180), easing = FastOutSlowInEasing),
         label = "mic_tap_active_progress",
     )
     val cancelProgress by animateFloatAsState(
@@ -255,6 +262,16 @@ internal fun SpeechDictationButton(
     LaunchedEffect(holdVisualActive, holdProgress > 0.01f) {
         if (!holdVisualActive && holdProgress <= 0.01f) {
             pulseLevel = 0f
+            pulsePhase = 0f
+            return@LaunchedEffect
+        }
+        if (!motionEnabled) {
+            // 关动画时直接落到稳定终态，避免帧循环停在半程包络上。
+            pulseLevel = if (holdVisualActive) {
+                sqrt(controller.state.value.level.coerceIn(0f, 1f))
+            } else {
+                0f
+            }
             pulsePhase = 0f
             return@LaunchedEffect
         }
@@ -289,7 +306,7 @@ internal fun SpeechDictationButton(
             MicGlyphState.RECOGNIZING -> primaryColor.copy(alpha = 0.56f)
             MicGlyphState.IDLE -> Eta.colors.foreground.copy(alpha = if (enabled) 0.68f else 0.34f)
         },
-        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = etaMotionMs(160), easing = FastOutSlowInEasing),
         label = "mic_icon_tint",
     )
     val contentDesc = stringResource(
@@ -314,7 +331,7 @@ internal fun SpeechDictationButton(
                 translationY = dragOffsetY.value
             }
             .drawBehind {
-                val radius = size.minDimension / 2f
+                val radius = MicVisualSize.toPx() / 2f
                 if (tapActiveProgress > 0.005f) {
                     drawCircle(
                         color = primaryColor.copy(alpha = 0.12f * tapActiveProgress),
@@ -361,7 +378,7 @@ internal fun SpeechDictationButton(
                     }
                     // 轻点听写进行中：按下微缩反馈，抬起仍在控件周边即完成识别。
                     if (initialSnapshot.active && !initialSnapshot.holdToTalk) {
-                        animScope.launch { pressScale.animateTo(0.88f, PressDownSpring) }
+                        animScope.launch { pressScale.animateTo(0.97f, PressDownSpring) }
                         var finishedByTap = false
                         try {
                             while (true) {
@@ -390,7 +407,7 @@ internal fun SpeechDictationButton(
 
                     if (initialSnapshot.active) return@awaitEachGesture
 
-                    animScope.launch { pressScale.animateTo(0.88f, PressDownSpring) }
+                    animScope.launch { pressScale.animateTo(0.97f, PressDownSpring) }
                     val holdTriggered = withTimeoutOrNull(HOLD_TO_TALK_THRESHOLD_MS) {
                         var aborted = false
                         while (true) {
@@ -496,9 +513,9 @@ internal fun SpeechDictationButton(
         AnimatedContent(
             targetState = glyphState,
             transitionSpec = {
-                (fadeIn(tween(130)) + scaleIn(tween(170, easing = FastOutSlowInEasing), initialScale = 0.70f))
+                (fadeIn(tween(etaMotionMs(130))) + scaleIn(tween(etaMotionMs(170), easing = FastOutSlowInEasing), initialScale = 0.70f))
                     .togetherWith(
-                        fadeOut(tween(90)) + scaleOut(tween(110), targetScale = 0.70f),
+                        fadeOut(tween(etaMotionMs(90))) + scaleOut(tween(etaMotionMs(110)), targetScale = 0.70f),
                     )
             },
             label = "mic_glyph_transition",
@@ -525,6 +542,7 @@ internal fun SpeechInputFeedback(
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val motionEnabled = rememberEtaMotionEnabled()
     val isHold = state.active && state.holdToTalk
     val isHoldCancel = isHold && holdCancelling
     val baseContainer = Eta.colors.muted
@@ -536,7 +554,7 @@ internal fun SpeechInputFeedback(
             isHold -> lerp(baseContainer, primaryColor, 0.07f)
             else -> baseContainer
         },
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = etaMotionMs(180), easing = FastOutSlowInEasing),
         label = "speech_feedback_bg",
     )
     val borderColor by animateColorAsState(
@@ -545,20 +563,28 @@ internal fun SpeechInputFeedback(
             isHold -> primaryColor.copy(alpha = 0.36f)
             else -> Eta.colors.border.copy(alpha = 0.55f)
         },
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = etaMotionMs(180), easing = FastOutSlowInEasing),
         label = "speech_feedback_border",
     )
 
     AnimatedVisibility(
         visible = state.active || state.error != null,
-        enter = fadeIn(tween(170)) + expandVertically(
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = 460f),
-            expandFrom = Alignment.Bottom,
-        ),
-        exit = fadeOut(tween(110)) + shrinkVertically(
-            animationSpec = spring(dampingRatio = 0.90f, stiffness = 520f),
-            shrinkTowards = Alignment.Bottom,
-        ),
+        enter = fadeIn(tween(etaMotionMs(170))) + if (motionEnabled) {
+            expandVertically(
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = 460f),
+                expandFrom = Alignment.Bottom,
+            )
+        } else {
+            EnterTransition.None
+        },
+        exit = fadeOut(tween(etaMotionMs(110))) + if (motionEnabled) {
+            shrinkVertically(
+                animationSpec = spring(dampingRatio = 0.90f, stiffness = 520f),
+                shrinkTowards = Alignment.Bottom,
+            )
+        } else {
+            ExitTransition.None
+        },
     ) {
         Row(
             modifier = Modifier
@@ -606,9 +632,9 @@ internal fun SpeechInputFeedback(
             AnimatedContent(
                 targetState = displayMode,
                 transitionSpec = {
-                    (fadeIn(tween(130)) + slideInVertically(tween(150)) { it / 4 })
+                    (fadeIn(tween(etaMotionMs(130))) + slideInVertically(tween(etaMotionMs(150))) { it / 4 })
                         .togetherWith(
-                            fadeOut(tween(90)) + slideOutVertically(tween(100)) { -it / 4 },
+                            fadeOut(tween(etaMotionMs(90))) + slideOutVertically(tween(etaMotionMs(100))) { -it / 4 },
                         )
                 },
                 modifier = Modifier.weight(1f),
@@ -630,7 +656,7 @@ internal fun SpeechInputFeedback(
                         0 -> Eta.colors.foreground
                         else -> Eta.colors.mutedForeground
                     },
-                    animationSpec = tween(durationMillis = 150),
+                    animationSpec = tween(durationMillis = etaMotionMs(150)),
                     label = "speech_feedback_text_color",
                 )
                 EtaText(
@@ -684,13 +710,22 @@ private fun SpeechLevelBars(
 ) {
     val envelope = remember { FloatArray(LEVEL_BAR_WEIGHTS.size) }
     var frame by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
+    val motionEnabled = rememberEtaMotionEnabled()
+    LaunchedEffect(motionEnabled) {
+        if (!motionEnabled) return@LaunchedEffect
         while (true) withFrameNanos { frame = it }
     }
     Canvas(modifier = Modifier.size(width = EtaSpacing.xxl - EtaSpacing.xxs, height = EtaSpacing.l)) {
-        frame
         // RMS 与听感近似对数关系，开方后小声说话也能看到明显起伏。
         val input = sqrt(level().coerceIn(0f, 1f))
+        if (!motionEnabled) {
+            // 关动画时电平柱直接落到当前包络，不把逐帧插值停在半程。
+            LEVEL_BAR_WEIGHTS.indices.forEach { index ->
+                envelope[index] = input * LEVEL_BAR_WEIGHTS[index]
+            }
+        } else {
+            frame
+        }
         val barWidth = (EtaSpacing.xxs + EtaSpacing.xxs / 2).toPx()
         val gap = (size.width - barWidth * envelope.size) / (envelope.size - 1)
         val minHeight = barWidth
@@ -717,27 +752,11 @@ private const val LEVEL_BAR_JITTER = 0.04f
 
 @Composable
 private fun SpeechFeedbackAction(text: String, primary: Boolean = false, onClick: () -> Unit) {
-    val tint = if (primary) Eta.colors.brandForeground else Eta.colors.mutedForeground
-    val background = if (primary) {
-        Eta.colors.primarySubtle
-    } else {
-        Eta.colors.secondary
-    }
-    Box(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(background)
-            .clickable(onClick = onClick)
-            .padding(horizontal = EtaSpacing.s + EtaSpacing.xxs, vertical = EtaSpacing.xs),
-        contentAlignment = Alignment.Center,
-    ) {
-        EtaText(
-            text = text,
-            style = Eta.typography.caption1Strong,
-            color = tint,
-            maxLines = 1,
-        )
-    }
+    EtaButton(
+        text = text,
+        variant = if (primary) EtaButtonVariant.Secondary else EtaButtonVariant.Ghost,
+        onClick = onClick,
+    )
 }
 
 internal val LocalSpeechPlayback = staticCompositionLocalOf<SpeechPlaybackController?> { null }

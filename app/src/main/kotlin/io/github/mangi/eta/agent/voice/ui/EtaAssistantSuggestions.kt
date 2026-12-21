@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.components.EtaText
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -101,40 +102,45 @@ internal fun EtaAssistantSuggestions(
                 }
                 Box(
                     modifier = Modifier
-                        .height(36.dp)
-                        .graphicsLayer {
-                            val p = progress.value
-                            alpha = opacity.value
-                            translationY = (1f - p) * 10.dp.toPx()
-                            val entryScale = 0.93f + 0.07f * p
-                            scaleX = entryScale
-                            scaleY = entryScale
-                        }
+                        .height(EtaDimens.touchTarget)
                         .assistantPressMotion(press, enabled = visible, cancelOnConsumedMove = true)
-                        .assistantCapsule(
-                            surfaceColor = colors.chipBackground,
-                            strokeColor = colors.chipStroke,
-                            dark = colors.dark,
-                            elevation = AssistantCapsuleElevation.Chip,
-                            interactive = visible,
-                            interactionSource = interactionSource,
-                            pressMotion = press,
-                        )
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,
                             enabled = visible,
                             role = Role.Button,
-                        ) { onSuggestionClick(suggestion) }
-                        .padding(horizontal = 15.dp),
+                        ) { onSuggestionClick(suggestion) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    EtaText(
-                        text = suggestion,
-                        style = Eta.typography.body1,
-                        color = colors.inputPrimary.copy(alpha = 0.88f),
-                        maxLines = 1,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .height(36.dp)
+                            .graphicsLayer {
+                                val p = progress.value
+                                alpha = opacity.value
+                                translationY = (1f - p) * 10.dp.toPx()
+                                val entryScale = (0.93f + 0.07f * p) * press.scale.value
+                                scaleX = entryScale
+                                scaleY = entryScale
+                            }
+                            .assistantCapsule(
+                                surfaceColor = colors.chipBackground,
+                                strokeColor = colors.chipStroke,
+                                dark = colors.dark,
+                                elevation = AssistantCapsuleElevation.Chip,
+                                interactive = visible,
+                                interactionSource = interactionSource,
+                            )
+                            .padding(horizontal = 15.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EtaText(
+                            text = suggestion,
+                            style = Eta.typography.body1,
+                            color = colors.inputPrimary.copy(alpha = 0.88f),
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
             Spacer(modifier = Modifier.width(10.dp))

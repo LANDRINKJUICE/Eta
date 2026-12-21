@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.core.AndroidAgentLogger
+import io.github.mangi.eta.ui.design.components.rememberEtaMotionEnabled
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -62,6 +63,7 @@ internal fun EtaAssistantWave(
     var entranceReachedBottom by remember { mutableStateOf(false) }
     var waveVisible by remember { mutableStateOf(false) }
     val clock = remember { longArrayOf(0L) }
+    val motionEnabled = rememberEtaMotionEnabled()
 
     val waveAlpha by animateFloatAsState(
         targetValue = if (active && entranceReachedBottom) 1f else 0f,
@@ -76,12 +78,19 @@ internal fun EtaAssistantWave(
         delay(ASSISTANT_EDGE_ARRIVAL_MS)
         entranceReachedBottom = true
     }
-    LaunchedEffect(active, effect, unavailable, entranceReachedBottom) {
+    LaunchedEffect(active, effect, unavailable, entranceReachedBottom, motionEnabled) {
         if (effect == null || unavailable) {
             waveVisible = false
             return@LaunchedEffect
         }
         if (!entranceReachedBottom || (!active && !waveVisible)) return@LaunchedEffect
+        if (!motionEnabled) {
+            // 关动画时直接落到终态：活跃时保留静态波形，停止时完全收起，不卡在半程包络。
+            elapsed = 0f
+            smoothedLevel = if (active) currentLevel().coerceIn(0f, 1f) else 0f
+            waveVisible = active
+            return@LaunchedEffect
+        }
         var stoppedAt = -1f
         while (isActive) {
             withFrameNanos { now ->

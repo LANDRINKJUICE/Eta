@@ -8,6 +8,7 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.etaFocusRing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaActionMenu
 import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
@@ -17,7 +18,6 @@ import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -242,7 +242,7 @@ internal fun AgentChatInputBar(
                 onSteer = onSteerQueuedMessage,
                 onRecall = { id -> onRecallQueuedMessage(id, textFieldState.text.toString()) },
                 onRemove = onRemoveQueuedMessage,
-                modifier = Modifier.padding(bottom = EtaSpacing.xxs * 4),
+                modifier = Modifier.padding(bottom = EtaSpacing.s),
             )
         }
         AnimatedVisibility(
@@ -259,7 +259,7 @@ internal fun AgentChatInputBar(
             PendingFileReferenceStrip(
                 references = pendingFileReferences,
                 onRemoveReference = onRemoveFileReference,
-                modifier = Modifier.padding(bottom = EtaSpacing.xxs * 4),
+                modifier = Modifier.padding(bottom = EtaSpacing.s),
             )
         }
 
@@ -277,7 +277,7 @@ internal fun AgentChatInputBar(
             PendingImageStrip(
                 images = pendingImages,
                 onRemoveImage = onRemoveImage,
-                modifier = Modifier.padding(bottom = EtaSpacing.xxs * 4),
+                modifier = Modifier.padding(bottom = EtaSpacing.s),
             )
         }
 
@@ -297,8 +297,12 @@ internal fun AgentChatInputBar(
                 },
                 style = Eta.typography.caption1,
                 color = Eta.colors.mutedForeground,
-                // 与输入框内正文同一起点（容器 10dp + 文本 8dp）。
-                modifier = Modifier.padding(start = EtaSpacing.xxs * 9, end = EtaSpacing.xxs * 9, bottom = EtaSpacing.xxs * 4),
+                // 与输入框正文同为 16dp 起点：容器 8dp + 文本 8dp，避免编辑提示漂移。
+                modifier = Modifier.padding(
+                    start = EtaSpacing.s + EtaSpacing.s,
+                    end = EtaSpacing.s + EtaSpacing.s,
+                    bottom = EtaSpacing.s,
+                ),
             )
         }
 
@@ -315,11 +319,6 @@ internal fun AgentChatInputBar(
             animationSpec = tween(fastMs, easing = EtaMotion.easeOut),
             label = "input_container_border",
         )
-        val inputBorderWidth by animateDpAsState(
-            targetValue = if (fieldFocused || isHoldingSpeech) EtaDimens.border else EtaDimens.border / 2f,
-            animationSpec = tween(fastMs, easing = EtaMotion.easeOut),
-            label = "input_container_border_width",
-        )
         Box(
             modifier = Modifier
                 .fillMaxWidth(),
@@ -329,7 +328,7 @@ internal fun AgentChatInputBar(
                     .fillMaxWidth()
                     .clip(EtaShapes.xlarge)
                     .background(color = inputBg)
-                    .border(width = inputBorderWidth, color = inputBorderColor, EtaShapes.xlarge)
+                    .border(width = EtaDimens.border, color = inputBorderColor, EtaShapes.xlarge)
                     .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
             ) {
                 Box(
@@ -661,7 +660,7 @@ private fun PendingImageStrip(
     LazyRow(
         state = listState,
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 4),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         itemsIndexed(
@@ -686,8 +685,8 @@ private fun PendingImageStrip(
                     .clip(EtaShapes.medium)
                     .background(Eta.colors.muted)
                     .border(
-                        width = EtaDimens.border / 2f,
-                        color = Eta.colors.border.copy(alpha = 0.55f),
+                        width = EtaDimens.hairline,
+                        color = Eta.colors.divider,
                         shape = EtaShapes.medium,
                     )
                     .then(
@@ -706,13 +705,20 @@ private fun PendingImageStrip(
                         },
                     ),
             ) {
-                rememberDataUrlBitmap(image.dataUrl)?.let { bitmap ->
-                    Image(
+                val bitmap = rememberDataUrlBitmap(image.dataUrl)
+                when {
+                    bitmap != null -> Image(
                         bitmap = bitmap,
                         contentDescription = stringResource(R.string.chat_view_image),
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                     )
+                    else -> Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EtaProgressIndicator(size = EtaDimens.progressSize)
+                    }
                 }
                 // 可见圆点保持小巧，触控区放大到 48dp（触控目标下限），避免误触缩略图。
                 val removeInteraction = remember { MutableInteractionSource() }

@@ -12,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.voice.audio.validateSpeechSettings
+import io.github.mangi.eta.agent.voice.ui.EtaSpeechPhase
 import io.github.mangi.eta.data.model.AsrProvider
 import io.github.mangi.eta.data.model.SpeechSettings
 import io.github.mangi.eta.ui.components.SpeechLifecycle
@@ -176,7 +177,8 @@ private fun SpeechRecognitionTestSection(store: SpeechSettingsStore) {
                 title = title,
                 summary = summary,
                 summaryError = state.error != null,
-                enabled = !store.saving,
+                enabled = !store.saving && state.phase != EtaSpeechPhase.STARTING,
+                loading = state.phase == EtaSpeechPhase.STARTING,
                 onClick = { if (state.active) store.recognition.finish() else request() },
                 endActions = if (state.active) {
                     {

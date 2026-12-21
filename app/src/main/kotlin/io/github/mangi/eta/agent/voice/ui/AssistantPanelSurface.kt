@@ -5,9 +5,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.IndicationNodeFactory
@@ -67,6 +67,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
+import io.github.mangi.eta.ui.design.components.rememberEtaMotionEnabled
 import androidx.compose.runtime.getValue
 
 @Immutable
@@ -128,34 +132,31 @@ internal fun rememberEtaVoicePanelColors(): EtaVoicePanelColors {
 }
 
 /** 为需要与录音或进入动画叠加的悬浮控件提供独立的按压缩放进度。 */
-internal class AssistantPressMotion(private val scope: CoroutineScope, private val density: Float) {
+internal class AssistantPressMotion(
+    private val scope: CoroutineScope,
+    private val density: Float,
+    private val motionEnabled: Boolean,
+) {
     private val animation = Animatable(1f)
     private var motion: Job? = null
     val scale = animation.asState()
 
     fun press(size: IntSize) {
         if (size.width <= 0 || size.height <= 0) return
+        if (!motionEnabled) return
         val shortestSide = minOf(size.width, size.height) / density
         val progress = ((shortestSide - 20f) / 130f).coerceIn(0f, 1f)
-        animate(0.85f + 0.12f * progress, dampingRatio = 1f, stiffness = PressStiffness)
+        // 大控件也不能压到 0.85：按压是状态反馈，不是位移表演。
+        animate(0.95f + 0.02f * progress, EtaMotion.snappy())
     }
 
-    fun release() = animate(1f, dampingRatio = 0.45f, stiffness = ReleaseStiffness)
+    fun release() = animate(1f, EtaMotion.settle())
 
-    private fun animate(target: Float, dampingRatio: Float, stiffness: Float) {
+    private fun animate(target: Float, spec: SpringSpec<Float>) {
         motion?.cancel()
         motion = scope.launch {
-            animation.animateTo(
-                targetValue = target,
-                animationSpec = spring(dampingRatio = dampingRatio, stiffness = stiffness),
-            )
+            animation.animateTo(targetValue = target, animationSpec = spec)
         }
-    }
-
-    private companion object {
-        // 等价于 response = 0.25s 与 response = 0.50s 的自然角频率平方 (2π / T)^2。
-        const val PressStiffness = 631.6547f
-        const val ReleaseStiffness = 157.9137f
     }
 }
 
@@ -163,7 +164,8 @@ internal class AssistantPressMotion(private val scope: CoroutineScope, private v
 internal fun rememberAssistantPressMotion(): AssistantPressMotion {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current.density
-    return remember(scope, density) { AssistantPressMotion(scope, density) }
+    val motionEnabled = rememberEtaMotionEnabled()
+    return remember(scope, density, motionEnabled) { AssistantPressMotion(scope, density, motionEnabled) }
 }
 
 internal fun Modifier.assistantPressMotion(
@@ -197,12 +199,12 @@ internal fun Modifier.assistantButtonFeedback(
     enabled: Boolean,
 ): Modifier {
     if (!enabled) return this
-    val ink = if (dark) Color.White else Color.Black
+    val ink = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed)
     val indication = remember(dark, ink) {
         AssistantOverlayIndication(
-            pressColor = ink.copy(alpha = if (dark) 0.16f else 0.08f),
-            hoverColor = ink.copy(alpha = if (dark) 0.08f else 0.04f),
-            focusColor = ink.copy(alpha = if (dark) 0.12f else 0.06f),
+            pressColor = ink,
+            hoverColor = ink.copy(alpha = EtaAlpha.pressed / 2f),
+            focusColor = ink.copy(alpha = EtaAlpha.pressed * 0.75f),
         )
     }
     return indication(interactionSource, indication)
@@ -404,12 +406,12 @@ internal fun Modifier.assistantCapsule(
 ): Modifier {
     val shadow = when (elevation) {
         AssistantCapsuleElevation.Composer -> Shadow(
-            radius = if (dark) 12.dp else 20.dp,
+            radius = EtaDimens.dialogShadow,
             color = Color.Black,
             alpha = if (dark) 0.36f else 0.13f,
         )
         AssistantCapsuleElevation.Chip -> Shadow(
-            radius = if (dark) 8.dp else 14.dp,
+            radius = EtaDimens.cardShadow,
             color = Color.Black,
             alpha = if (dark) 0.28f else 0.10f,
         )
@@ -581,12 +583,14 @@ internal fun AssistantVoiceOrb(
         ),
         label = "assistant_voice_orb_spin",
     )
+    // 语音球不再混强调/危险/警告色：多色渐变会把状态色读成错误提示。
+    val brand = Eta.colors.brandCompound
     val orbColors = listOf(
-        Eta.colors.brandCompound,
-        Eta.colors.brandForeground,
-        Eta.colors.destructive,
-        Eta.colors.warning,
-        Eta.colors.brandCompound,
+        brand.copy(alpha = 0.32f),
+        brand.copy(alpha = 0.52f),
+        brand.copy(alpha = 0.72f),
+        brand.copy(alpha = 0.88f),
+        brand,
     )
     Canvas(modifier = modifier) {
         val center = Offset(size.width * 0.5f, size.height * 0.5f)

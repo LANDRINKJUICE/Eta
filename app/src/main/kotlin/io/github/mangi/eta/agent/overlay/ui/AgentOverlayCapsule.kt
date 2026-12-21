@@ -1,7 +1,6 @@
 package io.github.mangi.eta.agent.overlay.ui
 
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -28,6 +27,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,7 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,9 +74,14 @@ import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.virtualdisplay.VirtualDisplaySnapshot
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.etaPopoverSurface
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import io.github.mangi.eta.agent.overlay.AgentOverlayPhase
@@ -182,7 +188,6 @@ internal fun AgentOverlayCapsule(
             fadeOut(tween(140)),
     ) {
         val capsuleShape = RoundedCornerShape(targetCapsuleCorner)
-        val capsuleBg = Eta.colors.popover.copy(alpha = 0.95f)
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(
                 modifier = Modifier
@@ -196,24 +201,31 @@ internal fun AgentOverlayCapsule(
                         alpha = 1f - clearance
                         transformOrigin = TransformOrigin(0.5f, 0f)
                     }
-                    .shadow(
-                        elevation = CapsuleElevation,
-                        shape = capsuleShape,
-                        ambientColor = accent,
-                        spotColor = accent,
-                    )
-                    .clip(capsuleShape)
-                    .background(capsuleBg, capsuleShape),
+                    .etaPopoverSurface(capsuleShape, EtaDimens.cardShadow),
             ) {
+                val headerInteraction = remember { MutableInteractionSource() }
+                val headerPressed by headerInteraction.collectIsPressedAsState()
+                val headerScale = rememberEtaPressScale(headerPressed)
+                val headerBackground = rememberEtaPressedColor(
+                    pressed = headerPressed,
+                    resting = Color.Transparent,
+                    pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = EtaDimens.touchTarget)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = headerInteraction,
                             indication = null,
                             onClick = onToggleExpanded,
                         )
                         .semantics { contentDescription = expandDescription }
+                        .background(headerBackground)
+                        .graphicsLayer {
+                            scaleX = headerScale
+                            scaleY = headerScale
+                        }
                         .padding(
                             start = CapsuleTextStart,
                             end = if (virtualDisplay.active && !expanded) CapsuleLensEnd else CapsuleTextEnd,
@@ -413,20 +425,44 @@ private fun ThoughtLine(thought: String) {
 
 @Composable
 private fun CapsuleAction(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale = rememberEtaPressScale(pressed)
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Eta.colors.muted,
+        pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+    )
     Box(
         modifier = Modifier
-            .size(width = CapsuleActionWidth, height = CapsuleActionHeight)
-            .clip(RoundedCornerShape(CapsuleActionCorner))
-            .background(Eta.colors.muted)
-            .clickable(onClick = onClick),
+            .size(EtaDimens.touchTarget)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        EtaIcon(
-            icon = icon,
-            contentDescription = label,
-            modifier = Modifier.size(CapsuleActionIconSize),
-            tint = tint,
-        )
+        // 同一个点击源不能在内外两层重复收集按压状态，内层只借用外层的按压进度做视觉反馈。
+        Box(
+            modifier = Modifier
+                .size(width = CapsuleActionWidth, height = CapsuleActionHeight)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(RoundedCornerShape(CapsuleActionCorner))
+                .background(background),
+            contentAlignment = Alignment.Center,
+        ) {
+            EtaIcon(
+                icon = icon,
+                contentDescription = label,
+                modifier = Modifier.size(CapsuleActionIconSize),
+                tint = tint,
+            )
+        }
     }
 }
 
@@ -434,7 +470,6 @@ private val CapsuleCorner = 22.dp
 private val StageOuterCorner = 28.dp
 private val SmoothOutEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private val CapsuleYieldTranslation = 12.dp
-private val CapsuleElevation = 10.dp
 private val CapsuleTextStart = 13.dp
 private val CapsuleTextEnd = 16.dp
 private val CapsuleLensEnd = 10.dp

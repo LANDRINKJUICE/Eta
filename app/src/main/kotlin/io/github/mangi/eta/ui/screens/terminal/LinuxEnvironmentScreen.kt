@@ -2,9 +2,9 @@ package io.github.mangi.eta.ui.screens.terminal
 
 import android.content.Context
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -57,6 +57,8 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
@@ -221,6 +223,7 @@ internal fun LinuxEnvironmentScreen(
     var debianProgress by remember { mutableStateOf<DebianInstallProgress?>(null) }
     var profileProgressSummary by remember { mutableStateOf<String?>(null) }
     var resultMessage by remember { mutableStateOf<String?>(null) }
+    var resultTone by remember { mutableStateOf(EtaInfoTone.Info) }
     var profileReady by remember(selectedDistribution, backend) {
         mutableStateOf(packageProfileUis.associate { it.target to profileInstallers.getValue(it.target).isReady() })
     }
@@ -274,6 +277,16 @@ internal fun LinuxEnvironmentScreen(
         else -> null
     }
 
+    fun clearResult() {
+        resultMessage = null
+        resultTone = EtaInfoTone.Info
+    }
+
+    fun setResult(message: String, error: Boolean) {
+        resultMessage = message
+        resultTone = if (error) EtaInfoTone.Danger else EtaInfoTone.Success
+    }
+
     val selectedBaseReady = when (selectedDistribution) {
         LinuxDistribution.ALPINE -> status.state != AlpineEnvironmentState.NOT_INSTALLED
         LinuxDistribution.DEBIAN -> debianStatus.state != DebianEnvironmentState.NOT_INSTALLED
@@ -301,7 +314,7 @@ internal fun LinuxEnvironmentScreen(
                 context = appContext,
                 onUnavailable = {
                     busyTarget = null
-                    resultMessage = context.getString(R.string.capability_background_failed)
+                    setResult(context.getString(R.string.capability_background_failed), error = true)
                 },
                 block = operation,
             )
@@ -313,15 +326,21 @@ internal fun LinuxEnvironmentScreen(
     fun installBase() {
         if (busyTarget != null || requiresRoot) return
         busyTarget = InstallTarget.BASE
-        resultMessage = null
+        clearResult()
         launchInstallation {
-            resultMessage = when (selectedDistribution) {
-                LinuxDistribution.ALPINE -> installer.installBase { update ->
-                    withContext(Dispatchers.Main.immediate) { progress = update }
-                }.toMessage(context)
-                LinuxDistribution.DEBIAN -> debianInstaller.installBase { update ->
-                    withContext(Dispatchers.Main.immediate) { debianProgress = update }
-                }.toMessage(context)
+            when (selectedDistribution) {
+                LinuxDistribution.ALPINE -> {
+                    val result = installer.installBase { update ->
+                        withContext(Dispatchers.Main.immediate) { progress = update }
+                    }
+                    setResult(result.toMessage(context), result.isFailure())
+                }
+                LinuxDistribution.DEBIAN -> {
+                    val result = debianInstaller.installBase { update ->
+                        withContext(Dispatchers.Main.immediate) { debianProgress = update }
+                    }
+                    setResult(result.toMessage(context), result.isFailure())
+                }
             }
             status = installer.status()
             debianStatus = debianInstaller.status()
@@ -334,15 +353,21 @@ internal fun LinuxEnvironmentScreen(
     fun installTools() {
         if (busyTarget != null || requiresRoot) return
         busyTarget = InstallTarget.TOOLS
-        resultMessage = null
+        clearResult()
         launchInstallation {
-            resultMessage = when (selectedDistribution) {
-                LinuxDistribution.ALPINE -> installer.installTools { update ->
-                    withContext(Dispatchers.Main.immediate) { progress = update }
-                }.toMessage(context)
-                LinuxDistribution.DEBIAN -> debianInstaller.installTools { update ->
-                    withContext(Dispatchers.Main.immediate) { debianProgress = update }
-                }.toMessage(context)
+            when (selectedDistribution) {
+                LinuxDistribution.ALPINE -> {
+                    val result = installer.installTools { update ->
+                        withContext(Dispatchers.Main.immediate) { progress = update }
+                    }
+                    setResult(result.toMessage(context), result.isFailure())
+                }
+                LinuxDistribution.DEBIAN -> {
+                    val result = debianInstaller.installTools { update ->
+                        withContext(Dispatchers.Main.immediate) { debianProgress = update }
+                    }
+                    setResult(result.toMessage(context), result.isFailure())
+                }
             }
             status = installer.status()
             debianStatus = debianInstaller.status()
@@ -373,38 +398,49 @@ internal fun LinuxEnvironmentScreen(
                 InstallTarget.APK_ANALYSIS -> apkAnalysisProgress?.summary(context)
                 else -> profileProgressSummary
             }
-            LinuxEnvironmentStatusCard(
-                title = listOfNotNull(selectedDistribution.displayName(), version?.takeIf { it.isNotBlank() })
-                    .joinToString(" "),
-                mode = backend.displayName(),
-                summary = when {
-                    requiresRoot -> stringResource(R.string.capability_linux_root_lost)
-                    busyTarget != null -> activeProgress ?: stringResource(R.string.linux_installing)
-                    selectedToolsReady -> stringResource(R.string.linux_environment_tools_ready)
-                    selectedBaseReady -> stringResource(R.string.linux_environment_base_ready)
-                    else -> stringResource(R.string.linux_not_installed) + "\n" + stringResource(
-                        when {
-                            backend == LinuxExecutionBackend.PROOT -> R.string.capability_linux_proot_requirements
-                            selectedDistribution == LinuxDistribution.ALPINE -> R.string.linux_requirements
-                            else -> R.string.linux_debian_requirements
-                        },
+            Column {
+                LinuxEnvironmentStatusCard(
+                    title = listOfNotNull(selectedDistribution.displayName(), version?.takeIf { it.isNotBlank() })
+                        .joinToString(" "),
+                    mode = backend.displayName(),
+                    summary = when {
+                        requiresRoot -> stringResource(R.string.capability_linux_root_lost)
+                        busyTarget != null -> activeProgress ?: stringResource(R.string.linux_installing)
+                        selectedToolsReady -> stringResource(R.string.linux_environment_tools_ready)
+                        selectedBaseReady -> stringResource(R.string.linux_environment_base_ready)
+                        else -> stringResource(R.string.linux_not_installed) + "\n" + stringResource(
+                            when {
+                                backend == LinuxExecutionBackend.PROOT -> R.string.capability_linux_proot_requirements
+                                selectedDistribution == LinuxDistribution.ALPINE -> R.string.linux_requirements
+                                else -> R.string.linux_debian_requirements
+                            },
+                        )
+                    },
+                    busy = busyTarget != null,
+                    actionText = when {
+                        requiresRoot -> stringResource(R.string.capability_enhancements)
+                        selectedToolsReady -> null
+                        busyTarget != null -> stringResource(R.string.linux_installing)
+                        selectedBaseReady -> stringResource(R.string.linux_install_base_tools)
+                        else -> stringResource(R.string.linux_install_base)
+                    },
+                    actionEnabled = busyTarget == null,
+                    onAction = {
+                        if (requiresRoot) onNavigate(AppRoute.SystemEnhance)
+                        else if (selectedBaseReady) installTools() else installBase()
+                    },
+                )
+                resultMessage?.let { message ->
+                    EtaInfoBar(
+                        text = message,
+                        tone = resultTone,
+                        modifier = Modifier.padding(
+                            horizontal = EtaDimens.pageHorizontalPadding,
+                            top = EtaSpacing.s,
+                        ),
                     )
-                },
-                busy = busyTarget != null,
-                message = resultMessage,
-                actionText = when {
-                    requiresRoot -> stringResource(R.string.capability_enhancements)
-                    selectedToolsReady -> null
-                    busyTarget != null -> stringResource(R.string.linux_installing)
-                    selectedBaseReady -> stringResource(R.string.linux_install_base_tools)
-                    else -> stringResource(R.string.linux_install_base)
-                },
-                actionEnabled = busyTarget == null,
-                onAction = {
-                    if (requiresRoot) onNavigate(AppRoute.SystemEnhance)
-                    else if (selectedBaseReady) installTools() else installBase()
-                },
-            )
+                }
+            }
         }
         item(key = "configuration-title") {
             EtaSectionHeader(stringResource(R.string.linux_environment_configuration))
@@ -417,7 +453,7 @@ internal fun LinuxEnvironmentScreen(
                 enabled = busyTarget == null,
                 onDistributionSelected = { distribution ->
                     if (busyTarget == null && distribution != selectedDistribution) {
-                        resultMessage = null
+                        clearResult()
                         coroutineScope.launch { LinuxEnvironmentSettingsRepository.select(distribution) }
                     }
                 },
@@ -425,7 +461,7 @@ internal fun LinuxEnvironmentScreen(
                     if (busyTarget == null && selectedBackend != backend &&
                         (selectedBackend == LinuxExecutionBackend.PROOT || capabilities.root.isGranted)
                     ) {
-                        resultMessage = null
+                        clearResult()
                         coroutineScope.launch {
                             LinuxEnvironmentSettingsRepository.selectBackend(selectedDistribution, selectedBackend)
                         }
@@ -470,7 +506,7 @@ internal fun LinuxEnvironmentScreen(
                 EtaCard(
                     modifier = Modifier
                         .animateItem()
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     packageProfileUis.forEach { profileUi ->
@@ -502,7 +538,7 @@ internal fun LinuxEnvironmentScreen(
                         val onPrimaryClick: () -> Unit = {
                             if (busyTarget == null && !ready) {
                                 busyTarget = profileUi.target
-                                resultMessage = null
+                                clearResult()
                                 val profileTitle = context.getString(profileUi.titleRes)
                                 launchInstallation {
                                     val profileInstaller = profileInstallers.getValue(profileUi.target)
@@ -533,7 +569,7 @@ internal fun LinuxEnvironmentScreen(
                                     }
                                     profileProgressSummary = null
                                     busyTarget = null
-                                    resultMessage = result.toMessage(context, profileTitle)
+                                    setResult(result.toMessage(context, profileTitle), result.isFailure())
                                     refreshRuntimeRemovable()
                                 }
                             }
@@ -609,7 +645,7 @@ internal fun LinuxEnvironmentScreen(
                     val onApkInstall: () -> Unit = {
                         if (busyTarget == null && !apkAnalysisReady) {
                             busyTarget = InstallTarget.APK_ANALYSIS
-                            resultMessage = null
+                            clearResult()
                             launchInstallation {
                                 val result = apkAnalysisInstaller.install { update ->
                                     withContext(Dispatchers.Main.immediate) {
@@ -619,7 +655,7 @@ internal fun LinuxEnvironmentScreen(
                                 apkAnalysisReady = apkAnalysisInstaller.isReady()
                                 apkAnalysisProgress = null
                                 busyTarget = null
-                                resultMessage = result.toMessage(context)
+                                setResult(result.toMessage(context), result.isFailure())
                             }
                         }
                     }
@@ -660,8 +696,11 @@ internal fun LinuxEnvironmentScreen(
                     profileReady = profileReady +
                         (InstallTarget.MAGPIE to profileInstallers.getValue(InstallTarget.MAGPIE).isReady())
                     refreshRuntimeRemovable()
-                    resultMessage = context.getString(
-                        if (removed) R.string.magpie_uninstalled else R.string.magpie_uninstall_failed,
+                    setResult(
+                        context.getString(
+                            if (removed) R.string.magpie_uninstalled else R.string.magpie_uninstall_failed,
+                        ),
+                        error = !removed,
                     )
                 } finally {
                     // 异常也要解锁，否则按钮会一直灰着。
@@ -689,8 +728,7 @@ internal fun LinuxEnvironmentScreen(
                     profileReady = profileReady +
                         (InstallTarget.DSH to profileInstallers.getValue(InstallTarget.DSH).isReady())
                     refreshRuntimeRemovable()
-                    Toast.makeText(
-                        context,
+                    setResult(
                         if (removed) {
                             context.getString(R.string.action_done)
                         } else {
@@ -699,8 +737,8 @@ internal fun LinuxEnvironmentScreen(
                                 context.getString(R.string.linux_dsh_tools),
                             )
                         },
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                        error = !removed,
+                    )
                 } finally {
                     // 异常也要解锁，否则按钮会一直灰着。
                     dshBusy = false
@@ -727,8 +765,7 @@ internal fun LinuxEnvironmentScreen(
                     profileReady = profileReady +
                         (InstallTarget.OPENCODE to profileInstallers.getValue(InstallTarget.OPENCODE).isReady())
                     refreshRuntimeRemovable()
-                    Toast.makeText(
-                        context,
+                    setResult(
                         if (removed) {
                             context.getString(R.string.action_done)
                         } else {
@@ -737,8 +774,8 @@ internal fun LinuxEnvironmentScreen(
                                 context.getString(R.string.linux_opencode_tools),
                             )
                         },
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                        error = !removed,
+                    )
                 } finally {
                     // 异常也要解锁，否则按钮会一直灰着。
                     openCodeBusy = false
@@ -800,6 +837,36 @@ private fun ApkAnalysisInstallProgress.summary(context: Context): String {
         else -> context.getString(R.string.linux_tool)
     }
     return context.getString(R.string.linux_tool_progress_percent, stageName, name, percent)
+}
+
+private fun AlpineInstallResult.isFailure(): Boolean = when (this) {
+    AlpineInstallResult.AlreadyReady,
+    is AlpineInstallResult.BaseInstalled,
+    is AlpineInstallResult.ToolsInstalled,
+    -> false
+    else -> true
+}
+
+private fun DebianInstallResult.isFailure(): Boolean = when (this) {
+    DebianInstallResult.AlreadyReady,
+    is DebianInstallResult.BaseInstalled,
+    is DebianInstallResult.ToolsInstalled,
+    -> false
+    else -> true
+}
+
+private fun PackageProfileInstallResult.isFailure(): Boolean = when (this) {
+    PackageProfileInstallResult.AlreadyReady,
+    PackageProfileInstallResult.Installed,
+    -> false
+    else -> true
+}
+
+private fun ApkAnalysisInstallResult.isFailure(): Boolean = when (this) {
+    ApkAnalysisInstallResult.AlreadyReady,
+    ApkAnalysisInstallResult.Installed,
+    -> false
+    else -> true
 }
 
 private fun AlpineInstallResult.toMessage(context: Context): String = when (this) {

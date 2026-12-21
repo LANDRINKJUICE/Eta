@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.components.chat
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
@@ -13,6 +14,7 @@ import io.github.mangi.eta.ui.design.components.etaFocusRing
 import io.github.mangi.eta.ui.design.components.etaSubtleSurface
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 
 import android.graphics.BitmapFactory
 import kotlin.math.roundToInt
@@ -20,7 +22,8 @@ import android.graphics.ImageDecoder
 import android.util.Base64
 import android.util.LruCache
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -252,12 +255,16 @@ fun AITypingIndicator(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         repeat(3) { index ->
-            val delay = index * 150
+            val delay = index * EtaMotion.fast
             val alpha by infiniteTransition.animateFloat(
                 initialValue = 0.3f,
                 targetValue = 1f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(600, delayMillis = delay, easing = FastOutSlowInEasing),
+                    animation = tween(
+                        durationMillis = etaMotionMs(EtaMotion.progressMs),
+                        delayMillis = delay,
+                        easing = EtaMotion.ease,
+                    ),
                     repeatMode = RepeatMode.Reverse
                 ),
                 label = "alpha"
@@ -287,7 +294,7 @@ internal fun rememberActivePulse(
         initialValue = 0.58f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(820, easing = FastOutSlowInEasing),
+            animation = tween(etaMotionMs(EtaMotion.progressMs), easing = EtaMotion.ease),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "${label}_alpha",
@@ -608,8 +615,8 @@ private fun UserMessageImages(
     highlightColor: Color,
     previewer: ChatImagePreviewer?,
 ) {
-    val outlineColor = Eta.colors.border.copy(alpha = 0.55f)
-    val borderWidth = if (highlightBorder) EtaDimens.border else EtaDimens.border / 2f
+    val outlineColor = Eta.colors.divider
+    val borderWidth = if (highlightBorder) EtaDimens.border else EtaDimens.hairline
     val borderColor = if (highlightBorder) highlightColor else outlineColor
     val single = images.size == 1
     val cornerRadius = when {
@@ -835,7 +842,7 @@ private fun ContextCompactionMarker(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = EtaSpacing.xxs * 10, vertical = EtaSpacing.xxs * 3),
+            .padding(horizontal = EtaSpacing.xl, vertical = EtaSpacing.sm),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -843,18 +850,18 @@ private fun ContextCompactionMarker(
                 .clip(RoundedCornerShape(percent = 50))
                 .background(Eta.colors.card)
                 .border(
-                    EtaDimens.border / 2f,
-                    Eta.colors.border.copy(alpha = 0.5f),
+                    EtaDimens.hairline,
+                    Eta.colors.divider,
                     RoundedCornerShape(percent = 50),
                 )
-                .padding(horizontal = EtaSpacing.xxs * 6, vertical = EtaSpacing.xxs * 3),
+                .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             EtaIcon(
                 icon = Icons.Rounded.Compress,
                 contentDescription = null,
                 modifier = Modifier
-                    .size(EtaSpacing.xxs * 6)
+                    .size(EtaDimens.iconSmall)
                     .graphicsLayer(alpha = if (message.running) pulseAlpha else 1f),
                 tint = if (message.running) {
                     Eta.colors.brandForeground
@@ -862,7 +869,7 @@ private fun ContextCompactionMarker(
                     Eta.colors.mutedForeground
                 },
             )
-            Spacer(modifier = Modifier.width(EtaSpacing.xxs * 3))
+            Spacer(modifier = Modifier.width(EtaSpacing.s))
             EtaText(
                 text = message.detail?.takeIf(String::isNotBlank)
                     ?: stringResource(R.string.context_compaction),
@@ -988,8 +995,16 @@ private fun AgentMessageBlock(
                 !message.isStreaming &&
                 message.content.isNotBlank() &&
                 revealComplete,
-            enter = fadeIn(tween(160)) + expandVertically(tween(160), expandFrom = Alignment.Top),
-            exit = fadeOut(tween(120)) + shrinkVertically(tween(120), shrinkTowards = Alignment.Top),
+            enter = fadeIn(tween(etaMotionMs(EtaMotion.fast), easing = EtaMotion.easeOut)) +
+                expandVertically(
+                    tween(etaMotionMs(EtaMotion.fast), easing = EtaMotion.easeOut),
+                    expandFrom = Alignment.Top,
+                ),
+            exit = fadeOut(tween(etaMotionMs(EtaMotion.closeMs), easing = EtaMotion.easeIn)) +
+                shrinkVertically(
+                    tween(etaMotionMs(EtaMotion.closeMs), easing = EtaMotion.easeIn),
+                    shrinkTowards = Alignment.Top,
+                ),
         ) {
             Row(
                 modifier = Modifier
@@ -1211,7 +1226,7 @@ internal fun ThinkingRow(
     } else {
         modifier
             .fillMaxWidth()
-            .padding(horizontal = EtaSpacing.xxs * 10, vertical = EtaSpacing.xxs * 2)
+            .padding(horizontal = EtaSpacing.xl, vertical = EtaSpacing.xxs)
             .etaSubtleSurface(EtaShapes.large)
     }
 
@@ -1230,7 +1245,7 @@ internal fun ThinkingRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = EtaDimens.touchTarget)
-                .clip(RoundedCornerShape(EtaSpacing.xxs * 5))
+                .clip(EtaShapes.large)
                 .clickable(
                     interactionSource = headerInteraction,
                     indication = null,
@@ -1258,7 +1273,7 @@ internal fun ThinkingRow(
                     icon = Icons.Rounded.Lightbulb,
                     contentDescription = null,
                     modifier = Modifier
-                        .size(EtaSpacing.xxs * 15 / 2)
+                        .size(EtaDimens.iconSmall)
                         .graphicsLayer(alpha = if (message.isStreaming) pulseAlpha else 1f),
                     tint = if (message.isStreaming) {
                         Eta.colors.brandForeground
@@ -1266,7 +1281,7 @@ internal fun ThinkingRow(
                         Eta.colors.mutedForeground
                     },
                 )
-                Spacer(modifier = Modifier.width(EtaSpacing.xxs * 4))
+                Spacer(modifier = Modifier.width(EtaSpacing.s))
             }
             ShimmerText(
                 active = message.isStreaming,
@@ -1281,7 +1296,7 @@ internal fun ThinkingRow(
                         )
                     } ?: stringResource(R.string.reasoning_completed)
                 },
-                style = Eta.typography.body2.copy(fontSize = Eta.typography.body1.fontSize),
+                style = Eta.typography.body1,
                 color = if (message.isStreaming) {
                     Eta.colors.foreground
                 } else {
@@ -1297,30 +1312,30 @@ internal fun ThinkingRow(
                 contentDescription = stringResource(
                     if (expanded) R.string.reasoning_collapse else R.string.reasoning_expand,
                 ),
-                modifier = Modifier.padding(start = EtaSpacing.xxs * 2, end = if (compact) EtaSpacing.xxs * 2 else EtaDimens.zero),
+                modifier = Modifier.padding(start = EtaSpacing.xs, end = if (compact) EtaSpacing.xs else EtaDimens.zero),
             )
         }
 
         AnimatedVisibility(
             visible = expanded && message.content.isNotBlank(),
-            enter = ExpandDownEnter,
-            exit = CollapseUpExit,
+            enter = ThinkingExpandEnter(),
+            exit = ThinkingCollapseExit(),
         ) {
             Column {
                 if (!compact) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = EtaSpacing.xxs * 6)
-                            .height(EtaDimens.border / 2f)
-                            .background(Eta.colors.border.copy(alpha = 0.45f)),
+                            .padding(horizontal = EtaSpacing.m)
+                            .height(EtaDimens.hairline)
+                            .background(Eta.colors.divider),
                     )
                 }
                 val contentModifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        start = if (compact) EtaDimens.zero else EtaSpacing.xxs * 6,
-                        end = if (compact) EtaSpacing.xxs * 2 else EtaSpacing.xxs * 6,
+                        start = if (compact) EtaDimens.zero else EtaSpacing.m,
+                        end = if (compact) EtaSpacing.xs else EtaSpacing.m,
                         top = if (compact) EtaSpacing.xxs * 3 / 2 else EtaSpacing.xxs * 4,
                         bottom = if (compact) EtaSpacing.xxs * 5 else EtaSpacing.xxs * 6,
                     )
@@ -1348,6 +1363,17 @@ internal fun ThinkingRow(
         }
     }
 }
+
+/** 思考块展开/收起在组合期读取系统动画缩放；顶层 val 读不到 @Composable 的 etaMotionMs。 */
+@Composable
+private fun ThinkingExpandEnter(): EnterTransition =
+    fadeIn(tween(etaMotionMs(EtaMotion.fast), easing = EtaMotion.easeOut)) +
+        expandVertically(EtaMotion.settle(), expandFrom = Alignment.Top)
+
+@Composable
+private fun ThinkingCollapseExit(): ExitTransition =
+    fadeOut(tween(etaMotionMs(EtaMotion.closeMs), easing = EtaMotion.easeIn)) +
+        shrinkVertically(EtaMotion.settle(), shrinkTowards = Alignment.Top)
 
 /**
  * 进行中的思考只露出最近几行：内容按底部对齐超出部分向上裁掉，顶部渐隐提示还有更早内容。
@@ -1482,10 +1508,10 @@ private fun ToolSummaryInline(
                 EtaIcon(
                     icon = iconForTool(tool),
                     contentDescription = null,
-                    modifier = Modifier.size(EtaSpacing.xxs * 6),
+                    modifier = Modifier.size(EtaDimens.iconSmall),
                     tint = Eta.colors.brandForeground
                 )
-                Spacer(modifier = Modifier.width(EtaSpacing.xxs * 3))
+                Spacer(modifier = Modifier.width(EtaSpacing.s))
                 EtaText(
                     text = toolDisplayName(tool),
                     style = Eta.typography.caption2,

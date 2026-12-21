@@ -8,6 +8,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -23,6 +25,7 @@ import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 
 /**
  * 说明文字需要区分正常/错误色的可点击行（测试结果、试听状态）。
@@ -36,6 +39,7 @@ fun EtaStatusItem(
     modifier: Modifier = Modifier,
     summaryError: Boolean = false,
     enabled: Boolean = true,
+    loading: Boolean = false,
     endActions: (@Composable () -> Unit)? = null,
 ) {
     val colors = Eta.colors
@@ -78,21 +82,27 @@ fun EtaStatusItem(
                 .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                EtaText(
-                    text = title,
-                    style = Eta.typography.body1Strong,
-                    color = if (enabled) colors.foreground else colors.disabled,
-                    maxLines = 2,
-                )
-                if (summary != null) {
+            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                if (loading) {
+                    EtaProgressIndicator(size = EtaDimens.iconSmallButton)
+                    Spacer(modifier = Modifier.width(EtaSpacing.s))
+                }
+                Column(modifier = Modifier.weight(1f)) {
                     EtaText(
-                        text = summary,
-                        style = Eta.typography.caption1,
-                        color = if (summaryError) colors.destructive else colors.mutedForeground,
+                        text = title,
+                        style = Eta.typography.body1Strong,
+                        color = if (enabled) colors.foreground else colors.disabled,
                         maxLines = 2,
-                        modifier = Modifier.padding(top = EtaSpacing.xxs),
                     )
+                    if (summary != null) {
+                        EtaText(
+                            text = summary,
+                            style = Eta.typography.caption1,
+                            color = if (summaryError) colors.destructive else colors.mutedForeground,
+                            maxLines = 2,
+                            modifier = Modifier.padding(top = EtaSpacing.xxs),
+                        )
+                    }
                 }
             }
             if (endActions != null) {

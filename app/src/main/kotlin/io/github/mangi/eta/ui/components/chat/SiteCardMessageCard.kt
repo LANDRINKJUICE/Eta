@@ -3,6 +3,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Image
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaText
@@ -34,6 +35,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.pager.HorizontalPager
@@ -51,6 +53,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -60,6 +65,7 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.imagegen.GeneratedImageStore
 import io.github.mangi.eta.agent.site.SiteCardEnvelope
 import io.github.mangi.eta.ui.components.LocalChatImagePreviewer
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 import io.github.mangi.eta.ui.model.ToolActivityMessageUi
 import io.github.mangi.eta.ui.model.ToolActivityStatusUi
 import java.io.File
@@ -251,10 +257,11 @@ private fun SiteGalleryCard(
     val link = item.optString("link").takeIf { it.isNotBlank() }
 
     var saving by remember { mutableStateOf(false) }
+    val imageBounds = remember(messageId) { HashMap<Int, Rect>() }
 
     val surfaceBg = Eta.colors.muted
     val frameBg = Eta.colors.muted
-    val outline = Eta.colors.border.copy(alpha = 0.10f)
+    val outline = Eta.colors.borderSubtle
     val titleColor = Eta.colors.foreground
     val metaColor = Eta.colors.mutedForeground
     val chipBg = Eta.colors.muted
@@ -282,12 +289,16 @@ private fun SiteGalleryCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .onGloballyPositioned { coords ->
+                            if (coords.isAttached) imageBounds[page] = coords.boundsInWindow()
+                        }
                         .clickable {
                             previewer?.open(
                                 images = imagePaths,
                                 initialIndex = page,
                                 groupKey = messageId,
-                                sourceCornerRadius = EtaSpacing.xxs * 9,
+                                sourceBoundsProvider = { page -> imageBounds[page] },
+                                sourceCornerRadius = EtaSpacing.xl - EtaSpacing.xxs,
                             )
                         },
                     contentAlignment = Alignment.Center,
@@ -303,7 +314,7 @@ private fun SiteGalleryCard(
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
-                                .background(Eta.colors.imageScrim.copy(alpha = 0.22f)),
+                                .background(Eta.colors.imageScrim),
                         )
                         Image(
                             bitmap = bitmap,
@@ -412,6 +423,7 @@ private fun SiteGalleryCard(
                     val selectedThumb = position == index
                     val thumbBorder by animateColorAsState(
                         targetValue = if (selectedThumb) Eta.colors.brandCompound else outline,
+                        animationSpec = tween(etaMotionMs(EtaMotion.colorMs), easing = EtaMotion.easeOut),
                     )
                     val thumb = rememberChatImageBitmap(imagePaths[position], maxDimensionPx = thumbPx)
                     Box(
@@ -457,15 +469,20 @@ private fun SiteGalleryCard(
                 surfaceBg = chipBg,
                 contentColor = titleColor,
                 enabled = !saving && currentPath != null,
+                loading = saving,
                 onClick = {
                     val path = currentPath
                     if (saving || path == null) return@ImageCardChipButton
                     saving = true
                     scope.launch {
-                        val ok = withContext(Dispatchers.IO) {
-                            GeneratedImageStore.saveToSystemGallery(context, path).isSuccess
+                        var ok = false
+                        try {
+                            ok = withContext(Dispatchers.IO) {
+                                GeneratedImageStore.saveToSystemGallery(context, path).isSuccess
+                            }
+                        } finally {
+                            saving = false
                         }
-                        saving = false
                         Toast.makeText(
                             context,
                             context.getString(
@@ -533,7 +550,7 @@ private fun TextRows(
             .background(Eta.colors.muted)
             .border(
                 width = EtaDimens.border,
-                color = Eta.colors.border.copy(alpha = 0.10f),
+                color = Eta.colors.borderSubtle,
                 shape = RoundedCornerShape(EtaSpacing.xxs * 10),
             ),
     ) {
@@ -568,7 +585,7 @@ private fun CardTextRow(rank: Int, item: JSONObject) {
         EtaText(
             text = rank.toString().padStart(2, '0'),
             style = Eta.typography.caption2,
-            color = Eta.colors.mutedForeground.copy(alpha = 0.55f),
+            color = Eta.colors.mutedForeground,
             modifier = Modifier.width(EtaSpacing.xxs * 11).padding(top = EtaSpacing.xxs * 1),
         )
         Column(modifier = Modifier.weight(1f)) {
@@ -595,7 +612,7 @@ private fun CardTextRow(rank: Int, item: JSONObject) {
                 EtaText(
                     text = it,
                     style = Eta.typography.caption2,
-                    color = Eta.colors.mutedForeground.copy(alpha = 0.8f),
+                    color = Eta.colors.mutedForeground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = EtaSpacing.xxs * 5 / 2),
@@ -606,7 +623,7 @@ private fun CardTextRow(rank: Int, item: JSONObject) {
             EtaIcon(
                 icon = Icons.AutoMirrored.Rounded.OpenInNew,
                 contentDescription = null,
-                tint = Eta.colors.mutedForeground.copy(alpha = 0.5f),
+                tint = Eta.colors.mutedForeground,
                 modifier = Modifier.padding(start = EtaSpacing.xxs * 4, top = EtaSpacing.xxs * 1).size(EtaSpacing.xxs * 6),
             )
         }
@@ -648,7 +665,7 @@ private fun CardRowDivider() {
             .fillMaxWidth()
             .padding(horizontal = EtaSpacing.xxs * 7)
             .height(EtaDimens.border)
-            .background(Eta.colors.border.copy(alpha = 0.07f)),
+            .background(Eta.colors.divider),
     )
 }
 

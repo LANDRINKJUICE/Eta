@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.components.rememberEtaMotionEnabled
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -126,6 +127,7 @@ internal fun EtaAssistantEdgeGlow(
     val streamerGradientArgb = remember(glow) { glowStreamerGradient(glow) }
     val bottomRimGradientArgb = remember(glow) { glowRimGradient(glow) }
     val bottomLobePalettes = remember(glow) { glowLobePalettes(glow) }
+    val motionEnabled = rememberEtaMotionEnabled()
 
     val opacity by animateFloatAsState(
         targetValue = if (active || !firstWakeComplete) 1f else 0f,
@@ -158,8 +160,19 @@ internal fun EtaAssistantEdgeGlow(
         }
     }
 
-    LaunchedEffect(active) {
+    LaunchedEffect(active, motionEnabled) {
         if (!active && firstWakeComplete) return@LaunchedEffect
+        if (!motionEnabled) {
+            // 关动画时直接补齐入场终值与回调，避免依赖帧循环通知“已进入”。
+            seconds = entranceDurationSeconds
+            voiceEnvelope = if (active) currentLevel().coerceIn(0f, 1f) else 0f
+            if (!entranceNotified) {
+                entranceNotified = true
+                entranceFinished()
+            }
+            if (!firstWakeComplete) firstWakeComplete = true
+            return@LaunchedEffect
+        }
         while (isActive) {
             withFrameNanos { now ->
                 if (clock[0] == 0L) clock[0] = now

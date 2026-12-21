@@ -117,7 +117,8 @@ private fun SpeechPreviewSection(store: SpeechSettingsStore) {
                 title = title,
                 summary = summary,
                 summaryError = playback.error != null,
-                enabled = !store.saving && text.isNotBlank(),
+                enabled = !store.saving && !playback.loading && text.isNotBlank(),
+                loading = playback.loading,
                 onClick = onPreviewClick,
             )
         }

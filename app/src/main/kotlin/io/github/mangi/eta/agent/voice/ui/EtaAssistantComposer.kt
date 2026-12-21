@@ -69,6 +69,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.components.EtaText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -352,23 +353,7 @@ private fun AssistantTrailingButton(
 
     Box(
         modifier = Modifier
-            .size(38.dp)
-            .graphicsLayer {
-                val scale = press.scale.value * if (holdingSpeech) 1.06f else 1f
-                scaleX = scale
-                scaleY = scale
-            }
-            .drawBehind {
-                if (holdingSpeech) {
-                    val pulse = speechLevel().coerceIn(0f, 1f)
-                    drawCircle(
-                        color = accentColor.copy(alpha = 0.22f + 0.22f * pulse),
-                        radius = size.minDimension * (0.56f + 0.16f * pulse),
-                    )
-                }
-            }
-            .clip(CircleShape)
-            .background(containerColor, CircleShape)
+            .size(EtaDimens.touchTarget)
             // 手势检测不产生无障碍动作；读屏用户只需要点击语义，按住说话依赖触摸时长不适合读屏。
             .semantics(mergeDescendants = true) {
                 this.contentDescription = contentDescription
@@ -407,21 +392,43 @@ private fun AssistantTrailingButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedContent(
-            targetState = glyphKind,
-            transitionSpec = {
-                (fadeIn(tween(140)) + scaleIn(tween(170, easing = ComposerModeEasing), initialScale = 0.72f))
-                    .togetherWith(
-                        fadeOut(tween(90)) + scaleOut(tween(110), targetScale = 0.72f),
-                    )
-            },
-            label = "assistant_trailing_glyph",
-        ) { targetGlyph ->
-            AssistantActionGlyph(
-                kind = targetGlyph,
-                tint = iconTint,
-                modifier = Modifier.size(if (targetGlyph == AssistantGlyphKind.Stop) 18.dp else 19.dp),
-            )
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .graphicsLayer {
+                    val scale = press.scale.value * if (holdingSpeech) 1.06f else 1f
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .drawBehind {
+                    if (holdingSpeech) {
+                        val pulse = speechLevel().coerceIn(0f, 1f)
+                        drawCircle(
+                            color = accentColor.copy(alpha = 0.22f + 0.22f * pulse),
+                            radius = size.minDimension * (0.56f + 0.16f * pulse),
+                        )
+                    }
+                }
+                .clip(CircleShape)
+                .background(containerColor, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            AnimatedContent(
+                targetState = glyphKind,
+                transitionSpec = {
+                    (fadeIn(tween(140)) + scaleIn(tween(170, easing = ComposerModeEasing), initialScale = 0.72f))
+                        .togetherWith(
+                            fadeOut(tween(90)) + scaleOut(tween(110), targetScale = 0.72f),
+                        )
+                },
+                label = "assistant_trailing_glyph",
+            ) { targetGlyph ->
+                AssistantActionGlyph(
+                    kind = targetGlyph,
+                    tint = iconTint,
+                    modifier = Modifier.size(if (targetGlyph == AssistantGlyphKind.Stop) 18.dp else 19.dp),
+                )
+            }
         }
     }
 }
@@ -578,23 +585,8 @@ private fun AssistantFloatingRoundButton(
     val press = rememberAssistantPressMotion()
     Box(
         modifier = Modifier
-            .size(44.dp)
-            .graphicsLayer {
-                val entryScale = 0.84f + progress * 0.16f
-                val totalScale = entryScale * press.scale.value
-                alpha = progress
-                scaleX = totalScale
-                scaleY = totalScale
-            }
+            .size(EtaDimens.touchTarget)
             .assistantPressMotion(press, enabled = enabled)
-            .assistantCapsule(
-                surfaceColor = surfaceColor,
-                strokeColor = strokeColor,
-                dark = dark,
-                elevation = AssistantCapsuleElevation.Chip,
-                interactive = enabled,
-                interactionSource = interactionSource,
-            )
             .semantics(mergeDescendants = true) {
                 this.contentDescription = contentDescription
                 role = Role.Button
@@ -612,10 +604,31 @@ private fun AssistantFloatingRoundButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        AssistantActionGlyph(
-            kind = glyphKind,
-            tint = if (enabled) iconTint else iconTint.copy(alpha = 0.42f),
-            modifier = Modifier.size(if (glyphKind == AssistantGlyphKind.Stop) 19.dp else 20.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .graphicsLayer {
+                    val entryScale = 0.84f + progress * 0.16f
+                    val totalScale = entryScale * press.scale.value
+                    alpha = progress
+                    scaleX = totalScale
+                    scaleY = totalScale
+                }
+                .assistantCapsule(
+                    surfaceColor = surfaceColor,
+                    strokeColor = strokeColor,
+                    dark = dark,
+                    elevation = AssistantCapsuleElevation.Chip,
+                    interactive = enabled,
+                    interactionSource = interactionSource,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            AssistantActionGlyph(
+                kind = glyphKind,
+                tint = if (enabled) iconTint else iconTint.copy(alpha = 0.42f),
+                modifier = Modifier.size(if (glyphKind == AssistantGlyphKind.Stop) 19.dp else 20.dp),
+            )
+        }
     }
 }

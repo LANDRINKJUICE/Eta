@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
@@ -55,6 +57,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -66,6 +69,7 @@ import io.github.mangi.eta.ui.components.EtaMonospace
 import io.github.mangi.eta.ui.components.ansiPlainText
 import io.github.mangi.eta.ui.components.ansiToAnnotatedString
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
@@ -78,6 +82,9 @@ import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaRichText
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.etaFocusRing
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import kotlinx.coroutines.launch
 
 /**
@@ -429,35 +436,60 @@ private fun InputPanel(
             textStyle = Eta.typography.body1.copy(fontFamily = EtaMonospace),
             trailingIcon = {
                 val stopMode = running && !canSend
+                val enabled = stopMode || canSend
+                val interaction = remember { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
+                val focused by interaction.collectIsFocusedAsState()
+                val background = rememberEtaPressedColor(
+                    pressed = pressed,
+                    resting = when {
+                        stopMode -> colors.destructiveSubtle
+                        canSend -> colors.primary
+                        else -> colors.disabledBackground
+                    },
+                    pressedColor = when {
+                        stopMode -> colors.destructive.copy(alpha = EtaAlpha.pressed)
+                        canSend -> colors.primaryPressed
+                        else -> colors.disabledBackground
+                    },
+                    enabled = enabled,
+                )
+                val scale = rememberEtaPressScale(pressed, enabled)
                 Box(
                     modifier = Modifier
                         .size(EtaDimens.touchTarget)
                         .clip(EtaShapes.medium)
-                        .background(
-                            when {
-                                stopMode -> colors.destructiveSubtle
-                                canSend -> colors.primary
-                                else -> Color.Transparent
-                            },
-                        )
+                        .background(background)
+                        .etaFocusRing(focused, EtaShapes.medium)
                         .clickable(
-                            enabled = stopMode || canSend,
+                            interactionSource = interaction,
+                            indication = null,
+                            enabled = enabled,
+                            role = Role.Button,
                             onClick = if (stopMode) onStop else onSubmit,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    EtaIcon(
-                        icon = if (stopMode) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward,
-                        contentDescription = stringResource(
-                            if (stopMode) R.string.terminal_stop else R.string.terminal_send,
-                        ),
-                        tint = when {
-                            stopMode -> colors.destructive
-                            canSend -> colors.primaryForeground
-                            else -> colors.mutedForeground.copy(alpha = 0.5f)
+                    Box(
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
                         },
-                        size = EtaDimens.iconSmallButton,
-                    )
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EtaIcon(
+                            icon = if (stopMode) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward,
+                            contentDescription = stringResource(
+                                if (stopMode) R.string.terminal_stop else R.string.terminal_send,
+                            ),
+                            tint = when {
+                                stopMode -> colors.destructive
+                                canSend -> colors.primaryForeground
+                                else -> colors.disabled
+                            },
+                            size = EtaDimens.iconSmallButton,
+                        )
+                    }
                 }
             },
         )

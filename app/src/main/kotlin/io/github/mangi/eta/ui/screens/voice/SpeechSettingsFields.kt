@@ -90,7 +90,7 @@ internal fun SpeechNote(text: String, modifier: Modifier = Modifier) {
         style = Eta.typography.caption1,
         color = Eta.colors.mutedForeground,
         modifier = modifier
-            .padding(horizontal = EtaSpacing.xxl + EtaSpacing.xs)
+            .padding(horizontal = EtaSpacing.xxl)
             .padding(bottom = EtaSpacing.m),
     )
 }
@@ -133,6 +133,7 @@ internal fun SpeechTextField(
     singleLine: Boolean = true,
     enabled: Boolean = true,
     maxLength: Int? = null,
+    error: String? = null,
 ) {
     val state = rememberDraftTextFieldState(value) { typed ->
         if (maxLength == null || typed.length <= maxLength) onChange(typed)
@@ -146,7 +147,7 @@ internal fun SpeechTextField(
             }
         }
     }
-    EtaField(label = label) {
+    EtaField(label = label, error = error) {
         when {
             secret -> {
                 var visible by rememberSaveable(label) { mutableStateOf(false) }
@@ -154,6 +155,7 @@ internal fun SpeechTextField(
                     state = state,
                     label = label,
                     enabled = enabled,
+                    isError = error != null,
                     inputTransformation = TrimWhitespace,
                     visible = visible,
                     onVisibleChange = { visible = it },
@@ -163,12 +165,14 @@ internal fun SpeechTextField(
                 state = state,
                 label = label,
                 enabled = enabled,
+                isError = error != null,
             )
             else -> EtaTextArea(
                 state = state,
                 // EtaTextArea 把 label 当占位符；字段名已由 EtaField 显示，避免同屏出现两次。
                 label = "",
                 enabled = enabled,
+                isError = error != null,
                 modifier = Modifier.semantics { contentDescription = label },
             )
         }
@@ -180,7 +184,7 @@ internal fun SpeechSaveBlock(store: SpeechSettingsStore, validate: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = EtaSpacing.m)
+            .padding(horizontal = EtaDimens.pageHorizontalPadding)
             .padding(top = EtaSpacing.s),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

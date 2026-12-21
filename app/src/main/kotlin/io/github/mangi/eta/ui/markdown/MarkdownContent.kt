@@ -3,6 +3,9 @@ package io.github.mangi.eta.ui.markdown
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,9 +38,9 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +61,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -72,12 +76,14 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.components.StatusSuccess
 import io.github.mangi.eta.ui.components.StatusWarning
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
-import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import kotlinx.coroutines.delay
 
 /**
@@ -341,15 +347,40 @@ private fun CopyButton(text: String, tint: Color) {
             copied = false
         }
     }
-    EtaIconButton(
-        icon = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-        contentDescription = stringResource(if (copied) R.string.copy_copied else R.string.copy_code),
-        onClick = {
-            @Suppress("DEPRECATION")
-            clipboard.setText(AnnotatedString(text))
-            copied = true
-        },
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale = rememberEtaPressScale(pressed)
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Color.Transparent,
+        pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
     )
+    // 代码头里的复制键保留 48dp 热区，但图标必须继承代码区的次级色，不能跟通用按钮同色。
+    Box(
+        modifier = Modifier
+            .size(EtaDimens.touchTarget)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = {
+                    @Suppress("DEPRECATION")
+                    clipboard.setText(AnnotatedString(text))
+                    copied = true
+                },
+            )
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(EtaShapes.medium)
+            .background(background),
+        contentAlignment = Alignment.Center,
+    ) {
+        EtaIcon(
+            icon = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+            contentDescription = stringResource(if (copied) R.string.copy_copied else R.string.copy_code),
+            tint = tint,
+            size = EtaDimens.iconSmallButton,
+        )
+    }
 }
 
 // ── 引用与提示 ──────────────────────────────────────────────────────────
@@ -581,7 +612,9 @@ private fun RowScope.ListMarker(
             ) {
                 EtaIcon(
                     icon = if (item.checked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
-                    contentDescription = null,
+                    contentDescription = stringResource(
+                        if (item.checked) R.string.tool_status_success else R.string.subagent_status_incomplete,
+                    ),
                     size = EtaDimens.icon - EtaSpacing.xs / 2,
                     tint = if (item.checked) Eta.colors.brandCompound else style.markerColor,
                 )

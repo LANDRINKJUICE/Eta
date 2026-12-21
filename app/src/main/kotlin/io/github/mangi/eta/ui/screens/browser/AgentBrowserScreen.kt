@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.input.TextFieldState
@@ -36,7 +37,11 @@ import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.core.safeLogType
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,6 +63,7 @@ internal fun AgentBrowserScreen(
     val address = remember(session) { TextFieldState() }
     var addressFocused by remember(session) { mutableStateOf(false) }
     var actionPending by remember(session) { mutableStateOf(false) }
+    var browserError by remember(session) { mutableStateOf<String?>(null) }
     var showClearDataDialog by remember { mutableStateOf(false) }
     var desktopMode by remember(session) {
         mutableStateOf(Prefs.isEnabled(Prefs.Keys.AGENT_BROWSER_DESKTOP_MODE))
@@ -73,7 +79,7 @@ internal fun AgentBrowserScreen(
         if (!addressFocused) address.setTextAndPlaceCursorAtEnd(snapshot.host.ifBlank { snapshot.displayUrl })
     }
     LaunchedEffect(snapshot.error) {
-        snapshot.error?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        browserError = snapshot.error
     }
 
     fun launchBrowserAction(action: () -> Unit) {
@@ -157,6 +163,18 @@ internal fun AgentBrowserScreen(
                 session.setDesktopMode(desktopMode)
             },
         )
+        browserError?.let { error ->
+            EtaInfoBar(
+                text = error,
+                tone = EtaInfoTone.Danger,
+                actionText = stringResource(R.string.action_close),
+                onAction = { browserError = null },
+                modifier = Modifier.padding(
+                    horizontal = EtaDimens.pageHorizontalPadding,
+                    top = EtaSpacing.s,
+                ),
+            )
+        }
         BrowserWebViewHost(session = session, modifier = Modifier.weight(1f))
     }
 

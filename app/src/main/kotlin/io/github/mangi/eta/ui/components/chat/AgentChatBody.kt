@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,8 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
@@ -92,6 +92,8 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import io.github.mangi.eta.ui.design.components.etaHazeBlur
 import io.github.mangi.eta.ui.design.components.etaMotionMs
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import io.github.mangi.eta.ui.markdown.StreamingMarkdownStateCache
 import io.github.mangi.eta.ui.model.AgentChatMessageUi
 import io.github.mangi.eta.ui.model.AgentContextUsageUi
@@ -784,8 +786,8 @@ internal fun AgentConversationMessages(
                     .fillMaxSize()
                     .nestedScroll(historyPaging.scrollConnection),
                 contentPadding = PaddingValues(
-                    top = topInset + if (assistantOverlay) EtaSpacing.xxs * 4 else EtaSpacing.xxs * 5,
-                    bottom = bottomInset + EtaSpacing.xxs * 7,
+                    top = topInset + if (assistantOverlay) EtaSpacing.s else EtaSpacing.m,
+                    bottom = bottomInset + EtaSpacing.l,
                 ),
                 overscrollEffect = null,
             ) {
@@ -870,7 +872,7 @@ internal fun AgentConversationMessages(
                 visible = !keepBottomAnchored && !isAtBottom,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomInset + EtaSpacing.xxs * 4),
+                    .padding(bottom = bottomInset + EtaSpacing.s),
                 enter = fadeIn(tween(fastMs, easing = EtaMotion.easeOut)) +
                     scaleIn(tween(normalMs, easing = EtaMotion.easeOut), initialScale = 0.82f),
                 exit = fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
@@ -1075,7 +1077,7 @@ private fun AgentChatBottomBar(
 ) {
     val bottomBarInsets = rememberFloatingBottomBarInsets(
         baseInsets = WindowInsets.navigationBars,
-        fixedBottomPadding = EtaSpacing.xxs * 5,
+        fixedBottomPadding = EtaSpacing.m,
     )
     Box(
         modifier = modifier
@@ -1085,10 +1087,10 @@ private fun AgentChatBottomBar(
         // 输入栏背后是真实模糊（Haze）。模糊层与输入胶囊共用同一 shape 与内缩，
         // 否则屏幕两侧会露出两条直角灰带、键盘弹出时边界还会和胶囊错开。
         val barPadding = PaddingValues(
-            top = EtaSpacing.xxs * 7,
-            start = EtaSpacing.xxs * 7,
-            end = EtaSpacing.xxs * 7,
-            bottom = EtaSpacing.xxs * 5,
+            top = EtaSpacing.l,
+            start = EtaSpacing.l,
+            end = EtaSpacing.l,
+            bottom = EtaSpacing.m,
         )
         Box(
             modifier = Modifier
@@ -1219,24 +1221,19 @@ private fun EmptyChatState(
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(bottom = EtaSpacing.xxs * 28),
+                .padding(bottom = EtaSpacing.xxxl + EtaSpacing.xxl),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (character != null) {
-                val isDark = Eta.colors.card.luminance() < 0.5f
                 CharacterAvatar(
                     name = character.characterName,
                     avatarPath = character.avatarPath,
-                    size = EtaSpacing.xxs * 34,
+                    size = EtaSpacing.xxl * 2 + EtaSpacing.xl,
                     shape = CircleShape,
-                    borderWidth = EtaDimens.border / 2f,
-                    borderColor = if (isDark) {
-                        Color.White.copy(alpha = 0.14f)
-                    } else {
-                        Color.Black.copy(alpha = 0.08f)
-                    },
+                    borderWidth = EtaDimens.hairline,
+                    borderColor = Eta.colors.borderSubtle,
                 )
-                Spacer(modifier = Modifier.height(EtaSpacing.xxs * 7))
+                Spacer(modifier = Modifier.height(EtaSpacing.l))
                 EtaText(
                     text = character.characterName,
                     style = Eta.typography.title2.copy(
@@ -1245,7 +1242,7 @@ private fun EmptyChatState(
                     ),
                     color = Eta.colors.foreground,
                 )
-                Spacer(modifier = Modifier.height(EtaSpacing.xxs * 3))
+                Spacer(modifier = Modifier.height(EtaSpacing.sm))
                 EtaText(
                     text = stringResource(R.string.chat_character_story_start),
                     style = Eta.typography.caption1,
@@ -1254,13 +1251,10 @@ private fun EmptyChatState(
             } else {
                 EtaText(
                     text = stringResource(R.string.ui_how_can_i_help_you_e75391),
-                    style = Eta.typography.title2.copy(
-                        fontSize = Eta.typography.body2.lineHeight,
-                        letterSpacing = (-0.2).sp,
-                    ),
+                    style = Eta.typography.subtitle1,
                     color = Eta.colors.foreground,
                 )
-                Spacer(modifier = Modifier.height(EtaSpacing.xxs * 13))
+                Spacer(modifier = Modifier.height(EtaSpacing.xxl))
             }
 
             AnimatedVisibility(
@@ -1275,11 +1269,11 @@ private fun EmptyChatState(
                 ),
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = EtaSpacing.xxs * 10),
-                    verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 5),
+                    modifier = Modifier.padding(horizontal = EtaSpacing.xl),
+                    verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                 ) {
                     suggestions.chunked(2).forEach { rowItems ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 5)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s)) {
                             rowItems.forEach { item ->
                                 SuggestionCard(
                                     item = item,
@@ -1301,46 +1295,49 @@ private fun SuggestionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = Eta.colors.card.luminance() < 0.5f
-    val ink = Eta.colors.foreground.copy(alpha = 1f)
-    val fill = ink.copy(alpha = if (isDark) 0.055f else 0.028f)
-    val border = ink.copy(alpha = if (isDark) 0.10f else 0.065f)
     val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale = rememberEtaPressScale(pressed)
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Eta.colors.card,
+        pressedColor = Eta.colors.accent,
+    )
     val shapeModifier = Modifier
-        .clip(EtaShapes.large).background(color = fill)
-        .border(width = EtaDimens.border / 2f, color = border, EtaShapes.large)
+        .clip(EtaShapes.large)
+        .background(color = background)
+        .border(width = EtaDimens.hairline, color = Eta.colors.borderSubtle, EtaShapes.large)
         .clickable(
             interactionSource = interactionSource,
             indication = null,
             onClick = onClick,
         )
+        .graphicsLayer { scaleX = scale; scaleY = scale }
     Row(
         modifier = modifier
             .then(shapeModifier)
-            .padding(horizontal = EtaSpacing.xxs * 6, vertical = EtaSpacing.xxs * 6),
+            .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(EtaSpacing.xxs * 14)
+                .size(EtaDimens.icon + EtaSpacing.s)
                 .clip(CircleShape)
-                .background(Eta.colors.brandForeground.copy(alpha = if (isDark) 0.16f else 0.10f)),
+                .background(Eta.colors.primarySubtle),
             contentAlignment = Alignment.Center,
         ) {
             EtaIcon(
                 icon = item.icon,
                 contentDescription = null,
-                modifier = Modifier.size(EtaSpacing.xxs * 15 / 2),
+                modifier = Modifier.size(EtaDimens.iconSmall),
                 tint = Eta.colors.brandForeground,
             )
         }
-        Spacer(modifier = Modifier.width(EtaSpacing.xxs * 5))
+        Spacer(modifier = Modifier.width(EtaSpacing.s))
         EtaText(
             text = item.title,
-            style = Eta.typography.body2.copy(
-                fontSize = Eta.typography.body1.fontSize,
-            ),
-            color = Eta.colors.foreground.copy(alpha = 0.88f),
+            style = Eta.typography.body1,
+            color = Eta.colors.foreground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
