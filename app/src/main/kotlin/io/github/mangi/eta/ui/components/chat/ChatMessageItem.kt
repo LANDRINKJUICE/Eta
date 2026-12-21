@@ -581,19 +581,15 @@ private fun UserMessageBubble(
     }
 }
 
-/** 单行时左侧呈完整半胶囊弧度，右下角保留利落的 4dp 对话收角。 */
-private val UserBubbleShape = RoundedCornerShape(
-    topStart = EtaSpacing.xxs * 11,
-    topEnd = EtaSpacing.xxs * 11,
-    bottomEnd = EtaSpacing.xxs * 2,
-    bottomStart = EtaSpacing.xxs * 11,
-)
+/** 用户消息气泡：与全站同一套 14dp 圆角 + 右下 4dp 收角。 */
+private val UserBubbleShape = EtaShapes.chatBubble
 
+/** 语音浮层里空间更紧，收一档到 10dp，收角保持 4dp。 */
 private val OverlayUserBubbleShape = RoundedCornerShape(
-    topStart = EtaSpacing.xxs * 7,
-    topEnd = EtaSpacing.xxs * 7,
-    bottomEnd = EtaSpacing.xxs * 2,
-    bottomStart = EtaSpacing.xxs * 7,
+    topStart = EtaSpacing.l - EtaSpacing.xs,
+    topEnd = EtaSpacing.l - EtaSpacing.xs,
+    bottomEnd = EtaSpacing.xs,
+    bottomStart = EtaSpacing.l - EtaSpacing.xs,
 )
 
 /**

@@ -430,6 +430,13 @@ object EtaShapes {
     val large = RoundedCornerShape(10.dp)
     val xlarge = RoundedCornerShape(14.dp)
     val sheetTop = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+    /** 用户消息气泡：14dp 圆角 + 右下 4dp 收角，与输入胶囊/卡片同一套形状语言。 */
+    val chatBubble = RoundedCornerShape(
+        topStart = 14.dp,
+        topEnd = 14.dp,
+        bottomEnd = 4.dp,
+        bottomStart = 14.dp,
+    )
     val full = RoundedCornerShape(percent = 50)
 }
 
