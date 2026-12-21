@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
@@ -48,6 +50,7 @@ fun EtaSearchField(
             .clip(EtaShapes.large)
             .background(if (enabled) colors.muted else colors.disabledBackground)
             .border(if (focused) EtaDimens.border else EtaDimens.zero, if (focused) colors.ring else colors.muted, EtaShapes.large)
+            .then(Modifier.etaFocusRing(focused, EtaShapes.large))
             .onFocusChanged { focused = it.isFocused; onFocusChanged(it.isFocused) }
             .padding(horizontal = EtaSpacing.m),
         contentAlignment = Alignment.CenterStart,
@@ -70,7 +73,7 @@ fun EtaSearchField(
             if (state.text.isNotEmpty()) {
                 EtaIconButton(
                     icon = Icons.Rounded.Close,
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.tool_clear_text),
                     onClick = { state.clearText() },
                 )
             }

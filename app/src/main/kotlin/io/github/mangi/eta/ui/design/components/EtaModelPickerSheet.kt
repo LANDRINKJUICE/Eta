@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.design.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -45,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -59,6 +62,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
@@ -142,14 +146,15 @@ internal fun EtaModelPickerSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(colors.scrim)
                     .pointerInput(onDismiss) {
                         detectTapGestures(onTap = { onDismiss() })
                     },
             )
-            Column(
+            EtaGlassColumn(
+                shape = EtaShapes.sheetTop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .etaGlassSurface(EtaShapes.sheetTop)
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(bottom = EtaSpacing.s)
@@ -352,9 +357,17 @@ private fun EtaFilterChip(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
+    val motionEnabled = rememberEtaMotionEnabled()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && motionEnabled) 0.96f else 1f,
+        animationSpec = EtaMotion.snappy(),
+        label = "eta_model_filter_chip_press",
+    )
     Box(
         modifier = Modifier
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .heightIn(min = EtaDimens.touchTarget)
+            .widthIn(min = EtaDimens.touchTarget)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -370,7 +383,7 @@ private fun EtaFilterChip(
                 .background(
                     when {
                         selected -> colors.primarySubtle
-                        pressed -> colors.accent
+                        pressed -> colors.foreground.copy(alpha = EtaAlpha.pressed)
                         else -> colors.secondary
                     },
                 )
@@ -431,7 +444,7 @@ private fun EtaModelPickerOptionRow(
             )
             .background(
                 when {
-                    pressed -> colors.accent
+                    pressed -> colors.foreground.copy(alpha = EtaAlpha.pressed)
                     selected -> colors.primarySubtle
                     else -> Color.Transparent
                 },

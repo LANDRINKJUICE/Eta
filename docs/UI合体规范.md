@@ -20,7 +20,7 @@
 
 1. **结构用 shadcn**：分组卡片（默认无内线、无外框，靠 card/canvas 色阶与圆角分组；`EtaDivider` 用 α .55 的 `divider` token，非必要不用）、`Item` 行、`Bubble/Message/Trace` 聊天解剖、`Button` 六种变体、`Field` 的 label/description/error。
 2. **数值用 Fluent**：颜色取 Fluent 官方 token，字阶用 Fluent type ramp，间距用 Fluent spacing，圆角用 Fluent radius scale，描边 1px，阴影用 Fluent shadow2/4/8/16。
-3. **强调色用 Fluent 的语义**：
+3. **配色走中性低饱和（2026-12-21 全局整改）**：主色/品牌色用中性石板灰阶（浅 `#44515E` / 深 `#5C6975`），语义色全部去饱和（success `#4C6B57`、warning `#7A6440`、destructive `#8C4444`；深色 `#9BB6A4/#C2AE86/#C99A9A`）。用户偏好中性、低饱和；强调色仍由 `AppearanceAccentColor`/Monet 推导，`EtaAccentPalette.fromSeed` 会先把 seed 去饱和 55%。以下为 Fluent 语义映射（数值已按低饱和改）：
    - 按钮/徽标填充 = `colorBrandBackground`（浅 `#0F6CBD` / 深 `#115EA3`）；
    - 文字/链接/图标 = `colorBrandForeground1`（浅 `#0F6CBD` / 深 `#479EF5`）；
    - 开关/复选/滑杆 = `colorCompoundBrandBackground`（浅 `#0F6CBD` / 深 `#479EF5`）；
@@ -28,7 +28,7 @@
    - 强调色仍由 Eta 现有 `AppearanceAccentColor` / Monet 推导，不写死；浅色用深一档、深色用亮一档。
 4. **圆角**：Fluent 官方 scale，映射到 shadcn 名称：`sm 4`（Checkbox）/ `md 6`（按钮、输入、选择）/ `lg 8`（卡片）/ `xl 12`（对话框、底部面板）/ `full`（开关、徽标、头像、发送按钮）。
 5. **控件高度**：Fluent 32dp 视觉高度（sm 28 / lg 36）；Android 触控热区 ≥48dp 由行/外层保证，不靠放大视觉控件。
-6. **玻璃只做浮层**：列表、卡片、设置页不用玻璃；顶栏、底部面板、对话框、悬浮胶囊才用。现有 `GlassBackdrop` / `TopLayer` 保留，页面不直接 import Miuix。
+6. **玻璃/模糊质感**：`EtaColors.glass/glassBorder/glassHighlight` + `Modifier.etaGlassSurface`（半透明底 + 高光描边）；EtaCard、EtaDialog、EtaActionMenu、EtaBottomSheet、EtaModelPickerSheet 已统一用玻璃表面。列表行背景透明，让玻璃透出；不给整页铺玻璃。
 
 ## 三、语义色 token（浅色默认，深色同一组角色）
 
@@ -38,9 +38,9 @@
 | `foreground` | `#242424` | `#FFFFFF` | `colorNeutralForeground1` |
 | `card` | `#FFFFFF` | `#292929` | `colorNeutralBackground1` |
 | `popover` | `#FFFFFF` | `#333333` | `colorNeutralBackground1` / `colorNeutralCardBackground` |
-| `primary` | `#0F6CBD` | `#115EA3` | `colorBrandBackground` |
-| `primary-hover` | `#115EA3` | `#0F6CBD` | `colorBrandBackgroundHover` |
-| `primary-pressed` | `#0C3B5E` | `#0C3B5E` | `colorBrandBackgroundPressed` |
+| `primary` | `#44515E` | `#5C6975` | colorBrandBackground（中性低饱和） |
+| `primary-hover` | `#37424D` | `#67747F` | colorBrandBackgroundHover |
+| `primary-pressed` | `#2A333C` | `#4A545D` | colorBrandBackgroundPressed |
 | `primary-foreground` | `#FFFFFF` | `#FFFFFF` | `colorNeutralForegroundOnBrand` |
 | `primary-subtle` | `#EBF3FC` | `#082338` | `colorBrandBackground2` |
 | `brand-foreground` | `#0F6CBD` | `#479EF5` | `colorBrandForeground1` |
@@ -84,8 +84,8 @@
 - 间距：Fluent `2 / 4 / 6 / 8 / 10 / 12 / 16 / 20 / 24 / 32`；页面左右 16，分组间距 20–24，卡片内边距 16，行内图标-文字 12。
 - 圆角：`4 / 6 / 8 / 12 / 16 / 9999`（见上）。
 - 描边：1px（`border` / `border-subtle` / `input`）；焦点 2px `ring`，offset 2；输入框聚焦再加 3px 半透明 ring。
-- 阴影：Fluent `shadow2 / shadow4 / shadow8 / shadow16`（浅色 `rgba(0,0,0,.12/.14)`，深色 `.24/.28`）；卡片默认无阴影，只用边框和色阶；只有浮层用阴影。
-- 动效：Fluent `durationFast 150ms` / `durationNormal 200ms`；曲线 `curveEasyEase cubic-bezier(.33,0,.67,1)`、`curveDecelerateMax cubic-bezier(.1,.9,.2,1)`；按钮按下位移 1px；不做装饰动画。
+- 阴影：卡片 2dp 轻阴影 + 玻璃表面；对话框 shadow16；玻璃卡 = 半透明底 + 1px 高光渐变描边 + 轻阴影。
+- 动效：`EtaMotion` token（motion-design + micro-interactions-feedback 技能）：color 150 / press 220 / hover 250 / page 280 / pop 350 / open 420 / close 160 / stagger 28 ms；`easeOut/easeIn/easeBack` + `snappy()/settle()/layout()` 弹簧；按压 0.95 缩放、颜色不过冲、关闭更快。
 
 ## 六、组件清单（两边合体后的 Eta 组件）
 

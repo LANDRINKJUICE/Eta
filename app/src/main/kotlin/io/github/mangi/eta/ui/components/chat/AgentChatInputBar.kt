@@ -3,8 +3,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Image
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.etaFocusRing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
@@ -14,6 +16,7 @@ import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -34,6 +37,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,7 +56,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -74,11 +78,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -90,6 +93,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextOverflow
@@ -186,6 +190,7 @@ internal fun AgentChatInputBar(
     )
     val dictationState by dictation.state.collectAsStateWithLifecycle()
     var holdCancelling by remember { mutableStateOf(false) }
+    var fieldFocused by remember { mutableStateOf(false) }
     val isHoldingSpeech =
         dictationState.active && dictationState.holdToTalk &&
             dictationState.phase != io.github.mangi.eta.agent.voice.ui.EtaSpeechPhase.RECOGNIZING
@@ -307,25 +312,20 @@ internal fun AgentChatInputBar(
             )
         }
 
-        val isDark = Eta.colors.card.luminance() < 0.5f
-        val inputBg = if (!isDark && Eta.colors.muted == Eta.colors.card) {
-            Eta.colors.background
-        } else {
-            Eta.colors.muted
-        }
-        val defaultInputBorderColor = Eta.colors.border.copy(alpha = 0.5f)
+        val inputBg = Eta.colors.glass
         val inputBorderColor by animateColorAsState(
             targetValue = when {
+                fieldFocused -> Eta.colors.ring
                 isHoldingSpeech && holdCancelling -> Eta.colors.destructive.copy(alpha = 0.45f)
                 isHoldingSpeech -> Eta.colors.brandForeground.copy(alpha = 0.38f)
-                else -> defaultInputBorderColor
+                else -> Eta.colors.borderSubtle
             },
-            animationSpec = tween(durationMillis = 180),
+            animationSpec = tween(durationMillis = EtaMotion.fast),
             label = "input_container_border",
         )
         val inputBorderWidth by animateDpAsState(
-            targetValue = if (isHoldingSpeech) EtaDimens.border else EtaDimens.border / 2f,
-            animationSpec = tween(durationMillis = 160),
+            targetValue = if (fieldFocused || isHoldingSpeech) EtaDimens.border else EtaDimens.border / 2f,
+            animationSpec = tween(durationMillis = EtaMotion.fast),
             label = "input_container_border_width",
         )
         Box(
@@ -335,16 +335,16 @@ internal fun AgentChatInputBar(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(EtaShapes.large)
+                    .clip(EtaShapes.xlarge)
                     .background(color = inputBg)
-                    .border(width = inputBorderWidth, color = inputBorderColor, EtaShapes.large)
-                    .padding(horizontal = EtaSpacing.xxs * 5, vertical = EtaSpacing.xxs * 4),
+                    .border(width = inputBorderWidth, color = inputBorderColor, EtaShapes.xlarge)
+                    .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = EtaSpacing.xxs * 18)
-                        .padding(horizontal = EtaSpacing.xxs * 3, vertical = EtaSpacing.xxs * 5 / 2),
+                        .defaultMinSize(minHeight = EtaDimens.itemMinHeight)
+                        .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
                     contentAlignment = Alignment.TopStart,
                 ) {
                     // 占位文字与输入正文共用同一行高，首字输入时基线不跳动。
@@ -360,7 +360,7 @@ internal fun AgentChatInputBar(
                                 isHoldingSpeech -> Eta.colors.brandForeground
                                 else -> Eta.colors.mutedForeground
                             },
-                            animationSpec = tween(durationMillis = 150),
+                            animationSpec = tween(durationMillis = EtaMotion.fast),
                             label = "input_hint_color",
                         )
                         EtaText(
@@ -383,7 +383,8 @@ internal fun AgentChatInputBar(
                         state = textFieldState,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .focusRequester(focusRequester),
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { fieldFocused = it.isFocused },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                         textStyle = inputTextStyle.copy(color = Eta.colors.foreground),
                         cursorBrush = SolidColor(Eta.colors.brandForeground),
@@ -479,22 +480,32 @@ internal fun AgentChatInputBar(
                         }
 
                         val showPrimaryStop = isStreaming && !showStreamingSend
-                        val sendCircleSize = EtaSpacing.xxs * 16
-                        val ink = Eta.colors.foreground.copy(alpha = 1f)
+                        val sendInteraction = remember { MutableInteractionSource() }
+                        val sendPressed by sendInteraction.collectIsPressedAsState()
+                        val sendFocused by sendInteraction.collectIsFocusedAsState()
+                        val sendScale by animateFloatAsState(
+                            targetValue = if (sendPressed && (isStreaming || canSend)) 0.94f else 1f,
+                            animationSpec = EtaMotion.snappy(),
+                            label = "chat_send_press",
+                        )
                         val sendButtonColor by animateColorAsState(
                             targetValue = when {
                                 showPrimaryStop -> Eta.colors.foreground
-                                canSend -> Eta.colors.brandForeground
-                                else -> ink.copy(alpha = if (isDark) 0.08f else 0.06f)
+                                canSend -> Eta.colors.primary
+                                else -> Eta.colors.disabledBackground
                             },
-                            animationSpec = tween(durationMillis = 160),
+                            animationSpec = tween(durationMillis = EtaMotion.fast),
                             label = "send_button_color",
                         )
                         Box(
                             modifier = Modifier
-                                .size(EtaSpacing.xxs * 18)
+                                .size(EtaDimens.touchTarget)
+                                .graphicsLayer { scaleX = sendScale; scaleY = sendScale }
                                 .clip(CircleShape)
+                                .then(Modifier.etaFocusRing(sendFocused, CircleShape))
                                 .combinedClickable(
+                                    interactionSource = sendInteraction,
+                                    indication = null,
                                     enabled = isStreaming || canSend,
                                     onClick = {
                                         if (showPrimaryStop) {
@@ -516,7 +527,7 @@ internal fun AgentChatInputBar(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(sendCircleSize)
+                                    .size(EtaSpacing.xxxl)
                                     .clip(CircleShape)
                                     .background(sendButtonColor),
                                 contentAlignment = Alignment.Center,
@@ -543,11 +554,11 @@ internal fun AgentChatInputBar(
                                             isEditingMessage && preserveFollowingMessages -> stringResource(R.string.chat_save_message)
                                             else -> stringResource(R.string.chat_send)
                                         },
-                                        modifier = Modifier.size(if (stopIcon) EtaSpacing.xxs * 6 else EtaSpacing.xxs * 17 / 2),
+                                        modifier = Modifier.size(if (stopIcon) EtaDimens.iconSmall else EtaDimens.icon),
                                         tint = when {
-                                            stopIcon -> Eta.colors.card
+                                            stopIcon -> Eta.colors.primaryForeground
                                             canSend -> Eta.colors.primaryForeground
-                                            else -> ink.copy(alpha = if (isDark) 0.28f else 0.24f)
+                                            else -> Eta.colors.disabled
                                         },
                                     )
                                 }
@@ -586,94 +597,27 @@ private fun ThinkingEffortChip(
         if (!interactive) showPopup = false
     }
 
-    val colors = Eta.colors
-    val isDark = colors.card.luminance() < 0.5f
-    val ink = colors.foreground.copy(alpha = 1f)
-    val contentColor by animateColorAsState(
-        targetValue = if (active) {
-            colors.foreground
-        } else {
-            ink.copy(alpha = if (isDark) 0.58f else 0.54f)
-        },
-        animationSpec = tween(durationMillis = 160),
-        label = "thinking_content",
-    )
-    val bgColor by animateColorAsState(
-        targetValue = if (active) {
-            colors.muted
-        } else {
-            ink.copy(alpha = if (isDark) 0.06f else 0.038f)
-        },
-        animationSpec = tween(durationMillis = 160),
-        label = "thinking_bg",
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (active) {
-            colors.border
-        } else {
-            ink.copy(alpha = if (isDark) 0.10f else 0.065f)
-        },
-        animationSpec = tween(durationMillis = 160),
-        label = "thinking_border",
-    )
-
     val chipLabel = when (effort) {
         ReasoningEffort.OFF -> stringResource(R.string.reasoning_chip_off)
         ReasoningEffort.DEFAULT -> stringResource(R.string.reasoning_chip_default)
         else -> effort.displayName
     }
-    val accessibilityLabel = stringResource(R.string.chat_reasoning_effort, effort.displayName)
-    val interactionSource = remember { MutableInteractionSource() }
-    val chipContent: @Composable () -> Unit = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            EtaIcon(
-                icon = ImageVector.vectorResource(R.drawable.ic_atom),
-                contentDescription = null,
-                modifier = Modifier.size(EtaSpacing.m + EtaDimens.border * 1.5f),
-                tint = contentColor,
-            )
-            Spacer(modifier = Modifier.width(EtaSpacing.xxs * 5 / 2))
-            EtaText(
-                text = chipLabel,
-                style = Eta.typography.caption1.copy(
-                    fontSize = Eta.typography.caption1.fontSize,
-                    lineHeight = Eta.typography.caption1.lineHeight,
-                ),
-                color = contentColor,
-                maxLines = 1,
-            )
-        }
-    }
-
     Box(modifier = modifier) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .heightIn(min = EtaSpacing.xxs * 15)
-                .clip(CircleShape)
-                .background(bgColor, CircleShape)
-                .border(EtaDimens.border / 2f, borderColor, CircleShape)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    enabled = interactive,
-                    role = Role.Button,
-                    onClick = {
-                        if (binaryToggleTarget != null) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onEffortChange(binaryToggleTarget)
-                        } else {
-                            showPopup = true
-                        }
-                    },
-                )
-                .semantics {
-                    contentDescription = accessibilityLabel
+        InputToolChip(
+            text = chipLabel,
+            icon = ImageVector.vectorResource(R.drawable.ic_atom),
+            selected = active,
+            enabled = interactive,
+            accessibilityLabel = stringResource(R.string.chat_reasoning_effort, effort.displayName),
+            onClick = {
+                if (binaryToggleTarget != null) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onEffortChange(binaryToggleTarget)
+                } else {
+                    showPopup = true
                 }
-                .padding(horizontal = EtaSpacing.xxs * 5, vertical = EtaSpacing.xxs * 5 / 2),
-        ) {
-            chipContent()
-        }
+            },
+        )
         if (binaryToggleTarget == null) {
             EtaActionMenu(
                 show = showPopup && interactive,
@@ -726,19 +670,19 @@ private fun PendingImageStrip(
                         fadeOutSpec = tween(durationMillis = 120),
                     )
                     .attachmentItemEntrance()
-                    .size(EtaSpacing.xxs * 32)
+                    .size(EtaSpacing.xxxl * 2)
                     .onGloballyPositioned { coords ->
                         if (coords.isAttached) itemBounds[image.id] = coords.boundsInWindow()
                     }
                     .graphicsLayer {
                         alpha = if (imagePreviewer?.isPresenting(PendingImagesGroupKey, index) == true) 0f else 1f
                     }
-                    .clip(RoundedCornerShape(EtaSpacing.xxs * 6))
+                    .clip(EtaShapes.medium)
                     .background(Eta.colors.muted)
                     .border(
                         width = EtaDimens.border / 2f,
                         color = Eta.colors.border.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(EtaSpacing.xxs * 6),
+                        shape = EtaShapes.medium,
                     )
                     .then(
                         if (imagePreviewer != null) {
@@ -748,7 +692,7 @@ private fun PendingImageStrip(
                                     initialIndex = index,
                                     groupKey = PendingImagesGroupKey,
                                     sourceBoundsProvider = { page -> images.getOrNull(page)?.let { itemBounds[it.id] } },
-                                    sourceCornerRadius = EtaSpacing.xxs * 6,
+                                    sourceCornerRadius = EtaSpacing.s,
                                 )
                             }
                         } else {
@@ -766,25 +710,25 @@ private fun PendingImageStrip(
                 }
                 // 可见圆点保持小巧，触控区放大到右上角 32dp，避免误触缩略图。
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(EtaSpacing.xxs * 16)
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(EtaDimens.controlHeight)
                         .clickable(interactionSource = null, indication = null) { onRemoveImage(image.id) },
                     contentAlignment = Alignment.TopEnd,
                 ) {
                     Box(
                         modifier = Modifier
-                            .padding(EtaSpacing.xxs * 2)
-                            .size(EtaSpacing.xxs * 9)
+                            .padding(EtaSpacing.xs)
+                            .size(EtaDimens.switchThumb)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.58f)),
+                            .background(Eta.colors.popover.copy(alpha = 0.72f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         EtaIcon(
                             icon = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.ui_remove_image_089db3),
-                            modifier = Modifier.size(EtaSpacing.xxs * 11 / 2),
-                            tint = Color.White,
+                            modifier = Modifier.size(EtaDimens.iconSmall),
+                            tint = Eta.colors.popoverForeground,
                         )
                     }
                 }
@@ -805,44 +749,93 @@ private fun PresetChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    InputToolChip(
+        text = label ?: stringResource(R.string.preset_chip_idle),
+        icon = Icons.Rounded.Tune,
+        selected = !label.isNullOrBlank(),
+        enabled = true,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+/**
+ * 输入区工具胶囊共用一个骨架：48dp 热区、32dp 视觉高、按压缩放与焦点环。
+ * 选中态只用 primarySubtle/ring，不靠透明度堆叠，避免浅色下发灰、深色下发亮。
+ */
+@Composable
+private fun InputToolChip(
+    text: String,
+    icon: ImageVector,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accessibilityLabel: String? = null,
+) {
     val colors = Eta.colors
-    val active = !label.isNullOrBlank()
-    val ink = colors.foreground.copy(alpha = 1f)
-    val contentColor = if (active) colors.foreground else ink.copy(alpha = 0.54f)
-    val background = if (active) colors.muted else ink.copy(alpha = 0.038f)
-    val borderColor = if (active) colors.border else ink.copy(alpha = 0.065f)
-    val interactionSource = remember { MutableInteractionSource() }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.96f else 1f,
+        animationSpec = EtaMotion.snappy(),
+        label = "input_tool_chip_press",
+    )
+    val contentColor = if (selected) colors.primarySubtleForeground else colors.mutedForeground
+    val background = when {
+        !enabled -> colors.disabledBackground
+        selected -> colors.primarySubtle
+        pressed -> colors.accent
+        else -> colors.secondary
+    }
+    val borderColor = when {
+        !enabled -> colors.borderSubtle
+        selected -> colors.ring
+        else -> colors.borderSubtle
+    }
+    Box(
         modifier = modifier
-            .heightIn(min = EtaSpacing.xxs * 15)
-            .clip(CircleShape)
-            .background(background, CircleShape)
-            .border(EtaDimens.border / 2f, borderColor, CircleShape)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .heightIn(min = EtaDimens.touchTarget)
             .clickable(
-                interactionSource = interactionSource,
+                interactionSource = interaction,
                 indication = null,
+                enabled = enabled,
+                role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = EtaSpacing.xxs * 5),
+            .semantics {
+                this.selected = selected
+                if (accessibilityLabel != null) this.contentDescription = accessibilityLabel
+            },
+        contentAlignment = Alignment.Center,
     ) {
-        EtaIcon(
-            icon = Icons.Rounded.Tune,
-            contentDescription = null,
-            modifier = Modifier.size(EtaSpacing.m + EtaDimens.border * 1.5f),
-            tint = contentColor,
-        )
-        Spacer(modifier = Modifier.width(EtaSpacing.xxs * 5 / 2))
-        EtaText(
-            text = label ?: stringResource(R.string.preset_chip_idle),
-            style = Eta.typography.caption1.copy(
-                fontSize = Eta.typography.caption1.fontSize,
-                lineHeight = Eta.typography.caption1.lineHeight,
-            ),
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = EtaSpacing.xxs * 44),
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .heightIn(min = EtaDimens.controlHeight)
+                .clip(EtaShapes.full)
+                .background(background)
+                .border(EtaDimens.border / 2f, borderColor, EtaShapes.full)
+                .then(Modifier.etaFocusRing(focused, EtaShapes.full))
+                .padding(horizontal = EtaSpacing.m),
+        ) {
+            EtaIcon(
+                icon = icon,
+                contentDescription = null,
+                modifier = Modifier.size(EtaDimens.iconSmall),
+                tint = contentColor,
+            )
+            Spacer(modifier = Modifier.width(EtaSpacing.xs))
+            EtaText(
+                text = text,
+                style = Eta.typography.caption1Strong,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = EtaDimens.dropdownValueMaxWidth),
+            )
+        }
     }
 }

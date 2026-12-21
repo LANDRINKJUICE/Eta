@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui.components.chat
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
@@ -8,6 +9,8 @@ import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaRichTooltip
 import io.github.mangi.eta.ui.design.components.EtaTooltipBox
 import io.github.mangi.eta.ui.design.components.rememberEtaTooltipState
+import io.github.mangi.eta.ui.design.components.etaFocusRing
+import io.github.mangi.eta.ui.design.components.etaGlassSurface
 
 import android.graphics.BitmapFactory
 import kotlin.math.roundToInt
@@ -18,6 +21,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -32,6 +36,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1046,12 +1052,8 @@ private fun AgentMessageBlock(
     }
 }
 
-/** 思考卡片与运行记录等全宽描边卡片共用的圆角与描边强度，相邻时轮廓一致。 */
-private val ChatCardCorner = EtaSpacing.xxs * 6
-private const val ChatCardOutlineAlpha = 0.5f
-
-/** 回答操作按钮的紧凑触控尺寸（EtaSpacing.xxs * 14 盒 + EtaSpacing.xxs * 8 图标）；行整体左移 EtaSpacing.xxs * 3 对齐正文左边缘。 */
-internal val AnswerActionSize = EtaSpacing.xxs * 14
+/** 回答操作按钮用 48dp 热区承载 16dp 图标；行整体左移对齐正文左边缘。 */
+internal val AnswerActionSize = EtaDimens.touchTarget
 private val AnswerActionCenterOffset = EtaSpacing.xxs * 3
 
 /** 回答下方的轻量操作：图标显式着色，因此禁用态需要自己换成禁用色，否则看起来仍可点。 */
@@ -1064,10 +1066,20 @@ internal fun AnswerActionButton(
     tint: Color? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.95f else 1f,
+        animationSpec = EtaMotion.snappy(),
+        label = "chat_answer_action_press",
+    )
     Box(
         modifier = Modifier
             .size(AnswerActionSize)
-            .clip(RoundedCornerShape(EtaSpacing.xxs * 4))
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(EtaShapes.medium)
+            .background(if (pressed && enabled) Eta.colors.accent else Color.Transparent)
+            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -1079,7 +1091,7 @@ internal fun AnswerActionButton(
         EtaIcon(
             icon = icon,
             contentDescription = contentDescription,
-            modifier = Modifier.size(EtaSpacing.xxs * 8),
+            modifier = Modifier.size(EtaDimens.iconSmall),
             tint = when {
                 !enabled -> Eta.colors.disabled
                 tint != null -> tint
@@ -1168,8 +1180,7 @@ internal fun ThinkingRow(
         modifier
             .fillMaxWidth()
             .padding(horizontal = EtaSpacing.xxs * 10, vertical = EtaSpacing.xxs * 2)
-            .clip(EtaShapes.large).background(color = Eta.colors.card)
-            .border(width = EtaDimens.border / 2f, color = Eta.colors.border.copy(alpha = ChatCardOutlineAlpha), EtaShapes.large)
+            .etaGlassSurface(EtaShapes.large)
     }
 
     Column(modifier = containerModifier) {
@@ -1346,8 +1357,7 @@ private fun RunTraceRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = EtaSpacing.xxs * 10, vertical = EtaSpacing.xxs * 2)
-            .clip(EtaShapes.large).background(color = Eta.colors.card)
-            .border(width = EtaDimens.border / 2f, color = Eta.colors.border.copy(alpha = ChatCardOutlineAlpha), EtaShapes.large)
+            .etaGlassSurface(EtaShapes.large)
             .clickable(onClick = onClick)
             .padding(EtaSpacing.xxs * 6),
         verticalAlignment = Alignment.CenterVertically,
@@ -1393,13 +1403,7 @@ private fun ToolSummaryInline(
         message.tools.forEach { tool ->
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(EtaSpacing.xxs * 5))
-                    .background(Eta.colors.card)
-                    .border(
-                        EtaDimens.border / 2f,
-                        Eta.colors.border.copy(alpha = 0.5f),
-                        RoundedCornerShape(EtaSpacing.xxs * 5),
-                    )
+                    .etaGlassSurface(EtaShapes.medium)
                     .padding(horizontal = EtaSpacing.xxs * 5, vertical = EtaSpacing.xxs * 3),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1446,13 +1450,7 @@ private fun SuggestionChipsRow(
         message.prompts.forEach { prompt ->
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(EtaSpacing.xxs * 5))
-                    .background(Eta.colors.card)
-                    .border(
-                        EtaDimens.border / 2f,
-                        Eta.colors.border.copy(alpha = 0.55f),
-                        RoundedCornerShape(EtaSpacing.xxs * 5),
-                    )
+                    .etaGlassSurface(EtaShapes.medium)
                     .clickable { onSuggestionClick(prompt) }
                     .padding(horizontal = EtaSpacing.xxs * 6, vertical = EtaSpacing.xxs * 4),
                 verticalAlignment = Alignment.CenterVertically,

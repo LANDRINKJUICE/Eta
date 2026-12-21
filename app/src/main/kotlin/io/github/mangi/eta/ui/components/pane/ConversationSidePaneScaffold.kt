@@ -43,11 +43,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.app.LocalTopLayer
+import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismiss
 import io.github.mangi.eta.ui.model.ConversationPaneUiState
 import io.github.mangi.eta.ui.model.ConversationSummaryUi
 import kotlinx.coroutines.flow.collectLatest
@@ -94,7 +92,6 @@ fun ConversationSidePaneScaffold(
 ) {
     // 直接观察当前场景生命周期状态本身，需在进入 CREATED/STOPPED 时仍能收到变更，故不使用 collectAsStateWithLifecycle。
     val sceneLifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    val navigationEventState = rememberNavigationEventState(NavigationEventInfo.None)
     val existingTopLayer = LocalTopLayer.current
     // remember 不能放在条件里，否则 LocalTopLayer 在重组间切换会破坏 slot table。
     val fallbackTopLayer = remember { TopLayerState() }
@@ -155,6 +152,10 @@ fun ConversationSidePaneScaffold(
                 scope.launch { paneDragState.animateTo(ConversationPaneAnchor.Closed, settleAnimation) }
             }
         }
+        val paneBackProgress = rememberEtaPredictiveDismiss(
+            enabled = isRevealed && backHandlerEnabled && sceneLifecycleState == Lifecycle.State.RESUMED,
+            onDismiss = closePane,
+        )
         LaunchedEffect(isRevealed) {
             if (isRevealed) {
                 focusManager.clearFocus()
@@ -191,16 +192,6 @@ fun ConversationSidePaneScaffold(
                 }
             }
         }
-
-        // NavDisplay 的退出条目在转场期间仍会保留组合；仅允许已稳定显示的首页
-        // 处理侧栏返回，避免它抢先消费二级页面的第一次返回事件。
-        NavigationBackHandler(
-            state = navigationEventState,
-            isBackEnabled = isRevealed &&
-                backHandlerEnabled &&
-                sceneLifecycleState == Lifecycle.State.RESUMED,
-            onBackCompleted = closePane,
-        )
 
         Box(
             modifier = Modifier.fillMaxSize()
@@ -252,7 +243,8 @@ fun ConversationSidePaneScaffold(
                         modifier = Modifier.fillMaxSize()
                             .drawWithContent {
                                 drawContent()
-                                val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress
+                                val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress *
+                                    (1f - paneBackProgress)
                                 drawRect(Color.Black, alpha = ConversationPaneMetrics.ChatScrimAlpha * progress)
                             }
                             .background(Eta.colors.background),
@@ -288,8 +280,12 @@ fun ConversationSidePaneScaffold(
                 )
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     // 物理左侧是会话区；不随 RTL 改变两个槽位的关系。
-                    val motion = conversationPaneMotion(paneDragState.offset, paneWidthPx)
-                    val offset = motion.foregroundOffset.fastRoundToInt()
+                    val dragMotion = conversationPaneMotion(paneDragState.offset, paneWidthPx)
+                    val offset = if (paneBackProgress > 0f) {
+                        (paneWidthPx * (1f - paneBackProgress)).fastRoundToInt()
+                    } else {
+                        dragMotion.foregroundOffset.fastRoundToInt()
+                    }
                     panel.placeWithLayer(offset - panel.width, 0)
                     page.placeWithLayer(offset, 0)
                 }

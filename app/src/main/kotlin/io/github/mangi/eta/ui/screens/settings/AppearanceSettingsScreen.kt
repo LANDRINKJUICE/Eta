@@ -1,11 +1,11 @@
 package io.github.mangi.eta.ui.screens.settings
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -21,8 +21,7 @@ import io.github.mangi.eta.data.model.AppearanceSettings
 import io.github.mangi.eta.data.model.AppearanceThemeMode
 import io.github.mangi.eta.data.repository.AppearanceSettingsRepository
 import io.github.mangi.eta.ui.app.LocalAppearanceSettings
-import io.github.mangi.eta.ui.design.Eta
-import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaDropdownItem
@@ -104,12 +103,17 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
                 )
                 AnimatedVisibility(
                     visible = appearance.monetEnabled,
-                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                    enter = expandVertically(
+                        animationSpec = tween(EtaMotion.openMs, easing = EtaMotion.easeOut),
+                        expandFrom = Alignment.Top,
+                    ) + fadeIn(tween(EtaMotion.fast, easing = EtaMotion.easeOut)),
+                    exit = shrinkVertically(
+                        animationSpec = tween(EtaMotion.closeMs, easing = EtaMotion.easeIn),
+                        shrinkTowards = Alignment.Top,
+                    ) + fadeOut(tween(EtaMotion.fast, easing = EtaMotion.easeIn)),
                 ) {
                     Column(
-                        modifier = Modifier.background(Eta.colors.borderSubtle),
-                        verticalArrangement = Arrangement.spacedBy(EtaDimens.border),
+                        verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs),
                     ) {
                         EtaDropdownItem(
                             title = stringResource(R.string.appearance_palette_style),

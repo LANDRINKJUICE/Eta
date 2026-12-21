@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 
@@ -42,7 +43,13 @@ fun EtaStatusItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(if (pressed && enabled) colors.accent else colors.card)
+            .background(
+                if (pressed && enabled) {
+                    colors.foreground.copy(alpha = EtaAlpha.pressed)
+                } else {
+                    colors.card
+                },
+            )
             .then(Modifier.etaFocusRing(focused))
             .heightIn(
                 min = if (summary != null) {

@@ -8,17 +8,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import io.github.mangi.eta.ui.design.EtaSpacing
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.ui.platform.LocalDensity
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.components.EtaNavBackStack
@@ -26,7 +22,7 @@ import io.github.mangi.eta.ui.design.components.EtaNavKey
 import io.github.mangi.eta.ui.design.components.EtaText
 import kotlin.reflect.KClass
 
-/** 侧滑返回方向；保留在 entry DSL 上供旧调用兼容，实际返回手势交给系统 NavigationBackHandler。 */
+/** 侧滑返回方向；保留在 entry DSL 上供旧调用兼容，实际返回手势交给系统 PredictiveBackHandler。 */
 enum class EtaNavSwipeDirection { LeftToRight, RightToLeft }
 
 /** 路由条目 DSL，等价于旧 NavDisplay 的 entry<T>(swipeDismiss) { route -> ... }。 */
@@ -49,7 +45,7 @@ class EtaNavEntry<T : EtaNavKey>(
 /**
  * Eta 导航宿主：按栈顶路由渲染对应条目。
  *
- * 系统返回（全面屏边缘手势 / 返回键）由 NavigationBackHandler 消费：栈里还有页面就 pop，
+ * 系统返回（全面屏边缘手势 / 返回键）由 PredictiveBackHandler 消费：栈里还有页面就 pop，
  * 只有栈底（Home）才交还给 Activity 退出。旧的自定义水平 draggable 已删（它和系统
  * 边缘手势打架，拖一半会露出空白页）。
  */
@@ -65,15 +61,8 @@ fun EtaNavDisplay(
 
     // 全面屏边缘返回也是系统返回：用 PredictiveBackHandler 消费并拿 progress 做缩放预览。
     // 栈里还有页面时必须消费掉，否则 Activity 直接退桌面；返回完成后才真正 pop。
-    var backProgress by remember { mutableFloatStateOf(0f) }
-    PredictiveBackHandler(enabled = backStack.size > 1) { progress ->
-        try {
-            progress.collect { backEvent -> backProgress = backEvent.progress }
-            onBack()
-        } finally {
-            backProgress = 0f
-        }
-    }
+    val backProgress = rememberEtaPredictiveDismiss(enabled = backStack.size > 1, onDismiss = onBack)
+    val backShiftPx = with(LocalDensity.current) { EtaSpacing.xl.toPx() }
 
     val previous = if (backProgress > 0f) backStack.getOrNull(backStack.size - 2) else null
     Box(modifier = modifier.fillMaxSize()) {
@@ -82,7 +71,17 @@ fun EtaNavDisplay(
             val previousEntry = scope.entries.entries.firstOrNull { it.key.isInstance(previous) }?.value
                 as? EtaNavEntry<EtaNavKey>
             if (previousEntry != null) {
-                Box(modifier = Modifier.fillMaxSize()) { previousEntry.content(previous) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = 0.97f + 0.03f * backProgress
+                            scaleY = 0.97f + 0.03f * backProgress
+                            alpha = 0.76f + 0.24f * backProgress
+                            shape = RoundedCornerShape(EtaSpacing.l * backProgress)
+                            clip = backProgress > 0f
+                        },
+                ) { previousEntry.content(previous) }
             }
         }
         AnimatedContent(
@@ -117,12 +116,13 @@ fun EtaNavDisplay(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val scale = 1f - 0.06f * backProgress
+                        val scale = 1f - 0.055f * backProgress
                         scaleX = scale
                         scaleY = scale
-                        alpha = 1f - 0.12f * backProgress
-                        shape = RoundedCornerShape(EtaSpacing.xxl)
-                        clip = true
+                        alpha = 1f - 0.10f * backProgress
+                        translationX = backShiftPx * backProgress
+                        shape = RoundedCornerShape(EtaSpacing.xl * backProgress)
+                        clip = backProgress > 0f
                     },
             ) {
                 entry.content(route)

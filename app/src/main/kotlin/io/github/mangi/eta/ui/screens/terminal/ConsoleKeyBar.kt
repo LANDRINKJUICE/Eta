@@ -3,6 +3,7 @@ package io.github.mangi.eta.ui.screens.terminal
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -253,12 +254,12 @@ private fun KeyCap(
     val currentOnLongPress by rememberUpdatedState(onLongPress)
     var pressed by remember { mutableStateOf(false) }
 
-    val idle = if (subtle) Color.Transparent else colors.secondary
+    val idle = if (subtle) Color.Transparent else colors.primarySubtle
     val background by animateColorAsState(
         targetValue = when {
             sticky == StickyModifier.LOCKED -> colors.primary
             sticky == StickyModifier.ONCE -> colors.primarySubtle
-            pressed -> colors.accent
+            pressed -> colors.secondary
             else -> idle
         },
         animationSpec = tween(durationMillis = EtaMotion.fast, easing = EtaMotion.ease),
@@ -266,8 +267,13 @@ private fun KeyCap(
     )
     val content = when (sticky) {
         StickyModifier.LOCKED -> colors.primaryForeground
-        StickyModifier.ONCE -> colors.brandForeground
+        StickyModifier.ONCE -> colors.primarySubtleForeground
         StickyModifier.OFF -> if (subtle) colors.mutedForeground else colors.foreground
+    }
+    val borderColor = when {
+        sticky == StickyModifier.LOCKED -> colors.primaryPressed
+        sticky == StickyModifier.ONCE -> colors.ring
+        else -> colors.border.copy(alpha = 0.7f)
     }
 
     Box(
@@ -276,6 +282,7 @@ private fun KeyCap(
             .widthIn(min = KEY_MIN_WIDTH)
             .clip(EtaShapes.medium)
             .background(background)
+            .border(EtaDimens.border, borderColor, EtaShapes.medium)
             .semantics {
                 role = Role.Button
                 this.contentDescription = contentDescription

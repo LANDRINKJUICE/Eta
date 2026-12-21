@@ -5,8 +5,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import io.github.mangi.eta.ui.design.Eta
@@ -16,12 +14,10 @@ import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaSearchField
-import io.github.mangi.eta.ui.design.components.EtaTextField
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -58,10 +54,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -78,23 +72,23 @@ internal object ConversationPanelMetrics {
     val BottomDockHeight = EtaDimens.touchTarget
     val BottomDockVerticalPadding = EtaSpacing.xxs * 5
     val BottomDockGap = EtaSpacing.xxs * 4
-    val DockButtonSize = EtaSpacing.xxs * 22
+    val DockButtonSize = EtaDimens.touchTarget
     val DockIconSize = EtaSpacing.xxs * 10
     val BrandBadgeSize = EtaSpacing.xxs * 13
     val BrandIconSize = EtaSpacing.xxs * 8
     val NewChatIconSize = EtaSpacing.xxs * 19 / 2
 
     val WorkbenchCornerRadius = EtaSpacing.xxs * 11
-    val WorkbenchRowMinHeight = EtaSpacing.xxs * 23
+    val WorkbenchRowMinHeight = EtaDimens.touchTarget
     // 图标按 20dp 视觉尺寸渲染，与侧栏标题基线对齐。
-    val WorkbenchIconSize = EtaSpacing.xxs * 12
+    val WorkbenchIconSize = EtaDimens.icon
     val WorkbenchRowHorizontalPadding = EtaSpacing.xxs * 8
     val WorkbenchIconGap = EtaSpacing.xxs * 6
 
     val FirstSectionTopPadding = EtaSpacing.xxs * 11
     val SectionTopPadding = EtaSpacing.xxs * 10
     val SectionBottomPadding = EtaSpacing.xxs * 3
-    val RowMinHeight = EtaSpacing.xxs * 22
+    val RowMinHeight = EtaDimens.touchTarget
     val RowGap = EtaSpacing.xxs * 3 / 2
     val RowCornerRadius = EtaSpacing.xxs * 7
     val RowHorizontalPadding = EtaSpacing.xxs * 7

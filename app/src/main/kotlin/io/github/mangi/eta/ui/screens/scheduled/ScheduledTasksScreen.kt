@@ -4,6 +4,8 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -42,7 +45,6 @@ import io.github.mangi.eta.data.model.ScheduledTask
 import io.github.mangi.eta.data.model.ScheduledTaskPresets
 import io.github.mangi.eta.data.repository.ScheduledTaskRepository
 import io.github.mangi.eta.ui.design.Eta
-import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
@@ -230,6 +232,8 @@ private fun ScheduledTaskCard(
         runningNow = isRunning,
         autoDisabled = !task.autoDisabledReason.isNullOrBlank(),
     )
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
 
     EtaCard(
         modifier = Modifier
@@ -239,6 +243,7 @@ private fun ScheduledTaskCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer { alpha = if (pressed) 0.94f else 1f }
                 .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m),
@@ -246,7 +251,12 @@ private fun ScheduledTaskCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable(onClick = onClick),
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onClick,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs),
             ) {
                 EtaText(

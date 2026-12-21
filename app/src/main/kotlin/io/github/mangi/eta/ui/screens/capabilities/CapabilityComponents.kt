@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -36,7 +34,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.CustomEndpoint
 import io.github.mangi.eta.data.repository.WebToolsSettingsRepository
@@ -50,8 +47,9 @@ import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
-import io.github.mangi.eta.ui.design.components.EtaDivider
 import io.github.mangi.eta.ui.design.components.EtaField
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaNavItem
@@ -195,21 +193,19 @@ private fun CapabilityActionButton(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        EtaButton(
+            text = text,
+            onClick = onClick,
+            enabled = enabled && !busy,
+            variant = variant,
+            modifier = Modifier.fillMaxWidth(),
+        )
         if (busy) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
-            ) {
-                EtaProgressIndicator()
-                EtaText(text = text, style = Eta.typography.button, color = Eta.colors.mutedForeground)
-            }
-        } else {
-            EtaButton(
-                text = text,
-                onClick = onClick,
-                enabled = enabled,
-                variant = variant,
-                modifier = Modifier.fillMaxWidth(),
+            EtaProgressIndicator(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = EtaSpacing.m),
+                size = EtaDimens.iconSmall,
             )
         }
     }
@@ -279,32 +275,10 @@ internal fun CustomEndpoint.displayName(): String = WebToolsSettingsRepository.e
 @Composable
 internal fun CapabilityNotice(
     text: String,
-    color: Color,
+    tone: EtaInfoTone,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(EtaShapes.large)
-            .background(color.copy(alpha = 0.10f))
-            .border(EtaDimens.border, color.copy(alpha = 0.28f), EtaShapes.large)
-            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(top = EtaSpacing.xs)
-                .size(EtaSpacing.xs)
-                .clip(EtaShapes.full)
-                .background(color),
-        )
-        EtaText(
-            text = text,
-            style = Eta.typography.caption1,
-            color = Eta.colors.foreground,
-        )
-    }
+    EtaInfoBar(text = text, tone = tone, modifier = modifier)
 }
 
 /** 详情页分组容器里的统一内边距与间距：字段不再各自算位置。 */
@@ -435,15 +409,9 @@ internal fun CapabilityResultCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(EtaSpacing.xs)
-                    .clip(EtaShapes.full)
-                    .background(if (result.ok) Eta.colors.success else Eta.colors.warning),
-            )
-            EtaText(
+            EtaBadge(
                 text = stringResource(if (result.ok) R.string.capability_test_success else R.string.capability_test_failed),
-                style = Eta.typography.body1Strong,
+                variant = if (result.ok) EtaBadgeVariant.Success else EtaBadgeVariant.Warning,
             )
             EtaText(
                 text = testedAt,
@@ -521,7 +489,6 @@ internal fun CapabilityTile(
     stateWarn: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    featured: Boolean = false,
 ) {
     EtaNavItem(
         title = name,
@@ -529,19 +496,25 @@ internal fun CapabilityTile(
         onClick = onClick,
         modifier = modifier,
         startAction = {
-            EtaIcon(
-                icon = icon,
-                tint = if (stateWarn) Eta.colors.warning else Eta.colors.mutedForeground,
-                size = EtaDimens.icon,
-                modifier = Modifier.padding(end = EtaSpacing.s),
-            )
+            Box(
+                modifier = Modifier
+                    .padding(end = EtaSpacing.s)
+                    .size(EtaSpacing.xxxl)
+                    .clip(EtaShapes.medium)
+                    .background(Eta.colors.primarySubtle),
+                contentAlignment = Alignment.Center,
+            ) {
+                EtaIcon(
+                    icon = icon,
+                    tint = if (stateWarn) Eta.colors.warning else hue,
+                    size = EtaDimens.icon,
+                )
+            }
         },
         endActions = {
-            EtaText(
+            EtaBadge(
                 text = state,
-                style = Eta.typography.caption1,
-                color = if (stateWarn) Eta.colors.warning else Eta.colors.mutedForeground,
-                maxLines = 1,
+                variant = if (stateWarn) EtaBadgeVariant.Warning else EtaBadgeVariant.Secondary,
             )
         },
     )

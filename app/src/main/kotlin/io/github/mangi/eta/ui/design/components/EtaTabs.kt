@@ -1,10 +1,12 @@
 package io.github.mangi.eta.ui.design.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,8 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
@@ -47,22 +51,34 @@ fun EtaTabs(
             val selected = index == selectedIndex
             val interaction = remember { MutableInteractionSource() }
             val pressed by interaction.collectIsPressedAsState()
+            val focused by interaction.collectIsFocusedAsState()
+            val motionEnabled = rememberEtaMotionEnabled()
+            val pressScale by animateFloatAsState(
+                targetValue = if (pressed && enabled && motionEnabled) 0.98f else 1f,
+                animationSpec = EtaMotion.snappy(),
+                label = "eta_tab_press_$index",
+            )
             val background by animateColorAsState(
                 targetValue = when {
                     !enabled -> Color.Transparent
                     selected -> colors.card
-                    pressed -> colors.accent
+                    pressed -> colors.foreground.copy(alpha = EtaAlpha.pressed)
                     else -> Color.Transparent
                 },
-                animationSpec = tween(EtaMotion.colorMs),
+                animationSpec = tween(
+                    durationMillis = if (motionEnabled) EtaMotion.colorMs else 0,
+                    easing = EtaMotion.easeOut,
+                ),
                 label = "eta_tab_bg_$index",
             )
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = EtaDimens.controlHeight)
+                    .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                    .heightIn(min = EtaDimens.touchTarget)
                     .clip(EtaShapes.medium)
                     .background(background)
+                    .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
                     .clickable(
                         interactionSource = interaction,
                         indication = null,

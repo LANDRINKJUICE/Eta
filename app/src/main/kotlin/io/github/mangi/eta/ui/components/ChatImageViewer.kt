@@ -57,9 +57,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.util.lerp
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.mangi.eta.R
 import kotlin.math.abs
 import kotlinx.coroutines.launch
@@ -80,6 +77,7 @@ import io.github.mangi.eta.agent.imagegen.GeneratedImageStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.mangi.eta.ui.components.chat.rememberChatImageBitmap
+import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismiss
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
@@ -203,11 +201,9 @@ private fun ChatImageViewerOverlay(
     val keyboard = LocalSoftwareKeyboardController.current
     val progress = remember { Animatable(0f) }
     val targetOpen = previewer.targetOpen
-    val backState = rememberNavigationEventState(NavigationEventInfo.None)
-    NavigationBackHandler(
-        state = backState,
-        isBackEnabled = targetOpen,
-        onBackCompleted = previewer::dismiss,
+    val previewBackProgress = rememberEtaPredictiveDismiss(
+        enabled = targetOpen,
+        onDismiss = previewer::dismiss,
     )
 
     LaunchedEffect(targetOpen) {
@@ -245,7 +241,11 @@ private fun ChatImageViewerOverlay(
         modifier = Modifier
             .fillMaxSize()
             .drawBehind {
-                drawRect(Color.Black.copy(alpha = 0.94f * progress.value.coerceIn(0f, 1f)))
+                drawRect(
+                    Color.Black.copy(
+                        alpha = 0.94f * (progress.value * (1f - previewBackProgress)).coerceIn(0f, 1f),
+                    ),
+                )
             },
     ) {
         if (request.images.size == 1) {
@@ -256,7 +256,7 @@ private fun ChatImageViewerOverlay(
             )
             HeroZoomableImageCanvas(
                 bitmap = bitmap,
-                progress = { progress.value },
+                progress = { (progress.value * (1f - previewBackProgress)).coerceIn(0f, 1f) },
                 closing = !targetOpen,
                 sourceRect = sourceRect,
                 sourceCornerPx = sourceCornerPx,
@@ -273,7 +273,10 @@ private fun ChatImageViewerOverlay(
                 previewer.activePage = pagerState.currentPage
             }
             val pagerScrollEnabled by remember {
-                derivedStateOf { zoomedPage != pagerState.currentPage && targetOpen && progress.value > 0.96f }
+                derivedStateOf {
+                    zoomedPage != pagerState.currentPage && targetOpen &&
+                        (progress.value * (1f - previewBackProgress)) > 0.96f
+                }
             }
             HorizontalPager(
                 state = pagerState,
@@ -293,7 +296,7 @@ private fun ChatImageViewerOverlay(
                 }
                 HeroZoomableImageCanvas(
                     bitmap = bitmap,
-                    progress = { progress.value },
+                    progress = { (progress.value * (1f - previewBackProgress)).coerceIn(0f, 1f) },
                     closing = !targetOpen,
                     sourceRect = sourceRect,
                     sourceCornerPx = sourceCornerPx,
@@ -315,7 +318,8 @@ private fun ChatImageViewerOverlay(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .graphicsLayer {
-                        alpha = ((progress.value - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                        val visual = (progress.value * (1f - previewBackProgress)).coerceIn(0f, 1f)
+                        alpha = ((visual - 0.45f) / 0.55f).coerceIn(0f, 1f)
                     }
                     .statusBarsPadding()
                     .padding(top = EtaSpacing.m)
@@ -342,7 +346,8 @@ private fun ChatImageViewerOverlay(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .graphicsLayer {
-                        alpha = ((progress.value - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                        val visual = (progress.value * (1f - previewBackProgress)).coerceIn(0f, 1f)
+                        alpha = ((visual - 0.45f) / 0.55f).coerceIn(0f, 1f)
                     }
                     .navigationBarsPadding()
                     .padding(bottom = EtaSpacing.xl)

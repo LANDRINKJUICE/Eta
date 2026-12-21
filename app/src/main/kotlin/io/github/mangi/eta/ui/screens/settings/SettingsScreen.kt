@@ -76,6 +76,8 @@ import io.github.mangi.eta.data.update.AppUpdateChecker
 import io.github.mangi.eta.ui.state.EnhancementSettingsHistory
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaBadge
+import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaDropdownItem
@@ -86,7 +88,6 @@ import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
-import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.model.AgentModelPickerProjector
 import io.github.mangi.eta.ui.navigation.AppRoute
 import kotlinx.coroutines.Dispatchers
@@ -708,16 +709,11 @@ private fun SettingsPageContent(
                     startAction = { SettingsIcon(Icons.Rounded.AccessibilityNew) },
                     endActions = {
                         val enabled = accessibilityGranted || AgentAccessibilityService.isAvailable()
-                        EtaText(
+                        EtaBadge(
                             text = stringResource(
                                 if (enabled) R.string.status_enabled else R.string.status_disabled,
                             ),
-                            style = Eta.typography.caption1,
-                            color = if (enabled) {
-                                Eta.colors.mutedForeground
-                            } else {
-                                Eta.colors.brandForeground
-                            },
+                            variant = if (enabled) EtaBadgeVariant.Secondary else EtaBadgeVariant.Warning,
                         )
                     },
                     onClick = {

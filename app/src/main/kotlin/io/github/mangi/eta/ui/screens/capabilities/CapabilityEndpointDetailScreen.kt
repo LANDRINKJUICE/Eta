@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -31,16 +30,16 @@ import io.github.mangi.eta.data.model.CustomWebFetchConfig
 import io.github.mangi.eta.data.model.CustomWebImageConfig
 import io.github.mangi.eta.data.model.CustomWebSearchConfig
 import io.github.mangi.eta.data.model.WebHttpMethod
-import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaNoticeDialog
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSelectDialog
-import io.github.mangi.eta.ui.design.components.EtaText
 
 /**
  * 自定义接口详情：一屏只编辑一份接口。
@@ -273,7 +272,7 @@ internal fun CapabilityEndpointDetailScreen(
             item(key = "read_failure") {
                 CapabilityNotice(
                     text = message,
-                    color = Eta.colors.destructive,
+                    tone = EtaInfoTone.Danger,
                     modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
                 )
             }
@@ -282,7 +281,7 @@ internal fun CapabilityEndpointDetailScreen(
             item(key = "conflict") {
                 CapabilityNotice(
                     text = message,
-                    color = Eta.colors.warning,
+                    tone = EtaInfoTone.Warning,
                     modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
                 )
             }
@@ -291,7 +290,7 @@ internal fun CapabilityEndpointDetailScreen(
             item(key = "test_blocked") {
                 CapabilityNotice(
                     text = stringResource(res),
-                    color = Eta.colors.warning,
+                    tone = EtaInfoTone.Warning,
                     modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
                 )
             }
@@ -301,15 +300,14 @@ internal fun CapabilityEndpointDetailScreen(
                 if (form.messageIsError) {
                     CapabilityNotice(
                         text = message,
-                        color = Eta.colors.destructive,
+                        tone = EtaInfoTone.Danger,
                         modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
                     )
                 } else {
-                    EtaText(
+                    EtaInfoBar(
                         text = message,
-                        style = Eta.typography.caption1.copy(textAlign = TextAlign.Center),
-                        color = Eta.colors.success,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.s),
+                        tone = EtaInfoTone.Success,
+                        modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.s),
                     )
                 }
             }
@@ -333,7 +331,9 @@ internal fun CapabilityEndpointDetailScreen(
                     },
                 )
                 CapabilityTestButton(
-                    text = stringResource(R.string.capability_test_connection),
+                    text = stringResource(
+                        if (probe.testing) R.string.page_testing_f43705 else R.string.capability_test_connection,
+                    ),
                     testing = probe.testing,
                     enabled = !form.saving && !probe.testing,
                     onClick = {

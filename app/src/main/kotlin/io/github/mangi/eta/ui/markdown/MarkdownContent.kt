@@ -78,6 +78,7 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.etaGlassSurface
 import kotlinx.coroutines.delay
 
 /**
@@ -289,9 +290,8 @@ private fun MarkdownCodeBlock(block: MarkdownCode, scope: MarkdownRenderScope) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(EtaShapes.xlarge)
             .background(style.codeBackground)
-            .border(EtaDimens.border / 2, style.subtleBorderColor, EtaShapes.xlarge),
+            .etaGlassSurface(EtaShapes.large),
     ) {
         Row(
             modifier = Modifier
@@ -315,12 +315,6 @@ private fun MarkdownCodeBlock(block: MarkdownCode, scope: MarkdownRenderScope) {
             )
             CopyButton(text = block.text.text, tint = style.secondaryColor)
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(EtaDimens.border / 2)
-                .background(style.subtleBorderColor),
-        )
         // 代码不折行，长行横向滚动，保留缩进与对齐。
         Box(
             modifier = Modifier

@@ -6,10 +6,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.unit.dp
+import io.github.mangi.eta.ui.design.EtaDimens
 
 /**
- * 侧边栏专用品牌矢量标识；功能与操作图标统一复用 `MiuixIcons.Glass`。
+ * 侧边栏专用品牌矢量标识；功能与操作图标统一复用 EtaIcon 与 Material Icons。
  */
 internal object ConversationPaneIcons {
     /**
@@ -19,8 +19,8 @@ internal object ConversationPaneIcons {
     val BrandEta: ImageVector by lazy {
         ImageVector.Builder(
             name = "PaneBrandEta",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
+            defaultWidth = EtaDimens.icon,
+            defaultHeight = EtaDimens.icon,
             viewportWidth = 24f,
             viewportHeight = 24f,
         ).apply {

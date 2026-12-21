@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
@@ -211,8 +212,9 @@ fun EtaIconButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
+    val motionEnabled = rememberEtaMotionEnabled()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.9f else 1f,
+        targetValue = if (pressed && enabled && motionEnabled) 0.94f else 1f,
         animationSpec = EtaMotion.snappy(),
         label = "eta_icon_button_press",
     )
@@ -221,7 +223,13 @@ fun EtaIconButton(
             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .size(EtaDimens.touchTarget)
             .clip(EtaShapes.medium)
-            .background(if (pressed && enabled) colors.accent else Color.Transparent)
+            .background(
+                if (pressed && enabled) {
+                    colors.foreground.copy(alpha = EtaAlpha.pressed)
+                } else {
+                    Color.Transparent
+                },
+            )
             .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .clickable(
                 interactionSource = interaction,

@@ -33,6 +33,8 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaCheckbox
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
@@ -280,12 +282,11 @@ internal fun CommunityCatalogProviderScreen(
         }
         importErrorRes?.let { errorRes ->
             item(key = "import_error") {
-                EtaText(
+                EtaInfoBar(
                     text = stringResource(errorRes),
-                    style = Eta.typography.caption1,
-                    color = Eta.colors.destructive,
+                    tone = EtaInfoTone.Danger,
                     modifier = Modifier.padding(
-                        horizontal = EtaSpacing.xxl,
+                        horizontal = EtaSpacing.m,
                         vertical = EtaSpacing.xs,
                     ),
                 )

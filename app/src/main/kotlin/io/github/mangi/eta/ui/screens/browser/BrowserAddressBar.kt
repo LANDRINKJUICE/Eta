@@ -94,7 +94,7 @@ internal fun BrowserAddressBar(
                 .padding(horizontal = EtaSpacing.xs)
                 .height(EtaDimens.touchTarget)
                 .clip(EtaShapes.medium)
-                .background(colors.muted)
+                .background(colors.secondary)
                 .padding(start = EtaSpacing.m, end = EtaSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {

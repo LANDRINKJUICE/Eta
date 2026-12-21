@@ -3,8 +3,6 @@
 package io.github.mangi.eta.ui.screens.providers
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -15,6 +13,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +50,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -78,20 +79,22 @@ import io.github.mangi.eta.ui.components.DecimalDigits
 import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBadge
 import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
 import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaCheckbox
 import io.github.mangi.eta.ui.design.components.EtaChip
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaDialog
-import io.github.mangi.eta.ui.design.components.EtaDivider
 import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIconButton
-import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
@@ -268,41 +271,54 @@ internal fun ProviderModelsTab(
             item(key = "actions", contentType = "section") {
                 AnimatedVisibility(
                     visible = !selectionMode,
-                    enter = expandVertically(selectionMotion(), expandFrom = Alignment.Top) +
-                        fadeIn(selectionFade(delayMillis = SelectionMotionMillis / 3)),
-                    exit = shrinkVertically(selectionMotion(), shrinkTowards = Alignment.Top) +
+                    enter = expandVertically(selectionEnterMotion(), expandFrom = Alignment.Top) +
+                        fadeIn(selectionFade(delayMillis = EtaMotion.staggerMs * 2)),
+                    exit = shrinkVertically(selectionExitMotion(), shrinkTowards = Alignment.Top) +
                         fadeOut(selectionFade()),
                 ) {
-                    ProviderSection(title = stringResource(R.string.ui_model_management_183414)) {
-                        val pullTitle = stringResource(
-                            if (isFetching) R.string.page_retrieving_a880c9 else R.string.page_automatically_pull_from_remote_f883d0,
-                        )
-                        val pullSummary = stringResource(R.string.provider_models_endpoint_summary, provider.baseUrl)
-                        val customTitle = stringResource(R.string.ui_add_custom_model_a5ddc0)
-                        val customSummary = stringResource(R.string.ui_manually_fill_in_the_display_name_and_model_id_077a7b)
-                        EtaInfoItem(
-                            title = pullTitle,
-                            summary = pullSummary,
-                            enabled = !isFetching,
-                            onClick = onPullRemoteModels,
-                        )
-                        EtaInfoItem(
-                            title = customTitle,
-                            summary = customSummary,
-                            enabled = !isFetching,
-                            onClick = onOpenAddCustomModel,
-                        )
-                        val failPrefix = stringResource(R.string.page_fail_3e3c80)
-                        message?.let {
-                            EtaText(
-                                text = it,
-                                style = Eta.typography.caption1,
-                                color = if (it.startsWith(failPrefix)) Eta.colors.destructive else Eta.colors.success,
-                                modifier = Modifier.padding(
-                                    horizontal = EtaSpacing.l,
-                                    vertical = EtaSpacing.m,
-                                ),
-                            )
+                    Column {
+                        EtaSectionHeader(text = stringResource(R.string.ui_model_management_183414))
+                        EtaCard(
+                            modifier = Modifier
+                                .padding(horizontal = EtaSpacing.m)
+                                .padding(bottom = EtaSpacing.m),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(EtaSpacing.l),
+                                verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                            ) {
+                                EtaButton(
+                                    text = stringResource(
+                                        if (isFetching) {
+                                            R.string.page_retrieving_a880c9
+                                        } else {
+                                            R.string.page_automatically_pull_from_remote_f883d0
+                                        },
+                                    ),
+                                    onClick = onPullRemoteModels,
+                                    enabled = !isFetching,
+                                    variant = EtaButtonVariant.Primary,
+                                    fillWidth = true,
+                                )
+                                EtaButton(
+                                    text = stringResource(R.string.ui_add_custom_model_a5ddc0),
+                                    onClick = onOpenAddCustomModel,
+                                    enabled = !isFetching,
+                                    variant = EtaButtonVariant.Secondary,
+                                    fillWidth = true,
+                                )
+                                val failPrefix = stringResource(R.string.page_fail_3e3c80)
+                                message?.takeIf { it.isNotBlank() }?.let { text ->
+                                    EtaInfoBar(
+                                        text = text,
+                                        tone = if (text.startsWith(failPrefix)) {
+                                            EtaInfoTone.Danger
+                                        } else {
+                                            EtaInfoTone.Success
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -454,8 +470,8 @@ internal fun ProviderModelsTab(
         AnimatedVisibility(
             visible = selectionMode,
             modifier = Modifier.align(Alignment.BottomCenter),
-            enter = slideInVertically(selectionMotion()) { it } + fadeIn(selectionFade()),
-            exit = slideOutVertically(selectionMotion()) { it } + fadeOut(selectionFade()),
+            enter = slideInVertically(selectionEnterMotion()) { it } + fadeIn(selectionFade()),
+            exit = slideOutVertically(selectionExitMotion()) { it } + fadeOut(selectionFade()),
         ) {
             ModelDeleteBar(
                 selectedCount = selectedModelIds.size,
@@ -625,14 +641,15 @@ internal fun ProviderModelsTab(
     )
 }
 
-/** 进出多选的统一节奏：强调型减速曲线，起步干脆、收尾柔和，几处动画共用同一时长。 */
-private const val SelectionMotionMillis = 360
-private val SelectionEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+/** 进出多选只做位移与透明度，节奏统一走 EtaMotion：进入 easeOut，退出更快的 easeIn。 */
+private fun <T> selectionEnterMotion() =
+    tween<T>(EtaMotion.pageMs, easing = EtaMotion.easeOut)
 
-private fun <T> selectionMotion() = tween<T>(SelectionMotionMillis, easing = SelectionEasing)
+private fun <T> selectionExitMotion() =
+    tween<T>(EtaMotion.closeMs, easing = EtaMotion.easeIn)
 
 private fun selectionFade(delayMillis: Int = 0) =
-    tween<Float>(SelectionMotionMillis / 2, delayMillis = delayMillis, easing = LinearEasing)
+    tween<Float>(EtaMotion.fast, delayMillis = delayMillis, easing = EtaMotion.easeOut)
 
 @Composable
 private fun ModelDeleteBar(
@@ -688,18 +705,22 @@ private fun ModelListItem(
     onSetCurrent: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     Row(
         modifier = modifier
             .fillMaxWidth()
             .combinedClickable(
                 enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
                 role = Role.Button,
                 onClick = if (selectionMode) onToggleChecked else onSetCurrent,
                 onLongClick = {
                     if (selectionMode) onToggleChecked() else onEnterSelection()
                 },
             )
-            .background(Eta.colors.card)
+            .background(if (pressed && enabled) Eta.colors.accent else Color.Transparent)
             .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {

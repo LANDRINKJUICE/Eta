@@ -19,7 +19,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
@@ -32,19 +36,24 @@ fun EtaProgressIndicator(
     size: Dp = EtaDimens.progressSize,
     color: Color = Eta.colors.brandCompound,
 ) {
+    val motionEnabled = rememberEtaMotionEnabled()
     val transition = rememberInfiniteTransition(label = "eta_progress")
     val rotation by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 360f,
+        targetValue = if (motionEnabled) 360f else 0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = EtaMotion.progressMs, easing = LinearEasing),
+            animation = tween(
+                durationMillis = if (motionEnabled) EtaMotion.progressMs else 1,
+                easing = LinearEasing,
+            ),
         ),
         label = "eta_progress_rotation",
     )
     Canvas(
         modifier = modifier
             .size(size)
-            .graphicsLayer { rotationZ = rotation },
+            .graphicsLayer { rotationZ = rotation }
+            .semantics { contentDescription = stringResource(R.string.preset_loading) },
     ) {
         drawArc(
             color = color,

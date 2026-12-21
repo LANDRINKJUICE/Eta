@@ -3,7 +3,6 @@ package io.github.mangi.eta.ui.design.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,15 +63,15 @@ fun EtaBottomSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Eta.colors.background.copy(alpha = 0.32f))
+                    .background(Eta.colors.scrim)
                     .pointerInput(onDismissRequest) {
                         detectTapGestures(onTap = { onDismissRequest() })
                     },
             )
-            Column(
+            EtaGlassColumn(
+                shape = EtaShapes.sheetTop,
                 modifier = modifier
                     .fillMaxWidth()
-                    .etaGlassSurface(EtaShapes.sheetTop)
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(bottom = EtaSpacing.s)

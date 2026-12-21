@@ -21,10 +21,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.runtime.SearchSuggestionsPayload
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
 import java.io.ByteArrayInputStream
 import io.github.mangi.eta.ui.components.color
 import androidx.compose.runtime.getValue
@@ -37,7 +38,9 @@ internal fun SearchSuggestionsView(html: String, modifier: Modifier = Modifier) 
     val context = LocalContext.current
     val density = LocalDensity.current
     key(context, html) {
-        var contentHeightPx by remember { mutableIntStateOf(with(density) { 96.dp.roundToPx() }) }
+        var contentHeightPx by remember {
+            mutableIntStateOf(with(density) { (EtaSpacing.xxl * 4).roundToPx() })
+        }
         AndroidView(
             factory = { viewContext ->
                 SearchSuggestionsWebView(viewContext) { contentHeightPx = it }.apply {
@@ -45,7 +48,14 @@ internal fun SearchSuggestionsView(html: String, modifier: Modifier = Modifier) 
                 }
             },
             onRelease = SearchSuggestionsWebView::release,
-            modifier = modifier.fillMaxWidth().height(with(density) { contentHeightPx.toDp() }.coerceIn(48.dp, 480.dp)),
+            modifier = modifier
+                .fillMaxWidth()
+                .height(
+                    with(density) { contentHeightPx.toDp() }.coerceIn(
+                        EtaDimens.touchTarget,
+                        EtaDimens.selectMaxHeight,
+                    ),
+                ),
         )
     }
 }

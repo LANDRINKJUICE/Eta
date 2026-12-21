@@ -62,7 +62,7 @@ fun EtaActionTextField(
                 when {
                     isError -> colors.destructive
                     focused -> colors.ring
-                    else -> colors.input.copy(alpha = 0.55f)
+                    else -> colors.input
                 },
                 EtaShapes.medium,
             )

@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.screens.voice
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -20,6 +21,7 @@ import io.github.mangi.eta.data.model.QwenSpeechConfig
 import io.github.mangi.eta.data.model.SpeechCredentialField
 import io.github.mangi.eta.data.model.SpeechRegion
 import io.github.mangi.eta.data.model.TtsProvider
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.components.EtaDropdownItem
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
@@ -146,7 +148,10 @@ private fun QwenDoubaoConnectionSection(store: SpeechSettingsStore, synthesis: B
                 }
             }
 
-            val chevronRotation by animateFloatAsState(if (advanced) 180f else 0f)
+            val chevronRotation by animateFloatAsState(
+                targetValue = if (advanced) 180f else 0f,
+                animationSpec = tween(EtaMotion.fast, easing = EtaMotion.easeOut),
+            )
             EtaInfoItem(
                 title = stringResource(R.string.speech_advanced),
                 onClick = { advanced = !advanced },

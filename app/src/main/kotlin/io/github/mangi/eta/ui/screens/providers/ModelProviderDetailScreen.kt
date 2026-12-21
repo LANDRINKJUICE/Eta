@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.runtime.Composable
@@ -30,11 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mangi.eta.EtaApp
@@ -54,7 +50,6 @@ import io.github.mangi.eta.data.repository.ProviderRepository
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
 import io.github.mangi.eta.data.repository.catalog.RemoteModelFetcher
 import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
-import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaButton
@@ -66,12 +61,10 @@ import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaInfoBar
 import io.github.mangi.eta.ui.design.components.EtaInfoTone
-import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import io.github.mangi.eta.ui.design.components.EtaTabs
-import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextArea
 import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.navigation.NewProviderType
@@ -220,6 +213,7 @@ private fun ProviderConfigTab(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var isWorking by remember { mutableStateOf(false) }
+    var isTesting by remember { mutableStateOf(false) }
     var creationCommitted by remember { mutableStateOf(false) }
     var loginInProgress by rememberSaveable(provider.id) { mutableStateOf(false) }
     var pendingInterruption by remember(provider.id) { mutableStateOf(loginInProgress) }
@@ -250,6 +244,7 @@ private fun ProviderConfigTab(
         } else {
             scope.launch {
                 isWorking = true
+                isTesting = true
                 testStatus = context.getString(R.string.page_testing_f43705)
                 try {
                     testStatus = testConnection(
@@ -258,6 +253,7 @@ private fun ProviderConfigTab(
                     )
                 } finally {
                     isWorking = false
+                    isTesting = false
                 }
             }
         }
@@ -352,12 +348,6 @@ private fun ProviderConfigTab(
                     onDisconnect = loginStore::disconnect,
                     onCancel = loginStore::cancel,
                 )
-                EtaInfoItem(
-                    title = stringResource(R.string.ui_test_connection_10b7d8),
-                    summary = testStatus,
-                    enabled = !isWorking && !loginState.isBusy,
-                    onClick = onTestConnection,
-                )
             }
         }
 
@@ -398,11 +388,14 @@ private fun ProviderConfigTab(
         item(key = "actions") {
             val saveText = stringResource(
                 when {
-                    isWorking -> R.string.page_saving_d70d42
+                    isWorking && !isTesting -> R.string.page_saving_d70d42
                     creationCommitted -> R.string.page_created_62cfc5
                     isNew -> R.string.page_create_fcbd09
                     else -> R.string.page_save_configuration_817af1
                 },
+            )
+            val testText = stringResource(
+                if (isTesting) R.string.page_testing_f43705 else R.string.ui_test_connection_10b7d8,
             )
             val removeText = stringResource(
                 if (provider.isBuiltIn) {
@@ -425,6 +418,14 @@ private fun ProviderConfigTab(
                     verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                 ) {
                     EtaButton(
+                        text = testText,
+                        onClick = onTestConnection,
+                        enabled = !isWorking && !loginState.isBusy,
+                        variant = EtaButtonVariant.Secondary,
+                        modifier = Modifier.fillMaxWidth(),
+                        fillWidth = true,
+                    )
+                    EtaButton(
                         text = saveText,
                         enabled = !isWorking && !loginState.isBusy && !creationCommitted,
                         modifier = Modifier.fillMaxWidth(),
@@ -436,10 +437,18 @@ private fun ProviderConfigTab(
                             text = removeText,
                             enabled = !isWorking && !loginState.isBusy,
                             destructive = true,
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = EtaSpacing.xs),
                             onClick = {
                                 if (provider.isBuiltIn) showResetDialog = true else showDeleteDialog = true
                             },
+                        )
+                    }
+                    testStatus?.takeIf { it.isNotBlank() }?.let { message ->
+                        EtaInfoBar(
+                            text = message,
+                            tone = if (message.startsWith(failPrefix)) EtaInfoTone.Danger else EtaInfoTone.Success,
                         )
                     }
                     status?.let { message ->

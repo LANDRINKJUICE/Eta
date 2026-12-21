@@ -22,6 +22,18 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
+ * 半透明与弱反馈的统一系数。组件层不写裸 alpha，避免同一层叠效果在不同控件里漂移。
+ */
+object EtaAlpha {
+    const val divider = 0.55f
+    const val glassWash = 0.10f
+    const val pressed = 0.08f
+    const val pressedStrong = 0.30f
+    const val skeletonMin = 0.45f
+    const val skeletonMax = 0.80f
+}
+
+/**
  * Eta 新 UI 的语义色。命名沿用 shadcn/ui，数值来自 Fluent UI v9 token。
  * 浅色/深色只换同一组角色，组件不允许直接写色值。
  */
@@ -59,15 +71,19 @@ data class EtaColors(
     val border: Color,
     val borderSubtle: Color,
     /** 弱化分隔线：默认 α=0.55，避免 1dp 线在密集卡片里形成明显网格。 */
-    val divider: Color = borderSubtle.copy(alpha = 0.55f),
+    val divider: Color = borderSubtle.copy(alpha = EtaAlpha.divider),
     val input: Color,
     val ring: Color,
     val disabled: Color,
+    /** 禁用态描边：只表达"当前不可操作"，不承担文字对比度。 */
+    val disabledBorder: Color,
     val disabledBackground: Color,
     /** 玻璃/亚克力表面：浅色半透明白，深色半透明抬升面。 */
     val glass: Color,
     val glassBorder: Color,
     val glassHighlight: Color,
+    /** 浮层遮罩：浅色 32% 黑、深色 60% 黑，保证焦点切换而不压死内容。 */
+    val scrim: Color,
     val isDark: Boolean,
 ) {
     companion object {
@@ -103,13 +119,15 @@ data class EtaColors(
             warningSubtle = Color(0xFFF4F1EA),
             border = Color(0xFFE0E0E0),
             borderSubtle = Color(0xFFF0F0F0),
-            input = Color(0xFFD1D1D1),
+            input = Color(0xFF8A8A8A),
             ring = Color(0xFF5A6875),
-            disabled = Color(0xFFBDBDBD),
+            disabled = Color(0xFF6B6B6B),
+            disabledBorder = Color(0xFFC4C4C4),
             disabledBackground = Color(0xFFF0F0F0),
             glass = Color(0xB8FFFFFF),
-            glassBorder = Color(0x14000000),
-            glassHighlight = Color(0x99FFFFFF),
+            glassBorder = Color(0x26000000),
+            glassHighlight = Color(0xB3FFFFFF),
+            scrim = Color(0x52000000),
             isDark = false,
         )
 
@@ -145,13 +163,15 @@ data class EtaColors(
             warningSubtle = Color(0xFF2A2519),
             border = Color(0xFF525252),
             borderSubtle = Color(0xFF3D3D3D),
-            input = Color(0xFF666666),
+            input = Color(0xFF8A8A8A),
             ring = Color(0xFF9AA8B4),
-            disabled = Color(0xFF5C5C5C),
+            disabled = Color(0xFFA3A3A3),
+            disabledBorder = Color(0xFF5A5A5A),
             disabledBackground = Color(0xFF333333),
             glass = Color(0xB3292929),
-            glassBorder = Color(0x1FFFFFFF),
-            glassHighlight = Color(0x14FFFFFF),
+            glassBorder = Color(0x2EFFFFFF),
+            glassHighlight = Color(0x24FFFFFF),
+            scrim = Color(0x99000000),
             isDark = true,
         )
 
@@ -177,8 +197,8 @@ data class EtaColors(
                 popover = Color(0xFF181818),
                 border = Color(0xFF333333),
                 borderSubtle = Color(0xFF242424),
-                divider = Color(0xFF242424).copy(alpha = 0.55f),
-                input = Color(0xFF3A3A3A),
+                divider = Color(0xFF242424).copy(alpha = EtaAlpha.divider),
+                input = Color(0xFF8A8A8A),
                 glass = Color(0xB3121212),
             )
         }
@@ -443,6 +463,7 @@ object EtaDimens {
     val selectMaxHeight = 420.dp
     val dialogShadow = 16.dp
     val cardShadow = 2.dp
+    val glassBlur = 18.dp
     val sheetHandleWidth = 32.dp
     val sheetHandleHeight = 4.dp
     val badgeHeight = 20.dp

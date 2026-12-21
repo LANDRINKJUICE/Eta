@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +48,8 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaDropdownItem
 import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
@@ -579,34 +583,18 @@ private fun ImageGenFeedbackBlock(
         verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
     ) {
         if (!error.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(EtaShapes.large)
-                    .background(Eta.colors.destructiveSubtle)
-                    .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s),
-            ) {
-                EtaText(
-                    text = error,
-                    style = Eta.typography.caption1,
-                    color = Eta.colors.destructive,
-                )
-            }
+            EtaInfoBar(
+                text = error,
+                tone = EtaInfoTone.Danger,
+                icon = Icons.Rounded.ErrorOutline,
+            )
         }
         if (!status.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(EtaShapes.large)
-                    .background(Eta.colors.successSubtle)
-                    .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s),
-            ) {
-                EtaText(
-                    text = status,
-                    style = Eta.typography.caption1,
-                    color = Eta.colors.success,
-                )
-            }
+            EtaInfoBar(
+                text = status,
+                tone = EtaInfoTone.Success,
+                icon = Icons.Rounded.Check,
+            )
         }
         if (previewRecord != null) {
             val bitmap = rememberChatImageBitmap(previewRecord.filePath, maxDimensionPx = 800)

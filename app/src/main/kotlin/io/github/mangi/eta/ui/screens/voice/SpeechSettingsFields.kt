@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.AsrProvider
 import io.github.mangi.eta.data.model.TtsProvider
@@ -33,6 +32,8 @@ import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaField
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSecureTextField
@@ -190,10 +191,9 @@ internal fun SpeechSaveBlock(store: SpeechSettingsStore, validate: () -> Unit) {
             onClick = { store.save(validate) },
         )
         store.message?.let { message ->
-            EtaText(
+            EtaInfoBar(
                 text = message,
-                style = Eta.typography.caption1.copy(textAlign = TextAlign.Center),
-                color = if (store.messageIsError) Eta.colors.destructive else Eta.colors.success,
+                tone = if (store.messageIsError) EtaInfoTone.Danger else EtaInfoTone.Success,
                 modifier = Modifier.padding(top = EtaSpacing.s),
             )
         }

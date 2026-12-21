@@ -3,6 +3,8 @@ package io.github.mangi.eta.ui.screens.characters
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,13 +25,16 @@ import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.roleplay.CharacterProfile
@@ -47,7 +52,7 @@ internal val CharacterPortraitCorner = EtaShapes.xlarge
 private val FavoriteOverlaySize = EtaDimens.iconSmallButton + EtaDimens.iconSmallButton
 
 @Composable
-internal fun CharacterFavoriteColor(): Color = Eta.colors.warning
+internal fun CharacterFavoriteColor(): Color = Eta.colors.brandForeground
 
 /**
  * 角色库卡片：整张图铺满，底部渐暗承载名字与标签，避免图文分栏显得像设置项。
@@ -62,12 +67,20 @@ internal fun CharacterPortraitCard(
 ) {
     val card = profile.card
     val colors = Eta.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     BoxWithConstraints(
         modifier = modifier
             .aspectRatio(CharacterPortraitAspect)
             .clip(CharacterPortraitCorner)
             .background(colors.card)
-            .clickable(onClick = onClick),
+            .graphicsLayer { alpha = if (pressed) 0.94f else 1f }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
     ) {
         CharacterAvatar(
             name = card.name,
@@ -82,7 +95,7 @@ internal fun CharacterPortraitCard(
                 .background(
                     Brush.verticalGradient(
                         0.45f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.72f),
+                        1f to Color.Black.copy(alpha = 0.62f),
                     ),
                 ),
         )
@@ -92,7 +105,12 @@ internal fun CharacterPortraitCard(
                 .padding(EtaSpacing.sm)
                 .size(FavoriteOverlaySize)
                 .clip(CircleShape)
-                .clickable(onClick = onToggleFavorite),
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onToggleFavorite,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Box(

@@ -51,6 +51,7 @@ import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchIndicator
@@ -76,6 +77,7 @@ internal fun SitesScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf<List<SiteRow>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var sessionError by remember { mutableStateOf<String?>(null) }
     var brokenFiles by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -84,6 +86,7 @@ internal fun SitesScreen(
     val importText = remember { TextFieldState() }
 
     suspend fun refresh() {
+        isLoading = true
         val loaded = withContext(Dispatchers.IO) {
             runCatching {
                 Triple(
@@ -101,6 +104,7 @@ internal fun SitesScreen(
         }.onFailure { failure ->
             loadError = failure.message ?: failure.javaClass.simpleName
         }
+        isLoading = false
     }
 
     LaunchedEffect(Unit) { refresh() }
@@ -211,13 +215,25 @@ internal fun SitesScreen(
         item(key = "custom_title") {
             EtaSectionHeader(text = stringResource(R.string.sites_section_custom))
         }
+        if (isLoading && rows.isEmpty()) {
+            item(key = "sites_loading") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = EtaSpacing.xxxl),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EtaProgressIndicator()
+                }
+            }
+        }
         item(key = "custom_list") {
             EtaCard(
                 modifier = Modifier
                     .padding(horizontal = EtaSpacing.m)
                     .padding(bottom = EtaSpacing.m),
             ) {
-                if (custom.isEmpty()) {
+                if (custom.isEmpty() && !isLoading) {
                     EtaEmptyState(
                         title = stringResource(R.string.sites_empty_title),
                         description = stringResource(R.string.sites_empty_summary),
@@ -337,19 +353,20 @@ private fun SiteRowItem(
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit,
 ) {
-    val summary = buildString {
-        append(stringResource(if (row.loggedIn) R.string.sites_login_state else R.string.sites_logout_state))
-        if (row.site.operations.isNotEmpty()) {
-            append(" · ")
-            append(stringResource(R.string.sites_capabilities_count, row.site.operations.size))
-        }
-    }
+    val summary = listOfNotNull(
+        stringResource(if (row.loggedIn) R.string.sites_login_state else R.string.sites_logout_state),
+        row.site.operations.takeIf { it.isNotEmpty() }?.let {
+            stringResource(R.string.sites_capabilities_count, it.size)
+        },
+    ).joinToString(" · ")
     EtaNavItem(
         title = row.site.name,
         summary = summary,
         onClick = onClick,
         startAction = {
-            Box(modifier = Modifier.padding(end = EtaSpacing.s)) { SiteAvatar(row.site) }
+            Box(modifier = Modifier.padding(end = EtaSpacing.s)) {
+                SiteAvatar(row.site, loggedIn = row.loggedIn)
+            }
         },
         endActions = {
             Box(
@@ -365,31 +382,32 @@ private fun SiteRowItem(
     )
 }
 
-/** 站点头像：用域名首字母，颜色由 id 稳定散列，不依赖外部图片。 */
+/** 站点头像：中性字首 + 小型登录态圆点，状态不靠整块颜色表达。 */
 @Composable
-internal fun SiteAvatar(site: SiteDefinition) {
+internal fun SiteAvatar(site: SiteDefinition, loggedIn: Boolean = true) {
     val colors = Eta.colors
-    val palette = listOf(
-        colors.brandForeground,
-        colors.destructive,
-        colors.success,
-        colors.warning,
-        colors.primarySubtleForeground,
-    )
-    val color = palette[(site.id.hashCode() and 0x7FFFFFFF) % palette.size]
+    val contentColor = if (loggedIn) colors.brandForeground else colors.mutedForeground
     Box(
         modifier = Modifier
             .size(EtaSpacing.xxxl + EtaSpacing.s)
             .clip(EtaShapes.large)
-            .background(color.copy(alpha = 0.16f)),
+            .background(colors.primarySubtle),
         contentAlignment = Alignment.Center,
     ) {
         EtaText(
             text = site.name.take(1).uppercase(),
             style = Eta.typography.subtitle2,
-            color = color,
+            color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(EtaSpacing.xxs)
+                .size(EtaSpacing.sm)
+                .clip(EtaShapes.full)
+                .background(if (loggedIn) colors.brandCompound else colors.border),
         )
     }
 }

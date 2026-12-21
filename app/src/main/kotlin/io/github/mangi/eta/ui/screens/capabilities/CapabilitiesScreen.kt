@@ -1,9 +1,6 @@
 package io.github.mangi.eta.ui.screens.capabilities
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -22,7 +19,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.WebToolBackend
-import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
@@ -30,7 +26,6 @@ import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaInfoBar
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
-import io.github.mangi.eta.ui.design.components.EtaText
 
 /** 一级宫格：四格分别进三张二级页和现有站点页。 */
 @Composable
@@ -76,13 +71,11 @@ internal fun CapabilitiesScreen(
         }
 
         item(key = "capability_intro") {
-            EtaText(
+            EtaInfoBar(
                 text = stringResource(R.string.tool_capability_list_desc),
-                style = Eta.typography.caption1,
-                color = Eta.colors.mutedForeground,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+                tone = EtaInfoTone.Info,
+                icon = Icons.Rounded.Language,
+                modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
             )
         }
         item(key = "grid") {
@@ -150,20 +143,18 @@ internal fun CapabilitiesScreen(
         }
         state.failure?.let { message ->
             item(key = "refresh_failure") {
-                EtaText(
+                EtaInfoBar(
                     text = message,
-                    style = Eta.typography.caption1,
-                    color = Eta.colors.mutedForeground,
+                    tone = EtaInfoTone.Danger,
                     modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
                 )
             }
         }
         snapshot.sessionReadFailure?.let { message ->
             item(key = "session_failure") {
-                EtaText(
+                EtaInfoBar(
                     text = message,
-                    style = Eta.typography.caption1,
-                    color = Eta.colors.mutedForeground,
+                    tone = EtaInfoTone.Warning,
                     modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
                 )
             }

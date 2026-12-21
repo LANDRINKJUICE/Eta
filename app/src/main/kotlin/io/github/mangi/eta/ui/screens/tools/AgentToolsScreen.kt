@@ -30,7 +30,6 @@ import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.config.Prefs
-import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaInfoBar
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
@@ -119,7 +118,6 @@ fun AgentToolsScreen(
     ) {
         EtaInfoBar(
             text = stringResource(R.string.capability_enhancements_summary),
-            tone = EtaInfoTone.Info,
             modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
         )
         EtaTabs(

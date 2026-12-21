@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,11 +17,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 
@@ -54,6 +56,7 @@ fun EtaInfoBar(
             .fillMaxWidth()
             .clip(EtaShapes.large)
             .background(background)
+            .border(EtaDimens.border, Eta.colors.glassBorder, EtaShapes.large)
             .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -78,12 +81,13 @@ fun EtaSkeleton(
     modifier: Modifier = Modifier,
     shape: Shape = EtaShapes.medium,
 ) {
+    val motionEnabled = rememberEtaMotionEnabled()
     val transition = rememberInfiniteTransition(label = "eta_skeleton")
     val alpha by transition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 0.8f,
+        initialValue = EtaAlpha.skeletonMin,
+        targetValue = if (motionEnabled) EtaAlpha.skeletonMax else EtaAlpha.skeletonMin,
         animationSpec = infiniteRepeatable(
-            animation = tween(900),
+            animation = tween(if (motionEnabled) EtaMotion.progressMs else 1),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "eta_skeleton_alpha",

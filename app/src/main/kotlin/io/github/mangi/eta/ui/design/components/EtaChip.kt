@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -20,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
@@ -38,8 +40,9 @@ fun EtaChip(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
+    val motionEnabled = rememberEtaMotionEnabled()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.96f else 1f,
+        targetValue = if (pressed && enabled && motionEnabled) 0.96f else 1f,
         animationSpec = EtaMotion.snappy(),
         label = "eta_chip_press",
     )
@@ -47,6 +50,7 @@ fun EtaChip(
         modifier = modifier
             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .heightIn(min = EtaDimens.touchTarget)
+            .widthIn(min = EtaDimens.touchTarget)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -64,14 +68,14 @@ fun EtaChip(
                     when {
                         !enabled -> colors.disabledBackground
                         selected -> colors.primarySubtle
-                        pressed -> colors.accent
+                        pressed -> colors.foreground.copy(alpha = EtaAlpha.pressed)
                         else -> colors.secondary
                     },
                 )
                 .border(
                     EtaDimens.border,
                     when {
-                        !enabled -> colors.border
+                        !enabled -> colors.disabledBorder
                         selected -> colors.ring
                         else -> colors.border
                     },

@@ -18,10 +18,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -32,10 +32,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -67,10 +73,10 @@ import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBackdrop
-import io.github.mangi.eta.ui.design.components.EtaDialog
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTopBarDefaults
+import io.github.mangi.eta.ui.design.components.etaGlassSurface
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.Close
@@ -357,6 +363,7 @@ private fun TopBarOverflowMenu(
     }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var anchorBounds by remember { mutableStateOf<Rect?>(null) }
     val speechSettings by remember { SpeechSettingsRepository.settingsFlow() }.collectAsStateWithLifecycle(initialValue = null)
     val hasSpeechPlayback = speechSettings?.let { it.tts != TtsProvider.NONE } == true
     val autoReadEnabled = speechSettings?.chatAutoSpeak == true
@@ -367,20 +374,22 @@ private fun TopBarOverflowMenu(
         if (autoReadEnabled) R.string.speech_disable_auto_read else R.string.speech_enable_auto_read,
     )
 
-    EtaIconButton(
-        icon = Icons.Rounded.MoreVert,
-        contentDescription = stringResource(R.string.action_more),
-        onClick = {
-            // 展开前重新探测安装状态与运行状态：在别处装好、卸载或刚停掉，
-            // 菜单项都要立刻反映真实情况，否则状态灯显示的是上一轮的旧值。
-            onRefreshRuntimeEntries()
-            showMenu = true
-        },
-    )
+    Box(modifier = Modifier.onGloballyPositioned { anchorBounds = it.boundsInWindow() }) {
+        EtaIconButton(
+            icon = Icons.Rounded.MoreVert,
+            contentDescription = stringResource(R.string.action_more),
+            onClick = {
+                // 展开前重新探测安装状态与运行状态：在别处装好、卸载或刚停掉，
+                // 菜单项都要立刻反映真实情况，否则状态灯显示的是上一轮的旧值。
+                onRefreshRuntimeEntries()
+                showMenu = true
+            },
+        )
+    }
 
     if (isCurrentRoute) {
         if (showMenu && subMenuEntry == null) {
-            AnchoredOverflowMenu(onDismissRequest = { showMenu = false }) {
+            AnchoredOverflowMenu(anchorBounds = anchorBounds, onDismissRequest = { showMenu = false }) {
                 EtaText(
                     text = stringResource(R.string.action_more),
                     style = Eta.typography.subtitle2,
@@ -436,7 +445,10 @@ private fun TopBarOverflowMenu(
             }
         }
         if (showMenu && subMenuEntry != null) {
-            AnchoredOverflowMenu(onDismissRequest = { subMenuEntry = null; showMenu = false }) {
+            AnchoredOverflowMenu(
+                anchorBounds = anchorBounds,
+                onDismissRequest = { subMenuEntry = null; showMenu = false },
+            ) {
                 EtaText(
                     text = stringResource(R.string.action_more),
                     style = Eta.typography.subtitle2,
@@ -490,25 +502,49 @@ private fun TopBarOverflowMenu(
 
 @Composable
 private fun AnchoredOverflowMenu(
+    anchorBounds: Rect?,
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalDensity.current
+    val marginPx = with(density) { EtaSpacing.s.roundToPx() }
+    val gapPx = with(density) { EtaSpacing.xs.roundToPx() }
+    val buttonBounds = anchorBounds
+    val positionProvider = remember(buttonBounds, density) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                providerAnchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val button = buttonBounds
+                val windowBounds = IntRect(0, 0, windowSize.width, windowSize.height)
+                val rawX = if (button == null) {
+                    windowBounds.right - popupContentSize.width
+                } else {
+                    button.right.toInt() - popupContentSize.width
+                }
+                val rawY = if (button == null) marginPx else button.bottom.toInt() + gapPx
+                val maxX = (windowBounds.right - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
+                val maxY = (windowBounds.bottom - popupContentSize.height - marginPx).coerceAtLeast(marginPx)
+                return IntOffset(
+                    x = rawX.coerceIn(marginPx, maxX),
+                    y = rawY.coerceIn(marginPx, maxY),
+                )
+            }
+        }
+    }
     Popup(
-        alignment = Alignment.TopEnd,
-        offset = IntOffset(
-            x = with(density) { EtaSpacing.s.roundToPx() },
-            y = with(density) { (EtaDimens.topBarHeight + EtaSpacing.xxxl).roundToPx() },
-        ),
+        popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true),
     ) {
         Column(
             modifier = Modifier
-                .width(EtaSpacing.xxs * 130)
+                .width(EtaDimens.dropdownValueMaxWidth * 2)
                 .shadow(EtaDimens.cardShadow, EtaShapes.large, clip = false)
-                .clip(EtaShapes.large)
-                .background(Eta.colors.popover)
+                .etaGlassSurface(EtaShapes.large)
                 .padding(vertical = EtaSpacing.xs),
             content = content,
         )

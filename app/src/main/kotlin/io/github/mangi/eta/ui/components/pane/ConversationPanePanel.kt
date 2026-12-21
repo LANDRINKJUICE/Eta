@@ -11,19 +11,24 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaText
-import io.github.mangi.eta.ui.design.components.EtaDivider
 import io.github.mangi.eta.ui.design.components.EtaActionMenu
 import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
+import io.github.mangi.eta.ui.design.components.etaFocusRing
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -302,11 +308,27 @@ private fun PaneWorkbenchSection(
 @Composable
 private fun WorkbenchRow(entry: WorkbenchEntry) {
     val colors = Eta.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = EtaMotion.snappy(),
+        label = "pane_workbench_press",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .defaultMinSize(minHeight = ConversationPanelMetrics.WorkbenchRowMinHeight)
-            .clickable(role = Role.Button, onClick = entry.onClick)
+            .background(if (pressed) colors.accent else Color.Transparent)
+            .then(Modifier.etaFocusRing(focused, EtaShapes.large))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = entry.onClick,
+            )
             .padding(
                 horizontal = ConversationPanelMetrics.WorkbenchRowHorizontalPadding,
                 vertical = EtaSpacing.xxs * 11 / 2,
@@ -397,13 +419,27 @@ private fun ConversationHistoryRow(
     val hapticFeedback = LocalHapticFeedback.current
     val colors = Eta.colors
     val isDark = colors.card.luminance() < 0.5f
+    val rowInteraction = remember { MutableInteractionSource() }
+    val rowPressed by rowInteraction.collectIsPressedAsState()
+    val rowFocused by rowInteraction.collectIsFocusedAsState()
+    val rowScale by animateFloatAsState(
+        targetValue = if (rowPressed) 0.985f else 1f,
+        animationSpec = EtaMotion.snappy(),
+        label = "pane_conversation_row_press",
+    )
 
     val rowBackground = if (selected) {
         colors.primarySubtle.copy(alpha = if (isDark) 0.72f else 0.90f)
+    } else if (rowPressed) {
+        colors.accent
     } else {
         Color.Transparent
     }
-    val rowModifier = Modifier.clip(EtaShapes.large).background(color = rowBackground)
+    val rowModifier = Modifier
+        .graphicsLayer { scaleX = rowScale; scaleY = rowScale }
+        .clip(EtaShapes.large)
+        .background(color = rowBackground)
+        .then(Modifier.etaFocusRing(rowFocused, EtaShapes.large))
 
     val titleColor = colors.foreground
     val summaryColor = colors.mutedForeground
@@ -425,6 +461,8 @@ private fun ConversationHistoryRow(
                 .heightIn(min = ConversationPanelMetrics.RowMinHeight)
                 .then(rowModifier)
                 .combinedClickable(
+                    interactionSource = rowInteraction,
+                    indication = null,
                     onClick = onClick,
                     onLongClick = {
                         hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)

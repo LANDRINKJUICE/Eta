@@ -48,7 +48,6 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.roleplay.CharacterMacros
 import io.github.mangi.eta.agent.roleplay.CharacterProfile
 import io.github.mangi.eta.ui.components.CharacterAvatar
-import io.github.mangi.eta.ui.components.monogramGradient
 import io.github.mangi.eta.ui.components.rememberCharacterImage
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -85,7 +84,7 @@ internal fun CharacterHero(
     val colors = Eta.colors
     val isDark = colors.isDark
     val image = rememberCharacterImage(profile.avatarPath, HeroAvatarHeight)
-    val glowColor = remember(card.name) { monogramGradient(card.name).first() }
+    val glowColor = Eta.colors.brandCompound
     Box(
         modifier = Modifier
             .fillMaxWidth()

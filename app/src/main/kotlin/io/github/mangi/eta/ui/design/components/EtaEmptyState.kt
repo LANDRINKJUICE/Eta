@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui.design.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,7 +36,8 @@ fun EtaEmptyState(
             modifier = Modifier
                 .size(EtaDimens.emptyIconSize)
                 .clip(EtaShapes.full)
-                .background(Eta.colors.muted),
+                .background(Eta.colors.muted)
+                .border(EtaDimens.border, Eta.colors.glassBorder, EtaShapes.full),
             contentAlignment = Alignment.Center,
         ) {
             EtaIcon(

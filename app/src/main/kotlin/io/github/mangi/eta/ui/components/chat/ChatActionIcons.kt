@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.unit.dp
+import io.github.mangi.eta.ui.design.EtaDimens
 
 /**
  * 聊天消息底部操作栏与统计卡片使用的统一等线宽（16x16 视口、1.35px 描边）线性图标集，
@@ -305,8 +305,8 @@ internal object ChatActionIcons {
         block: ImageVector.Builder.() -> Unit,
     ): ImageVector = ImageVector.Builder(
         name = name,
-        defaultWidth = 16.dp,
-        defaultHeight = 16.dp,
+        defaultWidth = EtaDimens.iconSmall,
+        defaultHeight = EtaDimens.iconSmall,
         viewportWidth = 16f,
         viewportHeight = 16f,
     ).apply(block).build()

@@ -2847,3 +2847,25 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - EtaButton 重做：1px 描边、按下弹簧缩放、Secondary 用 card 面 + border、Primary 中性主色。
 - EtaDialog/EtaActionMenu/EtaBottomSheet/EtaModelPickerSheet 统一改 `etaGlassSurface`（半透明底+高光描边），去重复 clip/border。
 - Markdown 链接色 `#3482FF`→`#44515E`；EtaAvatarPalette 饱和度 0.42/0.48 → 0.18/0.20。
+
+## 2026-12-21：第九轮——全局 UI 整改（技能驱动 + 4 子代理并行）
+
+- 技能：新增 `micro-interactions-feedback`（chwezi-design-engine + wwewtech/anti-slop 8 态反馈体系），
+  与既有 motion-design / ui-design-review / frontend-design / anti-slop-design / android-m3-expressive-review
+  一起作为整改依据；4 个子代理先读技能再动手。
+- 设计系统（polish-system）：`EtaAlpha` 统一透明度；disabled 文本对比度 1.65→4.68（浅）/1.89→5.01（深）；
+  input 边框 1.53→3.45（浅）/2.53→4.21（深）；新增 `disabledBorder`、`scrim`、`glassBlur=18dp`；
+  `etaGlassSurface` 加渐变洗光+高光描边，新增 `EtaGlassSurface`/`EtaGlassColumn`（真实模糊层在下、内容不模糊）；
+  `EtaButton` 增 `loading/loadingText`；EtaIconButton/EtaTabs/EtaCheckbox/EtaChip 补 48dp + 按压 + focus ring；
+  pressed 反馈统一为 `foreground @8%` 中性；`rememberEtaMotionEnabled` 支持 reduced-motion。
+- 页面 A 组（settings/capabilities/providers/presets/voice/backup）：能力页改安静卡片 + 中性 icon seat + Badge；
+  提供商动作区改「测试连接(Secondary) → 保存(Primary) → 重置(文字按钮)」+ InfoBar；所有 busy 态按钮带 spinner；
+  设置/外观/语音/备份统一 EtaInfoBar 反馈与 token 动画。
+- 页面 B 组（terminal/characters/tools/sites/scheduled/imagegen/mcp/subagent/memory/skills/browser/home）：
+  站点头像去多色改中性底 + 登录态圆点；工具依赖 badge 改 Outline；定时任务卡补按压反馈；
+  终端键帽中性化；图片设置错误改 InfoBar；地址栏层级调整。
+- 壳层/对话（polish-chat-shell）：`AgentAppTheme` 去掉 MiuixTheme/MiuixPopupHost，EtaTheme 成唯一主题源，
+  系统壁纸主色改 WallpaperManager + 中性回落；`rememberEtaPredictiveDismiss` 统一预测返回（导航/侧栏/图片预览）；
+  更多选项 Popup 按真实 anchor 定位；输入框改玻璃底 + 统一 `InputToolChip`（48dp/32dp/按压/焦点）；
+  侧栏 dock/工作台/会话行统一 48dp 与按压焦点；聊天卡、代码块改玻璃表面并去分割线。
+- 全仓 `top.yukonga.miuix` 引用 = 0（依赖仍在 build.gradle，后续可移除）。

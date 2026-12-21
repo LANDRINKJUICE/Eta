@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui.screens.providers
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIcon
@@ -59,7 +61,10 @@ internal fun ProviderHeadersSection(
     onExpandedChange: (Boolean) -> Unit,
 ) {
     ProviderSection(title = stringResource(R.string.provider_i18n_custom_headers)) {
-        val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f)
+        val chevronRotation by animateFloatAsState(
+            targetValue = if (expanded) 180f else 0f,
+            animationSpec = tween(EtaMotion.fast, easing = EtaMotion.easeOut),
+        )
         val headersCountTitle = if (headers.isEmpty()) {
             stringResource(R.string.provider_i18n_headers_unset)
         } else {

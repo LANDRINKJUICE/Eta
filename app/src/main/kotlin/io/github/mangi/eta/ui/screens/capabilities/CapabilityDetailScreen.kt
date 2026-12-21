@@ -22,9 +22,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
-import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
@@ -175,7 +175,7 @@ internal fun CapabilityDetailScreen(
             item(key = "failure_notice") {
                 CapabilityNotice(
                     text = failureText,
-                    color = Eta.colors.destructive,
+                    tone = EtaInfoTone.Danger,
                     modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
                 )
             }
@@ -184,7 +184,7 @@ internal fun CapabilityDetailScreen(
             item(key = "warning_$index") {
                 CapabilityNotice(
                     text = warning,
-                    color = Eta.colors.warning,
+                    tone = EtaInfoTone.Warning,
                     modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
                 )
             }
@@ -193,7 +193,9 @@ internal fun CapabilityDetailScreen(
         val source = state.selectedSource
         item(key = "test") {
             CapabilityTestButton(
-                text = stringResource(R.string.capability_test_connection),
+                text = stringResource(
+                    if (state.testing) R.string.page_testing_f43705 else R.string.capability_test_connection,
+                ),
                 testing = state.testing,
                 enabled = source != null && !state.testing,
                 onClick = { source?.let { state.test(probeKeyword, it) } },

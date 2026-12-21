@@ -106,10 +106,10 @@ internal object ScheduledTaskUiFormatting {
 
     @Composable
     fun statusDotColor(status: ScheduledTaskRunStatus?, runningNow: Boolean, autoDisabled: Boolean): Color = when {
-        runningNow || status == ScheduledTaskRunStatus.RUNNING -> Eta.colors.brandForeground
+        runningNow || status == ScheduledTaskRunStatus.RUNNING -> Eta.colors.primarySubtleForeground
         autoDisabled || status == ScheduledTaskRunStatus.FAILED || status == ScheduledTaskRunStatus.TIMEOUT -> Eta.colors.destructive
-        status == ScheduledTaskRunStatus.DELIVERED -> Eta.colors.success
-        status == ScheduledTaskRunStatus.SKIPPED -> Eta.colors.warning
+        status == ScheduledTaskRunStatus.DELIVERED -> Eta.colors.success.copy(alpha = 0.72f)
+        status == ScheduledTaskRunStatus.SKIPPED -> Eta.colors.warning.copy(alpha = 0.72f)
         else -> Eta.colors.mutedForeground
     }
 }

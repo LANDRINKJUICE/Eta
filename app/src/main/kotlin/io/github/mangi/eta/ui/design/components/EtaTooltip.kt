@@ -140,7 +140,8 @@ internal fun EtaRichTooltip(
             .clip(EtaShapes.large)
             .shadow(EtaDimens.dialogShadow, EtaShapes.large, clip = false)
             .background(Eta.colors.popover)
-                        .padding(insideMargin),
+            .border(EtaDimens.border, Eta.colors.glassBorder, EtaShapes.large)
+            .padding(insideMargin),
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content,
     )

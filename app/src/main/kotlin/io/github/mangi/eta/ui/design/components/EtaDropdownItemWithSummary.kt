@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 
@@ -54,7 +55,13 @@ fun EtaDropdownItemWithSummary(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(if (pressed && enabled) colors.accent else colors.card)
+            .background(
+                if (pressed && enabled) {
+                    colors.foreground.copy(alpha = EtaAlpha.pressed)
+                } else {
+                    colors.card
+                },
+            )
             .then(Modifier.etaFocusRing(focused))
             .heightIn(min = EtaDimens.itemMinHeight)
             .clickable(
@@ -122,7 +129,11 @@ fun EtaDropdownItemWithSummary(
                                 },
                             )
                             .background(
-                                if (pressed && option.enabled) Eta.colors.accent else Eta.colors.popover,
+                                if (pressed && option.enabled) {
+                                    Eta.colors.foreground.copy(alpha = EtaAlpha.pressed)
+                                } else {
+                                    Eta.colors.popover
+                                },
                             )
                             .etaFocusRing(focused)
                             .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),

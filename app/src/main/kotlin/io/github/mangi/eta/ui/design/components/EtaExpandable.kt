@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaSpacing
 
 /**
@@ -39,6 +41,7 @@ fun EtaExpandableCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val motionEnabled = rememberEtaMotionEnabled()
     EtaCard(modifier = modifier) {
         EtaInfoItem(
             title = title,
@@ -55,8 +58,30 @@ fun EtaExpandableCard(
         )
         AnimatedVisibility(
             visible = expanded,
-            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+            enter = expandVertically(
+                animationSpec = tween(
+                    durationMillis = if (motionEnabled) EtaMotion.pageMs else 0,
+                    easing = EtaMotion.easeOut,
+                ),
+                expandFrom = Alignment.Top,
+            ) + fadeIn(
+                animationSpec = tween(
+                    durationMillis = if (motionEnabled) EtaMotion.fast else 0,
+                    easing = EtaMotion.easeOut,
+                ),
+            ),
+            exit = shrinkVertically(
+                animationSpec = tween(
+                    durationMillis = if (motionEnabled) EtaMotion.closeMs else 0,
+                    easing = EtaMotion.easeIn,
+                ),
+                shrinkTowards = Alignment.Top,
+            ) + fadeOut(
+                animationSpec = tween(
+                    durationMillis = if (motionEnabled) EtaMotion.closeMs else 0,
+                    easing = EtaMotion.easeIn,
+                ),
+            ),
         ) {
             Column(content = content)
         }

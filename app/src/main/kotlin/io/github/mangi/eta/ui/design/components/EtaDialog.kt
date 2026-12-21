@@ -41,6 +41,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
@@ -59,18 +60,19 @@ fun EtaDialog(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(colors.scrim)
                     .pointerInput(onDismissRequest) {
                         detectTapGestures(onTap = { onDismissRequest() })
                     },
             )
-            Column(
+            EtaGlassColumn(
+                shape = EtaShapes.xlarge,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(EtaSpacing.xxl)
                     .widthIn(max = EtaDimens.dialogMaxWidth)
                     .fillMaxWidth()
                     .shadow(EtaDimens.dialogShadow, EtaShapes.xlarge, clip = false)
-                    .etaGlassSurface(EtaShapes.xlarge)
                     .pointerInput(Unit) { detectTapGestures { } },
                 content = content,
             )
@@ -199,14 +201,15 @@ fun EtaSelectDialog(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(colors.scrim)
                     .pointerInput(onDismiss) {
                         detectTapGestures(onTap = { onDismiss() })
                     },
             )
-            Column(
+            EtaGlassColumn(
+                shape = EtaShapes.sheetTop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .etaGlassSurface(EtaShapes.sheetTop)
                     .navigationBarsPadding()
                     .padding(bottom = EtaSpacing.s)
                     .pointerInput(Unit) { detectTapGestures { } },
@@ -246,7 +249,13 @@ fun EtaSelectDialog(
                                     role = Role.RadioButton,
                                     onClick = { onSelect(index) },
                                 )
-                                .background(if (pressed) colors.accent else Color.Transparent)
+                                .background(
+                                    if (pressed) {
+                                        colors.foreground.copy(alpha = EtaAlpha.pressed)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                )
                                 .then(Modifier.etaFocusRing(focused))
                                 .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
                             verticalAlignment = Alignment.CenterVertically,

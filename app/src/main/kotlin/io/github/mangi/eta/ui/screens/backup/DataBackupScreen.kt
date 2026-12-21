@@ -20,11 +20,12 @@ import io.github.mangi.eta.core.safeLogType
 import io.github.mangi.eta.core.safeStackTrace
 import io.github.mangi.eta.data.repository.backup.EtaBackupSummary
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
-import io.github.mangi.eta.ui.design.components.EtaInfoItem
-import io.github.mangi.eta.ui.design.components.EtaNavItem
-import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import java.io.InputStream
@@ -155,9 +156,10 @@ internal fun DataBackupScreen(
                     .padding(horizontal = EtaSpacing.m)
                     .padding(top = EtaSpacing.s, bottom = EtaSpacing.m),
             ) {
-                EtaInfoItem(
-                    title = stringResource(R.string.data_backup_warning_title),
-                    summary = stringResource(R.string.data_backup_warning_summary),
+                EtaInfoBar(
+                    text = stringResource(R.string.data_backup_warning_title) +
+                        "\n" + stringResource(R.string.data_backup_warning_summary),
+                    tone = EtaInfoTone.Warning,
                 )
             }
         }
@@ -168,26 +170,32 @@ internal fun DataBackupScreen(
                     .padding(horizontal = EtaSpacing.m)
                     .padding(bottom = EtaSpacing.m),
             ) {
-                EtaNavItem(
-                    title = stringResource(R.string.data_backup_export),
-                    summary = if (busy) stringResource(R.string.data_backup_working) else null,
+                EtaButton(
+                    text = stringResource(
+                        if (busy) R.string.data_backup_working else R.string.data_backup_export,
+                    ),
+                    onClick = { exportLauncher.launch(defaultBackupFileName()) },
                     enabled = !busy,
-                    endActions = {
-                        if (busy) {
-                            EtaProgressIndicator()
-                        }
-                    },
-                    onClick = {
-                        exportLauncher.launch(defaultBackupFileName())
-                    },
+                    variant = EtaButtonVariant.Primary,
+                    fillWidth = true,
                 )
-                EtaNavItem(
-                    title = stringResource(R.string.data_backup_import),
-                    enabled = !busy,
+                EtaButton(
+                    text = stringResource(R.string.data_backup_import),
                     onClick = {
                         importLauncher.launch(arrayOf("application/json", "text/plain"))
                     },
+                    enabled = !busy,
+                    variant = EtaButtonVariant.Secondary,
+                    fillWidth = true,
+                    modifier = Modifier.padding(top = EtaSpacing.s),
                 )
+                if (busy) {
+                    EtaInfoBar(
+                        text = stringResource(R.string.data_backup_working),
+                        tone = EtaInfoTone.Info,
+                        modifier = Modifier.padding(top = EtaSpacing.s),
+                    )
+                }
             }
         }
     }

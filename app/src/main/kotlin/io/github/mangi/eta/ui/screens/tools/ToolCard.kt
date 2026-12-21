@@ -84,7 +84,7 @@ internal fun ToolSwitchRow(
                 if (requirementText != null) {
                     EtaBadge(
                         text = requirementText,
-                        variant = EtaBadgeVariant.Warning,
+                        variant = EtaBadgeVariant.Outline,
                         modifier = Modifier.padding(end = EtaSpacing.xs),
                     )
                 }

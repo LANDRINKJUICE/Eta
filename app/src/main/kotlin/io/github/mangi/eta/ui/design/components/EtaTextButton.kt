@@ -18,12 +18,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
@@ -44,8 +45,9 @@ fun EtaTextButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
+    val motionEnabled = rememberEtaMotionEnabled()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.96f else 1f,
+        targetValue = if (pressed && enabled && motionEnabled) 0.96f else 1f,
         animationSpec = EtaMotion.snappy(),
         label = "eta_text_button_press",
     )
@@ -72,7 +74,13 @@ fun EtaTextButton(
             modifier = Modifier
                 .heightIn(min = EtaDimens.controlHeight)
                 .clip(EtaShapes.medium)
-                .background(if (pressed && enabled) colors.accent else Color.Transparent)
+                .background(
+                    if (pressed && enabled) {
+                        colors.foreground.copy(alpha = EtaAlpha.pressed)
+                    } else {
+                        Color.Transparent
+                    },
+                )
                 .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
                 .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,

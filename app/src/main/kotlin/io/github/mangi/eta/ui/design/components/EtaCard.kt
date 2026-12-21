@@ -40,27 +40,23 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 
-/**
- * 分组卡片：卡内行之间用 1dp 的 borderSubtle 做发丝线。
- * 行背景用 card，所以卡片的 borderSubtle 底色只在行间露出 1dp。
- */
+/** 分组卡片：模糊洗光层 + 玻璃面 + 2dp 中性阴影，卡内不再堆发丝线。 */
 @Composable
 fun EtaCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = Eta.colors
-    // 卡片靠 card/canvas 色阶与圆角分组，不再用整卡底色露出 1dp 行间线，也不加外框。
-    Column(
+    EtaGlassColumn(
+        shape = EtaShapes.large,
         modifier = modifier
             .fillMaxWidth()
-            .shadow(EtaDimens.cardShadow, EtaShapes.large, clip = false)
-            .etaGlassSurface(EtaShapes.large),
+            .shadow(EtaDimens.cardShadow, EtaShapes.large, clip = false),
         content = content,
     )
 }
@@ -81,7 +77,13 @@ private fun EtaItemLayout(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(if (pressed && enabled) colors.accent else Color.Transparent)
+            .background(
+                if (pressed && enabled) {
+                    colors.foreground.copy(alpha = EtaAlpha.pressed)
+                } else {
+                    Color.Transparent
+                },
+            )
             .then(Modifier.etaFocusRing(focused))
             .heightIn(
                 min = if (summary != null) EtaDimens.itemMinHeightTwoLine else EtaDimens.itemMinHeight,
@@ -387,13 +389,17 @@ fun EtaSwitchIndicator(
     enabled: Boolean = true,
 ) {
     val colors = Eta.colors
+    val motionEnabled = rememberEtaMotionEnabled()
     val trackColor by animateColorAsState(
         targetValue = when {
             !enabled -> colors.disabledBackground
             checked -> colors.brandCompound
             else -> Color.Transparent
         },
-        animationSpec = tween(durationMillis = EtaMotion.fast, easing = EtaMotion.ease),
+        animationSpec = tween(
+            durationMillis = if (motionEnabled) EtaMotion.fast else 0,
+            easing = EtaMotion.easeOut,
+        ),
     )
     val thumbColor by animateColorAsState(
         targetValue = when {
@@ -401,15 +407,18 @@ fun EtaSwitchIndicator(
             checked -> colors.onCompound
             else -> colors.mutedForeground
         },
-        animationSpec = tween(durationMillis = EtaMotion.fast, easing = EtaMotion.ease),
+        animationSpec = tween(
+            durationMillis = if (motionEnabled) EtaMotion.fast else 0,
+            easing = EtaMotion.easeOut,
+        ),
     )
     val offset by animateDpAsState(
         targetValue = if (checked) EtaDimens.switchTravel else EtaDimens.zero,
-        animationSpec = EtaMotion.snappy(),
+        animationSpec = if (motionEnabled) EtaMotion.snappy() else tween(0),
         label = "eta_switch_thumb",
     )
     val borderColor = when {
-        !enabled -> colors.disabled
+        !enabled -> colors.disabledBorder
         checked -> colors.brandCompound
         else -> colors.mutedForeground
     }

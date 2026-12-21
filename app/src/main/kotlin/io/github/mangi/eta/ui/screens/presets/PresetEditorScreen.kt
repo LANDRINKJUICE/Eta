@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +48,7 @@ import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaNoticeDialog
 import io.github.mangi.eta.ui.design.components.EtaTabs
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.PresetUiState
 import kotlinx.coroutines.delay
 
@@ -187,9 +187,8 @@ internal fun PresetEditorScreen(
         title = pageTitle,
         onBack = requestBack,
         actions = {
-            EtaIconButton(
-                icon = Icons.Rounded.Check,
-                contentDescription = stringResource(R.string.preset_save),
+            EtaTextButton(
+                text = stringResource(R.string.preset_save),
                 onClick = onSave,
                 enabled = editor?.canSave == true && !state.isSaving,
             )

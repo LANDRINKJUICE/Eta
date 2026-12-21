@@ -35,8 +35,8 @@ internal data class MarkdownInlineStyle(
 ) {
     companion object {
         val Default = MarkdownInlineStyle(
-            linkColor = Color(0xFF44515E),
-            codeBackground = Color(0x1F808080),
+            linkColor = Color.Unspecified,
+            codeBackground = Color.Unspecified,
         )
     }
 }

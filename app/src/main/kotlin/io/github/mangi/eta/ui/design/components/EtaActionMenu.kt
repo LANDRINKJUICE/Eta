@@ -6,7 +6,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
@@ -64,15 +64,16 @@ fun EtaActionMenu(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(colors.scrim)
                     .pointerInput(onDismiss) {
                         detectTapGestures(onTap = { onDismiss() })
                     },
             )
-            Column(
+            EtaGlassColumn(
+                shape = EtaShapes.sheetTop,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = EtaDimens.selectMaxHeight)
-                    .etaGlassSurface(EtaShapes.sheetTop)
                     .navigationBarsPadding()
                     .imePadding()
                     .verticalScroll(rememberScrollState())
@@ -111,7 +112,13 @@ fun EtaActionMenu(
                                 role = Role.Button,
                                 onClick = { onSelect(index) },
                             )
-                            .background(if (pressed) colors.accent else Color.Transparent)
+                            .background(
+                                if (pressed) {
+                                    colors.foreground.copy(alpha = EtaAlpha.pressed)
+                                } else {
+                                    Color.Transparent
+                                },
+                            )
                             .then(Modifier.etaFocusRing(focused))
                             .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
                         verticalAlignment = Alignment.CenterVertically,
