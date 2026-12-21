@@ -9,6 +9,7 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
@@ -16,7 +17,6 @@ import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaSearchField
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -241,7 +241,8 @@ internal fun ConversationPaneBottomDock(
 
     val buttonsProgress by animateFloatAsState(
         targetValue = if (searchExpanded) 0f else 1f,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f),
+        // 与全站浮层/侧栏同一弹簧，避免 dock 按钮比面板慢半拍。
+        animationSpec = EtaMotion.snappy(),
         label = "PaneDockButtonsProgress",
     )
 
