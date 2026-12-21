@@ -2,10 +2,8 @@ package io.github.mangi.eta.ui.screens.sites
 
 import android.content.Context
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,10 +41,11 @@ import io.github.mangi.eta.data.repository.SiteSettingsRepository
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
-import io.github.mangi.eta.ui.design.components.EtaButton
-import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDialogContent
+import io.github.mangi.eta.ui.design.components.EtaDialogFooter
+import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIconButton
@@ -135,54 +134,34 @@ internal fun SitesScreen(
         },
         overlay = {
                 EtaDialog(onDismissRequest = { showImport = false }, show = showImport) {
-                    EtaText(
-                        text = stringResource(R.string.sites_import),
-                        style = Eta.typography.subtitle1,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+                    EtaDialogTitle(text = stringResource(R.string.sites_import))
+                    EtaDialogContent {
+                        EtaField(label = stringResource(R.string.sites_import_hint)) {
+                            EtaTextArea(state = importText, label = "")
+                        }
+                        importError?.let { message ->
+                            EtaText(
+                                text = stringResource(R.string.sites_import_failed, message),
+                                style = Eta.typography.caption1,
+                                color = Eta.colors.destructive,
+                            )
+                        }
+                    }
+                    EtaDialogFooter(
+                        confirmText = stringResource(R.string.sites_import_confirm),
+                        onCancel = { showImport = false },
+                        onConfirm = {
+                            SiteStore.import(context, importText.text.toString())
+                                .onSuccess {
+                                    showImport = false
+                                    scope.launch { refresh() }
+                                }
+                                .onFailure { failure ->
+                                    importError = failure.message
+                                        ?: context.getString(R.string.sites_import_failed, "")
+                                }
+                        },
                     )
-                    EtaField(label = stringResource(R.string.sites_import_hint)) {
-                        EtaTextArea(state = importText, label = "")
-                    }
-                    importError?.let { message ->
-                        EtaText(
-                            text = stringResource(R.string.sites_import_failed, message),
-                            style = Eta.typography.caption1,
-                            color = Eta.colors.destructive,
-                            modifier = Modifier.padding(
-                                start = EtaSpacing.l,
-                                end = EtaSpacing.l,
-                                top = EtaSpacing.s,
-                            ),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-                        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
-                    ) {
-                        EtaButton(
-                            text = stringResource(R.string.action_cancel),
-                            onClick = { showImport = false },
-                            variant = EtaButtonVariant.Outline,
-                            modifier = Modifier.weight(1f),
-                        )
-                        EtaButton(
-                            text = stringResource(R.string.sites_import_confirm),
-                            onClick = {
-                                SiteStore.import(context, importText.text.toString())
-                                    .onSuccess {
-                                        showImport = false
-                                        scope.launch { refresh() }
-                                    }
-                                    .onFailure { failure ->
-                                        importError = failure.message
-                                            ?: context.getString(R.string.sites_import_failed, "")
-                                    }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
                 }
         },
     ) {

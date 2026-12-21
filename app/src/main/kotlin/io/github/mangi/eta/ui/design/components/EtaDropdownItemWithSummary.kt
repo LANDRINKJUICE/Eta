@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
@@ -52,18 +54,11 @@ fun EtaDropdownItemWithSummary(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
+    val pressScale = rememberEtaPressScale(pressed, enabled)
     val selectedLabel = options.getOrNull(selectedIndex)?.title.orEmpty()
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                if (pressed && enabled) {
-                    colors.foreground.copy(alpha = EtaAlpha.pressed)
-                } else {
-                    colors.card
-                },
-            )
-            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .heightIn(min = EtaDimens.itemMinHeight)
             .clickable(
                 interactionSource = interaction,
@@ -71,33 +66,49 @@ fun EtaDropdownItemWithSummary(
                 enabled = enabled && options.isNotEmpty(),
                 role = Role.Button,
                 onClick = { expanded = true },
-            )
-            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-        verticalAlignment = Alignment.CenterVertically,
+            ),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        EtaText(
-            text = title,
-            style = Eta.typography.body1Strong,
-            color = if (enabled) colors.foreground else colors.disabled,
-            maxLines = 2,
-            modifier = Modifier.weight(1f),
-        )
-        if (selectedLabel.isNotEmpty()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = EtaDimens.itemMinHeight)
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                .background(
+                    if (pressed && enabled) {
+                        colors.foreground.copy(alpha = EtaAlpha.pressed)
+                    } else {
+                        colors.card
+                    },
+                )
+                .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
+                .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             EtaText(
-                text = selectedLabel,
-                style = Eta.typography.caption1,
-                color = if (enabled) colors.mutedForeground else colors.disabled,
-                maxLines = 1,
-                modifier = Modifier
-                    .widthIn(max = EtaDimens.dropdownValueMaxWidth)
-                    .padding(end = EtaSpacing.xs),
+                text = title,
+                style = Eta.typography.body1Strong,
+                color = if (enabled) colors.foreground else colors.disabled,
+                maxLines = 2,
+                modifier = Modifier.weight(1f),
+            )
+            if (selectedLabel.isNotEmpty()) {
+                EtaText(
+                    text = selectedLabel,
+                    style = Eta.typography.caption1,
+                    color = if (enabled) colors.mutedForeground else colors.disabled,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .widthIn(max = EtaDimens.dropdownValueMaxWidth)
+                        .padding(end = EtaSpacing.xs),
+                )
+            }
+            EtaIcon(
+                icon = Icons.Rounded.ExpandMore,
+                tint = if (enabled) colors.mutedForeground else colors.disabled,
+                size = EtaDimens.iconSmall,
             )
         }
-        EtaIcon(
-            icon = Icons.Rounded.ExpandMore,
-            tint = if (enabled) colors.mutedForeground else colors.disabled,
-            size = EtaDimens.iconSmall,
-        )
     }
     EtaDialog(onDismissRequest = { expanded = false }, show = expanded) {
         EtaText(
@@ -113,7 +124,8 @@ fun EtaDropdownItemWithSummary(
                 val pressed by interaction.collectIsPressedAsState()
                 val focused by interaction.collectIsFocusedAsState()
                 val selected = index == selectedIndex
-                Row(
+                val pressScale = rememberEtaPressScale(pressed, option.enabled)
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = EtaDimens.itemMinHeightTwoLine)
@@ -127,43 +139,50 @@ fun EtaDropdownItemWithSummary(
                                 expanded = false
                                 onSelectedIndexChange(index)
                             },
-                        )
-                        .background(
-                            if (pressed && option.enabled) {
-                                Eta.colors.foreground.copy(alpha = EtaAlpha.pressed)
-                            } else {
-                                Eta.colors.popover
-                            },
-                        )
-                        .etaFocusRing(focused, EtaShapes.medium)
-                        .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-                    verticalAlignment = Alignment.CenterVertically,
+                        ),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        EtaText(
-                            text = option.title,
-                            style = Eta.typography.body1Strong,
-                            color = if (option.enabled) {
-                                Eta.colors.foreground
-                            } else {
-                                Eta.colors.disabled
-                            },
-                        )
-                        if (option.summary != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = EtaDimens.itemMinHeightTwoLine)
+                            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                            .background(
+                                if (pressed && option.enabled) {
+                                    Eta.colors.foreground.copy(alpha = EtaAlpha.pressed)
+                                } else {
+                                    Eta.colors.popover
+                                },
+                            )
+                            .etaFocusRing(focused, EtaShapes.medium)
+                            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             EtaText(
-                                text = option.summary,
-                                style = Eta.typography.caption1,
-                                color = Eta.colors.mutedForeground,
-                                modifier = Modifier.padding(top = EtaSpacing.xxs),
+                                text = option.title,
+                                style = Eta.typography.body1Strong,
+                                color = if (option.enabled) {
+                                    Eta.colors.foreground
+                                } else {
+                                    Eta.colors.disabled
+                                },
+                            )
+                            if (option.summary != null) {
+                                EtaText(
+                                    text = option.summary,
+                                    style = Eta.typography.caption1,
+                                    color = Eta.colors.mutedForeground,
+                                    modifier = Modifier.padding(top = EtaSpacing.xxs),
+                                )
+                            }
+                        }
+                        if (selected) {
+                            EtaIcon(
+                                icon = Icons.Rounded.Check,
+                                tint = Eta.colors.brandForeground,
+                                size = EtaDimens.iconSmallButton,
                             )
                         }
-                    }
-                    if (selected) {
-                        EtaIcon(
-                            icon = Icons.Rounded.Check,
-                            tint = Eta.colors.brandForeground,
-                            size = EtaDimens.iconSmallButton,
-                        )
                     }
                 }
             }

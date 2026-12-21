@@ -1,7 +1,6 @@
 package io.github.mangi.eta.ui.components.chat
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
-import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
@@ -11,6 +10,7 @@ import io.github.mangi.eta.ui.design.components.EtaTooltipBox
 import io.github.mangi.eta.ui.design.components.rememberEtaTooltipState
 import io.github.mangi.eta.ui.design.components.etaFocusRing
 import io.github.mangi.eta.ui.design.components.etaSubtleSurface
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 
 import android.graphics.BitmapFactory
 import kotlin.math.roundToInt
@@ -21,7 +21,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -1068,18 +1067,10 @@ internal fun AnswerActionButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val focused by interactionSource.collectIsFocusedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.95f else 1f,
-        animationSpec = EtaMotion.snappy(),
-        label = "chat_answer_action_press",
-    )
+    val scale = rememberEtaPressScale(pressed, enabled, pressedScale = 0.95f)
     Box(
         modifier = Modifier
             .size(AnswerActionSize)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(EtaShapes.medium)
-            .background(if (pressed && enabled) Eta.colors.accent else Color.Transparent)
-            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -1088,16 +1079,26 @@ internal fun AnswerActionButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        EtaIcon(
-            icon = icon,
-            contentDescription = contentDescription,
-            modifier = Modifier.size(EtaDimens.iconSmall),
-            tint = when {
-                !enabled -> Eta.colors.disabled
-                tint != null -> tint
-                else -> Eta.colors.mutedForeground.copy(alpha = 0.72f)
-            },
-        )
+        Box(
+            modifier = Modifier
+                .size(AnswerActionSize)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .clip(EtaShapes.medium)
+                .background(if (pressed && enabled) Eta.colors.accent else Color.Transparent)
+                .then(Modifier.etaFocusRing(focused, EtaShapes.medium)),
+            contentAlignment = Alignment.Center,
+        ) {
+            EtaIcon(
+                icon = icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(EtaDimens.iconSmall),
+                tint = when {
+                    !enabled -> Eta.colors.disabled
+                    tint != null -> tint
+                    else -> Eta.colors.mutedForeground.copy(alpha = 0.72f)
+                },
+            )
+        }
     }
 }
 

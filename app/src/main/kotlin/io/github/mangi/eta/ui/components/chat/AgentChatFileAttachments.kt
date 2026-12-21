@@ -9,6 +9,9 @@ import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDialogContent
+import io.github.mangi.eta.ui.design.components.EtaDialogFooter
+import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaTextField
 import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
 import io.github.mangi.eta.ui.design.components.EtaActionMenu
@@ -25,7 +28,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -68,7 +70,6 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.model.AgentFileReference
 import io.github.mangi.eta.agent.model.AgentFileReferenceKind
 import io.github.mangi.eta.ui.model.PendingFileReferenceUi
-import io.github.mangi.eta.ui.components.DialogActions
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -149,17 +150,13 @@ internal fun AgentAttachmentPickerButton(
     }
 
         EtaDialog(onDismissRequest = { showPathDialog = false }, show = showPathDialog) {
-            EtaText(
-                text = stringResource(R.string.ui_input_file_path_36d474),
-                style = Eta.typography.subtitle1,
-            )
-            EtaText(
-                text = stringResource(R.string.ui_supports_files_and_folders_under_internal_storage_or_520786),
-                style = Eta.typography.body1,
-                color = Eta.colors.mutedForeground,
-                modifier = Modifier.padding(top = EtaSpacing.xs),
-            )
-            Column(modifier = Modifier.padding(top = EtaSpacing.m)) {
+            EtaDialogTitle(text = stringResource(R.string.ui_input_file_path_36d474))
+            EtaDialogContent {
+                EtaText(
+                    text = stringResource(R.string.ui_supports_files_and_folders_under_internal_storage_or_520786),
+                    style = Eta.typography.body1,
+                    color = Eta.colors.mutedForeground,
+                )
                 EtaTextField(
                     state = pathInputState,
                     label = stringResource(R.string.ui_absolute_path_9ac6fc),
@@ -167,18 +164,17 @@ internal fun AgentAttachmentPickerButton(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                DialogActions(
-                    confirmText = stringResource(R.string.attachment_add),
-                    confirmEnabled = pathInputState.text.toString().trim().startsWith('/'),
-                    onCancel = { showPathDialog = false },
-                    onConfirm = {
-                        val path = pathInputState.text.toString().trim()
-                        showPathDialog = false
-                        onAttachFilePath(path)
-                    },
-                    modifier = Modifier.padding(top = EtaSpacing.xxs * 8),
-                )
             }
+            EtaDialogFooter(
+                confirmText = stringResource(R.string.attachment_add),
+                confirmEnabled = pathInputState.text.toString().trim().startsWith('/'),
+                onCancel = { showPathDialog = false },
+                onConfirm = {
+                    val path = pathInputState.text.toString().trim()
+                    showPathDialog = false
+                    onAttachFilePath(path)
+                },
+            )
         }
 }
 

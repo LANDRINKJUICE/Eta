@@ -14,9 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -68,14 +66,12 @@ import io.github.mangi.eta.ui.IncomingShareRequest
 import io.github.mangi.eta.ui.screens.settings.SettingsScreen
 import io.github.mangi.eta.ui.components.ChatImagePreviewHost
 import io.github.mangi.eta.ui.components.LocalChatImagePreviewer
-import io.github.mangi.eta.ui.design.Eta
-import io.github.mangi.eta.ui.design.EtaSpacing
-import io.github.mangi.eta.ui.design.components.EtaButton
-import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDialogContent
+import io.github.mangi.eta.ui.design.components.EtaDialogFooter
+import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaNoticeDialog
-import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextField
 import io.github.mangi.eta.ui.model.AgentHomeAction
 import io.github.mangi.eta.ui.model.AgentMemoryAction
@@ -1449,42 +1445,26 @@ fun AgentAppRoot(
             show = conversationRenameTarget != null,
             onDismissFinished = { if (conversationRenameTarget == null) retainedRename = null },
         ) {
-            EtaText(
-                text = stringResource(R.string.conversation_rename_title),
-                style = Eta.typography.subtitle1,
-                modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-            )
-            EtaTextField(
-                state = renameInputState,
-                label = stringResource(R.string.conversation_rename_hint),
-                singleLine = true,
-                modifier = Modifier.padding(horizontal = EtaSpacing.l),
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(EtaSpacing.s),
-            ) {
-                EtaButton(
-                    text = stringResource(R.string.action_cancel),
-                    onClick = { conversationRenameTarget = null },
-                    variant = EtaButtonVariant.Outline,
-                    modifier = Modifier.weight(1f),
-                )
-                EtaButton(
-                    text = stringResource(R.string.action_save),
-                    onClick = {
-                        retainedRename?.let { conversation ->
-                            agentState.renameConversation(conversation.id, renameInputState.text.toString())
-                        }
-                        conversationRenameTarget = null
-                        // 保留 retainedRename 到对话框退出动画结束，由 EtaDialog 内部卸载后再清。
-                    },
-                    enabled = renameInputState.text.isNotBlank() && retainedRename != null,
-                    modifier = Modifier.weight(1f),
+            EtaDialogTitle(text = stringResource(R.string.conversation_rename_title))
+            EtaDialogContent {
+                EtaTextField(
+                    state = renameInputState,
+                    label = stringResource(R.string.conversation_rename_hint),
+                    singleLine = true,
                 )
             }
+            EtaDialogFooter(
+                confirmText = stringResource(R.string.action_save),
+                onCancel = { conversationRenameTarget = null },
+                onConfirm = {
+                    retainedRename?.let { conversation ->
+                        agentState.renameConversation(conversation.id, renameInputState.text.toString())
+                    }
+                    conversationRenameTarget = null
+                    // 保留 retainedRename 到对话框退出动画结束，由 EtaDialog 内部卸载后再清。
+                },
+                confirmEnabled = renameInputState.text.isNotBlank() && retainedRename != null,
+            )
         }
     }
 

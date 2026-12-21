@@ -36,6 +36,8 @@ import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDialogContent
+import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaText
 import kotlinx.coroutines.launch
@@ -49,24 +51,22 @@ internal fun DaemonTasksDialog(
     onLoadLogs: suspend (String) -> String,
 ) {
     EtaDialog(onDismissRequest = onDismiss, show = show) {
-        EtaText(
-            text = stringResource(R.string.terminal_daemon_tasks),
-            style = Eta.typography.subtitle2,
-            modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-        )
-        if (tasks.isEmpty()) {
-            EtaText(
-                text = stringResource(R.string.terminal_daemon_empty),
-                style = Eta.typography.caption1.copy(textAlign = TextAlign.Center),
-                color = Eta.colors.mutedForeground,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = EtaSpacing.xxl),
-            )
-        } else {
-            LazyColumn(modifier = Modifier.heightIn(max = EtaDimens.selectMaxHeight)) {
-                items(items = tasks, key = { it.id }) { task ->
-                    DaemonTaskRow(task = task, onStop = onStop, onLoadLogs = onLoadLogs)
+        EtaDialogTitle(text = stringResource(R.string.terminal_daemon_tasks))
+        EtaDialogContent(scrollable = false) {
+            if (tasks.isEmpty()) {
+                EtaText(
+                    text = stringResource(R.string.terminal_daemon_empty),
+                    style = Eta.typography.caption1.copy(textAlign = TextAlign.Center),
+                    color = Eta.colors.mutedForeground,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = EtaSpacing.xxl),
+                )
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = EtaDimens.selectMaxHeight)) {
+                    items(items = tasks, key = { it.id }) { task ->
+                        DaemonTaskRow(task = task, onStop = onStop, onLoadLogs = onLoadLogs)
+                    }
                 }
             }
         }

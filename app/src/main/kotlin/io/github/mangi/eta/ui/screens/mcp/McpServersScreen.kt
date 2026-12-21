@@ -2,13 +2,11 @@ package io.github.mangi.eta.ui.screens.mcp
 
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.itemsIndexed
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,12 +15,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Hub
@@ -54,14 +50,14 @@ import io.github.mangi.eta.data.model.McpServerSetting
 import io.github.mangi.eta.data.model.McpToolDefinition
 import io.github.mangi.eta.data.repository.McpServerRepository
 import io.github.mangi.eta.ui.design.Eta
-import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
-import io.github.mangi.eta.ui.design.components.EtaButton
-import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDialogContent
+import io.github.mangi.eta.ui.design.components.EtaDialogFooter
+import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIconButton
@@ -185,19 +181,8 @@ internal fun McpServersScreen(
         },
         overlay = {
                 EtaDialog(onDismissRequest = { if (!working) showAdd = false }, show = showAdd) {
-                    EtaText(
-                        text = stringResource(R.string.mcp_add_server),
-                        style = Eta.typography.subtitle1,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = EtaDimens.selectMaxHeight)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = EtaSpacing.l),
-                        verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
-                    ) {
+                    EtaDialogTitle(text = stringResource(R.string.mcp_add_server))
+                    EtaDialogContent {
                         EtaField(label = stringResource(R.string.mcp_server_name)) {
                             EtaInputField(state = nameState, label = stringResource(R.string.mcp_server_name), enabled = !working)
                         }
@@ -226,29 +211,16 @@ internal fun McpServersScreen(
                             )
                         }
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-                        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
-                    ) {
-                        EtaButton(
-                            text = stringResource(R.string.action_cancel),
-                            onClick = { showAdd = false },
-                            variant = EtaButtonVariant.Outline,
-                            modifier = Modifier.weight(1f),
-                        )
-                        EtaButton(
-                            text = if (working) {
-                                stringResource(R.string.mcp_connecting)
-                            } else {
-                                stringResource(R.string.mcp_add_server)
-                            },
-                            onClick = onConfirmAdd,
-                            enabled = !working,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    EtaDialogFooter(
+                        confirmText = if (working) {
+                            stringResource(R.string.mcp_connecting)
+                        } else {
+                            stringResource(R.string.mcp_add_server)
+                        },
+                        onCancel = { showAdd = false },
+                        onConfirm = onConfirmAdd,
+                        confirmEnabled = !working,
+                    )
                 }
         },
     ) {
@@ -458,43 +430,27 @@ internal fun McpServerDetailScreen(
         },
         overlay = {
                 EtaDialog(onDismissRequest = { showToken = false }, show = showToken) {
-                    EtaText(
-                        text = stringResource(R.string.mcp_update_token),
-                        style = Eta.typography.subtitle1,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-                    )
-                    EtaText(
-                        text = stringResource(R.string.mcp_update_token_summary),
-                        style = Eta.typography.caption1,
-                        color = Eta.colors.mutedForeground,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.l),
-                    )
-                    EtaField(label = stringResource(R.string.mcp_bearer_token)) {
-                        EtaSecureTextField(
-                            state = tokenState,
-                            label = stringResource(R.string.mcp_bearer_token),
-                            visible = false,
-                            onVisibleChange = {},
+                    EtaDialogTitle(text = stringResource(R.string.mcp_update_token))
+                    EtaDialogContent {
+                        EtaText(
+                            text = stringResource(R.string.mcp_update_token_summary),
+                            style = Eta.typography.caption1,
+                            color = Eta.colors.mutedForeground,
                         )
+                        EtaField(label = stringResource(R.string.mcp_bearer_token)) {
+                            EtaSecureTextField(
+                                state = tokenState,
+                                label = stringResource(R.string.mcp_bearer_token),
+                                visible = false,
+                                onVisibleChange = {},
+                            )
+                        }
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-                        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
-                    ) {
-                        EtaButton(
-                            text = stringResource(R.string.action_cancel),
-                            onClick = { showToken = false },
-                            variant = EtaButtonVariant.Outline,
-                            modifier = Modifier.weight(1f),
-                        )
-                        EtaButton(
-                            text = stringResource(R.string.action_save),
-                            onClick = saveToken,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    EtaDialogFooter(
+                        confirmText = stringResource(R.string.action_save),
+                        onCancel = { showToken = false },
+                        onConfirm = saveToken,
+                    )
                 }
             EtaConfirmDialog(
                 show = showDelete,

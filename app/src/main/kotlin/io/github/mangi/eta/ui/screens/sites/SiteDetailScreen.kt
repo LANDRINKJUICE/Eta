@@ -1,7 +1,5 @@
 package io.github.mangi.eta.ui.screens.sites
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
@@ -45,7 +43,9 @@ import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDialogContent
 import io.github.mangi.eta.ui.design.components.EtaDialogFooter
+import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIconButton
@@ -180,21 +180,13 @@ internal fun SiteDetailScreen(
         },
         overlay = {
                 EtaDialog(onDismissRequest = { showSecrets = false }, show = showSecrets) {
-                    EtaText(
-                        text = stringResource(R.string.sites_secrets_title),
-                        style = Eta.typography.subtitle1,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-                    )
-                    EtaText(
-                        text = stringResource(R.string.sites_secrets_hint),
-                        style = Eta.typography.caption1,
-                        color = Eta.colors.mutedForeground,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.l),
-                    )
-                    Column(
-                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-                        verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
-                    ) {
+                    EtaDialogTitle(text = stringResource(R.string.sites_secrets_title))
+                    EtaDialogContent {
+                        EtaText(
+                            text = stringResource(R.string.sites_secrets_hint),
+                            style = Eta.typography.caption1,
+                            color = Eta.colors.mutedForeground,
+                        )
                         secretKeys.forEach { key ->
                             EtaField(label = key) {
                                 EtaInputField(
@@ -259,27 +251,23 @@ internal fun SiteDetailScreen(
                 onDismiss = { showDelete = false },
             )
                 EtaDialog(onDismissRequest = { if (!savingEditor) showEditor = false }, show = showEditor) {
-                    EtaText(
-                        text = stringResource(R.string.sites_edit_definition),
-                        style = Eta.typography.subtitle1,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-                    )
-                    EtaText(
-                        text = stringResource(R.string.sites_edit_definition_hint),
-                        style = Eta.typography.caption1,
-                        color = Eta.colors.mutedForeground,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.l),
-                    )
-                    EtaField(label = stringResource(R.string.sites_edit_definition_hint)) {
-                        EtaTextArea(state = editorState, label = "")
-                    }
-                    editorError?.let { message ->
+                    EtaDialogTitle(text = stringResource(R.string.sites_edit_definition))
+                    EtaDialogContent {
                         EtaText(
-                            text = message,
+                            text = stringResource(R.string.sites_edit_definition_hint),
                             style = Eta.typography.caption1,
-                            color = Eta.colors.destructive,
-                            modifier = Modifier.padding(start = EtaSpacing.l, end = EtaSpacing.l, top = EtaSpacing.s),
+                            color = Eta.colors.mutedForeground,
                         )
+                        EtaField(label = stringResource(R.string.sites_edit_definition_hint)) {
+                            EtaTextArea(state = editorState, label = "")
+                        }
+                        editorError?.let { message ->
+                            EtaText(
+                                text = message,
+                                style = Eta.typography.caption1,
+                                color = Eta.colors.destructive,
+                            )
+                        }
                     }
                     EtaDialogFooter(
                         confirmText = stringResource(R.string.action_save),
@@ -346,27 +334,23 @@ internal fun SiteDetailScreen(
                     show = testTarget != null,
                     onDismissFinished = { if (testTarget == null) retainedTestTarget = null },
                 ) {
-                    EtaText(
-                        text = target.title,
-                        style = Eta.typography.subtitle1,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-                    )
-                    EtaText(
-                        text = stringResource(R.string.sites_test_args_hint),
-                        style = Eta.typography.caption1,
-                        color = Eta.colors.mutedForeground,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.l),
-                    )
-                    EtaField(label = stringResource(R.string.sites_test_args_label)) {
-                        EtaTextArea(state = testArgsState, label = "")
-                    }
-                    testArgsError?.let { message ->
+                    EtaDialogTitle(text = target.title)
+                    EtaDialogContent {
                         EtaText(
-                            text = message,
+                            text = stringResource(R.string.sites_test_args_hint),
                             style = Eta.typography.caption1,
-                            color = Eta.colors.destructive,
-                            modifier = Modifier.padding(start = EtaSpacing.l, end = EtaSpacing.l, top = EtaSpacing.s),
+                            color = Eta.colors.mutedForeground,
                         )
+                        EtaField(label = stringResource(R.string.sites_test_args_label)) {
+                            EtaTextArea(state = testArgsState, label = "")
+                        }
+                        testArgsError?.let { message ->
+                            EtaText(
+                                text = message,
+                                style = Eta.typography.caption1,
+                                color = Eta.colors.destructive,
+                            )
+                        }
                     }
                     EtaDialogFooter(
                         confirmText = stringResource(R.string.sites_test),

@@ -1,7 +1,8 @@
 package io.github.mangi.eta.ui.components.chat
-import androidx.compose.foundation.border
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.components.etaMotionMs
+import io.github.mangi.eta.ui.design.components.etaPopoverSurface
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
@@ -14,6 +15,7 @@ import io.github.mangi.eta.ui.design.components.EtaTextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,11 +38,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -103,6 +103,8 @@ internal fun TurnStatsPill(
     }
 
     val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale = rememberEtaPressScale(pressed)
     val restingTint = Eta.colors.mutedForeground.copy(alpha = 0.78f)
     val activeBg = if (open) {
         Eta.colors.foreground.copy(alpha = 0.06f)
@@ -173,17 +175,21 @@ internal fun TurnStatsPill(
 
     Box(modifier = modifier) {
         Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(EtaSpacing.xxs * 4))
-                .background(activeBg, RoundedCornerShape(EtaSpacing.xxs * 4))
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = { open = !open },
-                )
+            modifier = Modifier.clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = { open = !open },
+            )
         ) {
-            pillContent()
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(EtaSpacing.xxs * 4))
+                    .background(activeBg, RoundedCornerShape(EtaSpacing.xxs * 4))
+                    .graphicsLayer { scaleX = pressScale; scaleY = pressScale },
+            ) {
+                pillContent()
+            }
         }
 
         ChatStatsPopoverPopup(
@@ -443,13 +449,7 @@ internal fun ChatStatsPopoverPopup(
                 alpha = p
             }
             // 阴影与裁切必须同形，否则圆角处会露出暗边。
-            .dropShadow(
-                shape = EtaShapes.large,
-                shadow = Shadow(radius = EtaSpacing.xxs * 8, color = Color.Black, alpha = 0.16f),
-            )
-            .clip(EtaShapes.large)
-            .background(Eta.colors.popover)
-            .border(width = EtaDimens.border, color = Eta.colors.border, EtaShapes.large)
+            .etaPopoverSurface(EtaShapes.large, shadow = EtaSpacing.xxs * 8)
 
         Column(
             modifier = cardModifier.padding(horizontal = EtaSpacing.xxs * 8, vertical = EtaSpacing.xxs * 7),

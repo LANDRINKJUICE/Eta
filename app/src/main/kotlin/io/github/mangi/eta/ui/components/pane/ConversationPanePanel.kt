@@ -11,7 +11,6 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
-import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
@@ -20,8 +19,8 @@ import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaActionMenu
 import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
 import io.github.mangi.eta.ui.design.components.etaFocusRing
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -311,65 +310,66 @@ private fun WorkbenchRow(entry: WorkbenchEntry) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.98f else 1f,
-        animationSpec = EtaMotion.snappy(),
-        label = "pane_workbench_press",
-    )
-    Row(
+    val scale = rememberEtaPressScale(pressed, pressedScale = 0.98f)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .defaultMinSize(minHeight = ConversationPanelMetrics.WorkbenchRowMinHeight)
-            .background(if (pressed) colors.accent else Color.Transparent)
-            .then(Modifier.etaFocusRing(focused, EtaShapes.large))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button,
                 onClick = entry.onClick,
-            )
-            .padding(
-                horizontal = ConversationPanelMetrics.WorkbenchRowHorizontalPadding,
-                vertical = EtaSpacing.xxs * 11 / 2,
             ),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        EtaIcon(
-            icon = entry.icon,
-            contentDescription = null,
-            modifier = Modifier.size(ConversationPanelMetrics.WorkbenchIconSize),
-            tint = colors.foreground.copy(alpha = 0.85f),
-        )
-        Spacer(Modifier.width(ConversationPanelMetrics.WorkbenchIconGap))
-        EtaText(
-            text = entry.title,
-            style = Eta.typography.body1,
-            color = colors.foreground,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (!entry.trailingValue.isNullOrEmpty()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = ConversationPanelMetrics.WorkbenchRowMinHeight)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .background(if (pressed) colors.accent else Color.Transparent)
+                .then(Modifier.etaFocusRing(focused, EtaShapes.large))
+                .padding(
+                    horizontal = ConversationPanelMetrics.WorkbenchRowHorizontalPadding,
+                    vertical = EtaSpacing.xxs * 11 / 2,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EtaIcon(
+                icon = entry.icon,
+                contentDescription = null,
+                modifier = Modifier.size(ConversationPanelMetrics.WorkbenchIconSize),
+                tint = colors.foreground.copy(alpha = 0.85f),
+            )
+            Spacer(Modifier.width(ConversationPanelMetrics.WorkbenchIconGap))
             EtaText(
-                text = entry.trailingValue,
-                style = Eta.typography.caption1,
-                color = colors.mutedForeground,
-                modifier = Modifier
-                    .widthIn(max = EtaSpacing.xxs * 68)
-                    .padding(start = EtaSpacing.xxs * 4),
+                text = entry.title,
+                style = Eta.typography.body1,
+                color = colors.foreground,
+                modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (!entry.trailingValue.isNullOrEmpty()) {
+                EtaText(
+                    text = entry.trailingValue,
+                    style = Eta.typography.caption1,
+                    color = colors.mutedForeground,
+                    modifier = Modifier
+                        .widthIn(max = EtaSpacing.xxs * 68)
+                        .padding(start = EtaSpacing.xxs * 4),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            EtaIcon(
+                icon = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(start = EtaSpacing.xxs * 2)
+                    .size(EtaSpacing.xxs * 15 / 2),
+                tint = colors.mutedForeground,
+            )
         }
-        EtaIcon(
-            icon = Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            modifier = Modifier
-                .padding(start = EtaSpacing.xxs * 2)
-                .size(EtaSpacing.xxs * 15 / 2),
-            tint = colors.mutedForeground,
-        )
     }
 }
 
@@ -422,11 +422,7 @@ private fun ConversationHistoryRow(
     val rowInteraction = remember { MutableInteractionSource() }
     val rowPressed by rowInteraction.collectIsPressedAsState()
     val rowFocused by rowInteraction.collectIsFocusedAsState()
-    val rowScale by animateFloatAsState(
-        targetValue = if (rowPressed) 0.985f else 1f,
-        animationSpec = EtaMotion.snappy(),
-        label = "pane_conversation_row_press",
-    )
+    val rowScale = rememberEtaPressScale(rowPressed, pressedScale = 0.985f)
 
     val rowBackground = if (selected) {
         colors.primarySubtle.copy(alpha = if (isDark) 0.72f else 0.90f)
@@ -455,11 +451,9 @@ private fun ConversationHistoryRow(
             .fillMaxWidth()
             .padding(horizontal = ConversationPanelMetrics.PaneHorizontalPadding),
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = ConversationPanelMetrics.RowMinHeight)
-                .then(rowModifier)
                 .combinedClickable(
                     interactionSource = rowInteraction,
                     indication = null,
@@ -468,14 +462,20 @@ private fun ConversationHistoryRow(
                         hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                         showActionMenu = true
                     },
-                )
-                .padding(
-                    start = ConversationPanelMetrics.RowHorizontalPadding,
-                    end = if (selected) EtaSpacing.xxs * 4 else ConversationPanelMetrics.RowHorizontalPadding,
-                    top = ConversationPanelMetrics.RowVerticalPadding,
-                    bottom = ConversationPanelMetrics.RowVerticalPadding,
                 ),
-            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = ConversationPanelMetrics.RowMinHeight)
+                    .then(rowModifier)
+                    .padding(
+                        start = ConversationPanelMetrics.RowHorizontalPadding,
+                        end = if (selected) EtaSpacing.xxs * 4 else ConversationPanelMetrics.RowHorizontalPadding,
+                        top = ConversationPanelMetrics.RowVerticalPadding,
+                        bottom = ConversationPanelMetrics.RowVerticalPadding,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
         ) {
             if (conversation.characterName != null) {
                 CharacterAvatar(
@@ -563,6 +563,7 @@ private fun ConversationHistoryRow(
                         tint = summaryColor,
                     )
                 }
+            }
             }
         }
 

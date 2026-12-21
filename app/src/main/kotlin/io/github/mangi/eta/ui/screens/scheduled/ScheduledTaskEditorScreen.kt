@@ -30,7 +30,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.scheduler.ScheduledTaskScheduleCalculator
@@ -50,11 +49,12 @@ import io.github.mangi.eta.data.repository.RuntimeConfigRepository
 import io.github.mangi.eta.data.repository.ScheduledTaskRepository
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaSpacing
-import io.github.mangi.eta.ui.design.components.EtaButton
-import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaChip
 import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDialogContent
+import io.github.mangi.eta.ui.design.components.EtaDialogFooter
+import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaDropdownItem
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInputField
@@ -351,77 +351,58 @@ internal fun ScheduledTaskEditorScreen(
                 onDismiss = { showModelSheet = false },
             )
                 EtaDialog(onDismissRequest = { showTimePicker = false }, show = showTimePicker) {
-                    EtaText(
-                        text = stringResource(R.string.scheduled_editor_trigger_time),
-                        style = Eta.typography.subtitle1,
-                        modifier = Modifier.padding(
-                            horizontal = EtaSpacing.l,
-                            vertical = EtaSpacing.m,
-                        ),
+                    EtaDialogTitle(text = stringResource(R.string.scheduled_editor_trigger_time))
+                    EtaDialogContent {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = EtaSpacing.s),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            NumberStepper(
+                                value = pickerHour,
+                                range = 0..23,
+                                onValueChange = { pickerHour = it },
+                                modifier = Modifier.weight(1f),
+                            )
+                            EtaText(
+                                text = ":",
+                                style = Eta.typography.subtitle1.copy(textAlign = TextAlign.Center),
+                                modifier = Modifier.weight(0.3f),
+                            )
+                            NumberStepper(
+                                value = pickerMinute,
+                                range = 0..59,
+                                onValueChange = { pickerMinute = it },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (triggerKind == ScheduledTaskTriggerKind.WEEKLY) {
+                            WeekdaySelectorRow(
+                                selectedDays = pickerDaysOfWeek,
+                                onToggleDay = { day ->
+                                    pickerDaysOfWeek = if (day in pickerDaysOfWeek && pickerDaysOfWeek.size > 1) {
+                                        pickerDaysOfWeek - day
+                                    } else {
+                                        pickerDaysOfWeek + day
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    EtaDialogFooter(
+                        confirmText = stringResource(R.string.action_confirm),
+                        onCancel = { showTimePicker = false },
+                        onConfirm = {
+                            hour = pickerHour
+                            minute = pickerMinute
+                            if (triggerKind == ScheduledTaskTriggerKind.WEEKLY) {
+                                daysOfWeek = pickerDaysOfWeek
+                            }
+                            showTimePicker = false
+                        },
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = EtaSpacing.s),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        NumberStepper(
-                            value = pickerHour,
-                            range = 0..23,
-                            onValueChange = { pickerHour = it },
-                            modifier = Modifier.weight(1f),
-                        )
-                        EtaText(
-                            text = ":",
-                            style = Eta.typography.subtitle1.copy(textAlign = TextAlign.Center),
-                            modifier = Modifier.weight(0.3f),
-                        )
-                        NumberStepper(
-                            value = pickerMinute,
-                            range = 0..59,
-                            onValueChange = { pickerMinute = it },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (triggerKind == ScheduledTaskTriggerKind.WEEKLY) {
-                        WeekdaySelectorRow(
-                            selectedDays = pickerDaysOfWeek,
-                            onToggleDay = { day ->
-                                pickerDaysOfWeek = if (day in pickerDaysOfWeek && pickerDaysOfWeek.size > 1) {
-                                    pickerDaysOfWeek - day
-                                } else {
-                                    pickerDaysOfWeek + day
-                                }
-                            },
-                            horizontalPadding = EtaSpacing.l,
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-                        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
-                    ) {
-                        EtaButton(
-                            text = stringResource(R.string.action_cancel),
-                            onClick = { showTimePicker = false },
-                            variant = EtaButtonVariant.Outline,
-                            modifier = Modifier.weight(1f),
-                        )
-                        EtaButton(
-                            text = stringResource(R.string.action_confirm),
-                            onClick = {
-                                hour = pickerHour
-                                minute = pickerMinute
-                                if (triggerKind == ScheduledTaskTriggerKind.WEEKLY) {
-                                    daysOfWeek = pickerDaysOfWeek
-                                }
-                                showTimePicker = false
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
                 }
         },
     ) {
@@ -726,7 +707,6 @@ private fun NumberStepper(
 private fun WeekdaySelectorRow(
     selectedDays: Set<Int>,
     onToggleDay: (Int) -> Unit,
-    horizontalPadding: Dp = EtaSpacing.l,
 ) {
     val labels = listOf(
         1 to stringResource(R.string.scheduled_weekday_narrow_mon),
@@ -740,7 +720,7 @@ private fun WeekdaySelectorRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalPadding, vertical = EtaSpacing.m),
+            .padding(vertical = EtaSpacing.m),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         labels.forEach { (day, label) ->

@@ -1,9 +1,7 @@
 package io.github.mangi.eta.ui.design.components
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -47,7 +44,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -150,14 +146,14 @@ internal fun EtaModelPickerSheet(
                 modifier = Modifier.padding(bottom = EtaSpacing.s),
             ) {
                 item(key = "all") {
-                    EtaFilterChip(
+                    EtaChip(
                         text = stringResource(R.string.model_picker_filter_all),
                         selected = providerFilter == null,
                         onClick = { providerFilter = null },
                     )
                 }
                 items(pickerState.providerGroups, key = { it.providerId }) { group ->
-                    EtaFilterChip(
+                    EtaChip(
                         text = group.providerName,
                         selected = providerFilter == group.providerId,
                         onClick = {
@@ -304,65 +300,6 @@ private fun EtaModelSearchField(
                         .onFocusChanged { focused = it.isFocused },
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun EtaFilterChip(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = Eta.colors
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val focused by interaction.collectIsFocusedAsState()
-    val motionEnabled = rememberEtaMotionEnabled()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed && motionEnabled) 0.96f else 1f,
-        animationSpec = EtaMotion.snappy(),
-        label = "eta_model_filter_chip_press",
-    )
-    Box(
-        modifier = Modifier
-            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-            .heightIn(min = EtaDimens.touchTarget)
-            .widthIn(min = EtaDimens.touchTarget)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            modifier = Modifier
-                .heightIn(min = EtaDimens.controlHeight)
-                .clip(EtaShapes.full)
-                .background(
-                    when {
-                        selected -> colors.primarySubtle
-                        pressed -> colors.foreground.copy(alpha = EtaAlpha.pressed)
-                        else -> colors.secondary
-                    },
-                )
-                .border(
-                    EtaDimens.border,
-                    if (selected) colors.ring else colors.border,
-                    EtaShapes.full,
-                )
-                .then(Modifier.etaFocusRing(focused, EtaShapes.full))
-                .padding(horizontal = EtaSpacing.m),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            EtaText(
-                text = text,
-                style = Eta.typography.caption1Strong,
-                color = if (selected) colors.primarySubtleForeground else colors.secondaryForeground,
-                maxLines = 1,
-            )
         }
     }
 }

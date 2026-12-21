@@ -7,10 +7,7 @@ import android.os.Environment
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -56,11 +53,12 @@ import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaActionTextField
-import io.github.mangi.eta.ui.design.components.EtaButton
-import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDialogContent
+import io.github.mangi.eta.ui.design.components.EtaDialogFooter
+import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
@@ -295,11 +293,7 @@ private fun SharedFolderPickerDialog(
     onConfirm: (sourcePath: String, name: String) -> Unit,
 ) {
     EtaDialog(onDismissRequest = onDismiss, show = show) {
-        EtaText(
-            text = stringResource(R.string.shared_folders_picker_title),
-            style = Eta.typography.subtitle2,
-            modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-        )
+        EtaDialogTitle(text = stringResource(R.string.shared_folders_picker_title))
         key(session) {
             SharedFolderPickerBody(
                 show = show,
@@ -402,7 +396,7 @@ private fun SharedFolderPickerBody(
         }
     }
 
-    Column {
+    EtaDialogContent(scrollable = false) {
         val pathLabel = stringResource(R.string.shared_folders_path_label)
         EtaActionTextField(
             state = pathInputState,
@@ -481,25 +475,12 @@ private fun SharedFolderPickerBody(
                 modifier = Modifier.padding(top = EtaSpacing.xs),
             )
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = EtaSpacing.m),
-            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
-        ) {
-            EtaButton(
-                text = stringResource(R.string.action_cancel),
-                onClick = onDismiss,
-                variant = EtaButtonVariant.Outline,
-                modifier = Modifier.weight(1f),
-            )
-            EtaButton(
-                text = stringResource(R.string.shared_folders_add),
-                onClick = onValidateAndConfirm,
-                modifier = Modifier.weight(1f),
-            )
-        }
     }
+    EtaDialogFooter(
+        confirmText = stringResource(R.string.shared_folders_add),
+        onCancel = onDismiss,
+        onConfirm = onValidateAndConfirm,
+    )
 }
 
 private fun probeSources(

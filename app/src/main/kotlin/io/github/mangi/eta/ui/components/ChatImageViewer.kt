@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.util.lerp
 import io.github.mangi.eta.R
+import io.github.mangi.eta.ui.design.Eta
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 import android.widget.Toast
@@ -78,7 +79,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.mangi.eta.ui.components.chat.rememberChatImageBitmap
 import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismiss
-import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
@@ -324,13 +324,13 @@ private fun ChatImageViewerOverlay(
                     .statusBarsPadding()
                     .padding(top = EtaSpacing.m)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.16f))
+                    .background(Eta.colors.imageOnSurfaceMuted.copy(alpha = 0.16f))
                     .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s - EtaSpacing.xxs),
             ) {
                 EtaText(
                     text = "${previewer.activePage + 1} / ${request.images.size}",
                     style = Eta.typography.caption1Strong,
-                    color = Color.White.copy(alpha = 0.94f),
+                    color = Eta.colors.imageOnSurface.copy(alpha = 0.94f),
                 )
             }
         }
@@ -352,7 +352,7 @@ private fun ChatImageViewerOverlay(
                     .navigationBarsPadding()
                     .padding(bottom = EtaSpacing.xl)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.56f))
+                    .background(Eta.colors.imageScrim.copy(alpha = 0.56f))
                     .padding(
                         horizontal = EtaSpacing.s + EtaSpacing.xxs,
                         vertical = EtaSpacing.s - EtaSpacing.xxs,
@@ -441,13 +441,21 @@ private fun ViewerActionPill(
         EtaIcon(
             icon = icon,
             contentDescription = label,
-            tint = Color.White.copy(alpha = if (enabled) 0.94f else 0.45f),
+            tint = if (enabled) {
+                Eta.colors.imageOnSurface.copy(alpha = 0.94f)
+            } else {
+                Eta.colors.imageOnSurfaceMuted.copy(alpha = 0.45f)
+            },
             size = EtaDimens.icon,
         )
         EtaText(
             text = label,
             style = Eta.typography.caption1Strong,
-            color = Color.White.copy(alpha = if (enabled) 0.94f else 0.45f),
+            color = if (enabled) {
+                Eta.colors.imageOnSurface.copy(alpha = 0.94f)
+            } else {
+                Eta.colors.imageOnSurfaceMuted.copy(alpha = 0.45f)
+            },
         )
     }
 }

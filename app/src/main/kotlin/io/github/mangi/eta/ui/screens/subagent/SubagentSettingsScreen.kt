@@ -44,7 +44,9 @@ import io.github.mangi.eta.ui.design.components.EtaBottomSheet
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDialogContent
 import io.github.mangi.eta.ui.design.components.EtaDialogFooter
+import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaDropdownItem
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaField
@@ -351,7 +353,7 @@ internal fun SubagentSettingsScreen(
                     show = editorDraft != null,
                     onDismissFinished = { if (editorDraft == null) retainedDraft = null },
                 ) {
-                    EtaText(
+                    EtaDialogTitle(
                         text = stringResource(
                             if (activeDraft.originalName != null) {
                                 R.string.subagent_settings_edit
@@ -359,17 +361,8 @@ internal fun SubagentSettingsScreen(
                                 R.string.subagent_settings_create
                             },
                         ),
-                        style = Eta.typography.subtitle1,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
                     )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = EtaDimens.selectMaxHeight)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = EtaSpacing.l),
-                        verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
-                    ) {
+                    EtaDialogContent {
                         val nameLabel = stringResource(R.string.subagent_settings_field_name)
                         val descriptionLabel = stringResource(R.string.subagent_settings_field_description)
                         val whenToUseLabel = stringResource(R.string.subagent_settings_field_when_to_use)

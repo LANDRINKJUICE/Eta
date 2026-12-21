@@ -182,11 +182,11 @@ internal fun DataBackupScreen(
                         horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                     ) {
                         EtaButton(
-                            text = stringResource(
-                                if (busy) R.string.data_backup_working else R.string.data_backup_export,
-                            ),
+                            text = stringResource(R.string.data_backup_export),
                             onClick = { exportLauncher.launch(defaultBackupFileName()) },
                             enabled = !busy,
+                            loading = busy,
+                            loadingText = stringResource(R.string.data_backup_working),
                             variant = EtaButtonVariant.Primary,
                             fillWidth = true,
                             modifier = Modifier.weight(1f),

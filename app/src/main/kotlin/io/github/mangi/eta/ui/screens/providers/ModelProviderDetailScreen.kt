@@ -423,10 +423,12 @@ private fun ProviderConfigTab(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                     ) {
+                        // 异步动作必须看得见“在做什么”：用按钮 loading 态而不是只变灰。
                         EtaButton(
                             text = testText,
                             onClick = onTestConnection,
                             enabled = !isWorking && !loginState.isBusy,
+                            loading = isTesting,
                             variant = EtaButtonVariant.Outline,
                             modifier = Modifier.weight(1f),
                             fillWidth = true,
@@ -434,6 +436,7 @@ private fun ProviderConfigTab(
                         EtaButton(
                             text = saveText,
                             enabled = !isWorking && !loginState.isBusy && !creationCommitted,
+                            loading = isWorking && !isTesting,
                             modifier = Modifier.weight(1f),
                             fillWidth = true,
                             onClick = onSaveOrCreate,

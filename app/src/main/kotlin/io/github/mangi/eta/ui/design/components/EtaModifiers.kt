@@ -1,21 +1,29 @@
 package io.github.mangi.eta.ui.design.components
 
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import dev.chrisbanes.haze.HazeInput
@@ -32,13 +40,35 @@ import kotlin.math.roundToInt
 @Composable
 internal fun rememberEtaMotionScale(): Float {
     val context = LocalContext.current
-    return remember(context) {
-        Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f,
-        ).coerceIn(0f, 10f)
+    var scale by remember(context) {
+        mutableFloatStateOf(
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ).coerceIn(0f, 10f),
+        )
     }
+    // 用户可能在系统设置里改“动画时长”（0.5x / 关闭）：只读一次会一直用旧值。
+    DisposableEffect(context) {
+        val resolver = context.contentResolver
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                scale = Settings.Global.getFloat(
+                    resolver,
+                    Settings.Global.ANIMATOR_DURATION_SCALE,
+                    1f,
+                ).coerceIn(0f, 10f)
+            }
+        }
+        resolver.registerContentObserver(
+            Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+            false,
+            observer,
+        )
+        onDispose { resolver.unregisterContentObserver(observer) }
+    }
+    return scale
 }
 
 /** 是否允许动画：缩放为 0 时直接落到终态，但仍保留颜色/边框反馈。 */
@@ -104,9 +134,17 @@ fun Modifier.etaFocusRing(
  * 早先的“半透明 + 渐变洗光”在深色下会发灰发脏，已弃用；真正的模糊交给 [etaHazeBlur]。
  */
 @Composable
-fun Modifier.etaPopoverSurface(shape: Shape): Modifier {
+fun Modifier.etaPopoverSurface(shape: Shape, shadow: Dp? = null): Modifier {
     val colors = Eta.colors
-    return this
+    var surface = this
+    // 阴影要在裁切前画，否则圆角外的阴影会被同形裁掉；默认无阴影，避免所有浮层都抬高。
+    if (shadow != null) {
+        surface = surface.dropShadow(
+            shape = shape,
+            shadow = Shadow(radius = shadow, color = Color.Black, alpha = 0.16f),
+        )
+    }
+    return surface
         .clip(shape)
         .background(colors.popover)
         .border(EtaDimens.border, colors.border, shape)

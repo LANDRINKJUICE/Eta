@@ -94,10 +94,10 @@ internal fun CharacterPortraitCard(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
-                        0.45f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.62f),
-                    ),
+                Brush.verticalGradient(
+                    0.45f to Color.Transparent,
+                    1f to colors.imageScrim.copy(alpha = 0.62f),
+                ),
                 ),
         )
         Box(
@@ -117,7 +117,7 @@ internal fun CharacterPortraitCard(
             Box(
                 modifier = Modifier
                     .size(EtaDimens.emptyIconGlyph)
-                    .background(Color.Black.copy(alpha = 0.28f), CircleShape),
+                    .background(colors.imageScrim.copy(alpha = 0.28f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 EtaIcon(
@@ -126,7 +126,7 @@ internal fun CharacterPortraitCard(
                         if (card.favorite) R.string.character_action_unfavorite else R.string.character_action_favorite,
                     ),
                     size = EtaDimens.iconSmall,
-                    tint = if (card.favorite) CharacterFavoriteColor() else Color.White,
+                    tint = if (card.favorite) CharacterFavoriteColor() else colors.imageOnSurface,
                 )
             }
         }
@@ -140,7 +140,7 @@ internal fun CharacterPortraitCard(
             EtaText(
                 text = card.name,
                 style = Eta.typography.body1Strong,
-                color = Color.White,
+                color = colors.imageOnSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -155,15 +155,15 @@ internal fun CharacterPortraitCard(
 
 @Composable
 private fun PortraitTag(text: String) {
-    EtaText(
-        text = text,
-        style = Eta.typography.caption2,
-        color = Color.White.copy(alpha = 0.92f),
+        EtaText(
+            text = text,
+            style = Eta.typography.caption2,
+            color = Eta.colors.imageOnSurfaceMuted,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .clip(EtaShapes.full)
-            .background(Color.White.copy(alpha = 0.18f))
+            .background(Eta.colors.imageOnSurfaceMuted.copy(alpha = 0.18f))
             .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xxs),
     )
 }

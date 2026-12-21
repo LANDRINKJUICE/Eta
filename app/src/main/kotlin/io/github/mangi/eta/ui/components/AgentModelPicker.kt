@@ -66,6 +66,8 @@ import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBottomSheet
 import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDialogContent
+import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaText
@@ -251,25 +253,24 @@ internal fun AgentTopBarChatHeader(
         val showGroupLabels = state.providerGroups.size > 1
 
             EtaDialog(onDismissRequest = { showPopup = false }, show = showPopup) {
-                EtaText(
-                    text = stringResource(R.string.model_picker_title),
-                    style = Eta.typography.subtitle2,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-                )
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = EtaDimens.selectMaxHeight),
-                    contentPadding = PaddingValues(vertical = EtaSpacing.xs),
-                ) {
-                    state.providerGroups.forEachIndexed { groupIndex, group ->
-                        items(group.models, key = { it.id }) { model ->
-                            ModelPickerRow(
-                                title = model.displayName,
-                                subtitle = if (showGroupLabels) group.providerName else null,
-                                modelId = model.modelId,
-                                sourceType = model.providerSourceType,
-                                selected = model.id == selectedId,
-                                onClick = { select(model.id) },
-                            )
+                EtaDialogTitle(text = stringResource(R.string.model_picker_title))
+                EtaDialogContent(scrollable = false) {
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = EtaDimens.selectMaxHeight),
+                        contentPadding = PaddingValues(vertical = EtaSpacing.xs),
+                    ) {
+                        state.providerGroups.forEachIndexed { groupIndex, group ->
+                            items(group.models, key = { it.id }) { model ->
+                                ModelPickerRow(
+                                    title = model.displayName,
+                                    subtitle = if (showGroupLabels) group.providerName else null,
+                                    modelId = model.modelId,
+                                    sourceType = model.providerSourceType,
+                                    selected = model.id == selectedId,
+                                    onClick = { select(model.id) },
+                                    horizontalPadding = EtaDimens.zero,
+                                )
+                            }
                         }
                     }
                 }
@@ -558,6 +559,7 @@ private fun ModelPickerRow(
     sourceType: String?,
     selected: Boolean,
     onClick: () -> Unit,
+    horizontalPadding: Dp = EtaSpacing.l,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -579,7 +581,7 @@ private fun ModelPickerRow(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+            .padding(horizontal = horizontalPadding, vertical = EtaSpacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ModelBrandMark(

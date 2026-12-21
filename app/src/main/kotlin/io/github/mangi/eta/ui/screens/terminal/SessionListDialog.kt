@@ -30,6 +30,8 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDialogContent
+import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaText
 
 @Immutable
@@ -53,39 +55,35 @@ internal fun SessionListDialog(
     onNew: () -> Unit,
 ) {
     EtaDialog(onDismissRequest = onDismiss, show = show) {
-        EtaText(
-            text = stringResource(R.string.terminal_sessions),
-            style = Eta.typography.subtitle2,
-            modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-        )
-        if (rows.isEmpty()) {
-            EtaText(
-                text = stringResource(R.string.terminal_session_empty),
-                style = Eta.typography.caption1.copy(textAlign = TextAlign.Center),
-                color = Eta.colors.mutedForeground,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = EtaSpacing.xxl),
-            )
-        } else {
-            LazyColumn(modifier = Modifier.heightIn(max = EtaDimens.selectMaxHeight)) {
-                items(items = rows, key = { it.id }) { row ->
-                    SessionRow(
-                        row = row,
-                        onSelect = { onSelect(row.id); onDismiss() },
-                        onRestart = { onRestart(row.id) },
-                        onClose = { onClose(row.id) },
-                    )
+        EtaDialogTitle(text = stringResource(R.string.terminal_sessions))
+        EtaDialogContent(scrollable = false) {
+            if (rows.isEmpty()) {
+                EtaText(
+                    text = stringResource(R.string.terminal_session_empty),
+                    style = Eta.typography.caption1.copy(textAlign = TextAlign.Center),
+                    color = Eta.colors.mutedForeground,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = EtaSpacing.xxl),
+                )
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = EtaDimens.selectMaxHeight)) {
+                    items(items = rows, key = { it.id }) { row ->
+                        SessionRow(
+                            row = row,
+                            onSelect = { onSelect(row.id); onDismiss() },
+                            onRestart = { onRestart(row.id) },
+                            onClose = { onClose(row.id) },
+                        )
+                    }
                 }
             }
+            EtaButton(
+                text = stringResource(R.string.terminal_new_session),
+                onClick = { onNew(); onDismiss() },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-        EtaButton(
-            text = stringResource(R.string.terminal_new_session),
-            onClick = { onNew(); onDismiss() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = EtaSpacing.l),
-        )
     }
 }
 

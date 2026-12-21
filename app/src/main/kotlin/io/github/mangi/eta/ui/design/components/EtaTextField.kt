@@ -33,10 +33,7 @@ import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import androidx.compose.ui.unit.Dp
 
-/**
- * shadcn Input 结构 + Fluent 32dp 视觉高度：标签由调用方用 [EtaField] 提供，
- * 这里只负责输入框本体与错误边框。
- */
+/** 基础入口与 [EtaInputField] 共用一份实现，避免边框/焦点逻辑分叉；48dp 是最小可点高度。 */
 @Composable
 fun EtaTextField(
     state: TextFieldState,
@@ -49,56 +46,20 @@ fun EtaTextField(
     imeAction: ImeAction = ImeAction.Default,
     minHeight: androidx.compose.ui.unit.Dp = EtaDimens.touchTarget,
 ) {
-    val colors = Eta.colors
-    var focused by remember { mutableStateOf(false) }
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = minHeight)
-            .clip(EtaShapes.medium)
-            .background(if (enabled) colors.background else colors.disabledBackground)
-            .border(
-                EtaDimens.border,
-                when {
-                    isError -> colors.destructive
-                    focused -> colors.ring
-                    else -> colors.input
-                },
-                EtaShapes.medium,
-            )
-            .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        if (state.text.isEmpty() && placeholder != null) {
-            EtaText(
-                text = placeholder,
-                style = Eta.typography.body1,
-                color = colors.mutedForeground,
-                maxLines = 1,
-            )
-        }
-        BasicTextField(
-            state = state,
-            enabled = enabled,
-            lineLimits = if (singleLine) {
-                TextFieldLineLimits.SingleLine
-            } else {
-                TextFieldLineLimits.Default
-            },
-            textStyle = Eta.typography.body1.copy(
-                color = if (enabled) colors.foreground else colors.disabled,
-            ),
-            cursorBrush = SolidColor(colors.brandCompound),
-            keyboardOptions = KeyboardOptions(imeAction = imeAction),
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = label }
-                .onFocusChanged { focused = it.isFocused },
-        )
-    }
+    EtaInputField(
+        state = state,
+        label = label,
+        modifier = modifier,
+        placeholder = placeholder,
+        enabled = enabled,
+        isError = isError,
+        singleLine = singleLine,
+        imeAction = imeAction,
+        minHeight = minHeight,
+    )
 }
 
-/** shadcn Textarea 结构 + Fluent 32dp 起始高度；多行文本由 BasicTextField 自己滚动。 */
+/** shadcn Textarea 结构 + 72dp 起始高度；多行文本由 BasicTextField 自己滚动。 */
 @Composable
 fun EtaTextArea(
     state: TextFieldState,

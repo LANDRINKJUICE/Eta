@@ -1,5 +1,4 @@
 package io.github.mangi.eta.ui.components.chat
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Image
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -12,11 +11,11 @@ import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaActionMenu
 import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -485,10 +484,10 @@ internal fun AgentChatInputBar(
                         val sendInteraction = remember { MutableInteractionSource() }
                         val sendPressed by sendInteraction.collectIsPressedAsState()
                         val sendFocused by sendInteraction.collectIsFocusedAsState()
-                        val sendScale by animateFloatAsState(
-                            targetValue = if (sendPressed && (isStreaming || canSend)) 0.94f else 1f,
-                            animationSpec = EtaMotion.snappy(),
-                            label = "chat_send_press",
+                        val sendScale = rememberEtaPressScale(
+                            sendPressed,
+                            isStreaming || canSend,
+                            pressedScale = 0.94f,
                         )
                         val sendButtonColor by animateColorAsState(
                             targetValue = when {
@@ -502,9 +501,6 @@ internal fun AgentChatInputBar(
                         Box(
                             modifier = Modifier
                                 .size(EtaDimens.touchTarget)
-                                .graphicsLayer { scaleX = sendScale; scaleY = sendScale }
-                                .clip(CircleShape)
-                                .then(Modifier.etaFocusRing(sendFocused, CircleShape))
                                 .combinedClickable(
                                     interactionSource = sendInteraction,
                                     indication = null,
@@ -529,9 +525,17 @@ internal fun AgentChatInputBar(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(EtaSpacing.xxxl)
+                                    .size(EtaDimens.touchTarget)
+                                    .graphicsLayer { scaleX = sendScale; scaleY = sendScale }
                                     .clip(CircleShape)
-                                    .background(sendButtonColor),
+                                    .then(Modifier.etaFocusRing(sendFocused, CircleShape)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(EtaSpacing.xxxl)
+                                        .clip(CircleShape)
+                                        .background(sendButtonColor),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 AnimatedContent(
@@ -564,6 +568,7 @@ internal fun AgentChatInputBar(
                                         },
                                     )
                                 }
+                            }
                             }
                         }
                 }
@@ -779,11 +784,7 @@ private fun InputToolChip(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.96f else 1f,
-        animationSpec = EtaMotion.snappy(),
-        label = "input_tool_chip_press",
-    )
+    val scale = rememberEtaPressScale(pressed, enabled, pressedScale = 0.96f)
     val contentColor = if (selected) colors.primarySubtleForeground else colors.mutedForeground
     val background = when {
         !enabled -> colors.disabledBackground
@@ -798,7 +799,6 @@ private fun InputToolChip(
     }
     Box(
         modifier = modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
             .heightIn(min = EtaDimens.touchTarget)
             .clickable(
                 interactionSource = interaction,
@@ -817,6 +817,7 @@ private fun InputToolChip(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .heightIn(min = EtaDimens.controlHeight)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
                 .clip(EtaShapes.full)
                 .background(background)
                 .border(EtaDimens.border / 2f, borderColor, EtaShapes.full)

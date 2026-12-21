@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -52,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -305,7 +303,7 @@ private fun SiteGalleryCard(
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
-                                .background(Color.Black.copy(alpha = 0.22f)),
+                                .background(Eta.colors.imageScrim.copy(alpha = 0.22f)),
                         )
                         Image(
                             bitmap = bitmap,
@@ -327,12 +325,12 @@ private fun SiteGalleryCard(
                 EtaText(
                     text = "${index + 1} / ${imagePaths.size}",
                     style = Eta.typography.caption1,
-                    color = Color.White.copy(alpha = 0.92f),
+                    color = Eta.colors.imageOnSurfaceMuted,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(EtaSpacing.xxs * 4)
                         .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.38f))
+                        .background(Eta.colors.imageScrim)
                         .padding(horizontal = EtaSpacing.xxs * 9 / 2, vertical = EtaSpacing.xxs * 3 / 2),
                 )
             }
