@@ -45,7 +45,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.app.LocalTopLayer
-import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismiss
+import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismissState
 import io.github.mangi.eta.ui.model.ConversationPaneUiState
 import io.github.mangi.eta.ui.model.ConversationSummaryUi
 import kotlinx.coroutines.flow.collectLatest
@@ -152,10 +152,13 @@ fun ConversationSidePaneScaffold(
                 scope.launch { paneDragState.animateTo(ConversationPaneAnchor.Closed, settleAnimation) }
             }
         }
-        val paneBackProgress = rememberEtaPredictiveDismiss(
+        // 读取函数：手势期间只在绘制/布局期读进度，不触发整棵侧栏重组。
+        val paneBackState = rememberEtaPredictiveDismissState(
             enabled = isRevealed && backHandlerEnabled && sceneLifecycleState == Lifecycle.State.RESUMED,
             onDismiss = closePane,
+            resetKey = isRevealed,
         )
+        val paneBackProgress: () -> Float = { paneBackState.value() }
         LaunchedEffect(isRevealed) {
             if (isRevealed) {
                 focusManager.clearFocus()
@@ -244,7 +247,7 @@ fun ConversationSidePaneScaffold(
                             .drawWithContent {
                                 drawContent()
                                 val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress *
-                                    (1f - paneBackProgress)
+                                    (1f - paneBackProgress())
                                 drawRect(Color.Black, alpha = ConversationPaneMetrics.ChatScrimAlpha * progress)
                             }
                             .background(Eta.colors.background),
@@ -283,7 +286,7 @@ fun ConversationSidePaneScaffold(
                     val dragMotion = conversationPaneMotion(paneDragState.offset, paneWidthPx)
                     // 与拖拽进度相乘而不是二选一：手势提交后进度停在终值，
                     // 侧栏自己的关闭动画还要继续把 foregroundOffset 收到 0，二选一会卡在半开位置。
-                    val offset = (dragMotion.foregroundOffset * (1f - paneBackProgress)).fastRoundToInt()
+                    val offset = (dragMotion.foregroundOffset * (1f - paneBackProgress())).fastRoundToInt()
                     panel.placeWithLayer(offset - panel.width, 0)
                     page.placeWithLayer(offset, 0)
                 }

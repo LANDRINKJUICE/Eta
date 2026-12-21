@@ -78,7 +78,7 @@ import io.github.mangi.eta.agent.imagegen.GeneratedImageStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.mangi.eta.ui.components.chat.rememberChatImageBitmap
-import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismiss
+import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismissState
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
@@ -201,10 +201,13 @@ private fun ChatImageViewerOverlay(
     val keyboard = LocalSoftwareKeyboardController.current
     val progress = remember { Animatable(0f) }
     val targetOpen = previewer.targetOpen
-    val previewBackProgress = rememberEtaPredictiveDismiss(
+    // 读取函数：手势期间只在绘制/布局期读进度，不触发整个预览树重组。
+    val previewBackState = rememberEtaPredictiveDismissState(
         enabled = targetOpen,
         onDismiss = previewer::dismiss,
+        resetKey = targetOpen,
     )
+    val previewBackProgress: () -> Float = { previewBackState.value() }
 
     LaunchedEffect(targetOpen) {
         if (targetOpen) {
@@ -243,7 +246,7 @@ private fun ChatImageViewerOverlay(
             .drawBehind {
                 drawRect(
                     Color.Black.copy(
-                        alpha = 0.94f * (progress.value * (1f - previewBackProgress)).coerceIn(0f, 1f),
+                        alpha = 0.94f * (progress.value * (1f - previewBackProgress())).coerceIn(0f, 1f),
                     ),
                 )
             },
@@ -256,7 +259,7 @@ private fun ChatImageViewerOverlay(
             )
             HeroZoomableImageCanvas(
                 bitmap = bitmap,
-                progress = { (progress.value * (1f - previewBackProgress)).coerceIn(0f, 1f) },
+                progress = { (progress.value * (1f - previewBackProgress())).coerceIn(0f, 1f) },
                 closing = !targetOpen,
                 sourceRect = sourceRect,
                 sourceCornerPx = sourceCornerPx,
@@ -275,7 +278,7 @@ private fun ChatImageViewerOverlay(
             val pagerScrollEnabled by remember {
                 derivedStateOf {
                     zoomedPage != pagerState.currentPage && targetOpen &&
-                        (progress.value * (1f - previewBackProgress)) > 0.96f
+                        (progress.value * (1f - previewBackProgress())) > 0.96f
                 }
             }
             HorizontalPager(
@@ -296,7 +299,7 @@ private fun ChatImageViewerOverlay(
                 }
                 HeroZoomableImageCanvas(
                     bitmap = bitmap,
-                    progress = { (progress.value * (1f - previewBackProgress)).coerceIn(0f, 1f) },
+                    progress = { (progress.value * (1f - previewBackProgress())).coerceIn(0f, 1f) },
                     closing = !targetOpen,
                     sourceRect = sourceRect,
                     sourceCornerPx = sourceCornerPx,
@@ -318,7 +321,7 @@ private fun ChatImageViewerOverlay(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .graphicsLayer {
-                        val visual = (progress.value * (1f - previewBackProgress)).coerceIn(0f, 1f)
+                        val visual = (progress.value * (1f - previewBackProgress())).coerceIn(0f, 1f)
                         alpha = ((visual - 0.45f) / 0.55f).coerceIn(0f, 1f)
                     }
                     .statusBarsPadding()
@@ -346,7 +349,7 @@ private fun ChatImageViewerOverlay(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .graphicsLayer {
-                        val visual = (progress.value * (1f - previewBackProgress)).coerceIn(0f, 1f)
+                        val visual = (progress.value * (1f - previewBackProgress())).coerceIn(0f, 1f)
                         alpha = ((visual - 0.45f) / 0.55f).coerceIn(0f, 1f)
                     }
                     .navigationBarsPadding()

@@ -106,11 +106,3 @@ internal fun rememberEtaPredictiveDismissState(
     }
     return state
 }
-
-/** 需要把进度当普通值读（组合内计算）时的便捷版本。 */
-@Composable
-internal fun rememberEtaPredictiveDismiss(
-    enabled: Boolean,
-    onDismiss: () -> Unit,
-    resetKey: Any? = null,
-): Float = rememberEtaPredictiveDismissState(enabled, onDismiss, resetKey).value()
