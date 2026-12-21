@@ -159,10 +159,13 @@ internal fun ModelProviderDetailScreen(
         onBack = onBack,
     ) {
         if (!isNew) {
+            // 与卡片同一条 16dp 页网格：tabs 贴满屏会和下面的配置卡割裂（同工具能力页）。
             EtaTabs(
                 tabs = tabs,
                 selectedIndex = currentTab,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.s),
                 onSelect = { index -> currentTab = index },
             )
         }
