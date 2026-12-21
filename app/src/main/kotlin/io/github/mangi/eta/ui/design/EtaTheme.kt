@@ -87,6 +87,8 @@ data class EtaColors(
      * 图片上的颜色由图片亮度决定，不随 App 主题反转；浅/深两套保持同值，
      * 避免切换主题时同一张图上的文字与遮罩突然跳变。
      */
+    /** Haze 模糊层上的低透明 tint（深色压黑、浅色提白），不要硬编码 0x 颜色。 */
+    val hazeTint: Color,
     val imageScrim: Color,
     val imageOnSurface: Color,
     val imageOnSurfaceMuted: Color,
@@ -136,6 +138,7 @@ data class EtaColors(
             disabledBorder = Color(0xFFE5E5E5),
             disabledBackground = Color(0xFFF5F5F5),
             scrim = Color(0x66000000),
+            hazeTint = Color(0x33FFFFFF),
             imageScrim = Color.Black.copy(alpha = 0.38f),
             imageOnSurface = Color.White,
             imageOnSurfaceMuted = Color.White.copy(alpha = 0.92f),
@@ -184,6 +187,7 @@ data class EtaColors(
             disabledBorder = Color(0x1FFFFFFF),
             disabledBackground = Color(0xFF262626),
             scrim = Color(0x99000000),
+            hazeTint = Color(0x38171717),
             imageScrim = Color.Black.copy(alpha = 0.38f),
             imageOnSurface = Color.White,
             imageOnSurfaceMuted = Color.White.copy(alpha = 0.92f),

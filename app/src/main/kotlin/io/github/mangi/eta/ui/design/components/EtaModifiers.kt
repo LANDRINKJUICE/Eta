@@ -190,8 +190,8 @@ fun Modifier.etaHazeBlur(
     blurRadius: Dp = EtaDimens.glassBlur,
 ): Modifier {
     val colors = Eta.colors
-    // 只做低不透明度的 tint（10-22%），否则会把模糊层盖死成“灰块”。
-    val tint = if (colors.isDark) Color(0x38171717) else Color(0x33FFFFFF)
+    // 只做低不透明度的 tint（20-22%），否则会把模糊层盖死成“灰块”；取值来自 token。
+    val tint = colors.hazeTint
     val style = remember(tint, blurRadius) {
         HazeBlurStyle {
             blurRadius(blurRadius)
