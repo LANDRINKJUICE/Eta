@@ -3106,3 +3106,24 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
   页面级横向 `EtaSpacing.m` 或 `EtaSpacing.xl+EtaSpacing.s` 统一 16；`EtaPageTopBar` 边距 8→`EtaTopBarDefaults.HorizontalPadding`
   （与首页/终端顶栏对齐）；`McpServersScreen` 分组标题行与工具页同款（16 + `EtaSectionHeader(horizontalPadding=zero)`）、
   空态主按钮改 `EtaButton(Primary)`；`PresetEditorScreen` Tab 纵向 4→8；统计气泡阴影 `dialogShadow`→`cardShadow`（与菜单一致）。
+
+### 第十二轮：真机反馈二轮（2026-12-22 凌晨，`ef6a1acc` / `d81deb65` / `d32d1aa3`）
+
+- **打开终端闪退**：`ConsoleKeyBar` 上一轮 `items(BAR_KEYS, key = { it })` 的 key 是 data class（非 saveable），
+  Lazy 的 key 要可存 Bundle → 运行时异常。撤回该 key（`ef6a1acc`）。
+- **系统提示词卡不齐**：`ModelProviderDetailScreen` 的系统提示词 `EtaCard` 是唯一没加 16dp 页边距的 → 补。
+- **进页面一瞬间转圈**：能力四屏（CapabilitiesScreen/CapabilityDetailScreen/CapabilityEndpointDetailScreen/DeepSeekEndpointScreen）
+  + ImageGen 两屏 + PresetAudit 的 `!loaded` 首帧 spinner → 新 `rememberEtaDelayedLoading(loading, 180ms)` 延迟显示，
+  快加载不闪；MCP 列表 `collectAsStateWithLifecycle(initialValue=null)` 首帧不再闪空态。
+- **预设记录卡很久**：`PresetAudit.recent` 原来全量 JSONObject 解析两份 1MiB 日志（上万行）→ 每份只 `takeLast(limit*2)` 再 parse。
+- **预设详情 Tab 行右端短一截**：状态点 48dp 槽位常驻（status 为 null 也占）→ 只在 status != null 时占位。
+- **侧栏玻璃**：`homeHazeState` 提到 `AgentAppShell` 函数体并传 `ConversationSidePaneScaffold` → `ConversationPanePanel`
+  顶层加 `etaHazeBlur(hazeState, glassBlur)` 层；`conversationPaneContainerColor()` card→`card.copy(alpha=.86f)`；
+  scaffold 外层背景 containerColor→`Eta.colors.background`（否则半透叠同色看不出）。侧栏是 push 式（page 被推右）源够不到，真正效果是 0.86 半透底。
+- **搜索对话框太宽**：两个模型选择 sheet（`AgentModelPicker` / `EtaModelPickerSheet`）内容 `widthIn(max = dialogMaxWidth 340).fillMaxWidth()` 包 Box 居中。
+- **更多选项 / 统计气泡**：`Popup` 内 `rememberEtaPredictiveDismissState(enabled=show, resetKey=show)` → `p = progress * (1-back)`；
+  scrim 经 holder 读 backState；`TopBarOverflowMenu` 的 AnimatedContent 里多个 `EtaPopupItem` 会全叠在同一 contentAlignment →
+  包 `Column`（修「复制登录链接」文字重叠）。
+- **全局预测返回动效重做**：BackScale .06→.10 / Shift .16→.04 / Alpha .15→.10；pop 分支 `ContentTransform(targetContentZIndex=-1f)` 让退场页留上层 +
+  fadeIn(closeMs) 落位；普通返回同 fade-through 150ms；reset 从 pageMs(260) → closeMs+16ms；去掉 >=1 条件。
+- **perf 第二轮**：`AgentOverlayGlow` 的 infinite transition `.value` 在组合期读 → 改 `State<Float>?` + drawBehind 读。
