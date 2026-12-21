@@ -35,7 +35,7 @@ internal fun LinuxEnvironmentStatusCard(
 ) {
     EtaCard(
         modifier = Modifier
-            .padding(horizontal = EtaSpacing.m)
+            .padding(horizontal = EtaDimens.pageHorizontalPadding)
             .padding(top = EtaSpacing.s, bottom = EtaSpacing.m),
     ) {
         Column(
@@ -94,7 +94,7 @@ internal fun LinuxEnvironmentConfiguration(
     val backends = listOf(LinuxExecutionBackend.PROOT, LinuxExecutionBackend.CHROOT)
     EtaCard(
         modifier = Modifier
-            .padding(horizontal = EtaSpacing.m)
+            .padding(horizontal = EtaDimens.pageHorizontalPadding)
             .padding(bottom = EtaSpacing.m),
     ) {
         EtaDropdownItemWithSummary(

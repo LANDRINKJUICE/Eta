@@ -49,7 +49,6 @@ import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaContentScaffoldPage
-import io.github.mangi.eta.ui.design.components.EtaDivider
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
@@ -163,7 +162,7 @@ private fun MemorySettingsGroup(
 ) {
     EtaCard(
         modifier = Modifier
-            .padding(horizontal = EtaSpacing.m)
+            .padding(horizontal = EtaDimens.pageHorizontalPadding)
             .padding(top = EtaSpacing.s, bottom = EtaSpacing.m),
     ) {
         EtaSwitchItem(

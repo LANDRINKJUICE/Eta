@@ -62,6 +62,7 @@ import io.github.mangi.eta.ui.navigation.AppRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.mangi.eta.ui.design.EtaDimens
 
 private enum class InstallTarget {
     BASE,
@@ -434,7 +435,7 @@ internal fun LinuxEnvironmentScreen(
         item(key = "files-card") {
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaNavItem(

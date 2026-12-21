@@ -41,7 +41,7 @@ internal fun ProviderSection(
         }
         EtaCard(
             modifier = Modifier
-                .padding(horizontal = EtaSpacing.m)
+                .padding(horizontal = EtaDimens.pageHorizontalPadding)
                 .padding(bottom = EtaSpacing.m),
             content = content,
         )

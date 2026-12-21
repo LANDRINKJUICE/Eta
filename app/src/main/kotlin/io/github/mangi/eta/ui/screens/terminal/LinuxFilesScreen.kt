@@ -45,6 +45,7 @@ import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import io.github.mangi.eta.ui.design.EtaDimens
 
 @Composable
 internal fun LinuxFilesScreen(
@@ -141,7 +142,7 @@ internal fun LinuxFilesScreen(
                         item(key = "viewer-content") {
                             EtaCard(
                                 modifier = Modifier
-                                    .padding(horizontal = EtaSpacing.m)
+                                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                                     .padding(bottom = EtaSpacing.m),
                             ) {
                                 Column(modifier = Modifier.padding(EtaSpacing.l)) {
@@ -285,7 +286,7 @@ private fun FileRow(
     val icon = if (isDir) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile
     EtaCard(
         modifier = Modifier
-            .padding(horizontal = EtaSpacing.m)
+            .padding(horizontal = EtaDimens.pageHorizontalPadding)
             .padding(bottom = EtaSpacing.m),
     ) {
         EtaNavItem(

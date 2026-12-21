@@ -77,6 +77,7 @@ import io.github.mangi.eta.ui.screens.tools.GroupBatchTogglePill
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.mangi.eta.ui.design.EtaDimens
 
 @Composable
 internal fun McpServersScreen(
@@ -243,7 +244,7 @@ internal fun McpServersScreen(
             }
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.s)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 if (servers.isEmpty()) {
@@ -481,7 +482,7 @@ internal fun McpServerDetailScreen(
             EtaSectionHeader(text = stringResource(R.string.mcp_server_settings))
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.s)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaSwitchItem(
@@ -535,7 +536,7 @@ internal fun McpServerDetailScreen(
             item(key = "tools-truncated") {
                 EtaCard(
                     modifier = Modifier
-                        .padding(horizontal = EtaSpacing.s)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     EtaInfoItem(
@@ -550,7 +551,7 @@ internal fun McpServerDetailScreen(
             item(key = "tools-empty") {
                 EtaCard(
                     modifier = Modifier
-                        .padding(horizontal = EtaSpacing.s)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     EtaEmptyState(
@@ -567,7 +568,7 @@ internal fun McpServerDetailScreen(
             ) { _, tool ->
                 EtaCard(
                     modifier = Modifier
-                        .padding(horizontal = EtaSpacing.s)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.xs),
                 ) {
                     McpToolSwitchRow(
@@ -582,7 +583,7 @@ internal fun McpServerDetailScreen(
         item(key = "delete") {
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.s)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(top = EtaSpacing.xs, bottom = EtaSpacing.m),
             ) {
                 EtaInfoItem(

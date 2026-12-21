@@ -318,6 +318,7 @@ private fun HomeTopBar(
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                .padding(horizontal = EtaTopBarDefaults.HorizontalPadding)
                 .height(HomeTopBarHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -656,4 +657,4 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
     null -> stringResource(R.string.app_name)
 }
 
-private val HomeTopBarHeight = EtaDimens.topBarHeight + EtaSpacing.s
+private val HomeTopBarHeight = EtaDimens.topBarHeight

@@ -61,6 +61,7 @@ import io.github.mangi.eta.ui.screens.browser.AgentBrowserActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.mangi.eta.ui.design.EtaDimens
 
 /**
  * 站点页：分「内置」「导入」两组，一行一站。
@@ -175,7 +176,7 @@ internal fun SitesScreen(
             item(key = "builtin_list") {
                 EtaCard(
                     modifier = Modifier
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     builtin.forEach { row ->
@@ -207,7 +208,7 @@ internal fun SitesScreen(
         item(key = "custom_list") {
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 if (custom.isEmpty() && !isLoading) {
@@ -260,7 +261,7 @@ internal fun SitesScreen(
             item(key = "broken_files") {
                 EtaCard(
                     modifier = Modifier
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     brokenFiles.forEach { (fileName, reason) ->

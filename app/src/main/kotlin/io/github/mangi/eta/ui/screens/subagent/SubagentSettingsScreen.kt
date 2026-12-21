@@ -417,7 +417,7 @@ internal fun SubagentSettingsScreen(
             EtaSectionHeader(text = stringResource(R.string.subagent_settings_group_general))
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaSwitchItem(
@@ -448,7 +448,7 @@ internal fun SubagentSettingsScreen(
             EtaSectionHeader(text = stringResource(R.string.subagent_settings_group_builtin))
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 SubagentProfile.BUILTIN_PROFILES.forEach { profile ->
@@ -465,7 +465,7 @@ internal fun SubagentSettingsScreen(
             EtaSectionHeader(text = stringResource(R.string.subagent_settings_group_custom))
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 if (customProfiles.isEmpty()) {

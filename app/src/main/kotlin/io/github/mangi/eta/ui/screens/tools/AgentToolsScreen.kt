@@ -45,6 +45,7 @@ import io.github.mangi.eta.ui.model.ToolGroupUi
 import io.github.mangi.eta.ui.model.projectToolGroups
 import io.github.mangi.eta.ui.state.rememberDeviceCapabilities
 import kotlinx.coroutines.launch
+import io.github.mangi.eta.ui.design.EtaDimens
 
 private const val ALL_GROUP_FILTER = "__all__"
 
@@ -179,7 +180,7 @@ fun AgentToolsScreen(
                     item(key = "capability-discovery") {
                         EtaCard(
                             modifier = Modifier
-                                .padding(horizontal = EtaSpacing.s)
+                                .padding(horizontal = EtaDimens.pageHorizontalPadding)
                                 .padding(top = EtaSpacing.xs, bottom = EtaSpacing.s),
                         ) {
                             EtaNavItem(
@@ -214,7 +215,7 @@ fun AgentToolsScreen(
                     item(key = "${group.id}-tools") {
                         EtaCard(
                             modifier = Modifier
-                                .padding(horizontal = EtaSpacing.s)
+                                .padding(horizontal = EtaDimens.pageHorizontalPadding)
                                 .padding(bottom = EtaSpacing.m),
                         ) {
                             group.tools.forEach { tool ->

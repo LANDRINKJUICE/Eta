@@ -192,7 +192,8 @@ fun EtaSectionHeader(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                start = EtaSpacing.l + EtaSpacing.xxs,
+                // 与 EtaPageHeader / 卡片内容同一条 16dp 网格；之前的 +2dp 是页面左边距不齐的来源。
+                start = EtaSpacing.l,
                 end = EtaSpacing.l,
                 top = EtaSpacing.xl,
                 bottom = EtaSpacing.s,

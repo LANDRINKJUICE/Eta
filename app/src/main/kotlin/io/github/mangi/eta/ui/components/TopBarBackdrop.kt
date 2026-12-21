@@ -24,11 +24,8 @@ internal fun TopBarBackdrop(
     captureModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val scrimBrush = Brush.verticalGradient(
-        0f to backgroundColor.copy(alpha = 0.96f),
-        0.55f to backgroundColor.copy(alpha = 0.78f),
-        1f to Color.Transparent,
-    )
+    // 渐变与 fallback 共用同一份 token，避免开/关 progressiveBlur 时顶栏深浅跳一下。
+    val scrimBrush = EtaTopBarDefaults.bandBrush(backgroundColor)
     val background = if (progressiveBackdrop != null) {
         captureModifier
             .background(progressiveBackdrop.color)

@@ -1,5 +1,7 @@
 package io.github.mangi.eta.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,13 +15,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
-import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.components.EtaBackdrop
+import io.github.mangi.eta.ui.design.components.EtaTopBarDefaults
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.layout.rememberIsWideScreen
 
@@ -41,7 +46,15 @@ fun AdaptiveTopAppBar(
 ) {
     val colors = Eta.colors
     val expanded = expandable && isContentScrolled != true
-    val containerColor = backdrop?.color ?: if (isContentScrolled == true) colors.card else colors.background
+    // 滚动阈值处颜色不硬跳：150ms 过渡，与全站按压/浮层同一节奏。
+    val containerColor by animateColorAsState(
+        targetValue = backdrop?.color ?: if (isContentScrolled == true) colors.card else colors.background,
+        animationSpec = tween(
+            durationMillis = etaMotionMs(EtaMotion.colorMs),
+            easing = EtaMotion.easeOut,
+        ),
+        label = "adaptive_top_bar_color",
+    )
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -54,7 +67,8 @@ fun AdaptiveTopAppBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (expanded) EtaDimens.itemMinHeightTwoLine else EtaDimens.topBarHeight)
-                .padding(horizontal = EtaSpacing.s),
+                // 与 HomeTopBar 共用同一水平内边距 token，从首页进二级页图标呼吸位不变。
+                .padding(horizontal = EtaTopBarDefaults.HorizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             navigationIcon()

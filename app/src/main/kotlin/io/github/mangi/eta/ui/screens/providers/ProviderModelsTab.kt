@@ -280,7 +280,7 @@ internal fun ProviderModelsTab(
                         EtaSectionHeader(text = stringResource(R.string.ui_model_management_183414))
                         EtaCard(
                             modifier = Modifier
-                                .padding(horizontal = EtaSpacing.m)
+                                .padding(horizontal = EtaDimens.pageHorizontalPadding)
                                 .padding(bottom = EtaSpacing.m),
                         ) {
                             Column(
@@ -415,7 +415,7 @@ internal fun ProviderModelsTab(
                 ) { model ->
                     EtaCard(
                         modifier = Modifier
-                            .padding(horizontal = EtaSpacing.m)
+                            .padding(horizontal = EtaDimens.pageHorizontalPadding)
                             .padding(bottom = EtaSpacing.xxs),
                     ) {
                                 ModelListItem(

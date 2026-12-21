@@ -470,6 +470,8 @@ object EtaDimens {
     val selectMaxHeight = 420.dp
     /** 卡片内自定义内容（表单/动作区）的统一内边距，避免各页 12/16 漂移。 */
     val cardContentPadding = 16.dp
+    /** 列表卡/分组块到屏幕边缘的统一外边距（与 SectionHeader 文本起点同网格）。 */
+    val pageHorizontalPadding = 16.dp
     val dialogShadow = 16.dp
     val cardShadow = 2.dp
     val glassBlur = 18.dp

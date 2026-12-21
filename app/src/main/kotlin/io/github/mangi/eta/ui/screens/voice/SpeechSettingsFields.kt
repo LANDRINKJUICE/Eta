@@ -40,6 +40,7 @@ import io.github.mangi.eta.ui.design.components.EtaSecureTextField
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextField
 import io.github.mangi.eta.ui.design.components.EtaTextArea
+import io.github.mangi.eta.ui.design.EtaDimens
 
 @Composable
 internal fun AsrProvider.label(): String = stringResource(
@@ -76,7 +77,7 @@ internal fun SpeechGroupCard(
     }
     EtaCard(
         modifier = Modifier
-            .padding(horizontal = EtaSpacing.m)
+            .padding(horizontal = EtaDimens.pageHorizontalPadding)
             .padding(bottom = EtaSpacing.m),
         content = content,
     )

@@ -62,6 +62,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import io.github.mangi.eta.ui.design.EtaDimens
 
 /**
  * 站点详情：启停、登录、能力清单、试跑、网络信息、删除（仅导入站点）。
@@ -416,7 +417,7 @@ internal fun SiteDetailScreen(
             EtaSectionHeader(text = current.domains.joinToString("、"))
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaSwitchItem(
@@ -468,7 +469,7 @@ internal fun SiteDetailScreen(
         item(key = "capabilities") {
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 if (current.operations.isEmpty()) {
@@ -545,7 +546,7 @@ internal fun SiteDetailScreen(
         item(key = "network") {
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaInfoItem(
@@ -572,7 +573,7 @@ internal fun SiteDetailScreen(
         item(key = "edit") {
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaInfoItem(
@@ -600,7 +601,7 @@ internal fun SiteDetailScreen(
         item(key = "delete") {
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaInfoItem(
@@ -622,7 +623,7 @@ internal fun SiteDetailScreen(
             item(key = "load_error") {
                 EtaCard(
                     modifier = Modifier
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     EtaInfoItem(

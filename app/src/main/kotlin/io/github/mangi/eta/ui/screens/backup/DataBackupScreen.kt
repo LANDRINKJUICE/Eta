@@ -170,7 +170,7 @@ internal fun DataBackupScreen(
             EtaSectionHeader(text = stringResource(R.string.data_backup_actions))
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 Column(

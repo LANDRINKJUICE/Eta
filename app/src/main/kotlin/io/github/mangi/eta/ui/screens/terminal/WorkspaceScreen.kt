@@ -139,7 +139,7 @@ internal fun WorkspaceScreen(onBack: () -> Unit) {
         item(key = "workspace-info") {
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(top = EtaSpacing.s, bottom = EtaSpacing.m),
             ) {
                 EtaInfoItem(
@@ -156,7 +156,7 @@ internal fun WorkspaceScreen(onBack: () -> Unit) {
             }
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
                 EtaNavItem(
@@ -213,7 +213,7 @@ internal fun WorkspaceScreen(onBack: () -> Unit) {
             item(key = "parent") {
                 EtaCard(
                     modifier = Modifier
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     EtaNavItem(
@@ -264,7 +264,7 @@ internal fun WorkspaceScreen(onBack: () -> Unit) {
                 }
                 EtaCard(
                     modifier = Modifier
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
                     EtaNavItem(

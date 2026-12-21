@@ -1072,17 +1072,25 @@ private fun AgentChatBottomBar(
             .fillMaxWidth()
             .then(if (imeAvoidanceEnabled) Modifier.imePadding() else Modifier),
     ) {
-        // 输入栏背后是真实模糊（Haze），而不是一整块不透明矩形或假渐变。
+        // 输入栏背后是真实模糊（Haze）。模糊层与输入胶囊共用同一 shape 与内缩，
+        // 否则屏幕两侧会露出两条直角灰带、键盘弹出时边界还会和胶囊错开。
+        val barPadding = PaddingValues(
+            top = EtaSpacing.xxs * 7,
+            start = EtaSpacing.xxs * 7,
+            end = EtaSpacing.xxs * 7,
+            bottom = EtaSpacing.xxs * 5,
+        )
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .etaHazeBlur(hazeState, blurRadius = EtaDimens.glassBlur),
+                .padding(barPadding)
+                .etaHazeBlur(hazeState, shape = EtaShapes.xlarge, blurRadius = EtaDimens.glassBlur),
         )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(bottomBarInsets)
-                .padding(top = EtaSpacing.xxs * 7, start = EtaSpacing.xxs * 7, end = EtaSpacing.xxs * 7, bottom = EtaSpacing.xxs * 5),
+                .padding(barPadding),
         ) {
             AgentChatInputBar(
                 input = input,

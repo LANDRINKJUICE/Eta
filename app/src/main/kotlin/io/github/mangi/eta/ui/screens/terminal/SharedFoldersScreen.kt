@@ -199,7 +199,7 @@ internal fun SharedFoldersScreen(
         item(key = "mounts-card") {
             EtaCard(
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(top = EtaSpacing.s, bottom = EtaSpacing.m),
             ) {
                 if (mounts.isEmpty()) {
