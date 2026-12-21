@@ -255,10 +255,10 @@
   <string name="appearance_preview_summary">按当前配色生成的示意</string>
   <string name="appearance_ui_scale">界面缩放比例</string>
   <string name="appearance_ui_scale_summary">调整界面文字与控件的整体大小</string>
-  <string name="appearance_ui_scale_small" formatted="false">小 90%</string>
-  <string name="appearance_ui_scale_default" formatted="false">标准 100%</string>
-  <string name="appearance_ui_scale_large" formatted="false">大 110%</string>
-  <string name="appearance_ui_scale_xlarge" formatted="false">超大 120%</string>
+  <string name="appearance_ui_scale_small" formatted="false">90%</string>
+  <string name="appearance_ui_scale_default" formatted="false">100%</string>
+  <string name="appearance_ui_scale_large" formatted="false">110%</string>
+  <string name="appearance_ui_scale_xlarge" formatted="false">120%</string>
   <string name="conversation_unnamed">新对话</string>
   <string name="conversation_loading">正在加载会话…</string>
   <string name="conversation_load_failed">会话加载失败</string>
@@ -1683,8 +1683,6 @@
     <string name="preset_none">不使用预设</string>
     <string name="preset_none_summary">默认行为，不注入任何内容</string>
     <string name="preset_new">新建预设</string>
-    <string name="preset_new_summary">从空白提示词开始</string>
-    <string name="preset_page_note">预设只作用于选中的会话；没单独设置过的会话沿用默认预设，默认也没设就是原生行为。</string>
     <string name="preset_notice_saved">已保存</string>
     <string name="preset_notice_switched">已切换预设</string>
     <string name="preset_notice_save_failed">保存失败</string>
@@ -1722,7 +1720,6 @@
     <string name="preset_notice_import_failed">这个文件无法导入</string>
     <string name="preset_notice_exported">已导出预设</string>
     <string name="preset_notice_export_failed">导出失败</string>
-    <string name="preset_no_conversation">当前没有打开的会话——这里选的是默认预设，所有没单独设置过的会话都用它</string>
     <string name="preset_audit_event_applied">预设已注入</string>
     <string name="preset_audit_event_missing">预设未解析</string>
     <string name="preset_audit_event_empty">预设没有正文（未生效）</string>
@@ -1832,7 +1829,6 @@
     <string name="preset_export_all">导出整包</string>
     <string name="preset_import_all">导入整包</string>
     <string name="preset_import_one">导入单份</string>
-    <string name="preset_import_one_summary">从一份导出文件新增预设</string>
     <string name="preset_history_open">编辑历史</string>
     <string name="preset_diag_cost">每条请求约 %1$d tokens（命中前缀缓存后更低）</string>
     <string name="preset_diag_cost_label">成本估算</string>

@@ -145,7 +145,7 @@ private fun EnvironmentSegments(
                         color = trackColor,
                         topLeft = Offset(0f, (size.height - trackHeight) / 2f),
                         size = Size(size.width, trackHeight),
-                        cornerRadius = CornerRadius(EtaShapes.large.topStart.toPx(size, this)),
+                        cornerRadius = CornerRadius(EtaShapes.medium.topStart.toPx(size, this)),
                     )
                 },
         )

@@ -84,19 +84,21 @@ internal fun SiteDetailScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var site by remember(siteId) { mutableStateOf(lastSiteFor(siteId)) }
-    var enabled by remember { mutableStateOf(true) }
-    var loggedIn by remember { mutableStateOf(false) }
+    // 缓存不只存站点定义：enabled/loggedIn 等状态若首帧用默认值，重进时会先闪错状态再跳回来。
+    val cachedDisplay = remember(siteId) { lastSiteFor(siteId) }
+    var site by remember(siteId) { mutableStateOf(cachedDisplay?.site) }
+    var enabled by remember(siteId) { mutableStateOf(cachedDisplay?.enabled ?: true) }
+    var loggedIn by remember(siteId) { mutableStateOf(cachedDisplay?.loggedIn ?: false) }
     // 内置站点是否被用户改过：改过就必须显示出来，否则看不出当前用的是哪份定义。
-    var overridden by remember { mutableStateOf(false) }
+    var overridden by remember(siteId) { mutableStateOf(cachedDisplay?.overridden ?: false) }
     // cookie 名写错时的提示：不显示的话界面只说"未登录"，用户不知道是自己填错了。
-    var loginHint by remember { mutableStateOf<String?>(null) }
+    var loginHint by remember(siteId) { mutableStateOf(cachedDisplay?.loginHint) }
     var showDelete by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf<String?>(null) }
     var testResult by remember { mutableStateOf<JSONObject?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     // 有上次快照时首帧就画内容，后台重读完再替换；没快照才走 loading。
-    var loading by remember(siteId) { mutableStateOf(site == null) }
+    var loading by remember(siteId) { mutableStateOf(cachedDisplay?.site == null) }
     var showEditor by remember { mutableStateOf(false) }
     val editorState = remember { TextFieldState() }
     var editorError by remember { mutableStateOf<String?>(null) }
@@ -137,7 +139,7 @@ internal fun SiteDetailScreen(
             }
         }
         loaded.onSuccess { snapshot ->
-            if (snapshot.site != null) publishLastSite(siteId, snapshot.site)
+            publishLastSite(siteId, snapshot)
             site = snapshot.site
             enabled = snapshot.enabled
             loggedIn = snapshot.loggedIn
@@ -693,17 +695,31 @@ private data class SiteSnapshot(
  * 上次成功读到的站点定义，按 id 存：每次进详情页都重建 state，
  * 没有它首帧是空白、数据到后整页出现，就是「闪跳」。
  */
+private data class SiteDisplayCache(
+    val site: SiteDefinition?,
+    val enabled: Boolean,
+    val loggedIn: Boolean,
+    val overridden: Boolean,
+    val loginHint: String?,
+)
+
 private val siteCacheLock = Any()
 private var cachedSiteId: String? = null
-private var cachedSite: SiteDefinition? = null
+private var cachedSite: SiteDisplayCache? = null
 
-private fun lastSiteFor(siteId: String): SiteDefinition? = synchronized(siteCacheLock) {
+private fun lastSiteFor(siteId: String): SiteDisplayCache? = synchronized(siteCacheLock) {
     cachedSite.takeIf { cachedSiteId == siteId }
 }
 
-private fun publishLastSite(siteId: String, site: SiteDefinition) {
+private fun publishLastSite(siteId: String, snapshot: SiteSnapshot) {
     synchronized(siteCacheLock) {
         cachedSiteId = siteId
-        cachedSite = site
+        cachedSite = SiteDisplayCache(
+            site = snapshot.site,
+            enabled = snapshot.enabled,
+            loggedIn = snapshot.loggedIn,
+            overridden = snapshot.overridden,
+            loginHint = snapshot.loginHint,
+        )
     }
 }

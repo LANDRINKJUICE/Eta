@@ -100,14 +100,18 @@ private fun SessionRow(
         title = row.environment.displayName,
         summary = sessionSummary(row),
         onClick = onSelect,
-        modifier = if (row.active) {
-            Modifier
-                .padding(horizontal = EtaSpacing.xs)
-                .clip(EtaShapes.large)
-                .background(Eta.colors.primarySubtle)
-        } else {
-            Modifier
-        },
+        // 行宽统一：active 行不再单独缩进 4dp（之前普通行与 active 行的左右边不齐）。
+        modifier = Modifier
+            .padding(horizontal = EtaSpacing.xs)
+            .then(
+                if (row.active) {
+                    Modifier
+                        .clip(EtaShapes.large)
+                        .background(Eta.colors.primarySubtle)
+                } else {
+                    Modifier
+                },
+            ),
         startAction = {
             StatusDot(
                 color = when {

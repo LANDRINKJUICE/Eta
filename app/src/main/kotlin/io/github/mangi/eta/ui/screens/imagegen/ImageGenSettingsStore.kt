@@ -222,6 +222,16 @@ internal class ImageGenSettingsStore(
                 ImageGenSettingsRepository.saveCredentials(context, draftCredentials)
                 ImageGenSettingsRepository.save(normalizedSettings)
                 settings = normalizedSettings
+                // 保存成功后同步静态缓存：否则重进页面 init 先用旧 lastCache 画一帧再被 reload 纠正。
+                publishCache(
+                    ImageGenCache(
+                        settings = normalizedSettings,
+                        credentials = draftCredentials,
+                        linkedProviders = linkedProviders,
+                        galleryCount = galleryCount,
+                        galleryBytes = galleryBytes,
+                    ),
+                )
                 statusMessage = context.getString(
                     if (normalizedSettings.enabled) {
                         R.string.imagegen_status_saved_enabled

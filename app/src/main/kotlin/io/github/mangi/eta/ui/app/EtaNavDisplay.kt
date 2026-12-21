@@ -170,7 +170,8 @@ private fun Modifier.fullScreenSwipeDismissGesture(
             if (!tracking) return@detectHorizontalDragGestures
             totalDx += dragAmount
             // 方向必须与 swipeDismiss 一致：LeftToRight 从左缘向右滑（EDGE_LEFT）、RightToLeft 反之。
-            // 方向反了 progress 落 0（不跟手），不会把整页拉歪。
+            // 方向反了不是本手势：不 consume、不拖状态，让子级或别的模块处理这一串事件。
+            if (totalDx * sign <= 0f) return@detectHorizontalDragGestures
             coroutineScope.launch {
                 backState.dragTo((totalDx * sign / halfWidth).coerceIn(0f, 1f))
             }
