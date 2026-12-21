@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,8 +62,39 @@ private enum class EtaNavDirection { Push, Pop }
 private const val BackShiftFraction = 0.16f
 private const val BackScaleFraction = 0.06f
 private const val BackAlphaFraction = 0.15f
+
+/** 手势期间垫在底下的上一页占位层：随进度从 0.94 放大回 1（只做变换，不组合上一页）。 */
 private const val PreviousRestScale = 0.94f
 private const val PreviousRestAlpha = 0.55f
+
+/**
+ * 返回手势时垫在当前页底下的“上一页”。不再组合上一页的 content：上一页往往是整条聊天流，
+ * 手势第一帧全量组合必然掉帧（用户实测卡死）；这里只画一层随进度缩放淡入的底板。
+ * [active] 由本函数读取，手势开始/结束只重组这一层，不牵动 [EtaNavDisplay] 的整棵页面树。
+ */
+@Composable
+private fun BackGesturePlate(
+    active: State<Boolean>,
+    backState: EtaDismissProgressState,
+    visible: Boolean,
+) {
+    if (!visible || !active.value) return
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val p = backState.value().coerceIn(0f, 1f)
+                val scale = PreviousRestScale + (1f - PreviousRestScale) * p
+                scaleX = scale
+                scaleY = scale
+                alpha = PreviousRestAlpha + (1f - PreviousRestAlpha) * p
+                // clip 只在手势期间打开一次；p 回到 0 时层已被移出组合，不用再写回去。
+                clip = true
+                shape = EtaNavBackShape
+            }
+            .background(Eta.colors.muted),
+    )
+}
 
 /**
  * Eta 导航宿主：按栈顶路由渲染对应条目。
@@ -136,31 +168,17 @@ fun EtaNavDisplay(
         lastKeys.value = currentKeys
     }
 
-    // 只在手势真正开始后才组合上一页：常驻组合会让底下的重页面（聊天流）一直白跑
-    // 组合与副作用；而用 derivedStateOf 只在“是否在手势中”翻转时重组，不是每帧。
-    val gestureActive by remember { derivedStateOf { backState.value() > 0f && poppedRoute == null } }
+    // 手势是否进行中交给 BackGesturePlate 自己读：翻转时只重组那一层，
+    // 不能读在这个函数体内——否则整个 EtaNavDisplay 重组，会重建下面的 scope，
+    // AnimatedContent 的页面内容 lambda 跟着换实例，手势首帧就要把页面树重跑一遍（卡一帧）。
+    val gestureActive = remember { derivedStateOf { backState.value() > 0f && poppedRoute == null } }
 
     Box(modifier = modifier.fillMaxSize().background(Eta.colors.background)) {
-        if (previous != null && gestureActive) {
-            @Suppress("UNCHECKED_CAST")
-            val previousEntry = scope.entries.entries.firstOrNull { it.key.isInstance(previous) }?.value
-                as? EtaNavEntry<EtaNavKey>
-            if (previousEntry != null) {
-                // 手势进行中上一页在底层真实渲染：进度推进时从 0.94 放大回 1，而不是一张静态占位图。
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            val p = backState.value().coerceIn(0f, 1f)
-                            val scale = PreviousRestScale + (1f - PreviousRestScale) * p
-                            scaleX = scale
-                            scaleY = scale
-                            alpha = if (p > 0f) PreviousRestAlpha + (1f - PreviousRestAlpha) * p else 0f
-                            clip = p > 0f
-                        },
-                ) { previousEntry.content(previous) }
-            }
-        }
+        BackGesturePlate(
+            active = gestureActive,
+            backState = backState,
+            visible = previous != null,
+        )
         AnimatedContent(
             targetState = current,
             transitionSpec = {
