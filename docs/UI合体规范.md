@@ -25,9 +25,9 @@
    - 填充上的文字 = `primaryForeground`（浅 `#FAFAFA` / 深 `#171717`）；
    - 文字/链接/图标 = `brandForeground`；
    - 开关/复选/滑杆 = `brandCompound`，其上的滑块/勾 = `onCompound`。
-4. **圆角**：shadcn `radius = 0.625rem`（10dp）派生：`sm 4`（Checkbox）/ `md 8`（按钮、输入、选择）/ `lg 10`（卡片）/ `xl 14`（对话框、底部面板）/ `full`（开关、徽标、头像、发送按钮）。
+4. **圆角**：shadcn `radius = 0.625rem`（10dp）派生：`sm 4`（Checkbox）/ `md 8`（按钮、输入、选择）/ `lg 10`（卡片）/ `xl 14`（对话框、底部面板）/ `chatBubble`（用户气泡 14dp + 右下 4dp 收角）/ `sheetTop` 14 / `full`（开关、徽标、头像、发送按钮）。
 5. **控件高度**：Fluent 32dp 视觉高度（sm 28 / lg 36）；Android 触控热区 ≥48dp 由行/外层保证，不靠放大视觉控件。
-6. **玻璃/模糊质感（第十轮重做）**：真模糊用 Haze 2.0.0（`haze` + `haze-blur`）。`Modifier.etaHazeBlur(hazeState, shape, blurRadius)` 走 `HazeInput.Sources`，tint 只保留 20–22% 不透明度（更高会把模糊盖死成灰块）。当前接入点：聊天输入栏（消息流 `hazeSource`，输入栏浮在其上）。浮层/菜单/卡片**不用玻璃**：`etaPopoverSurface`（实底 `popover` + 1px `border`）、`etaSubtleSurface`（行内 `muted` 底 + `borderSubtle`）、`EtaCard`（实底 `card` + 1px `border`，无阴影）。旧的 `glass/glassBorder/glassHighlight` token 与 `etaGlassSurface` 已删除。
+6. **玻璃/模糊质感（第十轮重做）**：真模糊用 Haze 2.0.0（`haze` + `haze-blur`）。`Modifier.etaHazeBlur(hazeState, shape, blurRadius)` 走 `HazeInput.Sources`，tint 取 `EtaColors.hazeTint`（浅 20% 白 / 深 22% 黑），更高会把模糊盖死成灰块。当前接入点：Home 顶栏 + 聊天输入栏共用壳层 `rememberHazeState()`（经 `LocalHomeHazeState` 下发，消息流 `hazeSource`；顶栏内容叠放、内容先画顶栏后画）。`progressiveBlurEnabled` 开关真正控制「模糊 / 实底渐变」。浮层/菜单/卡片**不用玻璃**：`etaPopoverSurface`（实底 `popover` + 1px `border`）、`etaSubtleSurface`（行内 `muted` 底 + `borderSubtle`）、`EtaCard`（实底 `card` + 1px `border`，无阴影）。旧的 `glass/glassBorder/glassHighlight` token 与 `etaGlassSurface` 已删除。
 
 ## 三、语义色 token（浅色 / 深色，shadcn neutral 实值）
 
@@ -79,7 +79,8 @@
 
 ## 五、间距 / 圆角 / 描边 / 阴影 / 动效
 
-- 间距：Fluent `2 / 4 / 6 / 8 / 10 / 12 / 16 / 20 / 24 / 32`；页面左右 16，分组间距 20–24，卡片内边距 16，行内图标-文字 12。
+- 间距：Fluent `2 / 4 / 6 / 8 / 10 / 12 / 16 / 20 / 24 / 32`；页面左右 16（`EtaDimens.pageHorizontalPadding`，`EtaSectionHeader` 文本起点同此值），分组间距 20–24，卡片内边距 16（`EtaDimens.cardContentPadding`），行内图标-文字 12。
+- 热区：所有可点控件外层 ≥48dp（`EtaDimens.touchTarget`），按压缩放 0.97 只作用于内层视觉（`rememberEtaPressScale`），按压底色走 150ms 过渡（`rememberEtaPressedColor`），不瞬变。
 - 圆角：`4 / 8 / 10 / 14 / 9999`（见上）。
 - 描边：1px（`border` / `borderSubtle` / `input`）；按钮描边用 `outlineBorder`（比 `input` 深，深色下也要能看出边界）；焦点 2px `ring`；输入框聚焦只把边框换成 `ring`，不再叠第二层 ring。
 - 阴影：卡片不加阴影（实底 + 1px 边框）；对话框/面板 `dialogShadow`；气泡与菜单 `cardShadow`，阴影形状必须与裁切形状一致。
