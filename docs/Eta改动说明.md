@@ -2931,3 +2931,16 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
   50742147977 failure（`EtaModifiers.kt` 缺 `EtaMotion` 导入）→ 8c9c9d0c 修；
   50744102507 success（ee55e673：对话框统一槽位 + 组件收敛 + 按压缩放内层 + 图片叠色 token）。
 - 本轮新增静态审计子代理（audit-compile）逐文件核对导入/符号/参数/括号，结论「未发现编译风险」。
+
+### 第十轮第二轮打磨（2026-12-21，CI 50751257115 success）
+
+- 选中态统一：`EtaSelectDialog`/`EtaModelPickerSheet`/`EtaDropdownItemWithSummary`/`PresetScreen`/`MarkdownContent`
+  任务列表/`ToolCard`/`SiteCardMessageCard` 缩略图边框，全部改用 `brandCompound`（与开关/复选同一套选中色）。
+- 按压底色统一走 `rememberEtaPressedColor`（150ms ease-out）：`EtaButton`/`EtaActionMenu` 行/`EtaSelectDialog` 行/
+  模型选项行/`EtaChip`/`EtaTextButton`；`EtaTabs` 颜色过渡改 `etaMotionMs`。
+- reduced-motion 全局化：`rememberEtaMotionScale` 改 `ContentObserver` 监听系统动画时长变化（运行中改设置即时生效）；
+  输入栏/队列条/角色编辑器/世界书/提供商头/外观/终端键帽/终端工具条/语音连接字段的 tween 全部走 `etaMotionMs`。
+- 性能：`ChatImageViewer` 与 `ConversationSidePaneScaffold` 的返回进度改 `rememberEtaPredictiveDismissState` 读取函数，
+  手势期间只重绘不重组；删除已无调用者的 Float 版 `rememberEtaPredictiveDismiss`。
+- 卡片内边距：新增 `EtaDimens.cardContentPadding = 16dp`，数据备份/模型管理/提供商详情三处统一。
+- 异步按钮 loading：数据备份导出、提供商详情测试/保存接 `loading`/`loadingText`（此前 loading 实现无调用点）。
