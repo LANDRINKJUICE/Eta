@@ -10,11 +10,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.runtime.Composable
@@ -40,13 +38,13 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaIcon
-import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
-import io.github.mangi.eta.ui.design.components.EtaText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -178,29 +176,16 @@ internal fun WorkspaceScreen(onBack: () -> Unit) {
         }
         message?.let { current ->
             item(key = "message") {
-                EtaCard(
+                EtaInfoBar(
+                    text = current.text,
+                    tone = if (current.isError) EtaInfoTone.Danger else EtaInfoTone.Success,
+                    actionText = stringResource(R.string.action_close),
+                    onAction = { message = null },
                     modifier = Modifier
                         .animateItem()
                         .padding(horizontal = EtaSpacing.m)
                         .padding(bottom = EtaSpacing.m),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(EtaSpacing.l),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        EtaText(
-                            text = current.text,
-                            style = Eta.typography.body1Strong,
-                            color = if (current.isError) Eta.colors.destructive else Eta.colors.foreground,
-                            modifier = Modifier.weight(1f),
-                        )
-                        EtaIconButton(
-                            icon = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.action_close),
-                            onClick = { message = null },
-                        )
-                    }
-                }
+                )
             }
         }
         item(key = "path") {

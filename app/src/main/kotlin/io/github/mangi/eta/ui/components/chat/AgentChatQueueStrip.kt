@@ -11,6 +11,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,15 +34,19 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
@@ -48,6 +54,8 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import io.github.mangi.eta.ui.model.QueuedMessageUi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -75,12 +83,14 @@ internal fun AgentChatQueueStrip(
 
     var expanded by rememberSaveable { mutableStateOf(false) }
     val hasMultiple = queuedMessages.size > 1
+    val fastMs = etaMotionMs(EtaMotion.fast)
+    val normalMs = etaMotionMs(EtaMotion.normal)
     LaunchedEffect(hasMultiple) {
         if (!hasMultiple) expanded = false
     }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = tween(normalMs, easing = EtaMotion.easeOut),
         label = "queue_chevron",
     )
     val first = queuedMessages.first()
@@ -169,8 +179,10 @@ internal fun AgentChatQueueStrip(
 
         AnimatedVisibility(
             visible = expanded && hasMultiple,
-            enter = fadeIn(tween(etaMotionMs(EtaMotion.fast))) + expandVertically(tween(etaMotionMs(EtaMotion.normal))),
-            exit = fadeOut(tween(etaMotionMs(EtaMotion.fast))) + shrinkVertically(tween(etaMotionMs(EtaMotion.fast))),
+            enter = fadeIn(tween(fastMs, easing = EtaMotion.easeOut)) +
+                expandVertically(tween(normalMs, easing = EtaMotion.easeOut)),
+            exit = fadeOut(tween(fastMs, easing = EtaMotion.easeIn)) +
+                shrinkVertically(tween(fastMs, easing = EtaMotion.easeIn)),
         ) {
             Column(
                 modifier = Modifier
@@ -184,8 +196,8 @@ internal fun AgentChatQueueStrip(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = EtaSpacing.m)
-                            .height(EtaDimens.border / 2f)
-                            .background(Eta.colors.border.copy(alpha = 0.25f)),
+                            .height(EtaDimens.border)
+                            .background(Eta.colors.divider),
                     )
                     Row(
                             modifier = Modifier
@@ -236,10 +248,20 @@ private fun QueuedMessagePreviewText(
         item.pendingFileReferences.isNotEmpty() -> stringResource(R.string.chat_queue_files_only, item.pendingFileReferences.size)
         else -> ""
     }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale = rememberEtaPressScale(pressed)
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Color.Transparent,
+        pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+    )
     Row(
         modifier = modifier
             .clip(EtaShapes.medium)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .background(background)
             .padding(horizontal = EtaSpacing.xs, vertical = EtaSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,

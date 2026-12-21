@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
@@ -40,6 +41,7 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.etaFocusRing
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import io.github.mangi.eta.ui.design.components.EtaText
 
 /**
@@ -66,11 +68,19 @@ internal fun EtaPopupItem(
     val focused by interactionSource.collectIsFocusedAsState()
     val pressScale = rememberEtaPressScale(pressed, enabled)
     val haptics = LocalHapticFeedback.current
-    val color = if (enabled) contentColor else contentColor.copy(alpha = 0.4f)
+    val colors = Eta.colors
+    val color = if (enabled) contentColor else colors.disabled
+    val summaryInk = if (enabled) summaryColor else colors.disabled
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Color.Transparent,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = enabled,
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = EtaDimens.itemMinHeight)
+            .heightIn(min = EtaDimens.touchTarget)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -89,7 +99,7 @@ internal fun EtaPopupItem(
                 scaleY = pressScale
             }
             .clip(EtaShapes.medium)
-            .background(if (pressed && enabled) Eta.colors.accent else Color.Transparent)
+            .background(background)
             .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
             .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
         verticalAlignment = Alignment.CenterVertically,
@@ -106,7 +116,7 @@ internal fun EtaPopupItem(
         Column(modifier = Modifier.weight(1f)) {
             EtaText(
                 text = text,
-                style = Eta.typography.body1Strong,
+                style = Eta.typography.body1,
                 color = color,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -115,7 +125,7 @@ internal fun EtaPopupItem(
                 EtaText(
                     text = summary,
                     style = Eta.typography.caption1,
-                    color = summaryColor,
+                    color = summaryInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -43,6 +42,7 @@ import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.EtaTextArea
 import io.github.mangi.eta.ui.design.components.EtaTextField
 import io.github.mangi.eta.ui.state.CharacterLibraryStore
 import io.github.mangi.eta.ui.design.components.etaMotionMs
@@ -59,21 +59,12 @@ internal fun CharacterEditorScreen(
     var worldbookEntry by rememberSaveable { mutableStateOf<Int?>(null) }
     val card = store.draft
     val pageTitle = stringResource(if (id == null) R.string.character_action_create else R.string.character_action_edit)
-    val saveActionDesc = stringResource(R.string.character_action_save)
     val canSave = !store.busy && store.draftName.isNotBlank()
 
     EtaScaffoldPage(
         title = pageTitle,
         onBack = onBack,
         modifier = Modifier.imePadding(),
-        actions = {
-            EtaIconButton(
-                icon = Icons.Rounded.Check,
-                contentDescription = saveActionDesc,
-                enabled = canSave,
-                onClick = { store.saveEditor(onSaved) },
-            )
-        },
     ) {
         if (card == null) {
             item {
@@ -167,11 +158,12 @@ internal fun CharacterEditorScreen(
                 }
             }
             item(key = "save") {
-                val saveText = stringResource(if (store.busy) R.string.character_editor_processing else R.string.character_action_save)
                 EtaButton(
-                    text = saveText,
+                    text = stringResource(R.string.character_action_save),
                     onClick = { store.saveEditor(onSaved) },
                     enabled = canSave,
+                    loading = store.busy,
+                    loadingText = stringResource(R.string.character_editor_processing),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = EtaSpacing.m)
@@ -206,14 +198,22 @@ internal fun CharacterTextField(
             .padding(horizontal = EtaSpacing.m)
             .padding(bottom = EtaSpacing.m),
     ) {
+    if (singleLine) {
         EtaTextField(
             state = fieldState,
             label = label,
             enabled = enabled,
-            singleLine = singleLine,
+            minHeight = minHeight,
+        )
+    } else {
+        EtaTextArea(
+            state = fieldState,
+            label = label,
+            enabled = enabled,
             minHeight = minHeight,
         )
     }
+}
 }
 
 @Composable

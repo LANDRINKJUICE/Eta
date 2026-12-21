@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui.components.chat
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
@@ -8,8 +9,6 @@ import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -92,6 +91,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import io.github.mangi.eta.ui.design.components.etaHazeBlur
+import io.github.mangi.eta.ui.design.components.etaMotionMs
 import io.github.mangi.eta.ui.markdown.StreamingMarkdownStateCache
 import io.github.mangi.eta.ui.model.AgentChatMessageUi
 import io.github.mangi.eta.ui.model.AgentContextUsageUi
@@ -601,6 +601,9 @@ internal fun AgentConversationMessages(
         }
     }
     var isBottomSettling by remember { mutableStateOf(isStreaming) }
+    val fastMs = etaMotionMs(EtaMotion.fast)
+    val normalMs = etaMotionMs(EtaMotion.normal)
+    val closeMs = etaMotionMs(EtaMotion.closeMs)
 
     LaunchedEffect(isStreaming, isTailRendering, keepBottomAnchored, isUserDragging) {
         if (!keepBottomAnchored || isUserDragging) {
@@ -796,7 +799,7 @@ internal fun AgentConversationMessages(
                     contentType = { it.contentType() },
                 ) { entry ->
                     val itemModifier = Modifier.animateItem(
-                        fadeInSpec = tween(durationMillis = 180),
+                        fadeInSpec = tween(normalMs, easing = EtaMotion.easeOut),
                         placementSpec = null,
                         // 历史轮次被编辑、删除或重新生成时必须立即退出；退出动画会让已从
                         // 状态中裁掉的旧消息继续绘制，并与同位置的新流式消息短暂重叠。
@@ -863,8 +866,10 @@ internal fun AgentConversationMessages(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = bottomInset + EtaSpacing.xxs * 4),
-                enter = fadeIn(tween(160)) + scaleIn(tween(180), initialScale = 0.82f),
-                exit = fadeOut(tween(100)) + scaleOut(tween(120), targetScale = 0.86f),
+                enter = fadeIn(tween(fastMs, easing = EtaMotion.easeOut)) +
+                    scaleIn(tween(normalMs, easing = EtaMotion.easeOut), initialScale = 0.82f),
+                exit = fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
+                    scaleOut(tween(closeMs, easing = EtaMotion.easeIn), targetScale = 0.86f),
             ) {
                 val scrollToBottom: () -> Unit = {
                     suppressAutoReanchor = false
@@ -1199,6 +1204,9 @@ private fun EmptyChatState(
             prompt = stringResource(R.string.suggestion_memory_pressure_prompt),
         ),
     )
+    val popMs = etaMotionMs(EtaMotion.popMs)
+    val closeMs = etaMotionMs(EtaMotion.closeMs)
+    val normalMs = etaMotionMs(EtaMotion.normal)
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -1250,19 +1258,12 @@ private fun EmptyChatState(
 
             AnimatedVisibility(
                 visible = showSuggestions && !isCharacterConversation,
-                enter = fadeIn(
-                    animationSpec = tween(durationMillis = 220)
-                ) + slideInVertically(
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
+                enter = fadeIn(tween(popMs, easing = EtaMotion.easeOut)) + slideInVertically(
+                    animationSpec = EtaMotion.settle(),
                     initialOffsetY = { it / 3 },
                 ),
-                exit = fadeOut(
-                    animationSpec = tween(durationMillis = 130)
-                ) + slideOutVertically(
-                    animationSpec = tween(durationMillis = 180),
+                exit = fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) + slideOutVertically(
+                    animationSpec = tween(normalMs, easing = EtaMotion.easeIn),
                     targetOffsetY = { it / 4 },
                 ),
             ) {

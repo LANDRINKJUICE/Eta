@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -33,10 +32,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.SearchOff
@@ -91,6 +88,9 @@ import io.github.mangi.eta.ui.design.components.EtaChip
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaDialog
+import io.github.mangi.eta.ui.design.components.EtaDialogContent
+import io.github.mangi.eta.ui.design.components.EtaDialogFooter
+import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoBar
@@ -925,19 +925,8 @@ private fun ModelEditDialog(
         show = show,
         onDismissFinished = onDismissFinished,
     ) {
-        EtaText(
-            text = dialogTitle,
-            style = Eta.typography.subtitle1,
-            modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = EtaDimens.selectMaxHeight)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-            verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
-        ) {
+        EtaDialogTitle(text = dialogTitle)
+        EtaDialogContent {
             EtaField(label = displayNameLabel) {
                 EtaInputField(
                     state = displayNameState,
@@ -1049,20 +1038,14 @@ private fun ModelEditDialog(
                 }
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            EtaTextButton(text = stringResource(R.string.action_cancel), enabled = !isSaving, onClick = dismiss)
-            EtaButton(
-                text = confirmText,
-                enabled = confirmEnabled,
-                onClick = { onSubmit(updated()) },
-            )
-        }
+        EtaDialogFooter(
+            confirmText = confirmText,
+            onCancel = dismiss,
+            onConfirm = { onSubmit(updated()) },
+            cancelEnabled = !isSaving,
+            confirmEnabled = confirmEnabled,
+            destructive = false,
+        )
     }
 }
 

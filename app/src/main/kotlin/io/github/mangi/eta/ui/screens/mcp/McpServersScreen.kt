@@ -94,6 +94,7 @@ internal fun McpServersScreen(
     val tokenState = remember { TextFieldState() }
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var tokenVisible by remember { mutableStateOf(false) }
 
     val totalTools = servers.sumOf { it.tools.size }
     val totalEnabledTools = servers.sumOf { server ->
@@ -200,8 +201,8 @@ internal fun McpServersScreen(
                                 state = tokenState,
                                 label = stringResource(R.string.mcp_bearer_optional),
                                 enabled = !working,
-                                visible = false,
-                                onVisibleChange = {},
+                                visible = tokenVisible,
+                                onVisibleChange = { tokenVisible = it },
                             )
                         }
                         error?.let {
@@ -295,6 +296,7 @@ internal fun McpServerDetailScreen(
     var working by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     var showToken by remember { mutableStateOf(false) }
+    var tokenVisible by remember { mutableStateOf(false) }
     val tokenState = remember { TextFieldState() }
 
     var optimisticServerEnabled by remember(server?.id, server?.enabled) {
@@ -442,8 +444,8 @@ internal fun McpServerDetailScreen(
                             EtaSecureTextField(
                                 state = tokenState,
                                 label = stringResource(R.string.mcp_bearer_token),
-                                visible = false,
-                                onVisibleChange = {},
+                                visible = tokenVisible,
+                                onVisibleChange = { tokenVisible = it },
                             )
                         }
                     }

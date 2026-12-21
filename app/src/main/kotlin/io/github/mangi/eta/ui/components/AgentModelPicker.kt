@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,6 +62,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
@@ -71,6 +73,8 @@ import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import io.github.mangi.eta.ui.model.AgentModelOptionUi
 import io.github.mangi.eta.ui.model.AgentModelPickerUiState
 import io.github.mangi.eta.ui.model.modelCount
@@ -108,8 +112,6 @@ internal fun AgentTopBarChatHeader(
     val ink = Eta.colors.foreground
     val subtitleColor = Eta.colors.mutedForeground
     val chevronColor = Eta.colors.mutedForeground
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
     val haptics = LocalHapticFeedback.current
 
     val triggerModelPicker: () -> Unit = {
@@ -123,19 +125,6 @@ internal fun AgentTopBarChatHeader(
             }
         }
     }
-
-    val triggerModifier = Modifier
-        .clip(EtaShapes.medium)
-        .background(if (pressed && enabled) Eta.colors.accent else Color.Transparent)
-        .clickable(
-            interactionSource = interactionSource,
-            indication = null,
-            enabled = enabled,
-            role = Role.Button,
-            onClick = triggerModelPicker,
-        )
-        .semantics { contentDescription = switchModelDescription }
-        .padding(horizontal = EtaSpacing.xs, vertical = EtaSpacing.xxs)
 
     Box(modifier = modifier) {
         when {
@@ -163,10 +152,43 @@ internal fun AgentTopBarChatHeader(
                         )
                     }
                     Spacer(modifier = Modifier.width(EtaSpacing.xs))
-                    Column(modifier = triggerModifier.weight(1f, fill = false)) {
-                        val headerTitle = conversationTitle?.takeIf(String::isNotBlank) ?: character.characterName
+                    EtaTopBarModelTrigger(
+                        enabled = enabled,
+                        description = switchModelDescription,
+                        onClick = triggerModelPicker,
+                        modifier = Modifier.weight(1f, fill = false),
+                    ) {
+                        Column {
+                            val headerTitle = conversationTitle?.takeIf(String::isNotBlank) ?: character.characterName
+                            EtaText(
+                                text = headerTitle,
+                                style = Eta.typography.body1Strong,
+                                color = ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            ModelSubtitleRow(
+                                selected = selected,
+                                modelName = currentModel,
+                                textColor = subtitleColor,
+                                chevronColor = chevronColor,
+                                showChevron = enabled,
+                            )
+                        }
+                    }
+                }
+            }
+
+            !conversationTitle.isNullOrBlank() -> {
+                EtaTopBarModelTrigger(
+                    enabled = enabled,
+                    description = switchModelDescription,
+                    onClick = triggerModelPicker,
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         EtaText(
-                            text = headerTitle,
+                            text = conversationTitle,
                             style = Eta.typography.body1Strong,
                             color = ink,
                             maxLines = 1,
@@ -183,40 +205,18 @@ internal fun AgentTopBarChatHeader(
                 }
             }
 
-            !conversationTitle.isNullOrBlank() -> {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = triggerModifier,
-                ) {
-                    EtaText(
-                        text = conversationTitle,
-                        style = Eta.typography.body1Strong,
-                        color = ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    ModelSubtitleRow(
-                        selected = selected,
-                        modelName = currentModel,
-                        textColor = subtitleColor,
-                        chevronColor = chevronColor,
-                        showChevron = enabled,
-                    )
-                }
-            }
-
             else -> {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = triggerModifier
-                        .heightIn(min = EtaDimens.itemMinHeight)
-                        .clip(EtaShapes.full)
-                        .background(Eta.colors.secondary)
-                        .border(EtaDimens.border, Eta.colors.border, EtaShapes.full)
-                        .padding(
-                            start = EtaSpacing.m,
-                            end = if (enabled) EtaSpacing.s + EtaSpacing.xs else EtaSpacing.m + EtaSpacing.xs,
-                        ),
+                EtaTopBarModelTrigger(
+                    enabled = enabled,
+                    description = switchModelDescription,
+                    onClick = triggerModelPicker,
+                    restingBackground = Eta.colors.secondary,
+                    showBorder = true,
+                    contentPadding = PaddingValues(
+                        start = EtaSpacing.m,
+                        end = if (enabled) EtaSpacing.s + EtaSpacing.xs else EtaSpacing.m + EtaSpacing.xs,
+                        vertical = EtaSpacing.xxs,
+                    ),
                 ) {
                     ModelBrandMark(
                         modelId = selected?.modelId,
@@ -291,6 +291,62 @@ internal fun AgentTopBarChatHeader(
                 )
             }
         }
+    }
+}
+
+/** 三种顶栏入口原先各写一套外壳，热区与按压反馈会漂移；这里只统一外壳，内容差异留在调用点。 */
+@Composable
+private fun EtaTopBarModelTrigger(
+    enabled: Boolean,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    restingBackground: Color = Color.Transparent,
+    showBorder: Boolean = false,
+    contentAlignment: Alignment = Alignment.CenterStart,
+    contentPadding: PaddingValues = PaddingValues(horizontal = EtaSpacing.xs, vertical = EtaSpacing.xxs),
+    content: @Composable RowScope.() -> Unit,
+) {
+    val colors = Eta.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale = rememberEtaPressScale(pressed, enabled)
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = restingBackground,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = enabled,
+    )
+    Box(
+        modifier = modifier
+            .heightIn(min = EtaDimens.touchTarget)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = description },
+        contentAlignment = contentAlignment,
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = EtaDimens.controlHeight)
+                .clip(EtaShapes.xlarge)
+                .background(background)
+                .then(
+                    if (showBorder) {
+                        Modifier.border(EtaDimens.border, colors.border, EtaShapes.xlarge)
+                    } else {
+                        Modifier
+                    },
+                )
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
     }
 }
 

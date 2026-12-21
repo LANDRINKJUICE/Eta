@@ -28,6 +28,8 @@ import io.github.mangi.eta.agent.preset.PresetMeta
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaExpandableCard
 import io.github.mangi.eta.ui.design.components.EtaHeroCard
 import io.github.mangi.eta.ui.design.components.EtaIcon
@@ -36,7 +38,6 @@ import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
-import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.PresetNotice
 import io.github.mangi.eta.ui.model.PresetUiState
 import kotlinx.coroutines.delay
@@ -201,19 +202,25 @@ internal fun PresetScreen(
                 ) {
                     // 三枚按钮必须同轴：模板（导航）/ 导入整包 / 导出整包。
                     // 以前中间那枚是"单份导入"、右边是"整包导出"，用户会把它们当成一对逆操作。
-                    EtaTextButton(
+                    EtaButton(
                         text = stringResource(R.string.preset_templates_open),
                         onClick = onOpenTemplates,
+                        variant = EtaButtonVariant.Outline,
+                        fillWidth = true,
                         modifier = Modifier.weight(1f),
                     )
-                    EtaTextButton(
+                    EtaButton(
                         text = stringResource(R.string.preset_import_all),
                         onClick = { bulkImporter.launch(jsonTypes) },
+                        variant = EtaButtonVariant.Outline,
+                        fillWidth = true,
                         modifier = Modifier.weight(1f),
                     )
-                    EtaTextButton(
+                    EtaButton(
                         text = stringResource(R.string.preset_export_all),
                         onClick = { bulkExporter.launch("eta-presets.json") },
+                        variant = EtaButtonVariant.Outline,
+                        fillWidth = true,
                         modifier = Modifier.weight(1f),
                     )
                 }

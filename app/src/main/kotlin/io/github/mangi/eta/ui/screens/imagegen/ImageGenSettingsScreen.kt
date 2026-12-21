@@ -45,6 +45,8 @@ import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaDropdownItem
 import io.github.mangi.eta.ui.design.components.EtaIcon
@@ -58,7 +60,6 @@ import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSecureTextField
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import io.github.mangi.eta.ui.design.components.EtaText
-import io.github.mangi.eta.ui.design.components.EtaTextButton
 
 @Composable
 internal fun ImageGenSettingsScreen(
@@ -300,20 +301,20 @@ internal fun ImageGenSettingsScreen(
                 )
             }
             if (usingLinkedProvider) {
-                EtaText(
+                EtaInfoBar(
                     text = stringResource(R.string.imagegen_linked_provider_footer, resolvedLink.name),
-                    style = Eta.typography.caption1,
-                    color = Eta.colors.success,
+                    tone = EtaInfoTone.Success,
+                    icon = Icons.Rounded.Check,
                     modifier = Modifier
                         .padding(horizontal = EtaSpacing.xl)
                         .padding(bottom = EtaSpacing.m),
                 )
             }
             capability.deprecationNotice?.let { notice ->
-                EtaText(
+                EtaInfoBar(
                     text = notice,
-                    style = Eta.typography.caption1,
-                    color = Eta.colors.warning,
+                    tone = EtaInfoTone.Warning,
+                    icon = Icons.Rounded.ErrorOutline,
                     modifier = Modifier
                         .padding(horizontal = EtaSpacing.xl)
                         .padding(bottom = EtaSpacing.m),
@@ -529,20 +530,24 @@ internal fun ImageGenSettingsScreen(
                     .padding(bottom = EtaSpacing.m),
                 horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
             ) {
-                EtaTextButton(
-                    text = stringResource(
-                        if (store.testing) R.string.imagegen_action_testing else R.string.imagegen_action_test,
-                    ),
+                EtaButton(
+                    text = stringResource(R.string.imagegen_action_test),
                     onClick = store::testGenerate,
                     enabled = !store.testing && !store.saving,
+                    variant = EtaButtonVariant.Outline,
+                    fillWidth = true,
+                    loading = store.testing,
+                    loadingText = stringResource(R.string.imagegen_action_testing),
                     modifier = Modifier.weight(1f),
                 )
-                EtaTextButton(
-                    text = stringResource(
-                        if (store.saving) R.string.imagegen_action_saving else R.string.imagegen_action_save_config,
-                    ),
+                EtaButton(
+                    text = stringResource(R.string.imagegen_action_save_config),
                     onClick = store::save,
                     enabled = !store.saving && !store.testing,
+                    variant = EtaButtonVariant.Primary,
+                    fillWidth = true,
+                    loading = store.saving,
+                    loadingText = stringResource(R.string.imagegen_action_saving),
                     modifier = Modifier.weight(1f),
                 )
             }

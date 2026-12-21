@@ -2,7 +2,6 @@ package io.github.mangi.eta.ui.screens.capabilities
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -313,13 +312,14 @@ internal fun CapabilityEndpointDetailScreen(
         }
 
         item(key = "actions") {
-            Column(
+            Row(
                 modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.l),
-                verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
             ) {
                 CapabilitySaveButton(
                     hue = hue,
-                    text = stringResource(if (form.saving) R.string.speech_saving else R.string.speech_save),
+                    text = stringResource(R.string.speech_save),
+                    loadingText = stringResource(R.string.speech_saving),
                     saving = form.saving,
                     enabled = true,
                     onClick = {
@@ -328,11 +328,11 @@ internal fun CapabilityEndpointDetailScreen(
                             testBlockedRes = null
                         }
                     },
+                    modifier = Modifier.weight(1f),
                 )
                 CapabilityTestButton(
-                    text = stringResource(
-                        if (probe.testing) R.string.page_testing_f43705 else R.string.capability_test_connection,
-                    ),
+                    text = stringResource(R.string.capability_test_connection),
+                    loadingText = stringResource(R.string.page_testing_f43705),
                     testing = probe.testing,
                     enabled = !form.saving && !probe.testing,
                     onClick = {
@@ -349,16 +349,18 @@ internal fun CapabilityEndpointDetailScreen(
                             }
                         }
                     },
+                    modifier = Modifier.weight(1f),
                 )
-                // 删除只对已保存的那份有意义：新建中的草稿没有可删的落盘记录。
-                if (form.canDelete) {
-                    CapabilityDeleteButton(
-                        text = stringResource(R.string.action_delete),
-                        saving = false,
-                        enabled = !form.saving,
-                        onClick = { form.requestDelete() },
-                    )
-                }
+            }
+            // 删除只对已保存的那份有意义：新建中的草稿没有可删的落盘记录。
+            if (form.canDelete) {
+                CapabilityDeleteButton(
+                    text = stringResource(R.string.action_delete),
+                    saving = false,
+                    enabled = !form.saving,
+                    onClick = { form.requestDelete() },
+                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.s),
+                )
             }
         }
         probe.result?.let { outcome ->

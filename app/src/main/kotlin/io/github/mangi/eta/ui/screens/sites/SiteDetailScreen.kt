@@ -18,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -58,6 +57,7 @@ import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextArea
+import io.github.mangi.eta.ui.design.components.EtaTextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -607,12 +607,11 @@ internal fun SiteDetailScreen(
                 EtaInfoItem(
                     title = stringResource(R.string.sites_delete),
                     summary = stringResource(R.string.sites_delete_summary),
-                    onClick = { showDelete = true },
                     endActions = {
-                        EtaText(
+                        EtaTextButton(
                             text = stringResource(R.string.sites_delete),
-                            style = Eta.typography.caption1.copy(textAlign = TextAlign.End),
-                            color = Eta.colors.destructive,
+                            destructive = true,
+                            onClick = { showDelete = true },
                         )
                     },
                 )

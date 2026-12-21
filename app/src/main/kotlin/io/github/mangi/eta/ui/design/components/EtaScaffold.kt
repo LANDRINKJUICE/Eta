@@ -1,6 +1,5 @@
 package io.github.mangi.eta.ui.design.components
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -42,7 +41,6 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
-import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.layout.WidePageContent
@@ -213,11 +211,12 @@ fun EtaIconButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val motionEnabled = rememberEtaMotionEnabled()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed && enabled && motionEnabled) 0.94f else 1f,
-        animationSpec = EtaMotion.snappy(),
-        label = "eta_icon_button_press",
+    val pressScale = rememberEtaPressScale(pressed, enabled)
+    val pressedBackground = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Color.Transparent,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = enabled,
     )
     Box(
         modifier = modifier
@@ -237,13 +236,7 @@ fun EtaIconButton(
                 .matchParentSize()
                 .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                 .clip(EtaShapes.medium)
-                .background(
-                    if (pressed && enabled) {
-                        colors.foreground.copy(alpha = EtaAlpha.pressed)
-                    } else {
-                        Color.Transparent
-                    },
-                )
+                .background(pressedBackground)
                 .then(Modifier.etaFocusRing(focused, EtaShapes.medium)),
             contentAlignment = Alignment.Center,
         ) {

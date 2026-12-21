@@ -184,10 +184,11 @@ internal fun SpeechSaveBlock(store: SpeechSettingsStore, validate: () -> Unit) {
             .padding(top = EtaSpacing.s),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val text = stringResource(if (store.saving) R.string.speech_saving else R.string.speech_save)
         EtaButton(
-            text = text,
+            text = stringResource(R.string.speech_save),
             enabled = store.loaded && !store.saving,
+            loading = store.saving,
+            loadingText = stringResource(R.string.speech_saving),
             modifier = Modifier.fillMaxWidth(),
             onClick = { store.save(validate) },
         )

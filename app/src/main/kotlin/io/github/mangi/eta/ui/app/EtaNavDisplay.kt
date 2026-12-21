@@ -83,25 +83,26 @@ fun EtaNavDisplay(
     val current = backStack.lastOrNull() ?: return
     val previous = backStack.getOrNull(backStack.size - 2)
 
-    // 返回手势完成才 pop；方向在提交前记录，transitionSpec 不再读已经变短的栈。
-    var direction by remember { mutableStateOf(EtaNavDirection.Push) }
     // 提交时记下被退出的那一页：只有它在退场时读手势位移，新栈顶不能带着旧位移进场。
     var poppedRoute by remember { mutableStateOf<EtaNavKey?>(null) }
+    // 方向从栈大小推导，避免在组合期写状态。
     val lastSize = remember { mutableIntStateOf(backStack.size) }
-    // 在组合期同步算方向（幂等写入）：放到 LaunchedEffect 里会晚一帧，那一次转场会拿到上一次的方向。
-    if (backStack.size != lastSize.intValue) {
-        direction = if (backStack.size > lastSize.intValue) EtaNavDirection.Push else EtaNavDirection.Pop
-        lastSize.intValue = backStack.size
+    val direction = when {
+        poppedRoute != null -> EtaNavDirection.Pop
+        backStack.size > lastSize.intValue -> EtaNavDirection.Push
+        backStack.size < lastSize.intValue -> EtaNavDirection.Pop
+        else -> EtaNavDirection.Push
     }
     // 时长在组合期算好：etaMotionMs 是 @Composable，transitionSpec / LaunchedEffect 里不能调用。
     val pageMs = etaMotionMs(EtaMotion.pageMs)
     val closeMs = etaMotionMs(EtaMotion.closeMs)
 
     // 用读取函数：手势期间只重绘 graphicsLayer，不重组整棵页面树。
+    // 返回始终可用：swipeDismiss 只描述旧的自定义全屏滑动（已删），不能拿它关掉系统返回，
+    // 否则在详情页按返回键会直接退桌面。
     val backState = rememberEtaPredictiveDismissState(
         enabled = backStack.size > 1,
         onDismiss = {
-            direction = EtaNavDirection.Pop
             poppedRoute = current
             onBack()
         },
@@ -109,13 +110,18 @@ fun EtaNavDisplay(
 
     // 不能把栈大小当 resetKey：pop 会让它立刻变，进度在提交帧被归零 → 旧页闪回原位。
     // 改为等退出转场播完（pageMs）再归零，期间只有被退出的那页读这个进度。
-    LaunchedEffect(backStack.size) {
-        if (backState.value() > 0f) {
-            // 让 AnimatedContent 的退出转场先跑完（pageMs），再归零。
-            kotlinx.coroutines.delay(pageMs.toLong())
+    LaunchedEffect(current, backStack.size) {
+        val dismissed = poppedRoute ?: return@LaunchedEffect
+        // 让 AnimatedContent 的退出转场先跑完（pageMs），再归零；中途再 push 会换 key 重跑。
+        kotlinx.coroutines.delay(pageMs.toLong())
+        if (poppedRoute == dismissed && backState.value() >= 1f) {
             backState.reset()
             poppedRoute = null
         }
+    }
+    LaunchedEffect(backStack.size) {
+        // lastSize 立刻跟上栈大小，否则快速连点返回时 direction 会一直读到旧基准。
+        lastSize.intValue = backStack.size
     }
 
     // 只在手势真正开始后才组合上一页：常驻组合会让底下的重页面（聊天流）一直白跑

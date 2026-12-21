@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.runtime.Composable
@@ -62,6 +61,8 @@ import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
@@ -251,23 +252,16 @@ internal fun SharedFoldersScreen(
         }
         notice?.let { message ->
             item(key = "notice-card") {
-                EtaCard(
+                EtaInfoBar(
+                    text = message,
+                    tone = EtaInfoTone.Danger,
+                    actionText = stringResource(R.string.action_close),
+                    onAction = { notice = null },
                     modifier = Modifier
                         .animateItem()
                         .padding(horizontal = EtaSpacing.m)
                         .padding(bottom = EtaSpacing.m),
-                ) {
-                    EtaInfoItem(
-                        title = message,
-                        endActions = {
-                            EtaIconButton(
-                                icon = Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.action_close),
-                                onClick = { notice = null },
-                            )
-                        },
-                    )
-                }
+                )
             }
         }
         item(key = "footer-note") {

@@ -37,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
 import io.github.mangi.eta.ui.design.Eta
@@ -49,6 +48,7 @@ import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaContentScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
@@ -243,23 +243,15 @@ private fun MemoryDocumentCard(
 @Composable
 private fun MemoryPreview(content: String, onStartEditing: () -> Unit) {
     if (content.isBlank()) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clickable(onClick = onStartEditing)
-                .padding(EtaSpacing.xxl),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
         ) {
-            EtaText(
-                text = stringResource(R.string.memory_empty_title),
-                style = Eta.typography.body1Strong.copy(textAlign = TextAlign.Center),
-            )
-            Spacer(Modifier.height(EtaSpacing.s))
-            EtaText(
-                text = stringResource(R.string.ui_core_memory_user_name_long_term_preferences_aa6ff9),
-                style = Eta.typography.caption1.copy(textAlign = TextAlign.Center),
-                color = Eta.colors.mutedForeground,
+            EtaEmptyState(
+                icon = Icons.AutoMirrored.Rounded.Notes,
+                title = stringResource(R.string.memory_empty_title),
+                description = stringResource(R.string.ui_core_memory_user_name_long_term_preferences_aa6ff9),
             )
         }
         return
@@ -357,8 +349,10 @@ private fun MemorySaveBar(
                 onClick = onDiscard,
             )
             EtaButton(
-                text = stringResource(if (state.isSaving) R.string.memory_saving else R.string.memory_save),
+                text = stringResource(R.string.memory_save),
                 enabled = state.canSave,
+                loading = state.isSaving,
+                loadingText = stringResource(R.string.memory_saving),
                 onClick = onSave,
             )
         }

@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -59,7 +58,8 @@ private object ConversationPaneMetrics {
     val PaneWidthFraction = 0.84f
     const val ChatScrimAlpha = 0.16f
     const val SettleDampingRatio = 1f
-    const val SettleStiffness = 146f
+    // 与 EtaMotion.layout 同刚度；侧栏推移不该比全局布局弹簧慢半拍。
+    const val SettleStiffness = 420f
     const val SettleVisibilityThresholdPx = 0.5f
     const val SettlePositionThresholdFraction = 0.5f
 }
@@ -248,7 +248,9 @@ fun ConversationSidePaneScaffold(
                                 drawContent()
                                 val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress *
                                     (1f - paneBackProgress())
-                                drawRect(Color.Black, alpha = ConversationPaneMetrics.ChatScrimAlpha * progress)
+                                drawRect(
+                                    Eta.colors.scrim.copy(alpha = ConversationPaneMetrics.ChatScrimAlpha * progress),
+                                )
                             }
                             .background(Eta.colors.background),
                     ) {

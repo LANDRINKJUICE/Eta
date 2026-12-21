@@ -4,8 +4,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -380,6 +386,8 @@ private fun TopBarOverflowMenu(
     val autoReadText = stringResource(
         if (autoReadEnabled) R.string.speech_disable_auto_read else R.string.speech_enable_auto_read,
     )
+    val submenuEnterMs = etaMotionMs(EtaMotion.fast)
+    val submenuExitMs = etaMotionMs(EtaMotion.closeMs)
 
     Box(modifier = Modifier.onGloballyPositioned { anchorBounds = it.boundsInWindow() }) {
         EtaIconButton(
@@ -455,7 +463,8 @@ private fun TopBarOverflowMenu(
                 }
             }
         }
-        if (subMenuEntry != null) {
+        val activeSubMenuEntry = subMenuEntry
+        if (activeSubMenuEntry != null) {
             AnchoredOverflowMenu(
                 anchorBounds = anchorBounds,
                 onDismissRequest = { subMenuEntry = null; showMenu = false },
@@ -466,8 +475,18 @@ private fun TopBarOverflowMenu(
                     style = Eta.typography.subtitle2,
                     modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
                 )
-                val entry = subMenuEntry
-                if (entry != null) {
+                AnimatedContent(
+                    targetState = activeSubMenuEntry,
+                    transitionSpec = {
+                        (fadeIn(tween(submenuEnterMs, easing = EtaMotion.easeOut)) +
+                            scaleIn(tween(submenuEnterMs, easing = EtaMotion.easeOut), initialScale = 0.96f))
+                            .togetherWith(
+                                fadeOut(tween(submenuExitMs, easing = EtaMotion.easeIn)) +
+                                    scaleOut(tween(submenuExitMs, easing = EtaMotion.easeIn), targetScale = 0.96f),
+                            )
+                    },
+                    label = "runtime_submenu",
+                ) { entry ->
                     EtaPopupItem(
                         text = stringResource(entry.stopLabelRes),
                         icon = Icons.Rounded.Close,

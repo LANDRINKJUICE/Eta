@@ -53,7 +53,6 @@ import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaNavItem
-import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaSecureTextField
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextArea
@@ -182,7 +181,7 @@ internal fun CapabilityAddRow(
     )
 }
 
-/** 保存 / 测试 / 删除共用一套按钮骨架，只有配色不同：设计稿里三处都是同尺寸的文字胶囊。 */
+/** 保存 / 测试 / 删除共用 loading 态；变体与排列由调用点决定，避免各处再叠一层进度圈。 */
 @Composable
 private fun CapabilityActionButton(
     text: String,
@@ -191,24 +190,18 @@ private fun CapabilityActionButton(
     variant: EtaButtonVariant,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    loadingText: String? = null,
 ) {
-    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        EtaButton(
-            text = text,
-            onClick = onClick,
-            enabled = enabled && !busy,
-            variant = variant,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (busy) {
-            EtaProgressIndicator(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = EtaSpacing.m),
-                size = EtaDimens.iconSmall,
-            )
-        }
-    }
+    EtaButton(
+        text = text,
+        onClick = onClick,
+        enabled = enabled && !busy,
+        variant = variant,
+        loading = busy,
+        loadingText = loadingText ?: text,
+        fillWidth = true,
+        modifier = modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -218,13 +211,15 @@ internal fun CapabilityTestButton(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    loadingText: String? = null,
 ) {
-    // 测试连接是次要动作：灰底。主色要留给真正写盘的那一下。
+    // 测试连接是次要动作：描边。主色要留给真正写盘的那一下。
     CapabilityActionButton(
         text = text,
         busy = testing,
         enabled = enabled,
-        variant = EtaButtonVariant.Secondary,
+        variant = EtaButtonVariant.Outline,
+        loadingText = loadingText,
         onClick = onClick,
         modifier = modifier,
     )
@@ -239,12 +234,14 @@ internal fun CapabilitySaveButton(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    loadingText: String? = null,
 ) {
     CapabilityActionButton(
         text = text,
         busy = saving,
         enabled = enabled,
         variant = EtaButtonVariant.Primary,
+        loadingText = loadingText,
         onClick = onClick,
         modifier = modifier,
     )

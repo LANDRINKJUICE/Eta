@@ -46,8 +46,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
@@ -67,16 +65,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 internal object ConversationPanelMetrics {
-    val PaneHorizontalPadding = EtaSpacing.xxs * 8
-    val TopBarHeight = EtaSpacing.xxs * 28
+    val PaneHorizontalPadding = EtaDimens.pageHorizontalPadding
+    val TopBarHeight = EtaDimens.topBarHeight
     val BottomDockHeight = EtaDimens.touchTarget
     val BottomDockVerticalPadding = EtaSpacing.xxs * 5
     val BottomDockGap = EtaSpacing.xxs * 4
     val DockButtonSize = EtaDimens.touchTarget
     val DockIconSize = EtaSpacing.xxs * 10
-    val BrandBadgeSize = EtaSpacing.xxs * 13
-    val BrandIconSize = EtaSpacing.xxs * 8
-    val NewChatIconSize = EtaSpacing.xxs * 19 / 2
+    val BrandBadgeSize = EtaDimens.badgeHeight
+    val BrandIconSize = EtaDimens.iconSmall
+    val NewChatIconSize = EtaDimens.iconSmallButton
 
     val WorkbenchCornerRadius = EtaSpacing.xxs * 11
     val WorkbenchRowMinHeight = EtaDimens.touchTarget
@@ -89,7 +87,7 @@ internal object ConversationPanelMetrics {
     val SectionTopPadding = EtaSpacing.xxs * 10
     val SectionBottomPadding = EtaSpacing.xxs * 3
     val RowMinHeight = EtaDimens.touchTarget
-    val RowGap = EtaSpacing.xxs * 3 / 2
+    val RowGap = EtaSpacing.xs
     val RowCornerRadius = EtaSpacing.xxs * 7
     val RowHorizontalPadding = EtaSpacing.xxs * 7
     val RowVerticalPadding = EtaSpacing.xxs * 5
@@ -101,29 +99,14 @@ internal object ConversationPanelMetrics {
     val EmptyVerticalPadding = EtaSpacing.xxs * 18
 }
 
-/**
- * 侧栏与外层推移容器共用的背景色。
- *
- * 浅色下保持与设置页一致的温和浅底（surface），使卡片层次分明；
- * 深色下使用抬升表面色（surface 与 surfaceContainer 插值），
- * 确保侧栏与右侧聊天黑底之间边界清晰。
- */
 @Composable
-internal fun conversationPaneContainerColor(): Color {
-    val colors = Eta.colors
-    return if (colors.card.luminance() > 0.5f) {
-        colors.card
-    } else {
-        lerp(colors.card, colors.muted, 0.45f)
-    }
-}
+internal fun conversationPaneContainerColor(): Color = Eta.colors.card
 
 @Composable
 internal fun conversationPaneCardColor(): Color = Eta.colors.muted
 
 @Composable
-internal fun conversationPaneEdgeBorderColor(): Color =
-    Eta.colors.borderSubtle.copy(alpha = 0.42f)
+internal fun conversationPaneEdgeBorderColor(): Color = Eta.colors.divider
 
 @Composable
 internal fun ConversationPaneTopBar(
@@ -175,7 +158,7 @@ private fun PaneBrandHeader(modifier: Modifier = Modifier) {
         Spacer(Modifier.width(EtaSpacing.xxs * 5))
         EtaText(
             text = stringResource(R.string.app_name),
-            style = Eta.typography.title3,
+            style = Eta.typography.subtitle2,
             color = Eta.colors.foreground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

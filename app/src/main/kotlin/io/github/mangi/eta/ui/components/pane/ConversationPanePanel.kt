@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
@@ -20,6 +21,7 @@ import io.github.mangi.eta.ui.design.components.EtaActionMenu
 import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
 import io.github.mangi.eta.ui.design.components.etaFocusRing
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -291,8 +293,6 @@ private fun PaneWorkbenchSection(
         ),
     )
 
-    val cardColor = conversationPaneCardColor()
-    val colors = Eta.colors
     EtaCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -310,7 +310,12 @@ private fun WorkbenchRow(entry: WorkbenchEntry) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val scale = rememberEtaPressScale(pressed, pressedScale = 0.98f)
+    val scale = rememberEtaPressScale(pressed)
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Color.Transparent,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -326,7 +331,7 @@ private fun WorkbenchRow(entry: WorkbenchEntry) {
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = ConversationPanelMetrics.WorkbenchRowMinHeight)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
-                .background(if (pressed) colors.accent else Color.Transparent)
+                .background(background)
                 .then(Modifier.etaFocusRing(focused, EtaShapes.large))
                 .padding(
                     horizontal = ConversationPanelMetrics.WorkbenchRowHorizontalPadding,
@@ -422,15 +427,12 @@ private fun ConversationHistoryRow(
     val rowInteraction = remember { MutableInteractionSource() }
     val rowPressed by rowInteraction.collectIsPressedAsState()
     val rowFocused by rowInteraction.collectIsFocusedAsState()
-    val rowScale = rememberEtaPressScale(rowPressed, pressedScale = 0.985f)
-
-    val rowBackground = if (selected) {
-        colors.primarySubtle.copy(alpha = if (isDark) 0.72f else 0.90f)
-    } else if (rowPressed) {
-        colors.accent
-    } else {
-        Color.Transparent
-    }
+    val rowScale = rememberEtaPressScale(rowPressed)
+    val rowBackground = rememberEtaPressedColor(
+        pressed = rowPressed,
+        resting = if (selected) colors.primarySubtle else Color.Transparent,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+    )
     val rowModifier = Modifier
         .graphicsLayer { scaleX = rowScale; scaleY = rowScale }
         .clip(EtaShapes.large)
@@ -653,7 +655,7 @@ private fun EmptyConversations(isSearching: Boolean) {
             EtaText(
                 text = stringResource(R.string.conversation_empty_hint),
                 color = primaryTextColor.copy(alpha = 0.75f),
-                style = Eta.typography.caption1.copy(fontSize = Eta.typography.caption1.fontSize),
+                style = Eta.typography.caption1,
             )
         }
     }

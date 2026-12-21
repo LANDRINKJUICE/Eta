@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.screens.sites
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +13,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -49,6 +51,8 @@ import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
@@ -264,11 +268,13 @@ internal fun SitesScreen(
                         .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
-                    brokenFiles.forEach { (fileName, reason) ->
-                        ErrorCard(
-                            title = fileName,
-                            summary = stringResource(R.string.sites_broken_file, reason),
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(EtaSpacing.s)) {
+                        brokenFiles.forEach { (fileName, reason) ->
+                            ErrorCard(
+                                title = fileName,
+                                summary = stringResource(R.string.sites_broken_file, reason),
+                            )
+                        }
                     }
                 }
             }
@@ -307,21 +313,12 @@ private fun ErrorCard(
     summary: String,
     modifier: Modifier = Modifier,
 ) {
-    EtaCard(modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-        ) {
-            EtaText(text = title, style = Eta.typography.body1Strong, color = Eta.colors.destructive)
-            EtaText(
-                text = summary,
-                style = Eta.typography.caption1,
-                color = Eta.colors.mutedForeground,
-                modifier = Modifier.padding(top = EtaSpacing.xs),
-            )
-        }
-    }
+    EtaInfoBar(
+        text = "$title\n$summary",
+        tone = EtaInfoTone.Danger,
+        icon = Icons.Rounded.ErrorOutline,
+        modifier = modifier,
+    )
 }
 
 /** 一行：站点图标 + 名字 + 状态摘要 + 开关 + 右箭头。 */

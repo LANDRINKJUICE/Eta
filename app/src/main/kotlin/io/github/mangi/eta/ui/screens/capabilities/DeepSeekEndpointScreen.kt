@@ -2,7 +2,6 @@ package io.github.mangi.eta.ui.screens.capabilities
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -224,21 +223,22 @@ internal fun DeepSeekEndpointScreen(
         }
 
         item(key = "actions") {
-            Column(
+            Row(
                 modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.l),
-                verticalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
             ) {
                 CapabilitySaveButton(
                     hue = hue,
-                    text = stringResource(if (form.saving) R.string.speech_saving else R.string.speech_save),
+                    text = stringResource(R.string.speech_save),
+                    loadingText = stringResource(R.string.speech_saving),
                     saving = form.saving,
                     enabled = true,
                     onClick = { form.saveDeepSeek { testBlockedRes = null } },
+                    modifier = Modifier.weight(1f),
                 )
                 CapabilityTestButton(
-                    text = stringResource(
-                        if (probe.testing) R.string.page_testing_f43705 else R.string.capability_test_connection,
-                    ),
+                    text = stringResource(R.string.capability_test_connection),
+                    loadingText = stringResource(R.string.page_testing_f43705),
                     testing = probe.testing,
                     enabled = !form.saving && !probe.testing,
                     onClick = {
@@ -250,6 +250,7 @@ internal fun DeepSeekEndpointScreen(
                             probe.test(probeKeyword, CapabilitySource.DeepSeek)
                         }
                     },
+                    modifier = Modifier.weight(1f),
                 )
             }
         }

@@ -12,13 +12,12 @@ import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaActionMenu
 import io.github.mangi.eta.ui.design.components.EtaActionMenuItem
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -203,6 +202,10 @@ internal fun AgentChatInputBar(
     val canSend = textFieldState.text.isNotBlank() ||
         pendingImages.isNotEmpty() ||
         pendingFileReferences.isNotEmpty()
+    val fastMs = etaMotionMs(EtaMotion.fast)
+    val normalMs = etaMotionMs(EtaMotion.normal)
+    val closeMs = etaMotionMs(EtaMotion.closeMs)
+    val pressMs = etaMotionMs(EtaMotion.pressMs)
 
     LaunchedEffect(isEditingMessage, inputSyncVersion) {
         // 编辑态与排队消息撤回由外部业务状态驱动；普通输入只保留在本地，避免每个字符把聊天舞台
@@ -226,14 +229,12 @@ internal fun AgentChatInputBar(
         if (recognitionEnabled) SpeechInputFeedback(dictation, holdCancelling = holdCancelling)
         AnimatedVisibility(
             visible = queuedMessages.isNotEmpty(),
-            enter = fadeIn(tween(160)) + expandVertically(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
+            enter = fadeIn(tween(fastMs, easing = EtaMotion.easeOut)) + expandVertically(
+                animationSpec = EtaMotion.settle(),
                 expandFrom = Alignment.Bottom,
             ),
-            exit = fadeOut(tween(100)) + shrinkVertically(tween(150)),
+            exit = fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
+                shrinkVertically(tween(closeMs, easing = EtaMotion.easeIn)),
         ) {
             AgentChatQueueStrip(
                 queuedMessages = queuedMessages,
@@ -246,18 +247,12 @@ internal fun AgentChatInputBar(
         }
         AnimatedVisibility(
             visible = pendingFileReferences.isNotEmpty(),
-            enter = fadeIn(tween(180)) + expandVertically(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
+            enter = fadeIn(tween(normalMs, easing = EtaMotion.easeOut)) + expandVertically(
+                animationSpec = EtaMotion.settle(),
                 expandFrom = Alignment.Bottom,
             ),
-            exit = fadeOut(tween(120)) + shrinkVertically(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
+            exit = fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) + shrinkVertically(
+                animationSpec = EtaMotion.settle(),
                 shrinkTowards = Alignment.Bottom,
             ),
         ) {
@@ -270,18 +265,12 @@ internal fun AgentChatInputBar(
 
         AnimatedVisibility(
             visible = pendingImages.isNotEmpty(),
-            enter = fadeIn(tween(180)) + expandVertically(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
+            enter = fadeIn(tween(normalMs, easing = EtaMotion.easeOut)) + expandVertically(
+                animationSpec = EtaMotion.settle(),
                 expandFrom = Alignment.Bottom,
             ),
-            exit = fadeOut(tween(120)) + shrinkVertically(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
+            exit = fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) + shrinkVertically(
+                animationSpec = EtaMotion.settle(),
                 shrinkTowards = Alignment.Bottom,
             ),
         ) {
@@ -294,8 +283,9 @@ internal fun AgentChatInputBar(
 
         AnimatedVisibility(
             visible = isEditingMessage,
-            enter = fadeIn(tween(160)),
-            exit = fadeOut(tween(100)) + shrinkVertically(tween(140)),
+            enter = fadeIn(tween(fastMs, easing = EtaMotion.easeOut)),
+            exit = fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
+                shrinkVertically(tween(closeMs, easing = EtaMotion.easeIn)),
         ) {
             EtaText(
                 text = if (preserveFollowingMessages) {
@@ -322,12 +312,12 @@ internal fun AgentChatInputBar(
                 isHoldingSpeech -> Eta.colors.brandForeground.copy(alpha = 0.38f)
                 else -> Eta.colors.borderSubtle
             },
-            animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.fast)),
+            animationSpec = tween(fastMs, easing = EtaMotion.easeOut),
             label = "input_container_border",
         )
         val inputBorderWidth by animateDpAsState(
             targetValue = if (fieldFocused || isHoldingSpeech) EtaDimens.border else EtaDimens.border / 2f,
-            animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.fast)),
+            animationSpec = tween(fastMs, easing = EtaMotion.easeOut),
             label = "input_container_border_width",
         )
         Box(
@@ -362,7 +352,7 @@ internal fun AgentChatInputBar(
                                 isHoldingSpeech -> Eta.colors.brandForeground
                                 else -> Eta.colors.mutedForeground
                             },
-                            animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.fast)),
+                            animationSpec = tween(fastMs, easing = EtaMotion.easeOut),
                             label = "input_hint_color",
                         )
                         EtaText(
@@ -471,8 +461,12 @@ internal fun AgentChatInputBar(
 
                         AnimatedVisibility(
                             visible = showStreamingSend,
-                            enter = fadeIn(tween(140)) + scaleIn(tween(160), initialScale = 0.78f) + expandHorizontally(tween(160)),
-                            exit = fadeOut(tween(100)) + scaleOut(tween(120), targetScale = 0.78f) + shrinkHorizontally(tween(140)),
+                            enter = fadeIn(tween(fastMs, easing = EtaMotion.easeOut)) +
+                                scaleIn(tween(fastMs, easing = EtaMotion.easeOut), initialScale = 0.78f) +
+                                expandHorizontally(tween(fastMs, easing = EtaMotion.easeOut)),
+                            exit = fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
+                                scaleOut(tween(closeMs, easing = EtaMotion.easeIn), targetScale = 0.78f) +
+                                shrinkHorizontally(tween(closeMs, easing = EtaMotion.easeIn)),
                         ) {
                             EtaIconButton(
                                 icon = Icons.Rounded.Stop,
@@ -488,16 +482,21 @@ internal fun AgentChatInputBar(
                         val sendScale = rememberEtaPressScale(
                             sendPressed,
                             isStreaming || canSend,
-                            pressedScale = 0.94f,
                         )
-                        val sendButtonColor by animateColorAsState(
-                            targetValue = when {
-                                showPrimaryStop -> Eta.colors.foreground
-                                canSend -> Eta.colors.primary
-                                else -> Eta.colors.disabledBackground
+                        val sendRestingColor = when {
+                            showPrimaryStop -> Eta.colors.foreground
+                            canSend -> Eta.colors.primary
+                            else -> Eta.colors.disabledBackground
+                        }
+                        val sendButtonColor = rememberEtaPressedColor(
+                            pressed = sendPressed,
+                            resting = sendRestingColor,
+                            pressedColor = if (canSend || showPrimaryStop) {
+                                Eta.colors.primaryPressed
+                            } else {
+                                Eta.colors.disabledBackground
                             },
-                            animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.fast)),
-                            label = "send_button_color",
+                            enabled = isStreaming || canSend,
                         )
                         Box(
                             modifier = Modifier
@@ -542,10 +541,11 @@ internal fun AgentChatInputBar(
                                 AnimatedContent(
                                     targetState = showPrimaryStop,
                                     transitionSpec = {
-                                        (fadeIn(tween(130)) + scaleIn(tween(160), initialScale = 0.72f))
+                                        (fadeIn(tween(pressMs, easing = EtaMotion.easeOut)) +
+                                            scaleIn(tween(fastMs, easing = EtaMotion.easeOut), initialScale = 0.72f))
                                             .togetherWith(
-                                                fadeOut(tween(90)) +
-                                                    scaleOut(tween(110), targetScale = 0.72f)
+                                                fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
+                                                    scaleOut(tween(closeMs, easing = EtaMotion.easeIn), targetScale = 0.72f)
                                             )
                                     },
                                     label = "send_stop_icon",
@@ -671,11 +671,8 @@ private fun PendingImageStrip(
                 modifier = Modifier
                     .animateItem(
                         fadeInSpec = null,
-                        placementSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
-                        ),
-                        fadeOutSpec = tween(durationMillis = 120),
+                        placementSpec = EtaMotion.settle(),
+                        fadeOutSpec = tween(closeMs, easing = EtaMotion.easeIn),
                     )
                     .attachmentItemEntrance()
                     .size(EtaSpacing.xxxl * 2)
@@ -785,14 +782,19 @@ private fun InputToolChip(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val scale = rememberEtaPressScale(pressed, enabled, pressedScale = 0.96f)
+    val scale = rememberEtaPressScale(pressed, enabled)
     val contentColor = if (selected) colors.primarySubtleForeground else colors.mutedForeground
-    val background = when {
+    val restingBackground = when {
         !enabled -> colors.disabledBackground
         selected -> colors.primarySubtle
-        pressed -> colors.accent
         else -> colors.secondary
     }
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = restingBackground,
+        pressedColor = colors.accent,
+        enabled = enabled,
+    )
     val borderColor = when {
         !enabled -> colors.borderSubtle
         selected -> colors.ring

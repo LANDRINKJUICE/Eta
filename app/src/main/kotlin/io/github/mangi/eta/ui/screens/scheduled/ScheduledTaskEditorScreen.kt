@@ -9,7 +9,6 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.runtime.Composable
@@ -49,6 +48,8 @@ import io.github.mangi.eta.data.repository.RuntimeConfigRepository
 import io.github.mangi.eta.data.repository.ScheduledTaskRepository
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaChip
 import io.github.mangi.eta.ui.design.components.EtaDialog
@@ -58,6 +59,8 @@ import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaDropdownItem
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInputField
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaModelPickerSheet
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
@@ -328,14 +331,6 @@ internal fun ScheduledTaskEditorScreen(
     EtaScaffoldPage(
         title = pageTitle,
         onBack = onBack,
-        actions = {
-            EtaIconButton(
-                icon = androidx.compose.material.icons.Icons.Rounded.Check,
-                contentDescription = stringResource(R.string.action_save),
-                enabled = canSave,
-                onClick = onSaveClick,
-            )
-        },
         overlay = {
             EtaModelPickerSheet(
                 show = showModelSheet,
@@ -432,16 +427,24 @@ internal fun ScheduledTaskEditorScreen(
 
         item(key = "schedule_section") {
             EtaSectionHeader(text = stringResource(R.string.scheduled_editor_section_schedule))
-            EtaText(
-                text = nextRunPreview,
-                style = Eta.typography.caption1.copy(textAlign = TextAlign.End),
-                color = if (scheduleError != null) Eta.colors.destructive else Eta.colors.mutedForeground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-            )
+            if (scheduleError != null) {
+                EtaInfoBar(
+                    text = nextRunPreview,
+                    tone = EtaInfoTone.Danger,
+                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+                )
+            } else {
+                EtaText(
+                    text = nextRunPreview,
+                    style = Eta.typography.caption1.copy(textAlign = TextAlign.End),
+                    color = Eta.colors.mutedForeground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+                )
+            }
             QuickOptionPillsRow(
                 title = "",
                 options = triggerTabs,
@@ -507,6 +510,7 @@ internal fun ScheduledTaskEditorScreen(
                         EtaInputField(
                             state = cronExpressionState,
                             label = stringResource(R.string.scheduled_editor_cron_label),
+                            isError = scheduleError != null,
                             inputTransformation = InputTransformation.maxLengthTrim(80),
                             modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
                         )
@@ -667,6 +671,21 @@ internal fun ScheduledTaskEditorScreen(
                     )
                 }
             }
+        }
+        item(key = "save") {
+            EtaButton(
+                text = stringResource(R.string.action_save),
+                onClick = onSaveClick,
+                enabled = canSave,
+                variant = EtaButtonVariant.Primary,
+                fillWidth = true,
+                loading = saving,
+                loadingText = stringResource(R.string.page_saving_a032e8),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = EtaSpacing.m)
+                    .padding(bottom = EtaSpacing.m),
+            )
         }
     }
 }

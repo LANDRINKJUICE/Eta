@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -36,9 +38,13 @@ import io.github.mangi.eta.data.repository.ScheduledTaskRepository
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
+import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
@@ -68,6 +74,7 @@ internal fun ScheduledTaskDetailScreen(
     val providers by ProviderRepository.providersFlow().collectAsStateWithLifecycle(initialValue = emptyList())
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showClearMemoConfirm by remember { mutableStateOf(false) }
+    var manualRunBusy by remember { mutableStateOf(false) }
 
     val isRunning = taskId in activeTaskIds
     val currentTask = task
@@ -92,29 +99,34 @@ internal fun ScheduledTaskDetailScreen(
                 Toast.LENGTH_SHORT,
             ).show()
         } else {
+            manualRunBusy = true
             scope.launch {
-                val res = withContext(Dispatchers.IO) {
-                    ScheduledTaskRunner.triggerManualRun(context, taskId)
-                }
-                when (res) {
-                    ScheduledTaskRunner.ManualTriggerResult.Started ->
-                        Toast.makeText(
-                            context,
-                            resources.getString(R.string.scheduled_toast_manual_started),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    ScheduledTaskRunner.ManualTriggerResult.AlreadyRunning ->
-                        Toast.makeText(
-                            context,
-                            resources.getString(R.string.scheduled_toast_already_running),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    ScheduledTaskRunner.ManualTriggerResult.NotFound ->
-                        Toast.makeText(
-                            context,
-                            resources.getString(R.string.scheduled_toast_task_not_found),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                try {
+                    val res = withContext(Dispatchers.IO) {
+                        ScheduledTaskRunner.triggerManualRun(context, taskId)
+                    }
+                    when (res) {
+                        ScheduledTaskRunner.ManualTriggerResult.Started ->
+                            Toast.makeText(
+                                context,
+                                resources.getString(R.string.scheduled_toast_manual_started),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        ScheduledTaskRunner.ManualTriggerResult.AlreadyRunning ->
+                            Toast.makeText(
+                                context,
+                                resources.getString(R.string.scheduled_toast_already_running),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        ScheduledTaskRunner.ManualTriggerResult.NotFound ->
+                            Toast.makeText(
+                                context,
+                                resources.getString(R.string.scheduled_toast_task_not_found),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                    }
+                } finally {
+                    manualRunBusy = false
                 }
             }
         }
@@ -171,11 +183,9 @@ internal fun ScheduledTaskDetailScreen(
     ) {
         if (currentTask == null) {
             item(key = "missing") {
-                EtaText(
-                    text = stringResource(R.string.scheduled_detail_missing),
-                    style = Eta.typography.body1,
-                    color = Eta.colors.mutedForeground,
-                    modifier = Modifier.padding(EtaSpacing.xxl),
+                EtaEmptyState(
+                    icon = Icons.Rounded.ErrorOutline,
+                    title = stringResource(R.string.scheduled_detail_missing),
                 )
             }
         } else {
@@ -183,6 +193,7 @@ internal fun ScheduledTaskDetailScreen(
                 TaskControlCard(
                     task = currentTask,
                     isRunning = isRunning,
+                    runBusy = manualRunBusy,
                     nowMs = nowMs,
                     onRunOrStop = onRunOrStop,
                     onToggleEnabled = onToggleEnabled,
@@ -272,11 +283,9 @@ internal fun ScheduledTaskDetailScreen(
             }
             if (runs.isEmpty()) {
                 item(key = "history_empty") {
-                    EtaText(
-                        text = stringResource(R.string.scheduled_detail_timeline_empty),
-                        style = Eta.typography.caption1,
-                        color = Eta.colors.mutedForeground,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.xxl, vertical = EtaSpacing.s),
+                    EtaEmptyState(
+                        icon = Icons.Rounded.History,
+                        title = stringResource(R.string.scheduled_detail_timeline_empty),
                     )
                 }
             } else {
@@ -293,16 +302,21 @@ internal fun ScheduledTaskDetailScreen(
                 }
             }
             item(key = "danger_zone") {
-                Box(
+                EtaCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.l),
                 ) {
-                    EtaTextButton(
-                        text = stringResource(R.string.scheduled_action_delete_task),
-                        modifier = Modifier.fillMaxWidth(),
-                        destructive = true,
-                        onClick = { showDeleteConfirm = true },
+                    EtaInfoItem(
+                        title = stringResource(R.string.scheduled_action_delete_task),
+                        onClick = null,
+                        endActions = {
+                            EtaTextButton(
+                                text = stringResource(R.string.scheduled_action_delete_task),
+                                destructive = true,
+                                onClick = { showDeleteConfirm = true },
+                            )
+                        },
                     )
                 }
             }
@@ -336,6 +350,7 @@ internal fun ScheduledTaskDetailScreen(
 private fun TaskControlCard(
     task: ScheduledTask,
     isRunning: Boolean,
+    runBusy: Boolean,
     nowMs: Long,
     onRunOrStop: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
@@ -370,11 +385,14 @@ private fun TaskControlCard(
                 style = Eta.typography.caption1,
                 color = Eta.colors.mutedForeground,
             )
-            EtaTextButton(
+            EtaButton(
                 text = if (isRunning) stringResource(R.string.scheduled_action_stop)
                 else stringResource(R.string.scheduled_action_run_now),
-                modifier = Modifier.fillMaxWidth(),
-                destructive = isRunning,
+                variant = if (isRunning) EtaButtonVariant.Destructive else EtaButtonVariant.Primary,
+                enabled = !runBusy,
+                fillWidth = true,
+                loading = runBusy,
+                loadingText = stringResource(R.string.page_testing_f43705),
                 onClick = onRunOrStop,
             )
         }
