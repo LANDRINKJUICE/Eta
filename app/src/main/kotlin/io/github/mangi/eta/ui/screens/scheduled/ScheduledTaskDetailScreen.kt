@@ -45,7 +45,9 @@ import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
@@ -83,6 +85,8 @@ internal fun ScheduledTaskDetailScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showClearMemoConfirm by remember { mutableStateOf(false) }
     var manualRunBusy by remember { mutableStateOf(false) }
+    // 手动运行/停止的结果留在页面上，Toast 一闪而过看不到「已在运行 / 任务不存在」。
+    var runFeedback by remember { mutableStateOf<Pair<String, EtaInfoTone>?>(null) }
 
     val isRunning = taskId in activeTaskIds
     val currentTask = taskState.first
@@ -102,11 +106,7 @@ internal fun ScheduledTaskDetailScreen(
     val onRunOrStop: () -> Unit = {
         if (isRunning) {
             ScheduledTaskRunner.cancelRunningTask(context, taskId)
-            Toast.makeText(
-                context,
-                resources.getString(R.string.scheduled_toast_stopping),
-                Toast.LENGTH_SHORT,
-            ).show()
+            runFeedback = resources.getString(R.string.scheduled_toast_stopping) to EtaInfoTone.Info
         } else {
             manualRunBusy = true
             scope.launch {
@@ -114,25 +114,13 @@ internal fun ScheduledTaskDetailScreen(
                     val res = withContext(Dispatchers.IO) {
                         ScheduledTaskRunner.triggerManualRun(context, taskId)
                     }
-                    when (res) {
+                    runFeedback = when (res) {
                         ScheduledTaskRunner.ManualTriggerResult.Started ->
-                            Toast.makeText(
-                                context,
-                                resources.getString(R.string.scheduled_toast_manual_started),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            resources.getString(R.string.scheduled_toast_manual_started) to EtaInfoTone.Success
                         ScheduledTaskRunner.ManualTriggerResult.AlreadyRunning ->
-                            Toast.makeText(
-                                context,
-                                resources.getString(R.string.scheduled_toast_already_running),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            resources.getString(R.string.scheduled_toast_already_running) to EtaInfoTone.Warning
                         ScheduledTaskRunner.ManualTriggerResult.NotFound ->
-                            Toast.makeText(
-                                context,
-                                resources.getString(R.string.scheduled_toast_task_not_found),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            resources.getString(R.string.scheduled_toast_task_not_found) to EtaInfoTone.Danger
                     }
                 } finally {
                     manualRunBusy = false
@@ -226,6 +214,17 @@ internal fun ScheduledTaskDetailScreen(
                     onRunOrStop = onRunOrStop,
                     onToggleEnabled = onToggleEnabled,
                 )
+            }
+            runFeedback?.let { (message, tone) ->
+                item(key = "run_feedback") {
+                    EtaInfoBar(
+                        text = message,
+                        tone = tone,
+                        modifier = Modifier
+                            .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                            .padding(bottom = EtaSpacing.m),
+                    )
+                }
             }
             item(key = "prompt_section") {
                 EtaSectionHeader(text = stringResource(R.string.scheduled_detail_section_config))
