@@ -30,8 +30,6 @@ import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.config.Prefs
-import io.github.mangi.eta.ui.design.components.EtaInfoBar
-import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
@@ -47,6 +45,7 @@ import io.github.mangi.eta.ui.model.projectToolGroups
 import io.github.mangi.eta.ui.state.rememberDeviceCapabilities
 import kotlinx.coroutines.launch
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaSpacing
 
 private const val ALL_GROUP_FILTER = "__all__"
 
@@ -118,11 +117,8 @@ fun AgentToolsScreen(
         onBack = { onAction(AgentToolsAction.NavigateBack) },
         modifier = modifier,
     ) {
-        EtaInfoBar(
-            text = stringResource(R.string.capability_enhancements_summary),
-            modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.s),
-        )
         // tabs 与卡片同一条 16dp 页网格：全宽贴边会让「当前设备/全部能力」看起来和下面割裂。
+        // 顶部留 8dp 与其它页 EtaTabs 的 vertical = s 一致——原信息条已删，不留白 tabs 会贴着标题。
         EtaTabs(
             tabs = listOf(
                 stringResource(R.string.capability_current_device),

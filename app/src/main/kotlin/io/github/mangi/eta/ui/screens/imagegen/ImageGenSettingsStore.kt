@@ -31,6 +31,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private data class ImageGenCache(
+    val settings: ImageGenSettings,
+    val credentials: ImageGenCredentials,
+    val linkedProviders: Map<ImageGenBackend, List<LinkedImageProviderOption>>,
+    val galleryCount: Int,
+    val galleryBytes: Long,
+)
+
 internal class ImageGenSettingsStore(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -62,26 +70,51 @@ internal class ImageGenSettingsStore(
     private var activeTestJob: Job? = null
 
     init {
-        reload()
+        val cached = lastCache
+        if (cached != null) {
+            settings = cached.settings
+            credentials = cached.credentials
+            linkedProviders = cached.linkedProviders
+            galleryCount = cached.galleryCount
+            galleryBytes = cached.galleryBytes
+            loading = false
+        }
+        reloadFromDisk(silent = cached != null)
     }
 
-    fun reload() {
+    fun reload() = reloadFromDisk(silent = false)
+
+    /** silent：已有缓存时在后台重读，不切回 loading，否则内容会被 spinner 换掉。 */
+    private fun reloadFromDisk(silent: Boolean) {
         scope.launch {
-            loading = true
+            if (!silent) loading = true
             errorMessage = null
+            var next: ImageGenCache? = null
             try {
-                settings = ImageGenSettingsRepository.settings()
-                credentials = try {
+                val diskSettings = ImageGenSettingsRepository.settings()
+                val diskCredentials = try {
                     ImageGenSettingsRepository.credentials(context)
                 } catch (_: ImageGenCredentialsUnavailable) {
                     errorMessage = context.getString(R.string.imagegen_error_decrypt_failed)
                     ImageGenCredentials()
                 }
-                linkedProviders = ImageGenBackend.entries.associateWith { backend ->
+                val diskLinked = ImageGenBackend.entries.associateWith { backend ->
                     ImageGenSettingsRepository.availableLinkedProviders(backend)
                 }
+                settings = diskSettings
+                credentials = diskCredentials
+                linkedProviders = diskLinked
+                next = ImageGenCache(
+                    settings = diskSettings,
+                    credentials = diskCredentials,
+                    linkedProviders = diskLinked,
+                    galleryCount = galleryCount,
+                    galleryBytes = galleryBytes,
+                )
                 refreshGalleryStats()
             } finally {
+                // 读盘中途失败时不覆盖上次的好缓存，下次进来仍然先有内容。
+                next?.let(::publishCache)
                 loading = false
             }
         }
@@ -95,7 +128,14 @@ internal class ImageGenSettingsStore(
             }
             galleryCount = count
             galleryBytes = bytes
+            synchronized(cacheLock) {
+                lastCache = lastCache?.copy(galleryCount = count, galleryBytes = bytes)
+            }
         }
+    }
+
+    private fun publishCache(next: ImageGenCache) {
+        synchronized(cacheLock) { lastCache = next }
     }
 
     fun edit(next: ImageGenSettings) {
@@ -195,6 +235,14 @@ internal class ImageGenSettingsStore(
                 saving = false
             }
         }
+    }
+
+    companion object {
+        /** 每次进页面都新建 store；有上次内容就先画它，后台重读后替换，避免首帧空着再整页出现。 */
+        private val cacheLock = Any()
+
+        @Volatile
+        private var lastCache: ImageGenCache? = null
     }
 
     fun testGenerate() {

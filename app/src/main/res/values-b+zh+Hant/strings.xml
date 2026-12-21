@@ -248,6 +248,16 @@
   <string name="appearance_predictive_back_summary">啟用預測性返回動畫效果</string>
   <string name="appearance_progressive_blur">漸進模糊</string>
   <string name="appearance_progressive_blur_summary">關閉可提升流暢度</string>
+  <string name="appearance_preview_title">外觀預覽</string>
+  <string name="appearance_preview_glyph">Aa</string>
+  <string name="appearance_preview_sample">範例文字</string>
+  <string name="appearance_preview_summary">依目前配色產生的示意</string>
+  <string name="appearance_ui_scale">介面縮放比例</string>
+  <string name="appearance_ui_scale_summary">調整介面文字與控制項的整體大小</string>
+  <string name="appearance_ui_scale_small" formatted="false">小 90%</string>
+  <string name="appearance_ui_scale_default" formatted="false">標準 100%</string>
+  <string name="appearance_ui_scale_large" formatted="false">大 110%</string>
+  <string name="appearance_ui_scale_xlarge" formatted="false">超大 120%</string>
   <string name="conversation_unnamed">新對話</string>
   <string name="conversation_loading">正在載入對話…</string>
   <string name="conversation_load_failed">對話載入失敗</string>

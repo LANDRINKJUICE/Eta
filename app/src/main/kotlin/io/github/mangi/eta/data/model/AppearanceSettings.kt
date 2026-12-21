@@ -12,7 +12,24 @@ data class AppearanceSettings(
     val progressiveBlurEnabled: Boolean = true,
     val swipeDismissEnabled: Boolean = true,
     val predictiveBackEnabled: Boolean = true,
-)
+    val uiScale: Float = UiScale.DEFAULT,
+) {
+    /** 旧版本 JSON 没有 uiScale 时用默认值；越界值（手改 DataStore）夹回档位范围，避免整屏溢出版心。 */
+    fun coercedUiScale(): Float = uiScale.coerceIn(UiScale.MIN, UiScale.MAX)
+}
+
+/**
+ * 界面缩放的档位与合法区间。DataStore 的读取 clamp 与 UI 选项共用同一份数字，
+ * 免得两处的列表漂移。
+ */
+object UiScale {
+    const val DEFAULT = 1f
+    const val MIN = 0.7f
+    const val MAX = 1.3f
+
+    /** 4 档整数百分比：段选里显示得清楚，也含默认档 1f。 */
+    val Presets: List<Float> = listOf(0.9f, 1.0f, 1.1f, 1.2f)
+}
 
 @Serializable
 enum class AppearanceThemeMode(val persistedValue: String) {

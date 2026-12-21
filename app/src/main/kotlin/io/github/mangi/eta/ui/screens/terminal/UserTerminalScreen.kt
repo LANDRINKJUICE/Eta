@@ -229,7 +229,8 @@ private fun BlockList(
         contentPadding = PaddingValues(
             start = EtaSpacing.l,
             end = EtaSpacing.l,
-            top = EtaSpacing.xs,
+            // 工具栏底下的分隔线之后留 8dp：之前 4dp 让首行输出贴在这条线上。
+            top = EtaSpacing.s,
             bottom = EtaSpacing.m,
         ),
         verticalArrangement = Arrangement.spacedBy(EtaSpacing.m + EtaSpacing.xxs),

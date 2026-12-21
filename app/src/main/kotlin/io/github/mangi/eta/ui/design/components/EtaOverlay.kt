@@ -1,5 +1,9 @@
 package io.github.mangi.eta.ui.design.components
 
+import android.os.Build
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +26,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -31,11 +36,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -53,13 +62,14 @@ internal fun EtaScrim(
     progress: () -> Float,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    alpha: Float = 1f,
 ) {
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }
-            .background(Eta.colors.scrim)
+            .background(Eta.colors.scrim.copy(alpha = Eta.colors.scrim.alpha * alpha))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -176,6 +186,23 @@ internal fun EtaSheetDialog(
             dismissOnClickOutside = false,
         ),
     ) {
+        // 面板是独立 Dialog 窗口，Haze 取不到它后面的页面；只能让系统在窗口背后做实时模糊，
+        // 半透明 popover 才能透出被模糊的聊天内容。LocalView 必须在 Dialog 内容里取——
+        // 放在 Dialog 外面拿到的是 Activity 的视图，parent 链里找不到 DialogWindowProvider。
+        val dialogView = LocalView.current
+        val blurRadius = with(LocalDensity.current) { EtaSheetBlurRadius.roundToPx() }
+        DisposableEffect(dialogView) {
+            val window = dialogView.findDialogWindow()
+            if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                window.setBackgroundBlurRadius(blurRadius)
+            }
+            onDispose {
+                // 窗口可能被复用，不还原会把模糊带到下一个 Dialog。
+                if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    window.setBackgroundBlurRadius(0)
+                }
+            }
+        }
         // 返回手势注册在对话框窗口内，优先级高于对话框自带的 onDismissRequest。
         val backProgress = rememberEtaPredictiveDismissState(
             enabled = show,
@@ -187,7 +214,8 @@ internal fun EtaSheetDialog(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            EtaScrim(visual, onDismiss = { if (show) onDismiss() })
+            // 遮罩比居中对话框略淡：玻璃面板要透出被模糊的背景，压太暗模糊就看不出来了。
+            EtaScrim(visual, onDismiss = { if (show) onDismiss() }, alpha = 0.6f)
             Column(
                 modifier = modifier
                     .fillMaxWidth()
@@ -198,7 +226,8 @@ internal fun EtaSheetDialog(
                     }
                     .shadow(EtaDimens.dialogShadow, EtaShapes.sheetTop, clip = false)
                     .clip(EtaShapes.sheetTop)
-                    .background(colors.popover)
+                    // 半透明让窗口背后的系统模糊透出来；没有模糊的设备上仍靠遮罩压暗背景保住文字对比。
+                    .background(colors.popover.copy(alpha = 0.86f))
                     .border(EtaDimens.border, colors.border, EtaShapes.sheetTop)
                     .navigationBarsPadding()
                     .pointerInput(Unit) { detectTapGestures { } },
@@ -232,4 +261,21 @@ internal fun EtaSheetDialog(
             }
         }
     }
+}
+
+private val EtaSheetBlurRadius = 24.dp
+
+/**
+ * Dialog 内容里的 View 不一定是 [DialogWindowProvider] 本身（Compose 会再包一层），
+ * 沿 parent 链向上找到承载窗口的那个 View；按 [View.getRootView] 收尾，不依赖 ParentData。
+ */
+private fun View.findDialogWindow(): Window? {
+    var node: View? = this
+    val root = rootView
+    while (node != null) {
+        if (node is DialogWindowProvider) return node.window
+        if (node === root) break
+        node = (node as? ViewGroup)?.parent
+    }
+    return null
 }

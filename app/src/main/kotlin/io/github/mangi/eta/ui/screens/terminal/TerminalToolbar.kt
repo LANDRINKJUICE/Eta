@@ -1,12 +1,17 @@
 package io.github.mangi.eta.ui.screens.terminal
 
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +50,7 @@ import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBadge
 import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
+import io.github.mangi.eta.ui.design.components.EtaDivider
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
@@ -71,46 +77,52 @@ internal fun TerminalToolbar(
     onSwitchMode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(EtaDimens.topBarHeight)
-            // 与上方顶栏标题同一条 16dp 页网格；原来 12dp 比标题多缩进 4dp。
-            .padding(horizontal = EtaDimens.pageHorizontalPadding),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        EnvironmentSegments(
-            options = listOf(linuxEnvironment, TerminalEnvironment.ANDROID),
-            selected = environment,
-            onSelect = onSwitchEnvironment,
-        )
-        Spacer(modifier = Modifier.weight(1f))
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs),
+            modifier = Modifier
+                .fillMaxWidth()
+                // 工具栏是顶栏下的次级条：不再沿用 topBarHeight 52dp 的盒子，只留 48dp 触控高
+                // 加 8dp 上下气息，和下面的块输出之间不再顶在一起。
+                .heightIn(min = EtaDimens.touchTarget)
+                .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                .padding(vertical = EtaSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ToolbarIcon(
-                icon = Icons.Rounded.Layers,
-                contentDescription = stringResource(R.string.terminal_sessions),
-                badge = sessionCount.takeIf { it > 1 }?.toString(),
-                onClick = onOpenSessions,
+            EnvironmentSegments(
+                options = listOf(linuxEnvironment, TerminalEnvironment.ANDROID),
+                selected = environment,
+                onSelect = onSwitchEnvironment,
             )
-            ToolbarIcon(
-                icon = Icons.Rounded.Insights,
-                contentDescription = stringResource(R.string.terminal_daemon_tasks),
-                dot = daemonRunning,
-                onClick = onOpenTasks,
-            )
-            if (modeTarget != null) {
+            Spacer(modifier = Modifier.weight(1f))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 ToolbarIcon(
-                    icon = if (modeTarget == TerminalModeTarget.CONSOLE) Icons.Rounded.Terminal else Icons.Rounded.ViewAgenda,
-                    contentDescription = stringResource(
-                        if (modeTarget == TerminalModeTarget.CONSOLE) R.string.terminal_console_mode else R.string.terminal_block_mode,
-                    ),
-                    onClick = onSwitchMode,
+                    icon = Icons.Rounded.Layers,
+                    contentDescription = stringResource(R.string.terminal_sessions),
+                    badge = sessionCount.takeIf { it > 1 }?.toString(),
+                    onClick = onOpenSessions,
                 )
+                ToolbarIcon(
+                    icon = Icons.Rounded.Insights,
+                    contentDescription = stringResource(R.string.terminal_daemon_tasks),
+                    dot = daemonRunning,
+                    onClick = onOpenTasks,
+                )
+                if (modeTarget != null) {
+                    ToolbarIcon(
+                        icon = if (modeTarget == TerminalModeTarget.CONSOLE) Icons.Rounded.Terminal else Icons.Rounded.ViewAgenda,
+                        contentDescription = stringResource(
+                            if (modeTarget == TerminalModeTarget.CONSOLE) R.string.terminal_console_mode else R.string.terminal_block_mode,
+                        ),
+                        onClick = onSwitchMode,
+                    )
+                }
             }
         }
+        // 一条极细的分隔把工具栏和输出分开：之前两条内容同色无缝，第一行输出看着像工具栏的一部分。
+        EtaDivider()
     }
 }
 
@@ -120,21 +132,36 @@ private fun EnvironmentSegments(
     selected: TerminalEnvironment,
     onSelect: (TerminalEnvironment) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .clip(EtaShapes.large)
-            .background(Eta.colors.secondary)
-            // 只留左右 3dp 轨道内边：上下再留会把 48dp 热区撑成 54dp 的大块，顶满整条工具栏。
-            .padding(horizontal = EtaDimens.border * 3),
-        horizontalArrangement = Arrangement.spacedBy(EtaDimens.border),
-    ) {
-        // 抽成独立 composable：在 forEach lambda 里调 remember 会按迭代位置分配槽位。
-        options.forEach { option ->
-            EnvironmentSegment(
-                option = option,
-                selected = option == selected,
-                onSelect = onSelect,
-            )
+    val trackColor = Eta.colors.muted
+    // 轨道只画 34dp、48dp 由每项的触控盒子撑住：之前轨道铺满 48dp，和顶栏标题一样高，
+    // 看着像第二条顶栏。上下各 7dp 是 (48 - 34) / 2，轨道居中不偏。
+    Box(modifier = Modifier.height(EtaDimens.touchTarget)) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .drawBehind {
+                    val trackHeight = EnvironmentTrackHeight.toPx()
+                    drawRoundRect(
+                        color = trackColor,
+                        topLeft = Offset(0f, (size.height - trackHeight) / 2f),
+                        size = Size(size.width, trackHeight),
+                        cornerRadius = CornerRadius(EtaShapes.large.topStart.toPx(size, this)),
+                    )
+                },
+        )
+        Row(
+            modifier = Modifier.padding(horizontal = EtaSpacing.xxs),
+            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 抽成独立 composable：在 forEach lambda 里调 remember 会按迭代位置分配槽位。
+            options.forEach { option ->
+                EnvironmentSegment(
+                    option = option,
+                    selected = option == selected,
+                    onSelect = onSelect,
+                )
+            }
         }
     }
 }
@@ -153,11 +180,10 @@ private fun EnvironmentSegment(
         pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
     )
     val scale = rememberEtaPressScale(pressed)
-    // 外层保留 48dp 整块热区，内层视觉只有 40dp：之前整个分段块 54dp 高，
-    // 在 52dp 的工具栏里顶到上下边，和旁边的图标也不在一个视觉高度上。
+    // 外层 48dp 是热区，内层 30dp 才是看得见的块：块的高宽都收到和右侧图标一个量级。
     Box(
         modifier = Modifier
-            .heightIn(min = EtaDimens.touchTarget)
+            .height(EtaDimens.touchTarget)
             .semantics {
                 role = Role.Tab
                 this.selected = selected
@@ -175,8 +201,7 @@ private fun EnvironmentSegment(
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .clip(EtaShapes.medium)
                 .background(background)
-                // 左右留白 12 → 10：这组分段控件比右侧三个图标宽出一倍还多，缩一档才不抢戏。
-                .padding(horizontal = EtaSpacing.s + EtaSpacing.xxs),
+                .padding(horizontal = EtaSpacing.m),
             contentAlignment = Alignment.Center,
         ) {
             EtaText(
@@ -188,8 +213,11 @@ private fun EnvironmentSegment(
     }
 }
 
-/** 分段块的内层视觉高度：比 48dp 热区矮一档，紧凑且不破触控下限。 */
-private val EnvironmentSegmentHeight = EtaDimens.controlHeight + EtaSpacing.s
+/** 分段块的内层视觉高度：32dp 一档的控件高度减 2，和 34dp 的轨道一起读作一枚轻控件。 */
+private val EnvironmentSegmentHeight = EtaDimens.controlHeight - EtaSpacing.xxs
+
+/** 轨道 = 分段块 + 上下各 2dp 的内衬（EtaTabs 同款轨道内边）。 */
+private val EnvironmentTrackHeight = EnvironmentSegmentHeight + EtaSpacing.xxs * 2
 
 @Composable
 private fun ToolbarIcon(
@@ -205,18 +233,20 @@ private fun ToolbarIcon(
             contentDescription = contentDescription,
             onClick = onClick,
         )
+        // 角标落在 18dp 图标框的右上角（原先贴在 48dp 热区外角，离图标 15dp，像一颗掉出来的点）：
+        // x 用负值把 48dp 框的右缘收回到图标右缘附近。
         when {
             badge != null -> EtaBadge(
                 text = badge,
                 variant = EtaBadgeVariant.Default,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = EtaSpacing.xxs, y = EtaDimens.zero - EtaDimens.border),
+                    .offset(x = EtaDimens.zero - EtaSpacing.m, y = EtaSpacing.xs),
             )
             dot -> Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = EtaSpacing.xxs, y = EtaDimens.zero - EtaDimens.border)
+                    .offset(x = EtaDimens.zero - EtaSpacing.l, y = EtaSpacing.m)
                     .size(EtaDimens.border + EtaSpacing.sm)
                     .background(StatusSuccess, CircleShape),
             )

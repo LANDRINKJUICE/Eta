@@ -1,22 +1,14 @@
 package io.github.mangi.eta.ui.components.pane
 
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Settings
-import io.github.mangi.eta.ui.design.Eta
-import io.github.mangi.eta.ui.design.EtaDimens
-import io.github.mangi.eta.ui.design.EtaMotion
-import io.github.mangi.eta.ui.design.EtaSpacing
-import io.github.mangi.eta.ui.design.components.EtaIcon
-import io.github.mangi.eta.ui.design.components.EtaIconButton
-import io.github.mangi.eta.ui.design.components.EtaText
-import io.github.mangi.eta.ui.design.components.EtaSearchField
-
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -35,34 +27,43 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.util.fastCoerceIn
-import androidx.compose.ui.util.fastRoundToInt
 import io.github.mangi.eta.R
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
+import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaIcon
+import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaSearchField
+import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.layout.rememberFloatingBottomBarInsets
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 internal object ConversationPanelMetrics {
     val PaneHorizontalPadding = EtaDimens.pageHorizontalPadding
@@ -71,7 +72,8 @@ internal object ConversationPanelMetrics {
     val BottomDockVerticalPadding = EtaSpacing.xxs * 5
     val BottomDockGap = EtaSpacing.xxs * 4
     val DockButtonSize = EtaDimens.touchTarget
-    val DockIconSize = EtaSpacing.xxs * 10
+    // 搜索框与双图标之间的横向间隔：8dp 与页网格一致，收起态搜索框撑到图标组左侧 8dp。
+    val DockSearchIconGap = EtaSpacing.s
     val BrandBadgeSize = EtaDimens.badgeHeight
     val BrandIconSize = EtaDimens.iconSmall
     val NewChatIconSize = EtaDimens.iconSmallButton
@@ -241,14 +243,6 @@ internal fun ConversationPaneBottomDock(
     }
     val settingsDesc = stringResource(R.string.route_settings)
     val placeholder = stringResource(R.string.conversation_search_hint)
-    val clearDescription = stringResource(R.string.page_clear_84fcd7)
-
-    val buttonsProgress by animateFloatAsState(
-        targetValue = if (searchExpanded) 0f else 1f,
-        // 与全站浮层/侧栏同一弹簧，避免 dock 按钮比面板慢半拍。
-        animationSpec = EtaMotion.snappy(),
-        label = "PaneDockButtonsProgress",
-    )
 
     Box(
         modifier = modifier
@@ -264,7 +258,6 @@ internal fun ConversationPaneBottomDock(
                     bottom = ConversationPanelMetrics.BottomDockVerticalPadding,
                 ),
         ) {
-            val colors = Eta.colors
             val searchState = rememberTextFieldState(query)
             LaunchedEffect(query) {
                 if (searchState.text.toString() != query) {
@@ -277,9 +270,9 @@ internal fun ConversationPaneBottomDock(
             }
             CoordinatedDockSearchLayout(
                 searchExpanded = searchExpanded,
-                buttonsProgress = { buttonsProgress },
                 horizontalMargin = ConversationPanelMetrics.PaneHorizontalPadding,
                 buttonGap = ConversationPanelMetrics.BottomDockGap,
+                searchIconGap = ConversationPanelMetrics.DockSearchIconGap,
                 searchBar = {
                     EtaSearchField(
                         state = searchState,
@@ -304,71 +297,42 @@ internal fun ConversationPaneBottomDock(
 }
 
 /**
- * 协调原生 SearchBar 与右侧权限/设置双按钮的同步过渡：
- * 展开时双按钮立即禁用点击、焦点和语义，并随弹簧同步缩放滑出，搜索栏平滑扩展至全宽；
- * 收起时按反向弹簧回归，避免与取消按钮争抢位置或点击范围。
+ * 搜索框与右侧权限/设置双图标共用一条 48dp 中线：
+ * 收起态搜索框撑到图标组左侧 8dp（不再留空档），展开态图标组横向收拢+淡出、搜索框铺满整行。
+ * 不能再用「固定宽度搜索框 + 图标浮在右侧」的旧布局：搜索框只有 158dp 宽、右边一大段空档。
  */
 @Composable
 private fun CoordinatedDockSearchLayout(
     searchExpanded: Boolean,
-    buttonsProgress: () -> Float,
     horizontalMargin: Dp,
     buttonGap: Dp,
+    searchIconGap: Dp,
     searchBar: @Composable () -> Unit,
     trailingButtons: @Composable () -> Unit,
 ) {
-    Layout(
-        modifier = Modifier.fillMaxWidth(),
-        content = {
-            Box { searchBar() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalMargin)
+            .animateContentSize(animationSpec = EtaMotion.layout()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.weight(1f)) { searchBar() }
+        AnimatedVisibility(
+            visible = !searchExpanded,
+            enter = fadeIn(tween(EtaMotion.fast, easing = EtaMotion.easeOut)) +
+                scaleIn(tween(EtaMotion.fast, easing = EtaMotion.easeOut), initialScale = 0.85f) +
+                expandHorizontally(tween(EtaMotion.fast, easing = EtaMotion.easeOut)),
+            exit = fadeOut(tween(EtaMotion.closeMs, easing = EtaMotion.easeIn)) +
+                scaleOut(tween(EtaMotion.closeMs, easing = EtaMotion.easeIn), targetScale = 0.85f) +
+                shrinkHorizontally(tween(EtaMotion.closeMs, easing = EtaMotion.easeIn)),
+        ) {
             Box(
                 modifier = Modifier
-                    .focusProperties { canFocus = !searchExpanded }
-                    .then(if (searchExpanded) Modifier.clearAndSetSemantics {} else Modifier),
+                    .padding(start = searchIconGap)
+                    .focusProperties { canFocus = !searchExpanded },
             ) {
-                Box(modifier = Modifier.padding(EtaSpacing.xxs * 8)) {
-                    trailingButtons()
-                }
-            }
-        },
-    ) { measurables, constraints ->
-        val marginPx = horizontalMargin.roundToPx()
-        val gapPx = buttonGap.roundToPx()
-        val progress = buttonsProgress().fastCoerceIn(0f, 1f)
-        val shadowPadPx = (EtaSpacing.xxs * 8).roundToPx()
-        val buttonsPlaceable = measurables[1].measure(
-            constraints.copy(minWidth = 0, minHeight = 0),
-        )
-        val buttonsWidth = (buttonsPlaceable.width - 2 * shadowPadPx).coerceAtLeast(0)
-        val buttonsHeight = (buttonsPlaceable.height - 2 * shadowPadPx).coerceAtLeast(0)
-        val reservedEndPx = ((buttonsWidth + gapPx) * progress).fastRoundToInt().coerceAtLeast(0)
-        val searchWidth = (constraints.maxWidth - 2 * marginPx - reservedEndPx).coerceAtLeast(1)
-        val searchPlaceable = measurables[0].measure(
-            Constraints.fixedWidth(searchWidth).copy(
-                minHeight = 0,
-                maxHeight = Constraints.Infinity,
-            ),
-        )
-        val layoutHeight = buttonsHeight.coerceAtLeast(ConversationPanelMetrics.BottomDockHeight.roundToPx())
-        layout(constraints.maxWidth, layoutHeight) {
-            searchPlaceable.placeRelative(
-                x = marginPx,
-                y = (layoutHeight - searchPlaceable.height) / 2,
-            )
-            if (progress > 0.01f) {
-                val slideOutPx = ((1f - progress) * (buttonsWidth + marginPx) * 0.35f).fastRoundToInt()
-                val x = constraints.maxWidth - marginPx - buttonsWidth - shadowPadPx + slideOutPx
-                val y = (layoutHeight - buttonsPlaceable.height) / 2
-                if (progress >= 0.999f) {
-                    buttonsPlaceable.placeRelative(x = x, y = y)
-                } else {
-                    buttonsPlaceable.placeRelativeWithLayer(x = x, y = y) {
-                        alpha = progress
-                        val scale = 0.8f + 0.2f * progress
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                }
+                trailingButtons()
             }
         }
     }

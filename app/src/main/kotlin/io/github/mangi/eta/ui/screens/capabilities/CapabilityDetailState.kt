@@ -17,6 +17,7 @@ import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.data.model.WebToolBackend
 import io.github.mangi.eta.data.repository.WebToolsSettingsRepository
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -160,6 +161,11 @@ internal class CapabilityDetailState(
         if (capability == CapabilityKind.Read) R.string.capability_kv_chars else R.string.capability_kv_items
 
     init {
+        // 每次进页面都新建 state；没有上次快照首帧空白、数据到后整页出现，就是「闪跳」。
+        lastSnapshots[capability]?.let { cached ->
+            apply(cached)
+            loaded = true
+        }
         refresh()
     }
 
@@ -168,7 +174,9 @@ internal class CapabilityDetailState(
             // 与来源切换共用一把锁：重读不能插在"落盘"和"重算"之间，否则界面会退回旧值。
             writeLock.withLock {
                 try {
-                    apply(withContext(Dispatchers.IO) { loadCapabilitySnapshot(context) })
+                    val next = withContext(Dispatchers.IO) { loadCapabilitySnapshot(context) }
+                    apply(next)
+                    lastSnapshots[capability] = next
                     failure = null
                 } catch (error: CancellationException) {
                     throw error
@@ -559,6 +567,11 @@ internal class CapabilityDetailState(
     private fun Throwable.toFailure(): CapabilityFailure = when (this) {
         is CapabilityException -> CapabilityFailure(error = error, siteName = siteName)
         else -> CapabilityFailure(error = CapabilityError.Unexpected, detail = describe(this))
+    }
+
+    companion object {
+        /** 按能力分：三种能力的来源、站点与「已配置」各自独立，不能互相借。 */
+        private val lastSnapshots = ConcurrentHashMap<CapabilityKind, CapabilitySnapshot>()
     }
 }
 

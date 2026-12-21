@@ -316,8 +316,10 @@ internal fun McpServerDetailScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    val servers by McpServerRepository.serversFlow().collectAsStateWithLifecycle(initialValue = emptyList())
-    val server = servers.firstOrNull { it.id == serverId }
+    // 首帧用 null 表示「flow 还没发第一笔」：emptyList 会先闪一次「服务器不存在」的空态。
+    val serverList by McpServerRepository.serversFlow()
+        .collectAsStateWithLifecycle<List<McpServerSetting>?>(initialValue = null)
+    val server = serverList?.firstOrNull { it.id == serverId }
     var working by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<Pair<String, EtaInfoTone>?>(null) }
     var showDelete by remember { mutableStateOf(false) }
@@ -494,6 +496,10 @@ internal fun McpServerDetailScreen(
                         .padding(top = EtaSpacing.s),
                 )
             }
+        }
+        if (serverList == null) {
+            // 还在读：先不画空态，等第一笔到了再判断这份服务器在不在。
+            return@EtaScaffoldPage
         }
         if (server == null) {
             item(key = "missing") {

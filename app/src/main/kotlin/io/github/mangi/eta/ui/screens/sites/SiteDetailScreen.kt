@@ -60,6 +60,7 @@ import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaNoticeDialog
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.rememberEtaDelayedLoading
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
@@ -83,7 +84,7 @@ internal fun SiteDetailScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var site by remember { mutableStateOf<SiteDefinition?>(null) }
+    var site by remember(siteId) { mutableStateOf(lastSiteFor(siteId)) }
     var enabled by remember { mutableStateOf(true) }
     var loggedIn by remember { mutableStateOf(false) }
     // 内置站点是否被用户改过：改过就必须显示出来，否则看不出当前用的是哪份定义。
@@ -94,7 +95,8 @@ internal fun SiteDetailScreen(
     var testing by remember { mutableStateOf<String?>(null) }
     var testResult by remember { mutableStateOf<JSONObject?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    // 有上次快照时首帧就画内容，后台重读完再替换；没快照才走 loading。
+    var loading by remember(siteId) { mutableStateOf(site == null) }
     var showEditor by remember { mutableStateOf(false) }
     val editorState = remember { TextFieldState() }
     var editorError by remember { mutableStateOf<String?>(null) }
@@ -114,7 +116,8 @@ internal fun SiteDetailScreen(
     var secretValues by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     suspend fun refresh() {
-        loading = true
+        // 已经有内容时重读不回到 loading：那会把整页换成空白/spinner 再换回来。
+        if (site == null) loading = true
         val loaded = withContext(Dispatchers.IO) {
             runCatching {
                 val all = SiteCatalog.all(context)
@@ -134,6 +137,7 @@ internal fun SiteDetailScreen(
             }
         }
         loaded.onSuccess { snapshot ->
+            if (snapshot.site != null) publishLastSite(siteId, snapshot.site)
             site = snapshot.site
             enabled = snapshot.enabled
             loggedIn = snapshot.loggedIn
@@ -165,6 +169,9 @@ internal fun SiteDetailScreen(
     val secretFieldStates = remember(current?.id, secretKeys) {
         secretKeys.associateWith { TextFieldState(secretValues[it].orEmpty()) }
     }
+
+    // 读数通常几十毫秒：loading 只撑几帧，不该一闪转圈，也不该先空一帧再整页出现。
+    val loadingVisible = rememberEtaDelayedLoading(loading)
 
     EtaScaffoldPage(
         title = current?.name ?: stringResource(R.string.route_site_detail),
@@ -414,14 +421,16 @@ internal fun SiteDetailScreen(
         },
     ) {
         if (loading) {
-            item(key = "loading") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = EtaSpacing.xxxl),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    EtaProgressIndicator()
+            if (loadingVisible) {
+                item(key = "loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = EtaSpacing.xxxl),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EtaProgressIndicator()
+                    }
                 }
             }
             return@EtaScaffoldPage
@@ -679,3 +688,22 @@ private data class SiteSnapshot(
     val secretKeys: List<String>,
     val secretValues: Map<String, String>,
 )
+
+/**
+ * 上次成功读到的站点定义，按 id 存：每次进详情页都重建 state，
+ * 没有它首帧是空白、数据到后整页出现，就是「闪跳」。
+ */
+private val siteCacheLock = Any()
+private var cachedSiteId: String? = null
+private var cachedSite: SiteDefinition? = null
+
+private fun lastSiteFor(siteId: String): SiteDefinition? = synchronized(siteCacheLock) {
+    cachedSite.takeIf { cachedSiteId == siteId }
+}
+
+private fun publishLastSite(siteId: String, site: SiteDefinition) {
+    synchronized(siteCacheLock) {
+        cachedSiteId = siteId
+        cachedSite = site
+    }
+}

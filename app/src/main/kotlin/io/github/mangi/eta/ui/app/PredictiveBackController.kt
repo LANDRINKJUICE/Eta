@@ -1,10 +1,12 @@
 package io.github.mangi.eta.ui.app
 
 import android.content.pm.ApplicationInfo
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -53,11 +55,40 @@ internal object PredictiveBackController {
 internal class EtaDismissProgressState internal constructor(
     private val progress: Animatable<Float, AnimationVector1D>,
 ) {
+    // 只给绘制期读：普通 var 不是快照状态，写它不会触发重组，值在下一帧 graphicsLayer 里直接可见。
+    private var swipeEdge: Int = BackEventCompat.EDGE_NONE
+
     fun value(): Float = progress.value
+
+    /** 手势起点的屏幕边缘；非边缘手势（返回键）为 [BackEventCompat.EDGE_NONE]。 */
+    fun edge(): Int = swipeEdge
+
+    internal fun updateEdge(edge: Int) {
+        swipeEdge = edge
+    }
 
     /** 转场结束后归零，让下一次手势从 0 起算；不能在提交帧归零，否则画面会闪回原位。 */
     internal suspend fun reset() {
         progress.snapTo(0f)
+    }
+
+    /**
+     * 全屏侧滑的跟手入口：先记下这次滑动的方向边（决定 translationX 朝哪边、模糊/缩放/底板同源），
+     * 再把 progress 归零——上一次手势停在终值，直接 dragTo 会从旧值跳变。
+     */
+    internal suspend fun beginDrag(edge: Int) {
+        updateEdge(edge)
+        progress.snapTo(0f)
+    }
+
+    /** 全屏侧滑跟手：progress = 横移距离折算值，直接写同一个 Animatable，系统边缘手势那套变换会自动跟上。 */
+    internal suspend fun dragTo(value: Float) {
+        progress.snapTo(value.coerceIn(0f, 1f))
+    }
+
+    /** 全屏侧滑松手后的收尾：提交补到 1 或回弹到 0，都走 [progress] 自己的动画（和边缘手势同一条）。 */
+    internal suspend fun animateProgressTo(target: Float, spec: AnimationSpec<Float>) {
+        progress.animateTo(target.coerceIn(0f, 1f), spec)
     }
 }
 
@@ -86,7 +117,11 @@ internal fun rememberEtaPredictiveDismissState(
         try {
             // 每次新手势从 0 起算：上一次提交后进度停在终值，直接 collect 会从旧值跳变。
             progress.snapTo(0f)
-            events.collect { event -> progress.snapTo(event.progress.coerceIn(0f, 1f)) }
+            events.collect { event ->
+                // 首帧就记下边缘：手势开始后 translationX 立刻朝手指方向，不等下一次事件。
+                state.updateEdge(event.swipeEdge)
+                progress.snapTo(event.progress.coerceIn(0f, 1f))
+            }
             // 松手提交：先把手势补到终态再 dismiss，消费方的 `1 - progress` 才能连续落到 0。
             if (progress.value < 1f) {
                 progress.animateTo(1f, tween(commitMs, easing = EtaMotion.easeOut))

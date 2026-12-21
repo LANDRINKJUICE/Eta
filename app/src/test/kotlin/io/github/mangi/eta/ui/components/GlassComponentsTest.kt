@@ -40,6 +40,7 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.AppearanceSettings
 import io.github.mangi.eta.data.model.AppearanceThemeMode
 import io.github.mangi.eta.ui.screens.settings.AppearanceSettingsScreen
+import io.github.mangi.eta.ui.screens.settings.uiScalePresetIndex
 import io.github.mangi.eta.ui.app.AgentAppTheme
 import io.github.mangi.eta.ui.layout.TopBarBackdropLayout
 import io.github.mangi.eta.ui.model.AgentToolsUiState
@@ -364,12 +365,12 @@ class GlassComponentsTest {
             clickByText(activity, activity.getString(R.string.appearance_palette_cmf))
             repeat(4) { pumpFrames(activity, frameClock) }
 
-            // 验证主题模式切换
-            clickByText(activity, activity.getString(R.string.appearance_theme_mode))
+            // 验证主题模式切换：三段 EtaTabs 直接可见，点「深色」段即可切过去
+            clickByText(activity, activity.getString(R.string.appearance_theme_dark))
             repeat(4) { pumpFrames(activity, frameClock) }
             val afterClickTexts = collectAllTexts(activity)
             assertTrue(
-                "Expected Dark after clicking Theme mode. Available: $afterClickTexts",
+                "Expected Dark after clicking the Dark theme tab. Available: $afterClickTexts",
                 afterClickTexts.any { it == activity.getString(R.string.appearance_theme_dark) },
             )
             appearance = appearance.copy(themeMode = AppearanceThemeMode.DARK)
@@ -382,6 +383,17 @@ class GlassComponentsTest {
             controller.pause().stop().destroy()
             ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
         }
+    }
+
+    @Test
+    fun uiScalePresetIndexSnapsToNearestPresetForHandEditedValues() {
+        assertEquals(0, uiScalePresetIndex(0.9f))
+        assertEquals(1, uiScalePresetIndex(1.0f))
+        assertEquals(2, uiScalePresetIndex(1.1f))
+        assertEquals(3, uiScalePresetIndex(1.2f))
+        // 手改出来的中间值不落在任何档位上，就近高亮一档而不是全部不选。
+        assertEquals(1, uiScalePresetIndex(0.98f))
+        assertEquals(3, uiScalePresetIndex(1.3f))
     }
 
     @Test

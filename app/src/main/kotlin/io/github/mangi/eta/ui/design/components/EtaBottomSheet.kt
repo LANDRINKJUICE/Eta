@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 @Composable
 fun EtaBottomSheet(
     show: Boolean,
-    title: String,
+    title: String?,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     onDismissFinished: () -> Unit = {},

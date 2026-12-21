@@ -13,6 +13,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import io.github.mangi.eta.data.model.AppearanceAccentColor
 import io.github.mangi.eta.data.model.AppearanceSettings
 import io.github.mangi.eta.data.model.AppearanceThemeMode
@@ -53,12 +55,19 @@ fun AgentAppTheme(
     val etaAccentSeed = when {
         useSystemSeed -> systemSeed ?: DefaultAccentSeed
         appearance.accentColor == AppearanceAccentColor.SYSTEM -> DefaultAccentSeed
-        else -> appearance.accentColor.seedColor()
+        else -> appearance.accentColor.accentSeedColor()
     }
     val pureBlack = appearance.monetEnabled && appearance.pureBlackEnabled && isDark
     // 动画缩放在主题层订阅一次：按压反馈是最高频的读取点，逐控件注册 ContentObserver
     // 会让每个可点元素各留一个 binder 观察者。
     val motionScale = rememberSystemEtaMotionScale()
+
+    // 界面缩放在主题层一次性提供 LocalDensity：整个内容树（含弹层）共用同一缩放，
+    // 不用每个页面各自换算 dp。读 LocalDensity 必须在 composable 顶层，不能放进 lambda 里。
+    val baseDensity = LocalDensity.current
+    val scaledDensity = remember(baseDensity, appearance.uiScale) {
+        Density(baseDensity.density * appearance.coercedUiScale(), baseDensity.fontScale)
+    }
 
     // EtaTheme 是唯一主题源；顶层不再套任何第三方主题，弹层宿主由 TopLayerHost 自己承担。
     EtaTheme(
@@ -69,6 +78,7 @@ fun AgentAppTheme(
         CompositionLocalProvider(
             LocalAppearanceSettings provides appearance,
             LocalEtaMotionScale provides motionScale,
+            LocalDensity provides scaledDensity,
         ) {
             if (provideGlassHost) {
                 val surfaceColor = Eta.colors.card
@@ -112,7 +122,7 @@ private fun readSystemAccentSeed(context: Context): Color {
 }
 
 /** 可选强调色用成熟色板（Tailwind 600 档），默认仍是纯中性黑；对比度由 EtaAccentPalette 兜底。 */
-private fun AppearanceAccentColor.seedColor(): Color = when (this) {
+internal fun AppearanceAccentColor.accentSeedColor(): Color = when (this) {
     AppearanceAccentColor.SYSTEM -> Color(0xFF171717)
     AppearanceAccentColor.BLUE -> Color(0xFF2563EB)
     AppearanceAccentColor.PURPLE -> Color(0xFF7C3AED)

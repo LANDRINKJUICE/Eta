@@ -22,13 +22,19 @@ internal class CapabilitiesState(
         private set
 
     init {
+        lastSnapshot?.let {
+            snapshot = it
+            loaded = true
+        }
         refresh()
     }
 
     fun refresh() {
         scope.launch {
             try {
-                snapshot = withContext(Dispatchers.IO) { loadCapabilitySnapshot(context) }
+                val next = withContext(Dispatchers.IO) { loadCapabilitySnapshot(context) }
+                snapshot = next
+                lastSnapshot = next
                 failure = null
             } catch (error: CancellationException) {
                 throw error
@@ -38,5 +44,14 @@ internal class CapabilitiesState(
                 loaded = true
             }
         }
+    }
+
+    companion object {
+        /**
+         * 每次进页面都会新建 state；没有上次快照的话首帧空白、数据到后整页出现，就是「闪跳」。
+         * 先画上次的内容，再让 refresh 静默替换。
+         */
+        @Volatile
+        private var lastSnapshot: CapabilitySnapshot? = null
     }
 }

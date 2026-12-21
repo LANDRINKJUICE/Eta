@@ -70,7 +70,6 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBottomSheet
 import io.github.mangi.eta.ui.design.components.EtaDialog
 import io.github.mangi.eta.ui.design.components.EtaDialogContent
-import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaText
@@ -159,7 +158,7 @@ internal fun AgentTopBarChatHeader(
                         onClick = triggerModelPicker,
                         modifier = Modifier.weight(1f, fill = false),
                     ) {
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs)) {
                             val headerTitle = conversationTitle?.takeIf(String::isNotBlank) ?: character.characterName
                             EtaText(
                                 text = headerTitle,
@@ -187,7 +186,10 @@ internal fun AgentTopBarChatHeader(
                     onClick = triggerModelPicker,
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs),
+                    ) {
                         EtaText(
                             text = conversationTitle,
                             style = Eta.typography.body1Strong,
@@ -255,7 +257,6 @@ internal fun AgentTopBarChatHeader(
         val showGroupLabels = state.providerGroups.size > 1
 
             EtaDialog(onDismissRequest = { showPopup = false }, show = showPopup) {
-                EtaDialogTitle(text = stringResource(R.string.model_picker_title))
                 EtaDialogContent(scrollable = false) {
                     LazyColumn(
                         modifier = Modifier.heightIn(max = EtaDimens.selectMaxHeight),
@@ -280,7 +281,7 @@ internal fun AgentTopBarChatHeader(
 
         EtaBottomSheet(
             show = showSheet,
-            title = stringResource(R.string.model_picker_title),
+            title = null,
             onDismissRequest = { showSheet = false },
         ) {
             key(sheetSession) {

@@ -47,7 +47,6 @@ import io.github.mangi.eta.ui.state.UserTerminalStore
 import io.github.mangi.eta.ui.components.EtaMonospace
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
-import io.github.mangi.eta.ui.design.EtaSpacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -218,7 +217,8 @@ internal fun ConsoleScreen(
     )
 }
 
-private val GRID_HORIZONTAL_PADDING = EtaSpacing.s
+// 与控制台以外的 16dp 页网格同一列：原来 8dp 让 `#` 提示行几乎贴边。
+private val GRID_HORIZONTAL_PADDING = EtaDimens.pageHorizontalPadding
 
 /** 软键盘动画期间网格高度逐帧变化；停稳后再同步尺寸，避免程序被连续的 SIGWINCH 反复重绘。 */
 private const val RESIZE_SETTLE_MS = 120L

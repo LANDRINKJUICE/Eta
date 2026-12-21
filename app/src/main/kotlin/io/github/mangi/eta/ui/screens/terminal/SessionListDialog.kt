@@ -1,10 +1,6 @@
 package io.github.mangi.eta.ui.screens.terminal
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -15,36 +11,24 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
 import io.github.mangi.eta.ui.state.displayName
-import io.github.mangi.eta.ui.components.EtaMonospace
 import io.github.mangi.eta.ui.components.StatusSuccess
 import io.github.mangi.eta.ui.design.Eta
-import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaBottomSheet
 import io.github.mangi.eta.ui.design.components.EtaButton
-import io.github.mangi.eta.ui.design.components.EtaCard
-import io.github.mangi.eta.ui.design.components.EtaDialog
-import io.github.mangi.eta.ui.design.components.EtaDialogContent
-import io.github.mangi.eta.ui.design.components.EtaDialogTitle
+import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaText
-import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
-import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 
 @Immutable
 internal data class SessionDialogRow(
@@ -66,36 +50,42 @@ internal fun SessionListDialog(
     onClose: (String) -> Unit,
     onNew: () -> Unit,
 ) {
-    EtaDialog(onDismissRequest = onDismiss, show = show) {
-        EtaDialogTitle(text = stringResource(R.string.terminal_sessions))
-        EtaDialogContent(scrollable = false) {
-            if (rows.isEmpty()) {
-                EtaText(
-                    text = stringResource(R.string.terminal_session_empty),
-                    style = Eta.typography.caption1.copy(textAlign = TextAlign.Center),
-                    color = Eta.colors.mutedForeground,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = EtaSpacing.xxl),
-                )
-            } else {
-                LazyColumn(modifier = Modifier.heightIn(max = EtaDimens.selectMaxHeight)) {
-                    items(items = rows, key = { it.id }) { row ->
-                        SessionRow(
-                            row = row,
-                            onSelect = { onSelect(row.id); onDismiss() },
-                            onRestart = { onRestart(row.id) },
-                            onClose = { onClose(row.id) },
-                        )
-                    }
+    EtaBottomSheet(
+        show = show,
+        title = stringResource(R.string.terminal_sessions),
+        onDismissRequest = onDismiss,
+    ) {
+        if (rows.isEmpty()) {
+            // 空态就用一行列表式说明，不再撑成整块空面板。
+            EtaInfoItem(
+                title = stringResource(R.string.terminal_session_empty),
+                summary = stringResource(R.string.terminal_empty_hint),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = EtaDimens.selectMaxHeight),
+            ) {
+                items(items = rows, key = { it.id }) { row ->
+                    SessionRow(
+                        row = row,
+                        onSelect = { onSelect(row.id); onDismiss() },
+                        onRestart = { onRestart(row.id) },
+                        onClose = { onClose(row.id) },
+                    )
                 }
             }
-            EtaButton(
-                text = stringResource(R.string.terminal_new_session),
-                onClick = { onNew(); onDismiss() },
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
+        EtaButton(
+            text = stringResource(R.string.terminal_new_session),
+            onClick = { onNew(); onDismiss() },
+            fillWidth = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = EtaSpacing.l)
+                .padding(top = EtaSpacing.s, bottom = EtaSpacing.m),
+        )
     }
 }
 
@@ -106,101 +96,61 @@ private fun SessionRow(
     onRestart: () -> Unit,
     onClose: () -> Unit,
 ) {
-    EtaCard(
-        modifier = Modifier.padding(vertical = EtaSpacing.xxs + EtaDimens.border),
-    ) {
-        Row(
-            modifier = Modifier
-                .background(if (row.active) Eta.colors.primarySubtle else Eta.colors.card)
-                .padding(
-                    start = EtaSpacing.m + EtaSpacing.xxs,
-                    end = EtaSpacing.xs,
-                    top = EtaSpacing.s + EtaSpacing.xxs,
-                    bottom = EtaSpacing.s + EtaSpacing.xxs,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val interaction = remember { MutableInteractionSource() }
-            val pressed by interaction.collectIsPressedAsState()
-            val pressedBackground = rememberEtaPressedColor(
-                pressed = pressed,
-                resting = Color.Transparent,
-                pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+    EtaInfoItem(
+        title = row.environment.displayName,
+        summary = sessionSummary(row),
+        onClick = onSelect,
+        modifier = if (row.active) {
+            Modifier
+                .padding(horizontal = EtaSpacing.xs)
+                .clip(EtaShapes.large)
+                .background(Eta.colors.primarySubtle)
+        } else {
+            Modifier
+        },
+        startAction = {
+            StatusDot(
+                color = when {
+                    !row.alive -> Eta.colors.destructive
+                    row.running -> StatusSuccess
+                    else -> Eta.colors.disabled
+                },
+                modifier = Modifier.padding(end = EtaSpacing.s),
             )
-            val scale = rememberEtaPressScale(pressed)
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = EtaDimens.touchTarget)
-                    .clip(EtaShapes.medium)
-                    .background(pressedBackground)
-                    .clickable(
-                        interactionSource = interaction,
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onSelect,
+        },
+        endActions = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (row.active) {
+                    // 当前会话只做状态标识，点它没有意义，所以不挂点击。
+                    EtaText(
+                        text = stringResource(R.string.terminal_session_current),
+                        style = Eta.typography.caption1,
+                        color = Eta.colors.primarySubtleForeground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(end = EtaSpacing.xxs),
                     )
-                    .padding(horizontal = EtaSpacing.s),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                    },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    StatusDot(
-                        color = when {
-                            !row.alive -> Eta.colors.destructive
-                            row.running -> StatusSuccess
-                            else -> Eta.colors.disabled
-                        },
-                    )
-                    Column(modifier = Modifier.padding(start = EtaSpacing.m)) {
-                        EtaText(
-                            text = row.environment.displayName,
-                            style = Eta.typography.body1Strong,
-                            color = if (row.active) Eta.colors.primarySubtleForeground else Eta.colors.foreground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        EtaText(
-                            text = buildList {
-                                if (row.active) add(stringResource(R.string.terminal_session_current))
-                                add(sessionStateLabel(row))
-                            }.joinToString(" · "),
-                            style = Eta.typography.caption1,
-                            color = Eta.colors.mutedForeground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (row.subtitle.isNotEmpty()) {
-                            EtaText(
-                                text = row.subtitle,
-                                style = Eta.typography.caption1.copy(fontFamily = EtaMonospace),
-                                color = Eta.colors.mutedForeground,
-                                maxLines = 1,
-                                overflow = TextOverflow.StartEllipsis,
-                                modifier = Modifier.padding(top = EtaSpacing.xxs),
-                            )
-                        }
-                    }
                 }
+                RowIconAction(
+                    icon = Icons.Rounded.RestartAlt,
+                    contentDescription = stringResource(R.string.terminal_restart_session),
+                    onClick = onRestart,
+                )
+                RowIconAction(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.terminal_close_session),
+                    onClick = onClose,
+                )
             }
-            RowIconAction(
-                icon = Icons.Rounded.RestartAlt,
-                contentDescription = stringResource(R.string.terminal_restart_session),
-                onClick = onRestart,
-            )
-            RowIconAction(
-                icon = Icons.Rounded.Close,
-                contentDescription = stringResource(R.string.terminal_close_session),
-                onClick = onClose,
-            )
-        }
-    }
+        },
+    )
 }
+
+@Composable
+private fun sessionSummary(row: SessionDialogRow): String = buildList {
+    add(sessionStateLabel(row))
+    if (row.subtitle.isNotEmpty()) add(row.subtitle)
+}.joinToString(" · ")
 
 @Composable
 private fun sessionStateLabel(row: SessionDialogRow): String = stringResource(

@@ -1,7 +1,11 @@
 package io.github.mangi.eta.ui.screens.browser
 
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,8 +32,10 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +55,7 @@ import io.github.mangi.eta.agent.browser.BrowserSessionSnapshot
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaActionMenu
@@ -59,6 +66,11 @@ import io.github.mangi.eta.ui.design.components.EtaProgress
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.etaFocusRing
 import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
+
+// 顶栏各块同一条视觉中线：52dp 栏高里 48dp 交互层居中、40dp 胶囊也在中线。
+private val AddressCapsuleHeight = EtaDimens.controlHeight + EtaSpacing.xs * 2
+// 地址胶囊与图标组之间 4dp：图标按钮自带 48dp 热区，再给 4dp 让图标与胶囊不粘连、又不至于散开。
+private val BarControlGap = EtaSpacing.xs
 
 @Composable
 internal fun BrowserAddressBar(
@@ -81,6 +93,7 @@ internal fun BrowserAddressBar(
     val colors = Eta.colors
     val addressLabel = stringResource(R.string.browser_search_or_address)
     var menuExpanded by remember { mutableStateOf(false) }
+    val showForward = snapshot.canGoForward
     Box(modifier = Modifier.fillMaxWidth().height(EtaDimens.topBarHeight)) {
         Row(
             modifier = Modifier
@@ -96,28 +109,35 @@ internal fun BrowserAddressBar(
                 enabled = !snapshot.canGoBack || !actionPending,
                 onClick = if (snapshot.canGoBack) onBack else onExit,
             )
-            BrowserControlButton(
-                icon = Icons.AutoMirrored.Rounded.ArrowForward,
-                description = stringResource(R.string.browser_forward),
-                enabled = snapshot.canGoForward && !actionPending,
-                onClick = onForward,
-            )
-            // 灰底只画 40dp 高的胶囊、交互层仍铺满 48dp：
+            // 不可前进时收起槽位：以前常驻一个淡灰图标，和返回/刷新抢视觉重量，
+            // 还白占 48dp 把地址胶囊压窄；展开动画保留横向推挤，不会跳。
+            AnimatedVisibility(
+                visible = showForward,
+                enter = fadeIn(tween(EtaMotion.fast, easing = EtaMotion.easeOut)) +
+                    expandHorizontally(tween(EtaMotion.fast, easing = EtaMotion.easeOut)),
+                exit = fadeOut(tween(EtaMotion.closeMs, easing = EtaMotion.easeIn)) +
+                    shrinkHorizontally(tween(EtaMotion.closeMs, easing = EtaMotion.easeIn)),
+            ) {
+                BrowserControlButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowForward,
+                    description = stringResource(R.string.browser_forward),
+                    enabled = showForward && !actionPending,
+                    onClick = onForward,
+                )
+            }
+            Spacer(modifier = Modifier.width(BarControlGap))
+            // 灰底只画 40dp 高胶囊、交互层仍铺满 48dp：
             // 直接把 Row 压到 40dp 会把行尾提交箭头的热区一起压小。
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    // 4dp 让按压底的圆形色块不和图标按钮的按压方块贴在一起。
-                    .padding(horizontal = EtaSpacing.xs)
                     .height(EtaDimens.touchTarget),
             ) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .fillMaxWidth()
-                        // 40dp：52dp 顶栏里上下各留 6dp，比 48dp 热区矮一档，
-                        // 灰底不再是压满整条顶栏的通栏砖，和两侧图标按钮的比例才对。
-                        .height(EtaDimens.controlHeight + EtaSpacing.xs * 2)
+                        .height(AddressCapsuleHeight)
                         .clip(EtaShapes.medium)
                         .background(colors.muted)
                         .then(Modifier.etaFocusRing(focused, EtaShapes.medium)),
@@ -125,8 +145,8 @@ internal fun BrowserAddressBar(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        // 左右各留 16dp 后卡片只剩百来 dp，起点用 8dp 换回两个字宽。
-                        .padding(start = EtaSpacing.s, end = EtaSpacing.xs),
+                        // 起点 12dp 落在 8dp 圆角内侧的直边段（图标不顶圆角）；终点 4dp 留给 32dp 圆形提交键。
+                        .padding(start = EtaSpacing.m, end = EtaSpacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     EtaIcon(
@@ -163,6 +183,7 @@ internal fun BrowserAddressBar(
                     }
                 }
             }
+            Spacer(modifier = Modifier.width(BarControlGap))
             BrowserControlButton(
                 icon = if (snapshot.isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
                 description = stringResource(if (snapshot.isLoading) R.string.browser_stop_loading else R.string.browser_refresh),

@@ -248,6 +248,16 @@
   <string name="appearance_predictive_back_summary">Enable predictive back animations</string>
   <string name="appearance_progressive_blur">Progressive blur</string>
   <string name="appearance_progressive_blur_summary">Disable for smoother performance</string>
+  <string name="appearance_preview_title">Appearance preview</string>
+  <string name="appearance_preview_glyph">Aa</string>
+  <string name="appearance_preview_sample">Sample text</string>
+  <string name="appearance_preview_summary">Preview using your current colors</string>
+  <string name="appearance_ui_scale">UI scale</string>
+  <string name="appearance_ui_scale_summary">Scale text and controls across the app</string>
+  <string name="appearance_ui_scale_small" formatted="false">Small 90%</string>
+  <string name="appearance_ui_scale_default" formatted="false">Standard 100%</string>
+  <string name="appearance_ui_scale_large" formatted="false">Large 110%</string>
+  <string name="appearance_ui_scale_xlarge" formatted="false">Extra large 120%</string>
   <string name="conversation_unnamed">New conversation</string>
   <string name="conversation_loading">Loading conversation…</string>
   <string name="conversation_load_failed">Failed to load conversation</string>
