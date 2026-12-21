@@ -714,17 +714,25 @@ private fun PendingImageStrip(
                         contentScale = ContentScale.Crop,
                     )
                 }
-                // 可见圆点保持小巧，触控区放大到右上角 32dp，避免误触缩略图。
+                // 可见圆点保持小巧，触控区放大到 48dp（触控目标下限），避免误触缩略图。
+                val removeInteraction = remember { MutableInteractionSource() }
+                val removePressed by removeInteraction.collectIsPressedAsState()
+                val removeScale = rememberEtaPressScale(removePressed)
                 Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(EtaDimens.controlHeight)
-                        .clickable(interactionSource = null, indication = null) { onRemoveImage(image.id) },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(EtaDimens.touchTarget)
+                        .clickable(
+                            interactionSource = removeInteraction,
+                            indication = null,
+                            role = Role.Button,
+                        ) { onRemoveImage(image.id) },
                     contentAlignment = Alignment.TopEnd,
                 ) {
                     Box(
                         modifier = Modifier
                             .padding(EtaSpacing.xs)
+                            .graphicsLayer { scaleX = removeScale; scaleY = removeScale }
                             .size(EtaDimens.switchThumb)
                             .clip(CircleShape)
                             .background(Eta.colors.popover.copy(alpha = 0.72f)),

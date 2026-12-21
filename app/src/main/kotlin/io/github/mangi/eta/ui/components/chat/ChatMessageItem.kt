@@ -11,6 +11,7 @@ import io.github.mangi.eta.ui.design.components.rememberEtaTooltipState
 import io.github.mangi.eta.ui.design.components.etaFocusRing
 import io.github.mangi.eta.ui.design.components.etaSubtleSurface
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 
 import android.graphics.BitmapFactory
 import kotlin.math.roundToInt
@@ -89,6 +90,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -770,25 +772,50 @@ private fun MessageTooltipAction(
     label: String,
     onClick: () -> Unit,
 ) {
-    Column(
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val scale = rememberEtaPressScale(pressed)
+    val pressedBackground = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Color.Transparent,
+        pressedColor = Eta.colors.accent,
+    )
+    // 外层 48dp 热区承载点击，内层才缩放：热区不能跟着缩。
+    Box(
         modifier = Modifier
-            .clickable(onClick = onClick)
-            .padding(horizontal = EtaSpacing.xxs * 5, vertical = EtaSpacing.xxs * 3),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 2),
+            .heightIn(min = EtaDimens.touchTarget)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        EtaIcon(
-            icon = icon,
-            // 下方文字已经命名该操作，图标不再重复朗读。
-            contentDescription = null,
-            modifier = Modifier.size(EtaSpacing.xxs * 8),
-            tint = Eta.colors.foreground,
-        )
-        EtaText(
-            text = label,
-            style = Eta.typography.body2,
-            color = Eta.colors.foreground,
-        )
+        Column(
+            modifier = Modifier
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .clip(EtaShapes.medium)
+                .background(pressedBackground)
+                .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
+                .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs),
+        ) {
+            EtaIcon(
+                icon = icon,
+                // 下方文字已经命名该操作，图标不再重复朗读。
+                contentDescription = null,
+                modifier = Modifier.size(EtaDimens.iconSmall),
+                tint = Eta.colors.foreground,
+            )
+            EtaText(
+                text = label,
+                style = Eta.typography.body2,
+                color = Eta.colors.foreground,
+            )
+        }
     }
 }
 
@@ -1064,6 +1091,13 @@ internal fun AnswerActionButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val focused by interactionSource.collectIsFocusedAsState()
     val scale = rememberEtaPressScale(pressed, enabled, pressedScale = 0.95f)
+    // 按压底色走 150ms 过渡，和按钮/列表项同一节奏。
+    val pressedBackground = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Color.Transparent,
+        pressedColor = Eta.colors.accent,
+        enabled = enabled,
+    )
     Box(
         modifier = Modifier
             .size(AnswerActionSize)
@@ -1080,7 +1114,7 @@ internal fun AnswerActionButton(
                 .size(AnswerActionSize)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .clip(EtaShapes.medium)
-                .background(if (pressed && enabled) Eta.colors.accent else Color.Transparent)
+                .background(pressedBackground)
                 .then(Modifier.etaFocusRing(focused, EtaShapes.medium)),
             contentAlignment = Alignment.Center,
         ) {
@@ -1180,22 +1214,40 @@ internal fun ThinkingRow(
             .etaSubtleSurface(EtaShapes.large)
     }
 
+    val headerInteraction = remember { MutableInteractionSource() }
+    val headerPressed by headerInteraction.collectIsPressedAsState()
+    val headerFocused by headerInteraction.collectIsFocusedAsState()
+    val headerScale = rememberEtaPressScale(headerPressed)
+    val headerBackground = rememberEtaPressedColor(
+        pressed = headerPressed,
+        resting = Color.Transparent,
+        pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+    )
+
     Column(modifier = containerModifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = EtaDimens.touchTarget)
                 .clip(RoundedCornerShape(EtaSpacing.xxs * 5))
-                .clickable {
+                .clickable(
+                    interactionSource = headerInteraction,
+                    indication = null,
+                    role = Role.Button,
+                ) {
                     // 尾部窗口下点击视为要看全文，保持展开并放开高度限制。
                     val expanding = (tailWindow && expanded) || !expanded
                     if (expanding) onExpandItem()
                     manualExpanded = expanding
                 }
+                .graphicsLayer { scaleX = headerScale; scaleY = headerScale }
+                .background(headerBackground)
+                .then(Modifier.etaFocusRing(headerFocused, EtaShapes.medium))
                 .then(
                     if (compact) {
                         Modifier.heightIn(min = WorkRowHeight)
                     } else {
-                        Modifier.padding(horizontal = EtaSpacing.xxs * 6, vertical = EtaSpacing.xxs * 6)
+                        Modifier.padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s)
                     },
                 ),
             verticalAlignment = Alignment.CenterVertically,
@@ -1350,22 +1402,40 @@ private fun RunTraceRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val scale = rememberEtaPressScale(pressed)
+    val pressedBackground = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Color.Transparent,
+        pressedColor = Eta.colors.accent,
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = EtaSpacing.xxs * 10, vertical = EtaSpacing.xxs * 2)
             .etaSubtleSurface(EtaShapes.large)
-            .clickable(onClick = onClick)
-            .padding(EtaSpacing.xxs * 6),
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .heightIn(min = EtaDimens.touchTarget)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .background(pressedBackground)
+            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
+            .padding(horizontal = EtaSpacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EtaIcon(
             icon = Icons.Rounded.Check,
             contentDescription = null,
-            modifier = Modifier.size(EtaSpacing.xxs * 15 / 2),
-            tint = Eta.colors.brandForeground,
+            modifier = Modifier.size(EtaDimens.iconSmall),
+            tint = Eta.colors.brandCompound,
         )
-        Spacer(modifier = Modifier.width(EtaSpacing.xxs * 4))
+        Spacer(modifier = Modifier.width(EtaSpacing.s))
         EtaText(
             text = stringResource(R.string.ui_available_capacity_743337),
             style = Eta.typography.body2,
@@ -1375,7 +1445,7 @@ private fun RunTraceRow(
         EtaIcon(
             icon = Icons.Rounded.ChevronRight,
             contentDescription = null,
-            modifier = Modifier.size(EtaSpacing.xxs * 7),
+            modifier = Modifier.size(EtaDimens.iconSmall),
             tint = Eta.colors.mutedForeground.copy(alpha = 0.7f),
         )
     }
@@ -1447,29 +1517,57 @@ private fun SuggestionChipsRow(
         verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 4),
     ) {
         message.prompts.forEach { prompt ->
-            // 建议是可点动作：card 底 + outlineBorder 描边，和不可点的过程 chip 区分开。
-            Row(
-                modifier = Modifier
-                    .clip(EtaShapes.medium)
-                    .background(Eta.colors.card)
-                    .border(EtaDimens.border, Eta.colors.outlineBorder, EtaShapes.medium)
-                    .clickable { onSuggestionClick(prompt) }
-                    .padding(horizontal = EtaSpacing.xxs * 6, vertical = EtaSpacing.xxs * 4),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                EtaIcon(
-                    icon = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    modifier = Modifier.size(EtaSpacing.xxs * 6),
-                    tint = Eta.colors.brandForeground
-                )
-                Spacer(modifier = Modifier.width(EtaSpacing.xxs * 3))
-                EtaText(
-                    text = prompt,
-                    style = Eta.typography.caption1,
-                    color = Eta.colors.foreground,
-                )
-            }
+            SuggestionChip(
+                text = prompt,
+                onClick = { onSuggestionClick(prompt) },
+            )
         }
+    }
+}
+
+/** 建议语 chip：card 底 + outlineBorder 描边（与不可点的过程 chip 区分），48dp 热区 + 按压反馈。 */
+@Composable
+private fun SuggestionChip(
+    text: String,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val scale = rememberEtaPressScale(pressed)
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Eta.colors.card,
+        pressedColor = Eta.colors.accent,
+    )
+    Row(
+        modifier = Modifier
+            .heightIn(min = EtaDimens.touchTarget)
+            .clip(EtaShapes.medium)
+            .background(background)
+            .border(EtaDimens.border, Eta.colors.outlineBorder, EtaShapes.medium)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
+            .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EtaIcon(
+            icon = Icons.Rounded.AutoAwesome,
+            contentDescription = null,
+            modifier = Modifier.size(EtaDimens.iconSmall),
+            tint = Eta.colors.brandForeground,
+        )
+        Spacer(modifier = Modifier.width(EtaSpacing.s))
+        EtaText(
+            text = text,
+            style = Eta.typography.caption1,
+            color = Eta.colors.foreground,
+        )
     }
 }

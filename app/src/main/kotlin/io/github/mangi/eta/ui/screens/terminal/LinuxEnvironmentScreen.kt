@@ -4,6 +4,8 @@ import android.content.Context
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
@@ -539,46 +542,53 @@ internal fun LinuxEnvironmentScreen(
                             title = rowTitle,
                             summary = rowSummary,
                             endActions = {
-                                // 已安装的面板程序只在这里保留「卸载」；停止在长按菜单里（本页/会话页皆可）。
-                                if (profileUi.target == InstallTarget.MAGPIE &&
-                                    (ready || InstallTarget.MAGPIE in runtimeRemovable)
+                                // endActions 只有一个 Box 槽位：半装残留（未就绪但可卸载）时
+                                // 安装和卸载会同时出现，必须自己排成一行，否则两个按钮会叠在一起。
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
                                 ) {
-                                    EtaButton(
-                                        text = stringResource(R.string.magpie_uninstall),
-                                        enabled = !magpieBusy,
-                                        variant = EtaButtonVariant.Destructive,
-                                        onClick = { if (!magpieBusy) magpieUninstallConfirm = true },
-                                    )
-                                }
-                                if (profileUi.target == InstallTarget.DSH &&
-                                    (ready || InstallTarget.DSH in runtimeRemovable)
-                                ) {
-                                    EtaButton(
-                                        text = stringResource(R.string.dsh_uninstall),
-                                        enabled = !dshBusy,
-                                        variant = EtaButtonVariant.Destructive,
-                                        onClick = { if (!dshBusy) dshUninstallConfirm = true },
-                                    )
-                                }
-                                if (profileUi.target == InstallTarget.OPENCODE &&
-                                    (ready || InstallTarget.OPENCODE in runtimeRemovable)
-                                ) {
-                                    EtaButton(
-                                        text = stringResource(R.string.open_code_uninstall),
-                                        enabled = !openCodeBusy,
-                                        variant = EtaButtonVariant.Destructive,
-                                        onClick = { if (!openCodeBusy) openCodeUninstallConfirm = true },
-                                    )
-                                }
-                                // 已安装就不再显示「已安装」这个灰按钮：
-                                // 有「卸载」就说明装好了，多一个只读标签只会把行撑成两行。
-                                if (!ready) {
-                                    EtaButton(
-                                        text = primaryText,
-                                        enabled = primaryEnabled,
-                                        variant = EtaButtonVariant.Outline,
-                                        onClick = onPrimaryClick,
-                                    )
+                                    // 已安装的面板程序只在这里保留「卸载」；停止在长按菜单里（本页/会话页皆可）。
+                                    if (profileUi.target == InstallTarget.MAGPIE &&
+                                        (ready || InstallTarget.MAGPIE in runtimeRemovable)
+                                    ) {
+                                        EtaButton(
+                                            text = stringResource(R.string.magpie_uninstall),
+                                            enabled = !magpieBusy,
+                                            variant = EtaButtonVariant.Destructive,
+                                            onClick = { if (!magpieBusy) magpieUninstallConfirm = true },
+                                        )
+                                    }
+                                    if (profileUi.target == InstallTarget.DSH &&
+                                        (ready || InstallTarget.DSH in runtimeRemovable)
+                                    ) {
+                                        EtaButton(
+                                            text = stringResource(R.string.dsh_uninstall),
+                                            enabled = !dshBusy,
+                                            variant = EtaButtonVariant.Destructive,
+                                            onClick = { if (!dshBusy) dshUninstallConfirm = true },
+                                        )
+                                    }
+                                    if (profileUi.target == InstallTarget.OPENCODE &&
+                                        (ready || InstallTarget.OPENCODE in runtimeRemovable)
+                                    ) {
+                                        EtaButton(
+                                            text = stringResource(R.string.open_code_uninstall),
+                                            enabled = !openCodeBusy,
+                                            variant = EtaButtonVariant.Destructive,
+                                            onClick = { if (!openCodeBusy) openCodeUninstallConfirm = true },
+                                        )
+                                    }
+                                    // 已安装就不再显示「已安装」这个灰按钮：
+                                    // 有「卸载」就说明装好了，多一个只读标签只会把行撑成两行。
+                                    if (!ready) {
+                                        EtaButton(
+                                            text = primaryText,
+                                            enabled = primaryEnabled,
+                                            variant = EtaButtonVariant.Outline,
+                                            onClick = onPrimaryClick,
+                                        )
+                                    }
                                 }
                             },
                         )
