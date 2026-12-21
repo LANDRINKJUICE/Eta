@@ -1398,9 +1398,11 @@ private fun ToolSummaryInline(
         verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 3),
     ) {
         message.tools.forEach { tool ->
+            // 工具 chip 只是过程标签：不用边框，低透明底即可，避免和思考块/建议按钮同层。
             Row(
                 modifier = Modifier
-                    .etaSubtleSurface(EtaShapes.medium)
+                    .clip(EtaShapes.medium)
+                    .background(Eta.colors.foreground.copy(alpha = 0.05f))
                     .padding(horizontal = EtaSpacing.xxs * 5, vertical = EtaSpacing.xxs * 3),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1445,9 +1447,12 @@ private fun SuggestionChipsRow(
         verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 4),
     ) {
         message.prompts.forEach { prompt ->
+            // 建议是可点动作：card 底 + outlineBorder 描边，和不可点的过程 chip 区分开。
             Row(
                 modifier = Modifier
-                    .etaSubtleSurface(EtaShapes.medium)
+                    .clip(EtaShapes.medium)
+                    .background(Eta.colors.card)
+                    .border(EtaDimens.border, Eta.colors.outlineBorder, EtaShapes.medium)
                     .clickable { onSuggestionClick(prompt) }
                     .padding(horizontal = EtaSpacing.xxs * 6, vertical = EtaSpacing.xxs * 4),
                 verticalAlignment = Alignment.CenterVertically,
