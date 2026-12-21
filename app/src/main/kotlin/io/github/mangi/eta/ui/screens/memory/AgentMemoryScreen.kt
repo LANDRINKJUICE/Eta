@@ -144,7 +144,7 @@ internal fun AgentMemoryScreen(
             onDraftChange = { onAction(AgentMemoryAction.DraftChanged(it)) },
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = EtaSpacing.m),
+                .padding(horizontal = EtaDimens.pageHorizontalPadding),
         )
         MemorySaveBar(
             state = state,
@@ -319,7 +319,7 @@ private fun MemorySaveBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = EtaSpacing.m)
+                .padding(horizontal = EtaDimens.pageHorizontalPadding)
                 .padding(top = EtaSpacing.m),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m),

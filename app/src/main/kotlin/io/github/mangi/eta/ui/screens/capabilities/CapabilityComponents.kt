@@ -4,12 +4,16 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -27,7 +31,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -44,6 +50,7 @@ import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBadge
 import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
+import io.github.mangi.eta.ui.design.components.EtaActionTextField
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
@@ -316,7 +323,6 @@ internal fun CapabilityFieldRow(
  *
  * 留空表示"用默认值"的字段把默认值放进 [placeholder]，界面不再另写一句解释。
  */
-@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun CapabilityField(
     label: String,
@@ -333,18 +339,71 @@ internal fun CapabilityField(
         modifier = modifier.fillMaxWidth(),
     ) {
         if (singleLine) {
-            EtaTextField(
-                state = state,
-                label = label,
-                placeholder = placeholder.orEmpty(),
-                minHeight = EtaDimens.touchTarget,
-            )
+            if (mono) {
+                EtaActionTextField(
+                    state = state,
+                    label = label,
+                    placeholder = placeholder.orEmpty(),
+                    minHeight = EtaDimens.touchTarget,
+                    textStyle = Eta.typography.code,
+                )
+            } else {
+                EtaTextField(
+                    state = state,
+                    label = label,
+                    placeholder = placeholder.orEmpty(),
+                    minHeight = EtaDimens.touchTarget,
+                )
+            }
         } else {
-            EtaTextArea(
-                state = state,
-                label = placeholder.orEmpty(),
+            if (mono) {
+                CapabilityMonospaceTextArea(state = state, placeholder = placeholder.orEmpty())
+            } else {
+                EtaTextArea(
+                    state = state,
+                    label = placeholder.orEmpty(),
+                )
+            }
+        }
+    }
+}
+
+/** 等宽多行输入：EtaTextArea 没有 textStyle 入口，这里只在能力页保留同一套边框/焦点形态。 */
+@Composable
+private fun CapabilityMonospaceTextArea(
+    state: TextFieldState,
+    placeholder: String,
+) {
+    val colors = Eta.colors
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = EtaDimens.textAreaMinHeight, max = EtaDimens.textAreaMaxHeight)
+            .clip(EtaShapes.medium)
+            .background(colors.background)
+            .border(EtaDimens.border, if (focused) colors.ring else colors.input, EtaShapes.medium)
+            .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s),
+        contentAlignment = Alignment.TopStart,
+    ) {
+        if (state.text.isEmpty()) {
+            EtaText(
+                text = placeholder,
+                style = Eta.typography.body1,
+                color = colors.mutedForeground,
+                maxLines = 1,
             )
         }
+        BasicTextField(
+            state = state,
+            lineLimits = TextFieldLineLimits.Default,
+            textStyle = Eta.typography.code.copy(color = colors.foreground),
+            cursorBrush = SolidColor(colors.brandCompound),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = placeholder }
+                .onFocusChanged { focused = it.isFocused },
+        )
     }
 }
 

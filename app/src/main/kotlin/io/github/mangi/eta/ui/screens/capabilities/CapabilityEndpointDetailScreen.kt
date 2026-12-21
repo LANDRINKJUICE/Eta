@@ -29,6 +29,7 @@ import io.github.mangi.eta.data.model.CustomWebFetchConfig
 import io.github.mangi.eta.data.model.CustomWebImageConfig
 import io.github.mangi.eta.data.model.CustomWebSearchConfig
 import io.github.mangi.eta.data.model.WebHttpMethod
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
@@ -195,7 +196,7 @@ internal fun CapabilityEndpointDetailScreen(
             EtaSectionHeader(text = stringResource(R.string.capability_section_connection))
         }
         item(key = "connection_group") {
-            CapabilityGroup(modifier = Modifier.padding(horizontal = EtaSpacing.m)) {
+            CapabilityGroup(modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding)) {
                 CapabilityFormColumn {
                     CapabilityField(
                         label = stringResource(R.string.capability_endpoint_name),
@@ -259,7 +260,7 @@ internal fun CapabilityEndpointDetailScreen(
             EtaSectionHeader(text = stringResource(R.string.capability_section_mapping))
         }
         item(key = "mapping_group") {
-            CapabilityGroup(modifier = Modifier.padding(horizontal = EtaSpacing.m)) {
+            CapabilityGroup(modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding)) {
                 CapabilityFormColumn {
                     CapabilityMappingFields(capability = capability, form = form)
                 }
@@ -271,7 +272,7 @@ internal fun CapabilityEndpointDetailScreen(
                 CapabilityNotice(
                     text = message,
                     tone = EtaInfoTone.Danger,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.m),
                 )
             }
         }
@@ -280,7 +281,7 @@ internal fun CapabilityEndpointDetailScreen(
                 CapabilityNotice(
                     text = message,
                     tone = EtaInfoTone.Warning,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.m),
                 )
             }
         }
@@ -289,7 +290,7 @@ internal fun CapabilityEndpointDetailScreen(
                 CapabilityNotice(
                     text = stringResource(res),
                     tone = EtaInfoTone.Warning,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.m),
                 )
             }
         }
@@ -299,13 +300,13 @@ internal fun CapabilityEndpointDetailScreen(
                     CapabilityNotice(
                         text = message,
                         tone = EtaInfoTone.Danger,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
+                        modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.m),
                     )
                 } else {
                     EtaInfoBar(
                         text = message,
                         tone = EtaInfoTone.Success,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.s),
+                        modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.s),
                     )
                 }
             }
@@ -313,7 +314,7 @@ internal fun CapabilityEndpointDetailScreen(
 
         item(key = "actions") {
             Row(
-                modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.l),
+                modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.l),
                 horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
             ) {
                 CapabilitySaveButton(
@@ -359,7 +360,7 @@ internal fun CapabilityEndpointDetailScreen(
                     saving = false,
                     enabled = !form.saving,
                     onClick = { form.requestDelete() },
-                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.s),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.s),
                 )
             }
         }
@@ -370,7 +371,7 @@ internal fun CapabilityEndpointDetailScreen(
                     sourceLabel = form.draft.displayName(),
                     testedAtEpochMs = outcome.testedAtEpochMs,
                     hint = outcome.failure?.text() ?: outcome.result.hint,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.l),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.l),
                 )
             }
         }

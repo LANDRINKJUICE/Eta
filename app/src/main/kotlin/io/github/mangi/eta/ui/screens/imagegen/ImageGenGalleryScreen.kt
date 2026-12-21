@@ -1,6 +1,5 @@
 package io.github.mangi.eta.ui.screens.imagegen
 
-import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,6 +50,9 @@ import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaText
 import java.text.SimpleDateFormat
@@ -70,6 +72,8 @@ internal fun ImageGenGalleryScreen(
     val previewer = LocalChatImagePreviewer.current
     var records by remember { mutableStateOf<List<GeneratedImageRecord>>(emptyList()) }
     var totalBytes by remember { mutableStateOf(0L) }
+    var loading by remember { mutableStateOf(true) }
+    var feedback by remember { mutableStateOf<Pair<String, EtaInfoTone>?>(null) }
     var confirmClearAll by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<GeneratedImageRecord?>(null) }
     var retainedDelete by remember { mutableStateOf<GeneratedImageRecord?>(null) }
@@ -78,11 +82,16 @@ internal fun ImageGenGalleryScreen(
 
     fun reload() {
         scope.launch {
-            val (list, bytes) = withContext(Dispatchers.IO) {
-                GeneratedImageStore.listRecords(context) to GeneratedImageStore.totalStorageBytes(context)
+            loading = true
+            try {
+                val (list, bytes) = withContext(Dispatchers.IO) {
+                    GeneratedImageStore.listRecords(context) to GeneratedImageStore.totalStorageBytes(context)
+                }
+                records = list
+                totalBytes = bytes
+            } finally {
+                loading = false
             }
-            records = list
-            totalBytes = bytes
         }
     }
 
@@ -100,6 +109,7 @@ internal fun ImageGenGalleryScreen(
     }
 
     val deleteSingle: (GeneratedImageRecord) -> Unit = { rec ->
+        feedback = null
         scope.launch {
             val ok = withContext(Dispatchers.IO) { GeneratedImageStore.deleteRecord(context, rec.filePath) }
             pendingDelete = null
@@ -107,11 +117,13 @@ internal fun ImageGenGalleryScreen(
             val msg = resources.getString(
                 if (ok) R.string.imagegen_gallery_deleted else R.string.imagegen_gallery_delete_failed,
             )
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            // 删除结果与失败原因留在页面上，Toast 一闪而过无法复核。
+            feedback = msg to if (ok) EtaInfoTone.Success else EtaInfoTone.Danger
         }
     }
 
     val clearAll: () -> Unit = {
+        feedback = null
         scope.launch {
             val count = withContext(Dispatchers.IO) { GeneratedImageStore.clearAll(context) }
             confirmClearAll = false
@@ -121,7 +133,7 @@ internal fun ImageGenGalleryScreen(
             } else {
                 resources.getString(R.string.imagegen_gallery_nothing_to_clear)
             }
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            feedback = msg to if (count > 0) EtaInfoTone.Success else EtaInfoTone.Info
         }
     }
 
@@ -167,48 +179,72 @@ internal fun ImageGenGalleryScreen(
             )
         },
     ) {
-        if (records.isEmpty()) {
-            item(key = "empty") {
-                EtaEmptyState(
-                    icon = Icons.Rounded.PhotoLibrary,
-                    title = stringResource(R.string.imagegen_gallery_empty_title),
-                    description = stringResource(R.string.imagegen_gallery_empty_summary),
+        feedback?.let { (message, tone) ->
+            item(key = "feedback") {
+                EtaInfoBar(
+                    text = message,
+                    tone = tone,
+                    modifier = Modifier
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                        .padding(top = EtaSpacing.s),
                 )
             }
-        } else {
-            item(key = "summary") {
-                EtaText(
-                    text = pluralStringResource(
-                        R.plurals.imagegen_gallery_header_summary,
-                        records.size,
-                        records.size,
-                        formatImageStorageSize(totalBytes),
-                    ),
-                    style = Eta.typography.caption1,
-                    color = Eta.colors.mutedForeground,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-                )
-            }
-            items(rows.size, key = { idx -> rows[idx].first().id }) { rowIdx ->
-                val rowItems = rows[rowIdx]
-                Row(
+        }
+        when {
+            loading -> item(key = "loading") {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                        .padding(vertical = EtaSpacing.xxxl),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    rowItems.forEachIndexed { colIdx, item ->
-                        val globalIdx = rowIdx * 2 + colIdx
-                        GalleryImageTile(
-                            record = item,
-                            index = globalIdx,
-                            modifier = Modifier.weight(1f),
-                            onBoundsChanged = { itemBounds[globalIdx] = it },
-                            onClick = { openAt(globalIdx) },
-                            onDelete = { pendingDelete = item },
-                        )
+                    EtaProgressIndicator()
+                }
+            }
+            records.isEmpty() -> {
+                item(key = "empty") {
+                    EtaEmptyState(
+                        icon = Icons.Rounded.PhotoLibrary,
+                        title = stringResource(R.string.imagegen_gallery_empty_title),
+                        description = stringResource(R.string.imagegen_gallery_empty_summary),
+                    )
+                }
+            }
+            else -> {
+                item(key = "summary") {
+                    EtaText(
+                        text = pluralStringResource(
+                            R.plurals.imagegen_gallery_header_summary,
+                            records.size,
+                            records.size,
+                            formatImageStorageSize(totalBytes),
+                        ),
+                        style = Eta.typography.caption1,
+                        color = Eta.colors.mutedForeground,
+                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+                    )
+                }
+                items(rows.size, key = { idx -> rows[idx].first().id }) { rowIdx ->
+                    val rowItems = rows[rowIdx]
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+                    ) {
+                        rowItems.forEachIndexed { colIdx, item ->
+                            val globalIdx = rowIdx * 2 + colIdx
+                            GalleryImageTile(
+                                record = item,
+                                index = globalIdx,
+                                modifier = Modifier.weight(1f),
+                                onBoundsChanged = { itemBounds[globalIdx] = it },
+                                onClick = { openAt(globalIdx) },
+                                onDelete = { pendingDelete = item },
+                            )
+                        }
+                        if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
                     }
-                    if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }

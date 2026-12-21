@@ -7,11 +7,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
-import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.AgentSystemEnhanceAction
 import io.github.mangi.eta.ui.state.description
 import io.github.mangi.eta.ui.state.rememberDeviceCapabilities
@@ -48,10 +49,13 @@ fun SystemEnhanceScreen(
                     title = "Root",
                     summary = capabilities.root.description(context),
                     endActions = {
-                        EtaTextButton(
+                        EtaButton(
                             text = rootButtonText,
                             enabled = !capabilities.root.isChecking,
+                            loading = capabilities.root.isChecking,
+                            loadingText = stringResource(R.string.capability_root_checking),
                             onClick = onRootAction,
+                            variant = EtaButtonVariant.Outline,
                         )
                     },
                 )

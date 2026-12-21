@@ -18,7 +18,10 @@ import io.github.mangi.eta.agent.roleplay.CharacterCardFormat
 import io.github.mangi.eta.agent.roleplay.CharacterMacros
 import io.github.mangi.eta.agent.roleplay.RoleplayBinding
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaNavItem
@@ -153,7 +156,7 @@ internal fun CharacterDetailScreen(
             )
         }
         item(key = "persona") {
-            EtaCard(modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m)) {
+            EtaCard(modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(bottom = EtaSpacing.m)) {
                 EtaSwitchItem(
                     title = usePersonaTitle,
                     summary = personaNameSummary,
@@ -178,7 +181,7 @@ internal fun CharacterDetailScreen(
         }
         item(key = "management") {
             EtaSectionHeader(manageSectionTitle)
-            EtaCard(modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m)) {
+            EtaCard(modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(bottom = EtaSpacing.m)) {
                 EtaNavItem(title = editCharacterTitle, enabled = !store.busy, onClick = {
                     store.prepareEditor(id)
                     onNavigate(AppRoute.CharacterEditor(id))
@@ -203,7 +206,7 @@ internal fun CharacterDetailScreen(
         }
         if (store.compatibilityWarnings.isNotEmpty()) {
             item(key = "compatibility") {
-                EtaCard(modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m)) {
+                EtaCard(modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(bottom = EtaSpacing.m)) {
                     EtaNavItem(
                         title = compatibilityTitle,
                         summary = compatibilitySummary,
@@ -223,11 +226,13 @@ internal fun CharacterDetailScreen(
             }
         }
         item(key = "danger") {
-            EtaCard(modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m)) {
-                EtaNavItem(
-                    title = deleteCharacterTitle,
-                    enabled = !store.busy,
+            EtaCard(modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(bottom = EtaSpacing.m)) {
+                EtaButton(
+                    text = stringResource(R.string.character_action_delete),
                     onClick = { showDeleteConfirm = true },
+                    enabled = !store.busy,
+                    variant = EtaButtonVariant.Destructive,
+                    fillWidth = true,
                 )
             }
         }

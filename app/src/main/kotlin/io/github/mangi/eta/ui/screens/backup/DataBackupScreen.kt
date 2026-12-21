@@ -52,21 +52,20 @@ internal fun DataBackupScreen(
     var busy by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var feedback by remember { mutableStateOf<Pair<String, EtaInfoTone>?>(null) }
 
     fun showFailure(throwable: Throwable) {
         if (throwable is CancellationException) throw throwable
         AndroidAgentLogger.error("Agent backup UI failed: type=${throwable.safeLogType()}\n${throwable.safeStackTrace()}")
-        Toast.makeText(
-            context,
-            throwable.message ?: context.getString(R.string.data_backup_failed),
-            Toast.LENGTH_LONG,
-        ).show()
+        // Toast 一闪而过：导出/导入失败必须留在页面上，用户才有机会看清并重试。
+        feedback = (throwable.message ?: context.getString(R.string.data_backup_failed)) to EtaInfoTone.Danger
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        feedback = null
         scope.launch {
             busy = true
             try {
@@ -114,6 +113,7 @@ internal fun DataBackupScreen(
         val uri = pendingImportUri
         if (uri != null) {
             showImportDialog = false
+            feedback = null
             scope.launch {
                 busy = true
                 try {
@@ -155,6 +155,17 @@ internal fun DataBackupScreen(
             )
         },
     ) {
+        feedback?.let { (message, tone) ->
+            item(key = "feedback") {
+                EtaInfoBar(
+                    text = message,
+                    tone = tone,
+                    modifier = Modifier
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                        .padding(top = EtaSpacing.s),
+                )
+            }
+        }
         item(key = "warning") {
             // InfoBar 自带语义底 + 边框，不再套一层 EtaCard（卡片套卡片、线套线）。
             EtaInfoBar(
@@ -162,7 +173,7 @@ internal fun DataBackupScreen(
                     "\n" + stringResource(R.string.data_backup_warning_summary),
                 tone = EtaInfoTone.Warning,
                 modifier = Modifier
-                    .padding(horizontal = EtaSpacing.m)
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(top = EtaSpacing.s, bottom = EtaSpacing.m),
             )
         }

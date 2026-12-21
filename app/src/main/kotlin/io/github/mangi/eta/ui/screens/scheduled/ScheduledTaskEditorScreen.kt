@@ -57,6 +57,7 @@ import io.github.mangi.eta.ui.design.components.EtaDialogContent
 import io.github.mangi.eta.ui.design.components.EtaDialogFooter
 import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaDropdownItem
+import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaInfoBar
@@ -410,19 +411,23 @@ internal fun ScheduledTaskEditorScreen(
                     .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
-                EtaInputField(
-                    state = nameState,
-                    label = stringResource(R.string.scheduled_editor_name_label_with_example),
-                    inputTransformation = InputTransformation.maxLengthTrim(80),
-                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-                )
-                EtaInputField(
-                    state = promptState,
-                    label = stringResource(R.string.scheduled_editor_prompt_label),
-                    singleLine = false,
-                    inputTransformation = InputTransformation.maxLengthTrim(8000),
-                    modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-                )
+                EtaField(label = stringResource(R.string.scheduled_editor_name_label_with_example)) {
+                    EtaInputField(
+                        state = nameState,
+                        label = stringResource(R.string.scheduled_editor_name_label_with_example),
+                        inputTransformation = InputTransformation.maxLengthTrim(80),
+                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+                    )
+                }
+                EtaField(label = stringResource(R.string.scheduled_editor_prompt_label)) {
+                    EtaInputField(
+                        state = promptState,
+                        label = stringResource(R.string.scheduled_editor_prompt_label),
+                        singleLine = false,
+                        inputTransformation = InputTransformation.maxLengthTrim(8000),
+                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+                    )
+                }
             }
         }
 
@@ -508,13 +513,15 @@ internal fun ScheduledTaskEditorScreen(
                         )
                     }
                     ScheduledTaskTriggerKind.CRON -> {
-                        EtaInputField(
-                            state = cronExpressionState,
-                            label = stringResource(R.string.scheduled_editor_cron_label),
-                            isError = scheduleError != null,
-                            inputTransformation = InputTransformation.maxLengthTrim(80),
-                            modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-                        )
+                        EtaField(label = stringResource(R.string.scheduled_editor_cron_label)) {
+                            EtaInputField(
+                                state = cronExpressionState,
+                                label = stringResource(R.string.scheduled_editor_cron_label),
+                                isError = scheduleError != null,
+                                inputTransformation = InputTransformation.maxLengthTrim(80),
+                                modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+                            )
+                        }
                     }
                 }
             }

@@ -17,9 +17,10 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.ProviderAuthModes
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaText
-import io.github.mangi.eta.ui.design.components.EtaTextButton
 
 @Composable
 internal fun ProviderAccountControls(
@@ -94,40 +95,45 @@ internal fun ProviderAccountControls(
         ) {
             if (state.isBusy) {
                 if (prompt != null) {
-                    EtaTextButton(
+                    EtaButton(
                         text = openBrowserText,
                         onClick = onOpenBrowser,
+                        variant = EtaButtonVariant.Outline,
                         modifier = Modifier.weight(1f),
                     )
                 }
                 if (state.phase in setOf(ProviderLoginPhase.Saving, ProviderLoginPhase.Authorizing, ProviderLoginPhase.SyncingModels)) {
-                    EtaTextButton(
+                    EtaButton(
                         text = cancelText,
                         onClick = onCancel,
+                        variant = EtaButtonVariant.Outline,
                         modifier = Modifier.weight(1f),
                     )
                 }
             } else {
                 if (needsLogin) {
-                    EtaTextButton(
+                    EtaButton(
                         text = loginActionText,
                         enabled = enabled,
                         onClick = onLogin,
+                        variant = EtaButtonVariant.Primary,
                         modifier = Modifier.weight(1f),
                     )
                 } else if (authMode == ProviderAuthModes.OPENAI_CHATGPT) {
-                    EtaTextButton(
+                    EtaButton(
                         text = manageUsageText,
                         enabled = enabled,
                         onClick = onManageUsage,
+                        variant = EtaButtonVariant.Outline,
                         modifier = Modifier.weight(1f),
                     )
                 }
                 if (loggedIn) {
-                    EtaTextButton(
+                    EtaButton(
                         text = signOutText,
                         enabled = enabled,
                         onClick = onDisconnect,
+                        variant = EtaButtonVariant.Outline,
                         modifier = Modifier.weight(1f),
                     )
                 }

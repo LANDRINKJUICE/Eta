@@ -80,7 +80,7 @@ internal fun CharacterEditorScreen(
             item(key = "greeting") { CharacterTextField(stringResource(R.string.character_greeting_default), card.firstMessage, { value -> store.updateDraft { it.withEdits(firstMessage = value) } }, !store.busy) }
             itemsIndexed(card.alternateGreetings, key = { index, _ -> "alternate-$index" }) { index, value ->
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = EtaSpacing.m, end = EtaSpacing.xs),
+                    modifier = Modifier.fillMaxWidth().padding(start = EtaDimens.pageHorizontalPadding, end = EtaSpacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     CharacterTextField(
@@ -114,7 +114,7 @@ internal fun CharacterEditorScreen(
                     enabled = !store.busy,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 )
             }
@@ -166,7 +166,7 @@ internal fun CharacterEditorScreen(
                     loadingText = stringResource(R.string.character_editor_processing),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = EtaSpacing.m)
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 )
             }
@@ -195,7 +195,7 @@ internal fun CharacterTextField(
         label = label,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = EtaSpacing.m)
+            .padding(horizontal = EtaDimens.pageHorizontalPadding)
             .padding(bottom = EtaSpacing.m),
     ) {
     if (singleLine) {
@@ -208,7 +208,7 @@ internal fun CharacterTextField(
     } else {
         EtaTextArea(
             state = fieldState,
-            label = label,
+            label = "",
             enabled = enabled,
             minHeight = minHeight,
         )
@@ -239,7 +239,7 @@ internal fun ExpandableSectionCard(
     onToggle: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    EtaCard(modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m)) {
+    EtaCard(modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(bottom = EtaSpacing.m)) {
         EtaInfoItem(
             title = title,
             summary = summary,

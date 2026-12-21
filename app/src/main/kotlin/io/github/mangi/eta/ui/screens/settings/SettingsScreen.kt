@@ -6,8 +6,9 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.Settings
-import android.widget.Toast
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -176,6 +177,8 @@ private fun SettingsPageContent(
     var availableUpdate by remember { mutableStateOf<AppLatestRelease?>(null) }
     // 更新检查结果留在页面上（InfoBar），Toast 一闪而过看不到“已是最新/检查失败”。
     var updateCheckMessage by remember { mutableStateOf<Pair<String, EtaInfoTone>?>(null) }
+    // 写设置/开系统页失败同理：页面级留痕，不靠一闪而过的 Toast。
+    var feedback by remember { mutableStateOf<Pair<String, EtaInfoTone>?>(null) }
     val checkForUpdate: () -> Unit = {
         if (!checkingUpdate) {
             checkingUpdate = true
@@ -286,11 +289,7 @@ private fun SettingsPageContent(
             if (putStringSync(targetPrefs, Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT, chosen.wireValue)) {
                 savedDefaultEffort = chosen
             } else {
-                Toast.makeText(
-                    context.applicationContext,
-                    context.getString(R.string.settings_write_failed),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                feedback = context.getString(R.string.settings_write_failed) to EtaInfoTone.Danger
             }
         }
     }
@@ -302,7 +301,7 @@ private fun SettingsPageContent(
     }
     val openAssistantSettings: () -> Unit = {
         if (!AssistantRoleHelper.openSystemSettings(context)) {
-            Toast.makeText(context, context.getString(R.string.settings_open_assistant_failed), Toast.LENGTH_SHORT).show()
+            feedback = context.getString(R.string.settings_open_assistant_failed) to EtaInfoTone.Danger
         }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -386,11 +385,7 @@ private fun SettingsPageContent(
                 powerAssistantTarget = target
                 enhancementHistory.recordCommittedTarget(target)
             } else {
-                Toast.makeText(
-                    context.applicationContext,
-                    context.getString(R.string.settings_write_failed),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                feedback = context.getString(R.string.settings_write_failed) to EtaInfoTone.Danger
             }
         }
     }
@@ -416,11 +411,7 @@ private fun SettingsPageContent(
                         context.getString(R.string.accessibility_protection_rejected)
                 }
                 if (failureMessage != null) {
-                    Toast.makeText(
-                        context.applicationContext,
-                        failureMessage,
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    feedback = failureMessage to EtaInfoTone.Danger
                 }
             }
         }
@@ -797,6 +788,15 @@ private fun SettingsPageContent(
                 )
             }
         }
+        feedback?.let { (message, tone) ->
+            item(key = "settings_feedback") {
+                EtaInfoBar(
+                    text = message,
+                    tone = tone,
+                    modifier = Modifier.padding(horizontal = EtaSpacing.l).padding(bottom = EtaSpacing.m),
+                )
+            }
+        }
     }
 }
 
@@ -817,6 +817,7 @@ private fun SwitchPref(
     var checked by remember(prefs, key) {
         mutableStateOf(prefs?.getBoolean(key, default) ?: history.checked(key, default))
     }
+    var failureMessage by remember(key) { mutableStateOf<String?>(null) }
     DisposableEffect(prefs, key) {
         val targetPrefs = prefs ?: return@DisposableEffect onDispose {}
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { changedPrefs, changedKey ->
@@ -832,30 +833,39 @@ private fun SwitchPref(
         if (targetPrefs != null) {
             if (putBooleanSync(targetPrefs, key, value)) {
                 checked = value
+                failureMessage = null
                 history.recordCommittedBoolean(key, value)
                 if (key in Prefs.Keys.LOCAL_AGENT_KEYS) {
                     Prefs.reconcileAgentPreferences(EtaApp.serviceInstance)
                 }
             } else {
-                Toast.makeText(
-                    context.applicationContext,
-                    context.getString(R.string.settings_write_failed),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                failureMessage = context.getString(R.string.settings_write_failed)
             }
         }
     }
 
-    EtaSwitchItem(
-        title = title,
-        summary = summary,
-        checked = checked,
-        onCheckedChange = onToggle,
-        startAction = {
-            SettingsIcon(icon = icon, enabled = enabled)
-        },
-        enabled = enabled,
-    )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        EtaSwitchItem(
+            title = title,
+            summary = summary,
+            checked = checked,
+            onCheckedChange = onToggle,
+            startAction = {
+                SettingsIcon(icon = icon, enabled = enabled)
+            },
+            enabled = enabled,
+        )
+        failureMessage?.let { message ->
+            EtaInfoBar(
+                text = message,
+                tone = EtaInfoTone.Danger,
+                modifier = Modifier.padding(
+                    horizontal = EtaSpacing.l,
+                    vertical = EtaSpacing.s,
+                ),
+            )
+        }
+    }
 }
 
 private fun putBooleanSync(

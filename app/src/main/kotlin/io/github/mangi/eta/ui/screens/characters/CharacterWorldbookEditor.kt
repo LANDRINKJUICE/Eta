@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -25,13 +28,13 @@ import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaSwitchIndicator
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
-import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.state.CharacterLibraryStore
 import io.github.mangi.eta.ui.design.components.etaMotionMs
 
@@ -110,6 +113,10 @@ internal fun CharacterWorldbookSection(
     val card = store.draft ?: return
     val book = remember(card) { card.worldbookDraft() }
     val enabled = !store.busy
+    var pendingDeleteIndex by remember(card) { mutableStateOf<Int?>(null) }
+    var retainedDeleteIndex by remember(card) { mutableStateOf<Int?>(null) }
+    val activeDeleteIndex = pendingDeleteIndex ?: retainedDeleteIndex
+    pendingDeleteIndex?.let { retainedDeleteIndex = it }
     CharacterSectionHeader(stringResource(R.string.character_worldbook_section))
     val countText = pluralStringResource(R.plurals.character_worldbook_entry_count, book.entries.size, book.entries.size)
     val toggleText = stringResource(if (expanded) R.string.character_worldbook_collapse else R.string.character_worldbook_expand_edit)
@@ -197,18 +204,13 @@ internal fun CharacterWorldbookSection(
                                         current.copy(entries = current.entries.toMutableList().apply { this[index] = updated })
                                     }
                                 },
-                                onDelete = {
-                                    onExpandEntry(null)
-                                    store.updateWorldbook { current ->
-                                        current.copy(entries = current.entries.filterIndexed { i, _ -> i != index })
-                                    }
-                                },
+                                onDelete = { pendingDeleteIndex = index },
                             )
                         }
                     }
                 }
             }
-            EtaTextButton(
+            EtaButton(
                 text = stringResource(R.string.character_worldbook_add_entry),
                 onClick = {
                     val newIndex = book.entries.size
@@ -216,6 +218,8 @@ internal fun CharacterWorldbookSection(
                     onExpandEntry(newIndex)
                 },
                 enabled = enabled,
+                variant = EtaButtonVariant.Outline,
+                fillWidth = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = CharacterCardPadding)
@@ -223,4 +227,26 @@ internal fun CharacterWorldbookSection(
             )
         }
     }
+    EtaConfirmDialog(
+        show = pendingDeleteIndex != null,
+        title = stringResource(R.string.character_worldbook_remove_entry),
+        description = activeDeleteIndex?.let { idx ->
+            book.entries.getOrNull(idx)?.name?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.character_worldbook_entry_default_title, idx + 1)
+        },
+        confirmText = stringResource(R.string.action_delete),
+        destructive = true,
+        onConfirm = {
+            val index = activeDeleteIndex
+            pendingDeleteIndex = null
+            if (index != null) {
+                onExpandEntry(null)
+                store.updateWorldbook { current ->
+                    current.copy(entries = current.entries.filterIndexed { i, _ -> i != index })
+                }
+            }
+        },
+        onDismiss = { pendingDeleteIndex = null },
+        onDismissFinished = { if (pendingDeleteIndex == null) retainedDeleteIndex = null },
+    )
 }

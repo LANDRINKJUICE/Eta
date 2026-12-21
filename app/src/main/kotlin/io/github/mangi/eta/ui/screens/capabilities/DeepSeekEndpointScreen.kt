@@ -27,6 +27,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.DeepSeekWebConfig
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
@@ -134,7 +135,7 @@ internal fun DeepSeekEndpointScreen(
             EtaSectionHeader(text = stringResource(R.string.capability_section_connection))
         }
         item(key = "connection_group") {
-            CapabilityGroup(modifier = Modifier.padding(horizontal = EtaSpacing.m)) {
+            CapabilityGroup(modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding)) {
                 CapabilityFormColumn {
                     CapabilityField(
                         label = stringResource(R.string.capability_field_address),
@@ -183,7 +184,7 @@ internal fun DeepSeekEndpointScreen(
                 CapabilityNotice(
                     text = message,
                     tone = EtaInfoTone.Danger,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.m),
                 )
             }
         }
@@ -192,7 +193,7 @@ internal fun DeepSeekEndpointScreen(
                 CapabilityNotice(
                     text = message,
                     tone = EtaInfoTone.Warning,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.m),
                 )
             }
         }
@@ -201,7 +202,7 @@ internal fun DeepSeekEndpointScreen(
                 CapabilityNotice(
                     text = stringResource(res),
                     tone = EtaInfoTone.Warning,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.m),
                 )
             }
         }
@@ -211,13 +212,13 @@ internal fun DeepSeekEndpointScreen(
                     CapabilityNotice(
                         text = message,
                         tone = EtaInfoTone.Danger,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
+                        modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.m),
                     )
                 } else {
                     EtaInfoBar(
                         text = message,
                         tone = EtaInfoTone.Success,
-                        modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.s),
+                        modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.s),
                     )
                 }
             }
@@ -225,7 +226,7 @@ internal fun DeepSeekEndpointScreen(
 
         item(key = "actions") {
             Row(
-                modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.l),
+                modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.l),
                 horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
             ) {
                 CapabilitySaveButton(
@@ -262,7 +263,7 @@ internal fun DeepSeekEndpointScreen(
                     sourceLabel = stringResource(R.string.capability_row_deepseek),
                     testedAtEpochMs = outcome.testedAtEpochMs,
                     hint = outcome.failure?.text() ?: outcome.result.hint,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.l),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.l),
                 )
             }
         }

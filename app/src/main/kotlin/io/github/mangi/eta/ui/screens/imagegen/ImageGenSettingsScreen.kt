@@ -49,6 +49,7 @@ import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaDropdownItem
+import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaInfoBar
 import io.github.mangi.eta.ui.design.components.EtaInfoTone
@@ -344,7 +345,9 @@ internal fun ImageGenSettingsScreen(
                             R.string.imagegen_field_model_id
                         },
                     )
-                    EtaInputField(state = modelField, label = modelLabel)
+                    EtaField(label = modelLabel) {
+                        EtaInputField(state = modelField, label = modelLabel)
+                    }
 
                     if (!usingLinkedProvider) {
                         when (backend) {
@@ -364,53 +367,71 @@ internal fun ImageGenSettingsScreen(
                                         store.edit(settings.copy(gemini = settings.gemini.copy(endpointMode = endpointModes[idx])))
                                     },
                                 )
-                                EtaInputField(
-                                    state = rememberDraftTextFieldState(settings.gemini.baseUrl) {
-                                        store.edit(settings.copy(gemini = settings.gemini.copy(baseUrl = it)))
-                                    },
-                                    label = stringResource(R.string.imagegen_field_base_url_optional),
-                                )
+                                val geminiBaseUrlLabel = stringResource(R.string.imagegen_field_base_url_optional)
+                                EtaField(label = geminiBaseUrlLabel) {
+                                    EtaInputField(
+                                        state = rememberDraftTextFieldState(settings.gemini.baseUrl) {
+                                            store.edit(settings.copy(gemini = settings.gemini.copy(baseUrl = it)))
+                                        },
+                                        label = geminiBaseUrlLabel,
+                                    )
+                                }
                                 if (GeminiEndpointMode.normalize(settings.gemini.endpointMode) == GeminiEndpointMode.VERTEX_AI) {
-                                    EtaInputField(
-                                        state = rememberDraftTextFieldState(settings.gemini.vertexProject) {
-                                            store.edit(settings.copy(gemini = settings.gemini.copy(vertexProject = it)))
-                                        },
-                                        label = stringResource(R.string.imagegen_field_vertex_project),
-                                    )
-                                    EtaInputField(
-                                        state = rememberDraftTextFieldState(settings.gemini.vertexLocation) {
-                                            store.edit(settings.copy(gemini = settings.gemini.copy(vertexLocation = it)))
-                                        },
-                                        label = stringResource(R.string.imagegen_field_vertex_location_default),
-                                    )
+                                    val vertexProjectLabel = stringResource(R.string.imagegen_field_vertex_project)
+                                    EtaField(label = vertexProjectLabel) {
+                                        EtaInputField(
+                                            state = rememberDraftTextFieldState(settings.gemini.vertexProject) {
+                                                store.edit(settings.copy(gemini = settings.gemini.copy(vertexProject = it)))
+                                            },
+                                            label = vertexProjectLabel,
+                                        )
+                                    }
+                                    val vertexLocationLabel = stringResource(R.string.imagegen_field_vertex_location_default)
+                                    EtaField(label = vertexLocationLabel) {
+                                        EtaInputField(
+                                            state = rememberDraftTextFieldState(settings.gemini.vertexLocation) {
+                                                store.edit(settings.copy(gemini = settings.gemini.copy(vertexLocation = it)))
+                                            },
+                                            label = vertexLocationLabel,
+                                        )
+                                    }
                                 }
                             }
 
                             ImageGenBackend.OPENAI_COMPATIBLE -> {
-                                EtaInputField(
-                                    state = rememberDraftTextFieldState(settings.openAi.baseUrl) {
-                                        store.edit(settings.copy(openAi = settings.openAi.copy(baseUrl = it)))
-                                    },
-                                    label = stringResource(R.string.imagegen_field_openai_base_url),
-                                )
+                                val openAiBaseUrlLabel = stringResource(R.string.imagegen_field_openai_base_url)
+                                EtaField(label = openAiBaseUrlLabel) {
+                                    EtaInputField(
+                                        state = rememberDraftTextFieldState(settings.openAi.baseUrl) {
+                                            store.edit(settings.copy(openAi = settings.openAi.copy(baseUrl = it)))
+                                        },
+                                        label = openAiBaseUrlLabel,
+                                    )
+                                }
                             }
 
                             ImageGenBackend.XAI -> {
-                                EtaInputField(
-                                    state = rememberDraftTextFieldState(settings.xai.baseUrl) {
-                                        store.edit(settings.copy(xai = settings.xai.copy(baseUrl = it)))
-                                    },
-                                    label = stringResource(R.string.imagegen_field_xai_base_url),
-                                )
+                                val xaiBaseUrlLabel = stringResource(R.string.imagegen_field_xai_base_url)
+                                EtaField(label = xaiBaseUrlLabel) {
+                                    EtaInputField(
+                                        state = rememberDraftTextFieldState(settings.xai.baseUrl) {
+                                            store.edit(settings.copy(xai = settings.xai.copy(baseUrl = it)))
+                                        },
+                                        label = xaiBaseUrlLabel,
+                                    )
+                                }
                             }
 
                             ImageGenBackend.DOUBAO -> {
-                                EtaInputField(
-                                    state = rememberDraftTextFieldState(settings.doubao.baseUrl) {
-                                        store.edit(settings.copy(doubao = settings.doubao.copy(baseUrl = it)))
-                                    },
-                                    label = stringResource(R.string.imagegen_field_doubao_base_url),
-                                )
+                                val doubaoBaseUrlLabel = stringResource(R.string.imagegen_field_doubao_base_url)
+                                EtaField(label = doubaoBaseUrlLabel) {
+                                    EtaInputField(
+                                        state = rememberDraftTextFieldState(settings.doubao.baseUrl) {
+                                            store.edit(settings.copy(doubao = settings.doubao.copy(baseUrl = it)))
+                                        },
+                                        label = doubaoBaseUrlLabel,
+                                    )
+                                }
                             }
 
                             ImageGenBackend.QWEN -> {
@@ -427,31 +448,39 @@ internal fun ImageGenSettingsScreen(
                                         store.edit(settings.copy(qwen = settings.qwen.copy(region = regions[idx])))
                                     },
                                 )
-                                EtaInputField(
-                                    state = rememberDraftTextFieldState(settings.qwen.baseUrl) {
-                                        store.edit(settings.copy(qwen = settings.qwen.copy(baseUrl = it)))
-                                    },
-                                    label = stringResource(R.string.imagegen_field_qwen_base_url),
-                                )
+                                val qwenBaseUrlLabel = stringResource(R.string.imagegen_field_qwen_base_url)
+                                EtaField(label = qwenBaseUrlLabel) {
+                                    EtaInputField(
+                                        state = rememberDraftTextFieldState(settings.qwen.baseUrl) {
+                                            store.edit(settings.copy(qwen = settings.qwen.copy(baseUrl = it)))
+                                        },
+                                        label = qwenBaseUrlLabel,
+                                    )
+                                }
                             }
 
                             ImageGenBackend.SILICONFLOW -> {
-                                EtaInputField(
-                                    state = rememberDraftTextFieldState(settings.siliconFlow.baseUrl) {
-                                        store.edit(settings.copy(siliconFlow = settings.siliconFlow.copy(baseUrl = it)))
-                                    },
-                                    label = stringResource(R.string.imagegen_field_siliconflow_base_url),
-                                )
+                                val siliconFlowBaseUrlLabel = stringResource(R.string.imagegen_field_siliconflow_base_url)
+                                EtaField(label = siliconFlowBaseUrlLabel) {
+                                    EtaInputField(
+                                        state = rememberDraftTextFieldState(settings.siliconFlow.baseUrl) {
+                                            store.edit(settings.copy(siliconFlow = settings.siliconFlow.copy(baseUrl = it)))
+                                        },
+                                        label = siliconFlowBaseUrlLabel,
+                                    )
+                                }
                             }
                         }
 
                         val apiKeyLabel = stringResource(R.string.imagegen_field_api_key)
-                        EtaSecureTextField(
-                            state = apiKeyField,
-                            label = apiKeyLabel,
-                            visible = apiKeyVisible,
-                            onVisibleChange = { apiKeyVisible = it },
-                        )
+                        EtaField(label = apiKeyLabel) {
+                            EtaSecureTextField(
+                                state = apiKeyField,
+                                label = apiKeyLabel,
+                                visible = apiKeyVisible,
+                                onVisibleChange = { apiKeyVisible = it },
+                            )
+                        }
                     }
                 }
             }

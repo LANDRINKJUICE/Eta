@@ -460,7 +460,7 @@ private fun ProviderConfigTab(
             }
             // 结果提示放在动作卡片外：InfoBar 自带语义底+边框，套进卡片会线套线。
             val statusModifier = Modifier
-                .padding(horizontal = EtaSpacing.m)
+                .padding(horizontal = EtaDimens.pageHorizontalPadding)
                 .padding(top = EtaSpacing.s)
             testStatus?.takeIf { it.isNotBlank() }?.let { message ->
                 EtaInfoBar(
@@ -539,6 +539,7 @@ private fun ProviderConfigTab(
         description = stringResource(R.string.provider_delete_summary, providerDisplayName),
         confirmText = deleteConfirmText,
         confirmEnabled = !isWorking,
+        confirmLoading = isWorking,
         destructive = true,
         onConfirm = onConfirmDelete,
         onDismiss = { if (!isWorking) showDeleteDialog = false },
@@ -549,6 +550,7 @@ private fun ProviderConfigTab(
         description = stringResource(R.string.provider_reset_summary, providerDisplayName),
         confirmText = resetConfirmText,
         confirmEnabled = !isWorking,
+        confirmLoading = isWorking,
         destructive = true,
         onConfirm = onConfirmReset,
         onDismiss = { if (!isWorking) showResetDialog = false },

@@ -3,7 +3,6 @@ package io.github.mangi.eta.ui.screens.mcp
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.itemsIndexed
-import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,6 +51,8 @@ import io.github.mangi.eta.data.repository.McpServerRepository
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaDialog
@@ -62,6 +63,8 @@ import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
@@ -94,6 +97,7 @@ internal fun McpServersScreen(
     val tokenState = remember { TextFieldState() }
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var feedback by remember { mutableStateOf<Pair<String, EtaInfoTone>?>(null) }
     var tokenVisible by remember { mutableStateOf(false) }
 
     val totalTools = servers.sumOf { it.tools.size }
@@ -109,11 +113,8 @@ internal fun McpServersScreen(
                     McpServerRepository.setAllServersToolsEnabled(target)
                 }
             }.onFailure { failure ->
-                Toast.makeText(
-                    context,
-                    failure.message ?: resources.getString(R.string.settings_write_failed),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                // 批量开关失败要让整页看得见，否则用户只看到开关弹回却不知道写盘失败。
+                feedback = (failure.message ?: resources.getString(R.string.settings_write_failed)) to EtaInfoTone.Danger
             }
         }
     }
@@ -122,6 +123,7 @@ internal fun McpServersScreen(
         val normalizedName = nameState.text.toString().trim()
         val normalizedUrl = urlState.text.toString().trim()
         val token = tokenState.text.toString()
+        feedback = null
         error = when {
             normalizedName.isBlank() -> resources.getString(R.string.mcp_name_required)
             else -> runCatching { validateMcpEndpoint(normalizedUrl) }
@@ -159,13 +161,10 @@ internal fun McpServersScreen(
                     } else {
                         R.string.mcp_server_added
                     }
-                    Toast.makeText(
-                        context,
-                        resources.getString(messageRes, it.tools.size),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    feedback = resources.getString(messageRes, it.tools.size) to EtaInfoTone.Success
                 }.onFailure {
                     error = it.message ?: resources.getString(R.string.mcp_connection_failed)
+                    feedback = error.orEmpty() to EtaInfoTone.Danger
                 }
             }
         }
@@ -206,10 +205,9 @@ internal fun McpServersScreen(
                             )
                         }
                         error?.let {
-                            EtaText(
+                            EtaInfoBar(
                                 text = it,
-                                style = Eta.typography.caption1,
-                                color = Eta.colors.destructive,
+                                tone = EtaInfoTone.Danger,
                             )
                         }
                     }
@@ -222,10 +220,22 @@ internal fun McpServersScreen(
                         onCancel = { showAdd = false },
                         onConfirm = onConfirmAdd,
                         confirmEnabled = !working,
+                        confirmLoading = working,
                     )
                 }
         },
     ) {
+        feedback?.let { (message, tone) ->
+            item(key = "feedback") {
+                EtaInfoBar(
+                    text = message,
+                    tone = tone,
+                    modifier = Modifier
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                        .padding(top = EtaSpacing.s),
+                )
+            }
+        }
         item(key = "servers") {
             Row(
                 modifier = Modifier
@@ -294,6 +304,7 @@ internal fun McpServerDetailScreen(
     val servers by McpServerRepository.serversFlow().collectAsStateWithLifecycle(initialValue = emptyList())
     val server = servers.firstOrNull { it.id == serverId }
     var working by remember { mutableStateOf(false) }
+    var feedback by remember { mutableStateOf<Pair<String, EtaInfoTone>?>(null) }
     var showDelete by remember { mutableStateOf(false) }
     var showToken by remember { mutableStateOf(false) }
     var tokenVisible by remember { mutableStateOf(false) }
@@ -318,11 +329,7 @@ internal fun McpServerDetailScreen(
                     }
                 }.onFailure { failure ->
                     optimisticServerEnabled = previous
-                    Toast.makeText(
-                        context,
-                        failure.message ?: resources.getString(R.string.settings_write_failed),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    feedback = (failure.message ?: resources.getString(R.string.settings_write_failed)) to EtaInfoTone.Danger
                 }
             }
         }
@@ -340,11 +347,7 @@ internal fun McpServerDetailScreen(
                 }
             }.onFailure { failure ->
                 optimisticEnabledTools = previous
-                Toast.makeText(
-                    context,
-                    failure.message ?: resources.getString(R.string.settings_write_failed),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                feedback = (failure.message ?: resources.getString(R.string.settings_write_failed)) to EtaInfoTone.Danger
             }
         }
     }
@@ -365,11 +368,7 @@ internal fun McpServerDetailScreen(
                     }
                 }.onFailure { failure ->
                     optimisticEnabledTools = previous
-                    Toast.makeText(
-                        context,
-                        failure.message ?: resources.getString(R.string.settings_write_failed),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    feedback = (failure.message ?: resources.getString(R.string.settings_write_failed)) to EtaInfoTone.Danger
                 }
             }
         }
@@ -382,21 +381,20 @@ internal fun McpServerDetailScreen(
                 runCatching { McpServerManager.refresh(serverId) }
             }
             working = false
-            Toast.makeText(
-                context,
-                result.fold(
-                    onSuccess = {
-                        val messageRes = if (it.toolsTruncationReason != null) {
-                            R.string.mcp_refreshed_truncated
-                        } else {
-                            R.string.mcp_refreshed
-                        }
-                        resources.getString(messageRes, it.tools.size)
-                    },
-                    onFailure = { it.message ?: resources.getString(R.string.mcp_refresh_failed) },
-                ),
-                Toast.LENGTH_SHORT,
-            ).show()
+            // 刷新结果（成功条数或失败原因）要留在页面上，不能只靠 Toast 一闪而过。
+            feedback = result.fold(
+                onSuccess = {
+                    val messageRes = if (it.toolsTruncationReason != null) {
+                        R.string.mcp_refreshed_truncated
+                    } else {
+                        R.string.mcp_refreshed
+                    }
+                    resources.getString(messageRes, it.tools.size) to EtaInfoTone.Success
+                },
+                onFailure = {
+                    (it.message ?: resources.getString(R.string.mcp_refresh_failed)) to EtaInfoTone.Danger
+                },
+            )
         }
     }
 
@@ -471,6 +469,17 @@ internal fun McpServerDetailScreen(
             )
         },
     ) {
+        feedback?.let { (message, tone) ->
+            item(key = "feedback") {
+                EtaInfoBar(
+                    text = message,
+                    tone = tone,
+                    modifier = Modifier
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                        .padding(top = EtaSpacing.s),
+                )
+            }
+        }
         if (server == null) {
             item(key = "missing") {
                 EtaEmptyState(
@@ -588,10 +597,11 @@ internal fun McpServerDetailScreen(
                     .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(top = EtaSpacing.xs, bottom = EtaSpacing.m),
             ) {
-                EtaInfoItem(
-                    title = stringResource(R.string.mcp_delete_server),
-                    summary = stringResource(R.string.mcp_delete_server_summary),
+                EtaButton(
+                    text = stringResource(R.string.mcp_delete_server),
                     onClick = { showDelete = true },
+                    variant = EtaButtonVariant.Destructive,
+                    fillWidth = true,
                 )
             }
         }

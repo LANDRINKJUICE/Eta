@@ -146,10 +146,9 @@ internal fun SitesScreen(
                             EtaTextArea(state = importText, label = "")
                         }
                         importError?.let { message ->
-                            EtaText(
+                            EtaInfoBar(
                                 text = stringResource(R.string.sites_import_failed, message),
-                                style = Eta.typography.caption1,
-                                color = Eta.colors.destructive,
+                                tone = EtaInfoTone.Danger,
                             )
                         }
                     }
@@ -210,36 +209,38 @@ internal fun SitesScreen(
                 }
             }
         }
-        item(key = "custom_list") {
-            EtaCard(
-                modifier = Modifier
-                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
-                    .padding(bottom = EtaSpacing.m),
-            ) {
-                if (custom.isEmpty() && !isLoading) {
-                    EtaEmptyState(
-                        title = stringResource(R.string.sites_empty_title),
-                        description = stringResource(R.string.sites_empty_summary),
-                        icon = Icons.Rounded.Language,
-                        action = {
-                            EtaButton(
-                                text = stringResource(R.string.sites_import),
-                                variant = EtaButtonVariant.Primary,
-                                onClick = {
-                                    importError = null
-                                    importText.setTextAndPlaceCursorAtEnd("")
-                                    showImport = true
-                                },
-                            )
-                        },
-                    )
-                } else {
-                    custom.forEach { row ->
-                        SiteRowItem(
-                            row = row,
-                            onToggle = { enabled -> toggleSite(context, row, enabled, scope) { refresh() } },
-                            onClick = { onOpenDetail(row.site.id) },
+        if (!isLoading || custom.isNotEmpty()) {
+            item(key = "custom_list") {
+                EtaCard(
+                    modifier = Modifier
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                        .padding(bottom = EtaSpacing.m),
+                ) {
+                    if (custom.isEmpty() && !isLoading) {
+                        EtaEmptyState(
+                            title = stringResource(R.string.sites_empty_title),
+                            description = stringResource(R.string.sites_empty_summary),
+                            icon = Icons.Rounded.Language,
+                            action = {
+                                EtaButton(
+                                    text = stringResource(R.string.sites_import),
+                                    variant = EtaButtonVariant.Primary,
+                                    onClick = {
+                                        importError = null
+                                        importText.setTextAndPlaceCursorAtEnd("")
+                                        showImport = true
+                                    },
+                                )
+                            },
                         )
+                    } else {
+                        custom.forEach { row ->
+                            SiteRowItem(
+                                row = row,
+                                onToggle = { enabled -> toggleSite(context, row, enabled, scope) { refresh() } },
+                                onClick = { onOpenDetail(row.site.id) },
+                            )
+                        }
                     }
                 }
             }
@@ -250,7 +251,7 @@ internal fun SitesScreen(
                 ErrorCard(
                     title = stringResource(R.string.sites_load_failed),
                     summary = message,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(bottom = EtaSpacing.m),
                 )
             }
         }
@@ -259,24 +260,22 @@ internal fun SitesScreen(
                 ErrorCard(
                     title = stringResource(R.string.sites_session_read_failed),
                     summary = message,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(bottom = EtaSpacing.m),
                 )
             }
         }
         if (brokenFiles.isNotEmpty()) {
             item(key = "broken_files") {
-                EtaCard(
-                    modifier = Modifier
-                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
-                        .padding(bottom = EtaSpacing.m),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(EtaSpacing.s)) {
-                        brokenFiles.forEach { (fileName, reason) ->
-                            ErrorCard(
-                                title = fileName,
-                                summary = stringResource(R.string.sites_broken_file, reason),
-                            )
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(EtaSpacing.s)) {
+                    brokenFiles.forEach { (fileName, reason) ->
+                        EtaInfoBar(
+                            text = "$fileName\n${stringResource(R.string.sites_broken_file, reason)}",
+                            tone = EtaInfoTone.Danger,
+                            icon = Icons.Rounded.ErrorOutline,
+                            modifier = Modifier
+                                .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                                .padding(bottom = EtaSpacing.m),
+                        )
                     }
                 }
             }

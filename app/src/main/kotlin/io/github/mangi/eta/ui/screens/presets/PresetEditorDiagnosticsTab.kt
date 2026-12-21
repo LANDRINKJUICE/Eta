@@ -20,6 +20,8 @@ import io.github.mangi.eta.agent.preset.PresetJudge
 import io.github.mangi.eta.agent.preset.PresetTexts
 import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaExpandableText
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
@@ -153,9 +155,10 @@ internal fun PresetDiagnosticsTab(
                     onClick = onLoadSample,
                     modifier = Modifier.weight(1f),
                 )
-                EtaTextButton(
+                EtaButton(
                     text = stringResource(R.string.preset_diag_check),
                     onClick = onCheck,
+                    variant = EtaButtonVariant.Outline,
                     modifier = Modifier.weight(1f),
                 )
             }

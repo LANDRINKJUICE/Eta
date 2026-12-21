@@ -51,6 +51,8 @@ import io.github.mangi.eta.ui.design.components.EtaDropdownItem
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaModelPickerSheet
 import io.github.mangi.eta.ui.design.components.EtaNavItem
@@ -385,10 +387,9 @@ internal fun SubagentSettingsScreen(
                             EtaTextArea(state = activeDraft.prompt, label = "")
                         }
                         editorError?.let { err ->
-                            EtaText(
+                            EtaInfoBar(
                                 text = err,
-                                style = Eta.typography.caption1,
-                                color = Eta.colors.destructive,
+                                tone = EtaInfoTone.Danger,
                             )
                         }
                     }

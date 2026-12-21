@@ -3,6 +3,9 @@ package io.github.mangi.eta.ui.screens.presets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.runtime.key
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
@@ -13,13 +16,14 @@ import io.github.mangi.eta.agent.preset.PresetToolProfile
 import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaChip
+import io.github.mangi.eta.ui.design.components.EtaField
+import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import io.github.mangi.eta.ui.design.components.EtaTextArea
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
-import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.model.PresetEditorUi
 
 /**
@@ -45,14 +49,23 @@ internal fun LazyListScope.presetMechanismTab(
                 repeat(PresetStore.ARM_COUNT) { index ->
                     key(index) {
                         val text = editor.arms.getOrElse(index) { "" }
-                        EtaTextArea(
-                            state = rememberDraftTextFieldState(text) { value -> onArmChange(index, value) },
-                            label = stringResource(presetArmLabelRes(index)),
-                        )
-                        PresetMetaLine(
-                            text = stringResource(R.string.preset_chars_only, text.length),
-                            isError = text.length > PresetStore.MAX_TEXT_CHARS,
-                        )
+                        val armLabel = stringResource(presetArmLabelRes(index))
+                        val overLimit = text.length > PresetStore.MAX_TEXT_CHARS
+                        EtaField(
+                            label = armLabel,
+                            description = stringResource(R.string.preset_chars_only, text.length),
+                            error = if (overLimit) {
+                                stringResource(R.string.preset_over_limit_field, armLabel, PresetStore.MAX_TEXT_CHARS)
+                            } else {
+                                null
+                            },
+                        ) {
+                            EtaTextArea(
+                                state = rememberDraftTextFieldState(text) { value -> onArmChange(index, value) },
+                                label = "",
+                                isError = overLimit,
+                            )
+                        }
                     }
                 }
                 EtaButton(
@@ -71,49 +84,85 @@ internal fun LazyListScope.presetMechanismTab(
             PresetFieldColumn {
                 PresetInlineHint(stringResource(R.string.preset_frame_summary))
                 val opening = editor.frame.opening
-                EtaTextArea(
-                    state = rememberDraftTextFieldState(opening) { value ->
-                        onFrameChange { frame -> frame.copy(opening = value) }
+                val openingLabel = stringResource(R.string.preset_frame_opening)
+                val openingOverLimit = opening.length > PresetStore.MAX_TEXT_CHARS
+                EtaField(
+                    label = openingLabel,
+                    description = stringResource(R.string.preset_chars_only, opening.length),
+                    error = if (openingOverLimit) {
+                        stringResource(R.string.preset_over_limit_field, openingLabel, PresetStore.MAX_TEXT_CHARS)
+                    } else {
+                        null
                     },
-                    label = stringResource(R.string.preset_frame_opening),
-                )
-                PresetMetaLine(
-                    text = stringResource(R.string.preset_chars_only, opening.length),
-                    isError = opening.length > PresetStore.MAX_TEXT_CHARS,
-                )
+                ) {
+                    EtaTextArea(
+                        state = rememberDraftTextFieldState(opening) { value ->
+                            onFrameChange { frame -> frame.copy(opening = value) }
+                        },
+                        label = "",
+                        isError = openingOverLimit,
+                    )
+                }
                 val envelope = editor.frame.envelope
-                EtaTextArea(
-                    state = rememberDraftTextFieldState(envelope) { value ->
-                        onFrameChange { frame -> frame.copy(envelope = value) }
+                val envelopeLabel = stringResource(R.string.preset_frame_envelope)
+                val envelopeOverLimit = envelope.length > PresetStore.MAX_TEXT_CHARS
+                EtaField(
+                    label = envelopeLabel,
+                    description = stringResource(R.string.preset_chars_only, envelope.length),
+                    error = if (envelopeOverLimit) {
+                        stringResource(R.string.preset_over_limit_field, envelopeLabel, PresetStore.MAX_TEXT_CHARS)
+                    } else {
+                        null
                     },
-                    label = stringResource(R.string.preset_frame_envelope),
-                )
-                PresetMetaLine(
-                    text = stringResource(R.string.preset_chars_only, envelope.length),
-                    isError = envelope.length > PresetStore.MAX_TEXT_CHARS,
-                )
+                ) {
+                    EtaTextArea(
+                        state = rememberDraftTextFieldState(envelope) { value ->
+                            onFrameChange { frame -> frame.copy(envelope = value) }
+                        },
+                        label = "",
+                        isError = envelopeOverLimit,
+                    )
+                }
                 val tail = editor.frame.tail
-                EtaTextArea(
-                    state = rememberDraftTextFieldState(tail) { value ->
-                        onFrameChange { frame -> frame.copy(tail = value) }
+                val tailLabel = stringResource(R.string.preset_frame_tail)
+                val tailOverLimit = tail.length > PresetStore.MAX_TEXT_CHARS
+                EtaField(
+                    label = tailLabel,
+                    description = stringResource(R.string.preset_chars_only, tail.length),
+                    error = if (tailOverLimit) {
+                        stringResource(R.string.preset_over_limit_field, tailLabel, PresetStore.MAX_TEXT_CHARS)
+                    } else {
+                        null
                     },
-                    label = stringResource(R.string.preset_frame_tail),
-                )
-                PresetMetaLine(
-                    text = stringResource(R.string.preset_chars_only, tail.length),
-                    isError = tail.length > PresetStore.MAX_TEXT_CHARS,
-                )
+                ) {
+                    EtaTextArea(
+                        state = rememberDraftTextFieldState(tail) { value ->
+                            onFrameChange { frame -> frame.copy(tail = value) }
+                        },
+                        label = "",
+                        isError = tailOverLimit,
+                    )
+                }
                 val assertion = editor.frame.assertion
-                EtaTextArea(
-                    state = rememberDraftTextFieldState(assertion) { value ->
-                        onFrameChange { frame -> frame.copy(assertion = value) }
+                val assertionLabel = stringResource(R.string.preset_frame_assertion)
+                val assertionOverLimit = assertion.length > PresetStore.MAX_TEXT_CHARS
+                EtaField(
+                    label = assertionLabel,
+                    description = stringResource(R.string.preset_chars_only, assertion.length),
+                    error = if (assertionOverLimit) {
+                        stringResource(R.string.preset_over_limit_field, assertionLabel, PresetStore.MAX_TEXT_CHARS)
+                    } else {
+                        null
                     },
-                    label = stringResource(R.string.preset_frame_assertion),
-                )
-                PresetMetaLine(
-                    text = stringResource(R.string.preset_chars_only, assertion.length),
-                    isError = assertion.length > PresetStore.MAX_TEXT_CHARS,
-                )
+                ) {
+                    EtaTextArea(
+                        state = rememberDraftTextFieldState(assertion) { value ->
+                            onFrameChange { frame -> frame.copy(assertion = value) }
+                        },
+                        label = "",
+                        isError = assertionOverLimit,
+                    )
+                }
                 EtaButton(
                     text = stringResource(R.string.preset_frame_reset),
                     onClick = onResetFrame,
@@ -186,8 +235,9 @@ internal fun LazyListScope.presetMechanismTab(
                 title = stringResource(R.string.preset_policy_attempts),
                 summary = editor.policy.maxAttempts.toString(),
                 endActions = {
-                    EtaTextButton(
-                        text = "−",
+                    EtaIconButton(
+                        icon = Icons.Rounded.Remove,
+                        contentDescription = stringResource(R.string.action_remove),
                         enabled = editor.policy.maxAttempts > 1,
                         onClick = {
                             onPolicyChange(
@@ -197,8 +247,9 @@ internal fun LazyListScope.presetMechanismTab(
                             )
                         },
                     )
-                    EtaTextButton(
-                        text = "+",
+                    EtaIconButton(
+                        icon = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.action_add),
                         enabled = editor.policy.maxAttempts < PresetPolicy.MAX_ATTEMPTS_LIMIT,
                         onClick = {
                             onPolicyChange(

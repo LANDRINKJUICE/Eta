@@ -22,6 +22,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaInfoTone
@@ -92,7 +93,7 @@ internal fun CapabilityDetailScreen(
 
         item(key = "source_title") { EtaSectionHeader(text = stringResource(R.string.capability_section_source)) }
         item(key = "source_group") {
-            CapabilityGroup(modifier = Modifier.padding(horizontal = EtaSpacing.m)) {
+            CapabilityGroup(modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding)) {
                 state.rows.forEachIndexed { index, row ->
                     val selected = pendingRow
                         ?.let { it.kind == row.kind && it.id == row.id }
@@ -136,7 +137,7 @@ internal fun CapabilityDetailScreen(
         if (state.sites.isNotEmpty() || capability == CapabilityKind.Image) {
             item(key = "sites_title") { EtaSectionHeader(text = stringResource(R.string.capability_section_sites)) }
             item(key = "sites_group") {
-                CapabilityGroup(modifier = Modifier.padding(horizontal = EtaSpacing.m)) {
+                CapabilityGroup(modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding)) {
                     state.sites.forEachIndexed { index, site ->
                         CapabilitySourceRow(
                             hue = hue,
@@ -176,7 +177,7 @@ internal fun CapabilityDetailScreen(
                 CapabilityNotice(
                     text = failureText,
                     tone = EtaInfoTone.Danger,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.m),
                 )
             }
         }
@@ -185,7 +186,7 @@ internal fun CapabilityDetailScreen(
                 CapabilityNotice(
                     text = warning,
                     tone = EtaInfoTone.Warning,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.m),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.m),
                 )
             }
         }
@@ -199,7 +200,7 @@ internal fun CapabilityDetailScreen(
                 testing = state.testing,
                 enabled = source != null && !state.testing,
                 onClick = { source?.let { state.test(probeKeyword, it) } },
-                modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.l),
+                modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.l),
             )
         }
         state.result?.let { outcome ->
@@ -209,7 +210,7 @@ internal fun CapabilityDetailScreen(
                     sourceLabel = outcome.sourceLabel(capability, state.rows),
                     testedAtEpochMs = outcome.testedAtEpochMs,
                     hint = outcome.failure?.text() ?: outcome.result.hint,
-                    modifier = Modifier.padding(horizontal = EtaSpacing.m).padding(top = EtaSpacing.l),
+                    modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding).padding(top = EtaSpacing.l),
                 )
             }
         }

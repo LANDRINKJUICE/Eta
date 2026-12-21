@@ -1,7 +1,6 @@
 package io.github.mangi.eta.ui.screens.scheduled
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -47,14 +46,17 @@ import io.github.mangi.eta.data.repository.ScheduledTaskRepository
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
+import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchIndicator
 import io.github.mangi.eta.ui.design.components.EtaText
-import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.navigation.AppRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -76,6 +78,7 @@ internal fun ScheduledTasksScreen(
     val activeTaskIds by ScheduledTaskRunner.activeTaskIds.collectAsStateWithLifecycle()
     var health by remember(context) { mutableStateOf(ScheduledTaskHealthChecker.inspect(context)) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var feedback by remember { mutableStateOf<Pair<String, EtaInfoTone>?>(null) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, context) {
@@ -90,17 +93,15 @@ internal fun ScheduledTasksScreen(
     }
 
     val onToggleEnabled: (ScheduledTask, Boolean) -> Unit = { task, enabled ->
+        feedback = null
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
                     ScheduledTaskRepository.setEnabled(task.id, enabled, context = context)
                 }
             }.onFailure {
-                Toast.makeText(
-                    context,
-                    resources.getString(R.string.scheduled_toast_toggle_failed),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                // 开关失败若只 Toast，用户看到的是"开关弹回去了但不知道为什么"。
+                feedback = resources.getString(R.string.scheduled_toast_toggle_failed) to EtaInfoTone.Danger
             }
         }
     }
@@ -123,6 +124,17 @@ internal fun ScheduledTasksScreen(
             )
         },
     ) {
+        feedback?.let { (message, tone) ->
+            item(key = "feedback") {
+                EtaInfoBar(
+                    text = message,
+                    tone = tone,
+                    modifier = Modifier
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                        .padding(top = EtaSpacing.s),
+                )
+            }
+        }
         if (!health.allHealthy) {
             item(key = "health_banner") {
                 HealthBannerCard(
@@ -209,9 +221,11 @@ private fun HealthBannerCard(
                 style = Eta.typography.caption1,
                 color = Eta.colors.mutedForeground,
             )
-            EtaTextButton(
+            EtaButton(
                 text = actionText,
                 onClick = onFix,
+                variant = EtaButtonVariant.Outline,
+                fillWidth = true,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

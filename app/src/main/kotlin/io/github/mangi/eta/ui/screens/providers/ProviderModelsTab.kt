@@ -329,7 +329,7 @@ internal fun ProviderModelsTab(
                                     EtaInfoTone.Success
                                 },
                                 modifier = Modifier
-                                    .padding(horizontal = EtaSpacing.m)
+                                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
                                     .padding(bottom = EtaSpacing.m),
                             )
                         }
@@ -940,6 +940,7 @@ private fun ModelEditDialog(
                     state = modelIdState,
                     label = modelIdLabel,
                     enabled = !isSaving,
+                    isError = modelIdError != null,
                     keyboardType = KeyboardType.Ascii,
                     imeAction = ImeAction.Next,
                 )
@@ -947,11 +948,13 @@ private fun ModelEditDialog(
             EtaField(
                 label = contextWindowLabel,
                 description = contextHint,
+                error = contextError,
             ) {
                 EtaInputField(
                     state = contextWindowOverrideTextState,
                     label = contextWindowLabel,
                     enabled = !isSaving,
+                    isError = contextError != null,
                     inputTransformation = DecimalDigits,
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Done,
@@ -1009,10 +1012,9 @@ private fun ModelEditDialog(
                 color = Eta.colors.mutedForeground,
             )
             error?.let { message ->
-                EtaText(
+                EtaInfoBar(
                     text = message,
-                    style = Eta.typography.caption1,
-                    color = Eta.colors.destructive,
+                    tone = EtaInfoTone.Danger,
                 )
             }
             if (reasoningOverrideActive || onDelete != null) {

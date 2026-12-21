@@ -214,9 +214,9 @@ fun EtaConfirmDialog(
     confirmEnabled: Boolean = true,
     destructive: Boolean = false,
     cancelText: String? = null,
+    confirmLoading: Boolean = false,
     onDismissFinished: () -> Unit = {},
 ) {
-    val resolvedCancel = cancelText ?: stringResource(R.string.action_cancel)
     EtaDialog(onDismissRequest = onDismiss, show = show, onDismissFinished = onDismissFinished) {
         Column(modifier = Modifier.padding(EtaSpacing.l)) {
             EtaText(
@@ -232,26 +232,17 @@ fun EtaConfirmDialog(
                 )
             }
         }
-        // shadcn DialogFooter：不加底色横条，按钮右对齐（取消=描边，确认=主按钮/红）。
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            EtaButton(
-                text = resolvedCancel,
-                onClick = onDismiss,
-                variant = EtaButtonVariant.Outline,
-            )
-            EtaButton(
-                text = confirmText,
-                onClick = onConfirm,
-                enabled = confirmEnabled,
-                variant = if (destructive) EtaButtonVariant.Destructive else EtaButtonVariant.Primary,
-            )
-        }
+        EtaDialogFooter(
+            confirmText = confirmText,
+            onCancel = onDismiss,
+            onConfirm = onConfirm,
+            cancelText = cancelText,
+            // 提交中不允许取消，否则用户会以为操作被中止而实际仍在写盘。
+            cancelEnabled = !confirmLoading,
+            confirmEnabled = confirmEnabled,
+            confirmLoading = confirmLoading,
+            destructive = destructive,
+        )
     }
 }
 

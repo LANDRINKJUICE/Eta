@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -46,6 +47,7 @@ import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaNavItem
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
@@ -53,6 +55,8 @@ import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.navigation.AppRoute
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -67,8 +71,11 @@ internal fun ScheduledTaskDetailScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    val task by remember(context, taskId) { ScheduledTaskRepository.observeTask(taskId, context) }
-        .collectAsStateWithLifecycle(initialValue = null)
+    val taskState by remember(context, taskId) {
+        ScheduledTaskRepository.observeTask(taskId, context)
+            .map { it to true }
+            .onStart { emit(null to false) }
+    }.collectAsStateWithLifecycle(initialValue = null to false)
     val runs by remember(context, taskId) { ScheduledTaskRepository.observeRuns(taskId, limit = 50, context = context) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val activeTaskIds by ScheduledTaskRunner.activeTaskIds.collectAsStateWithLifecycle()
@@ -78,7 +85,8 @@ internal fun ScheduledTaskDetailScreen(
     var manualRunBusy by remember { mutableStateOf(false) }
 
     val isRunning = taskId in activeTaskIds
-    val currentTask = task
+    val currentTask = taskState.first
+    val taskLoaded = taskState.second
     val nowMs = System.currentTimeMillis()
 
     val customModelId = currentTask?.modelId?.takeIf { it.isNotBlank() }
@@ -182,11 +190,30 @@ internal fun ScheduledTaskDetailScreen(
             }
         },
     ) {
+        if (!taskLoaded) {
+            item(key = "loading") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = EtaSpacing.xxxl),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EtaProgressIndicator()
+                }
+            }
+            return@EtaScaffoldPage
+        }
         if (currentTask == null) {
             item(key = "missing") {
                 EtaEmptyState(
                     icon = Icons.Rounded.ErrorOutline,
                     title = stringResource(R.string.scheduled_detail_missing),
+                    action = {
+                        EtaButton(
+                            text = stringResource(R.string.action_back),
+                            onClick = onBack,
+                        )
+                    },
                 )
             }
         } else {

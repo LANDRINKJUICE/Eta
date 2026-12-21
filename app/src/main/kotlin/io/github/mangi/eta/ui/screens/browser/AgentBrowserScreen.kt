@@ -183,6 +183,7 @@ internal fun AgentBrowserScreen(
         description = stringResource(R.string.browser_clear_shared_data_message),
         confirmText = stringResource(R.string.browser_clear_shared_data),
         confirmEnabled = !actionPending,
+        confirmLoading = actionPending,
         destructive = true,
         onConfirm = onConfirmClear,
         onDismiss = { showClearDataDialog = false },

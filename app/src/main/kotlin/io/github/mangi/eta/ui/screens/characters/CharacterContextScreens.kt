@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
@@ -31,7 +32,9 @@ internal fun CharacterPersonaScreen(store: CharacterLibraryStore, onBack: () -> 
                 text = saveLabel,
                 onClick = { store.savePersona(onBack) },
                 enabled = !store.busy,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m),
+                loading = store.busy,
+                loadingText = stringResource(R.string.ui_misc_saving),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = EtaDimens.pageHorizontalPadding).padding(bottom = EtaSpacing.m),
             )
         }
     }
@@ -51,7 +54,7 @@ internal fun CharacterMemoryScreen(id: String, store: CharacterLibraryStore, onB
         }
         item(key = "actions") {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = EtaSpacing.m).padding(bottom = EtaSpacing.m),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = EtaDimens.pageHorizontalPadding).padding(bottom = EtaSpacing.m),
                 horizontalArrangement = Arrangement.spacedBy(EtaSpacing.m),
             ) {
                 EtaTextButton(
@@ -64,6 +67,8 @@ internal fun CharacterMemoryScreen(id: String, store: CharacterLibraryStore, onB
                     text = saveLabel,
                     onClick = { store.saveMemory(id) },
                     enabled = !store.busy,
+                    loading = store.busy,
+                    loadingText = stringResource(R.string.ui_misc_saving),
                     modifier = Modifier.weight(1f),
                 )
             }

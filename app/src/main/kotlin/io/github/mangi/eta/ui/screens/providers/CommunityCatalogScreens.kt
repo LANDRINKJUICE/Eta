@@ -29,7 +29,9 @@ import io.github.mangi.eta.data.provider.CommunityCatalogProvider
 import io.github.mangi.eta.data.provider.CommunityCatalogSource
 import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
+import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaCheckbox
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
@@ -231,9 +233,11 @@ internal fun CommunityCatalogProviderScreen(
         title = provider?.name ?: stringResource(R.string.catalog_i18n_select_models),
         onBack = onBack,
         actions = {
-            EtaTextButton(
+            EtaButton(
                 text = stringResource(R.string.catalog_i18n_import_count, selectedIds.size),
                 enabled = canImport,
+                loading = importInFlight,
+                loadingText = stringResource(R.string.ui_misc_saving),
                 onClick = onImport,
             )
         },
@@ -314,7 +318,7 @@ internal fun CommunityCatalogProviderScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.xs),
+                    .padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {

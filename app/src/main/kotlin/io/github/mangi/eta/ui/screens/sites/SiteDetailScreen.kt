@@ -1,6 +1,8 @@
 package io.github.mangi.eta.ui.screens.sites
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -15,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -39,6 +42,7 @@ import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBadge
 import io.github.mangi.eta.ui.design.components.EtaBadgeVariant
+import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaConfirmDialog
 import io.github.mangi.eta.ui.design.components.EtaDialog
@@ -49,9 +53,12 @@ import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaField
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
+import io.github.mangi.eta.ui.design.components.EtaInfoBar
+import io.github.mangi.eta.ui.design.components.EtaInfoTone
 import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaNoticeDialog
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
@@ -87,6 +94,7 @@ internal fun SiteDetailScreen(
     var testing by remember { mutableStateOf<String?>(null) }
     var testResult by remember { mutableStateOf<JSONObject?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
     var showEditor by remember { mutableStateOf(false) }
     val editorState = remember { TextFieldState() }
     var editorError by remember { mutableStateOf<String?>(null) }
@@ -106,6 +114,7 @@ internal fun SiteDetailScreen(
     var secretValues by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     suspend fun refresh() {
+        loading = true
         val loaded = withContext(Dispatchers.IO) {
             runCatching {
                 val all = SiteCatalog.all(context)
@@ -136,6 +145,7 @@ internal fun SiteDetailScreen(
         }.onFailure { failure ->
             loadError = failure.message ?: failure.javaClass.simpleName
         }
+        loading = false
     }
 
     LaunchedEffect(siteId) { refresh() }
@@ -263,16 +273,16 @@ internal fun SiteDetailScreen(
                             EtaTextArea(state = editorState, label = "")
                         }
                         editorError?.let { message ->
-                            EtaText(
+                            EtaInfoBar(
                                 text = message,
-                                style = Eta.typography.caption1,
-                                color = Eta.colors.destructive,
+                                tone = EtaInfoTone.Danger,
                             )
                         }
                     }
                     EtaDialogFooter(
                         confirmText = stringResource(R.string.action_save),
                         confirmEnabled = !savingEditor,
+                        confirmLoading = savingEditor,
                         onCancel = { showEditor = false },
                         onConfirm = {
                             savingEditor = true
@@ -346,16 +356,16 @@ internal fun SiteDetailScreen(
                             EtaTextArea(state = testArgsState, label = "")
                         }
                         testArgsError?.let { message ->
-                            EtaText(
+                            EtaInfoBar(
                                 text = message,
-                                style = Eta.typography.caption1,
-                                color = Eta.colors.destructive,
+                                tone = EtaInfoTone.Danger,
                             )
                         }
                     }
                     EtaDialogFooter(
                         confirmText = stringResource(R.string.sites_test),
                         confirmEnabled = testing == null,
+                        confirmLoading = testing != null,
                         onCancel = { testTarget = null },
                         onConfirm = {
                             // DialogFooter 不是 inline，这里不能用 return@ 做提前退出，
@@ -397,17 +407,36 @@ internal fun SiteDetailScreen(
                     },
                 ),
                 description = testSummary(testResult),
-                confirmText = stringResource(R.string.action_save),
+                confirmText = stringResource(R.string.action_close),
                 onConfirm = { testResult = null },
                 onDismiss = { testResult = null },
             )
         },
     ) {
+        if (loading) {
+            item(key = "loading") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = EtaSpacing.xxxl),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EtaProgressIndicator()
+                }
+            }
+            return@EtaScaffoldPage
+        }
         if (current == null) {
             item(key = "missing") {
                 EtaEmptyState(
                     title = stringResource(R.string.sites_missing),
                     icon = Icons.Rounded.Language,
+                    action = {
+                        EtaButton(
+                            text = stringResource(R.string.action_back),
+                            onClick = onBack,
+                        )
+                    },
                 )
             }
             return@EtaScaffoldPage

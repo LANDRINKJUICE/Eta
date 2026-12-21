@@ -41,16 +41,19 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.roleplay.CharacterProfile
 import io.github.mangi.eta.ui.components.CharacterAvatar
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 
 /** 角色卡竖版比例与原版角色卡图一致（2:3），裁剪时保留人物上半身。 */
 internal const val CharacterPortraitAspect = 2f / 3f
 internal val CharacterPortraitCorner = EtaShapes.xlarge
-private val FavoriteOverlaySize = EtaDimens.iconSmallButton + EtaDimens.iconSmallButton
+private val FavoriteOverlaySize = EtaDimens.emptyIconGlyph
 
 @Composable
 internal fun CharacterFavoriteColor(): Color = Eta.colors.brandForeground
@@ -70,6 +73,14 @@ internal fun CharacterPortraitCard(
     val colors = Eta.colors
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val favoriteInteraction = remember { MutableInteractionSource() }
+    val favoritePressed by favoriteInteraction.collectIsPressedAsState()
+    val favoriteScale = rememberEtaPressScale(favoritePressed)
+    val favoritePressedColor = rememberEtaPressedColor(
+        pressed = favoritePressed,
+        resting = Color.Transparent,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+    )
     BoxWithConstraints(
         modifier = modifier
             .aspectRatio(CharacterPortraitAspect)
@@ -104,10 +115,10 @@ internal fun CharacterPortraitCard(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(EtaSpacing.sm)
-                .size(FavoriteOverlaySize)
-                .clip(CircleShape)
+                // 48dp 只做热区；缩放留在内层视觉上，边缘点击才不会落空。
+                .size(EtaDimens.touchTarget)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = favoriteInteraction,
                     indication = null,
                     role = Role.Button,
                     onClick = onToggleFavorite,
@@ -116,18 +127,27 @@ internal fun CharacterPortraitCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(EtaDimens.emptyIconGlyph)
-                    .background(colors.imageScrim.copy(alpha = 0.28f), CircleShape),
+                    .size(FavoriteOverlaySize)
+                    .graphicsLayer { scaleX = favoriteScale; scaleY = favoriteScale }
+                    .clip(CircleShape)
+                    .background(favoritePressedColor),
                 contentAlignment = Alignment.Center,
             ) {
-                EtaIcon(
-                    icon = if (card.favorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                    contentDescription = stringResource(
-                        if (card.favorite) R.string.character_action_unfavorite else R.string.character_action_favorite,
-                    ),
-                    size = EtaDimens.iconSmall,
-                    tint = if (card.favorite) CharacterFavoriteColor() else colors.imageOnSurface,
-                )
+                Box(
+                    modifier = Modifier
+                        .size(EtaDimens.icon)
+                        .background(colors.imageScrim.copy(alpha = 0.28f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EtaIcon(
+                        icon = if (card.favorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                        contentDescription = stringResource(
+                            if (card.favorite) R.string.character_action_unfavorite else R.string.character_action_favorite,
+                        ),
+                        size = EtaDimens.iconSmall,
+                        tint = if (card.favorite) CharacterFavoriteColor() else colors.imageOnSurface,
+                    )
+                }
             }
         }
         Column(

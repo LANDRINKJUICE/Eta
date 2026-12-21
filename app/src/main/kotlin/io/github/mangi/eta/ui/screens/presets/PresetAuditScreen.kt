@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui.screens.presets
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -9,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -19,6 +22,7 @@ import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBadge
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
+import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaText
@@ -47,6 +51,13 @@ internal fun PresetAuditScreen(
 ) {
     LaunchedEffect(Unit) { onLoad() }
 
+    // refreshAudit 没有完成回调：空列表可能是还没读到，也可能是真的没有记录，用状态对象更新区分。
+    val firstState = remember { state }
+    val auditLoaded = remember { mutableStateOf(false) }
+    LaunchedEffect(state) {
+        if (state !== firstState) auditLoaded.value = true
+    }
+
     val names = state.presets.associate { it.id to it.name }
 
     EtaScaffoldPage(
@@ -55,7 +66,16 @@ internal fun PresetAuditScreen(
     ) {
         item(key = "preset_audit_section") {
             EtaSectionHeader(text = stringResource(R.string.preset_audit_section))
-            if (state.audit.isEmpty()) {
+            if (!auditLoaded.value) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = EtaSpacing.xxxl),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EtaProgressIndicator()
+                }
+            } else if (state.audit.isEmpty()) {
                 EtaEmptyState(
                     title = stringResource(R.string.preset_audit_empty),
                     icon = Icons.Rounded.History,
