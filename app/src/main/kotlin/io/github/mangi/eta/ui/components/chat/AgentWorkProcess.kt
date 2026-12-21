@@ -7,6 +7,7 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.etaMotionMs
+import io.github.mangi.eta.ui.design.components.rememberEtaMotionEnabled
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -14,12 +15,10 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -407,6 +406,7 @@ private fun WorkNodeBadge(icon: ImageVector, tone: WorkNodeTone, isDark: Boolean
 @Composable
 internal fun rememberDrawPhasePulse(active: Boolean): State<Float>? {
     if (!active) return null
+    if (!rememberEtaMotionEnabled()) return null
     val transition = rememberInfiniteTransition(label = "work_node_pulse")
     return transition.animateFloat(
         initialValue = 0.55f,
@@ -431,7 +431,8 @@ internal fun ShimmerText(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    val shimmerModifier = if (active) {
+    val motionEnabled = rememberEtaMotionEnabled()
+    val shimmerModifier = if (active && motionEnabled) {
         val highlight = Eta.colors.foreground
         val transition = rememberInfiniteTransition(label = "work_shimmer")
         val progress = transition.animateFloat(
@@ -478,7 +479,7 @@ internal fun ExpandChevron(
 ) {
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = EtaMotion.snappy(),
         label = "expand_chevron",
     )
     EtaIcon(
