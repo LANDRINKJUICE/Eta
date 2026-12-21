@@ -3024,3 +3024,11 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 编译修复（`fa5c73ba`）：`transitionSpec` 里的 `etaMotionMs` 全部提到组合期（SpeechControls 两处）、
   `ChatImageViewer` scrim 提到组合期并补 `Column` 导入、补 `Color`/`getValue` 导入、两处
   `padding(horizontal, top)` 改链式调用。
+
+### 第十轮第五轮收尾（2026-12-21，CI 50786587345 success，`b915ae36`）
+
+- `AgentWorkProcess.kt` 的全局 `ExpandDownEnter` / `CollapseUpExit` 从顶层 val 改成 `@Composable` 函数
+  （顶层 val 调不到 `etaMotionMs`，此前不响应系统动画缩放）；`AgentToolActivity` / `SubagentActivitySheet`
+  三处调用同步加括号。
+- `VirtualDisplayStageCard.StagePillButton` 外层补 48dp 热区 + 内层按压缩放 + 150ms 过渡色
+  （此前 27dp 高、裸 clickable 无按压）。
