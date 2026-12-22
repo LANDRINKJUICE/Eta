@@ -3275,3 +3275,8 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 ### 第二十二轮补：模型选择浮层「跟随模型」行图标（ac6cb9d9）
 
 - `EtaModelPickerSheet` 的 `EtaModelPickerEntry.Follow` 行补 20dp 图标槽：优先 `ModelBrandMark(pickerState.selectedModel?.modelId/providerSourceType)` 显示被跟随主模型的品牌标；无主模型时 `EtaModelFollowMark`（20dp primarySubtle 圆底 + `Icons.Rounded.SyncAlt`）兜底。覆盖定时任务/助手浮窗/生成标题/Subagent 四处模型选择浮层，文字起点与模型行同 58dp 对齐线。
+
+### 第二十二轮补：SiteGalleryCard 图片查看器返回卡框外（3b18170e）
+
+- 根因：SiteGalleryCard 主图是 `ContentScale.Fit`，sourceBounds 却上报整个 fillMaxSize 页框（当 Crop 矩形算）→ 回缩终点按整框铺开、大于实际 Fit 图，表现为「卡在画廊框外一下子」。
+- 修：`fitContentRect(bounds, bitmap)` 按 imageAspect vs boundsAspect 计算 Fit 居中真实内容矩形；`onGloballyPositioned` + `LaunchedEffect(bitmap)` 补算；`sourceCornerRadius` 对齐 Pager clip `EtaSpacing.xxs * 7`(14dp)。
