@@ -3301,8 +3301,8 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 
 ### 第二十三轮补：输入框上方快捷入口轨道
 
-- 把「深度思考」`ThinkingEffortChip` 与「会话预设」`PresetChip` 从输入栏底部操作 Row 挪到输入胶囊内、text field 上方。
-- 新增 `InputShortcutRail`（`LazyRow` 全宽、contentPadding EtaSpacing.s、spacedBy EtaSpacing.s、EtaSpacing.xs bottom）统一轨道：以后新增快捷入口直接 `item {}`，条目多了横向滑动，不锁死宽度；左缘与正文 16dp 对齐；`!isEditingMessage` 显示。
+- 把「深度思考」`ThinkingEffortChip` 与「会话预设」`PresetChip` 从输入栏底部操作 Row 挪到输入框（胶囊）外正上方，不在胶囊内。
+- 新增 `InputShortcutRail`（`LazyRow` 全宽、spacedBy EtaSpacing.s、bottom EtaSpacing.s）统一轨道：以后新增快捷入口直接 `item {}`，条目多了横向滑动，不锁死宽度；左缘与胶囊 16dp 对齐；`!isEditingMessage` 显示。
 
 ### 第二十三轮修正：站点页回退（4cacb544→18e1364c 后）
 
