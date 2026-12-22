@@ -3271,3 +3271,7 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 预设记录首进卡顿/闪：`PresetUiStore.refreshAudit` 不再每次 reset `auditLoadAttempted=false`（重进保留旧 audit，不闪）；`PresetAuditScreen` 50 行从单 item forEach 改 `itemsIndexed` 逐行 lazy（首末行圆角自绘 surface 保持原卡观感）+ remember 派生值；`PresetAudit.readTailLines` 用 RandomAccessFile 从文件尾只读 cap 行，不再 readLines 全 1MiB。
 - 全局：`EtaSwitchIndicator` 的 animateColorAsState/animateDpAsState 值不再 composition 读（drawBehind + offset lambda）；多个 Lazy 列表补 contentType。
 - 依据 2026-12 官方：android/skills jetpack-compose-performance skill、Compose Nov 2026 release、developer.android.com/develop/ui/compose/performance/bestpractices。
+
+### 第二十二轮补：模型选择浮层「跟随模型」行图标（ac6cb9d9）
+
+- `EtaModelPickerSheet` 的 `EtaModelPickerEntry.Follow` 行补 20dp 图标槽：优先 `ModelBrandMark(pickerState.selectedModel?.modelId/providerSourceType)` 显示被跟随主模型的品牌标；无主模型时 `EtaModelFollowMark`（20dp primarySubtle 圆底 + `Icons.Rounded.SyncAlt`）兜底。覆盖定时任务/助手浮窗/生成标题/Subagent 四处模型选择浮层，文字起点与模型行同 58dp 对齐线。
