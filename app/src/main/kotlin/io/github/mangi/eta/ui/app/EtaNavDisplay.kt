@@ -11,6 +11,7 @@ import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -100,6 +101,13 @@ private const val GestureParallaxDivisor = 3f
  */
 private const val GestureSettleMs = 480
 private const val GestureSettleMinMs = 180
+
+/**
+ * 页面推入/返回的过渡时长。原先用 pageMs(260ms) + 1/8 位移：整屏滑入滑出只有 0.26s，
+ * 观感是「死快」。整屏过渡按 Material/Emil 的经验取 320-360ms 才读得出「滑」的过程；
+ * 进出同长 + easeOut（末段减速）避免旧页先没、新页还在滑的悬空感。
+ */
+private const val PageTransitionMs = 340
 
 /**
  * 全屏侧滑返回的松手阈值：横移超过屏宽的一半算 1.0，过 0.3 即提交（≈ 屏宽 15%）。
@@ -224,7 +232,6 @@ fun EtaNavDisplay(
     // 提交时记下被退出的那一页：只有它在退场时读手势位移，新栈顶不能带着旧位移进场。
     var poppedRoute by remember { mutableStateOf<EtaNavKey?>(null) }
     // 时长在组合期算好：etaMotionMs 是 @Composable，transitionSpec / LaunchedEffect 里不能调用。
-    val pageMs = etaMotionMs(EtaMotion.pageMs)
     val closeMs = etaMotionMs(EtaMotion.closeMs)
 
     // 用读取函数：手势期间只重绘 graphicsLayer，不重组整棵页面树。
@@ -350,19 +357,27 @@ fun EtaNavDisplay(
                     // 方向不用栈大小推导：快速连点/立即返回时它会读到旧基准。
                     // 被退出的那页（initialState）已经不在栈里 = 这是返回；它还在栈里 = 推入。
                     initialState !in backStack -> {
-                        // 普通返回（无手势，点返回键）：新页从左侧 1/12 处淡入滑入、旧页淡出右滑，
-                        // 两边同 pageMs easeOut（closeMs 150ms 的滑出太快，看着像被「嗖」地抽走）。
-                        (fadeIn(tween(pageMs, easing = EtaMotion.easeOut)) +
-                            slideInHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { -it / 12 }) togetherWith
-                            (fadeOut(tween(pageMs, easing = EtaMotion.easeOut)) +
-                                slideOutHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { it / 8 })
+                        // 普通返回（无手势，点返回键）：新页从左侧 1/10 处淡入滑入并微微放大（0.98→1）、
+                        // 旧页淡出右滑。进出同长 PageTransitionMs + easeOut（末段减速），不是被「嗖」抽走。
+                        (fadeIn(tween(PageTransitionMs, easing = EtaMotion.easeOut)) +
+                            slideInHorizontally(tween(PageTransitionMs, easing = EtaMotion.easeOut)) { -it / 10 } +
+                            scaleIn(
+                                animationSpec = tween(PageTransitionMs, easing = EtaMotion.easeOut),
+                                initialScale = 0.98f,
+                            )) togetherWith
+                            (fadeOut(tween(PageTransitionMs, easing = EtaMotion.easeOut)) +
+                                slideOutHorizontally(tween(PageTransitionMs, easing = EtaMotion.easeOut)) { it / 8 })
                     }
                     else -> {
-                        // 推入：新页从右侧 1/8 屏宽处滑入，旧页同长 fadeOut（两边同时长才不会
-                        // 「新页还在滑、旧页已没了」）。
-                        (fadeIn(tween(pageMs, easing = EtaMotion.easeOut)) +
-                            slideInHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { it / 8 }) togetherWith
-                            fadeOut(tween(pageMs, easing = EtaMotion.easeOut))
+                        // 推入：新页从右侧 1/10 处滑入并微微放大（0.98→1），旧页同长淡出并略微右移（视差）。
+                        (fadeIn(tween(PageTransitionMs, easing = EtaMotion.easeOut)) +
+                            slideInHorizontally(tween(PageTransitionMs, easing = EtaMotion.easeOut)) { it / 10 } +
+                            scaleIn(
+                                animationSpec = tween(PageTransitionMs, easing = EtaMotion.easeOut),
+                                initialScale = 0.98f,
+                            )) togetherWith
+                            (fadeOut(tween(PageTransitionMs, easing = EtaMotion.easeOut)) +
+                                slideOutHorizontally(tween(PageTransitionMs, easing = EtaMotion.easeOut)) { -it / 20 })
                     }
                 }
             },
