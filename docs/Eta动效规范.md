@@ -11,7 +11,7 @@
   - 程序化 push/pop：500ms（`PROGRAMMATIC_DURATION_MILLIS`）；手势松手：临界阻尼 spring（damping 1、stiffness 146，约 500ms）；手势 1:1 跟手。
   - 全屏侧滑：`entry<T>(swipeDismiss = NavSwipeDirection.LeftToRight/RightToLeft)`。
 - `EtaNavDisplay` 只是薄包装：`EtaNavKey : NavKey`、`EtaNavBackStack<T> = SnapshotStateList<T>`、`EtaNavSwipeDirection = NavSwipeDirection`。
-- **别再手写滚动/预测返回/页面转场**：全部由 miuix-nav 负责。
+- **页面导航的滚动/预测返回/页面转场**：全部由 miuix-nav 负责，别再手写（浮层例外见 §4）。
 
 ## 2. EtaMotion token（回落到 shadcn/Fluent）
 
@@ -39,3 +39,10 @@ reduced-motion：`etaMotionMs()` 按系统 ANIMATOR_DURATION_SCALE 等比缩短�
 - `EtaExpandableCard`: 200ms easeOut 展开/收起。
 - `EtaInputField` / `EtaTextField`: 聚焦边框色 150ms cssDefault 过渡。
 - `rememberEtaPressedColor`: 150ms cssDefault。
+
+## 4. 浮层（Dialog / Popup）的预测返回（第十七轮）
+
+- Dialog/Popup 是独立窗口：Compose 的 `Dialog` 用父 `CompositionContext` 继承 `CompositionLocal`，`LocalNavigationEventDispatcherOwner` 仍指到 Activity 的 dispatcher，窗口自己的返回事件会被 `DialogWrapper` 无条件回调吞掉。
+- 统一做法：浮层内容里用 `ProvideEtaWindowBackOwner`（`LocalView.findViewTreeNavigationEventDispatcherOwner()` → `LocalNavigationEventDispatcherOwner` + `LocalOnBackPressedDispatcherOwner`）再 `rememberEtaPredictiveDismissState(enabled = show)`，`visual = progress * (1 - backProgress)`。
+- 已覆盖：`EtaDialog`、`EtaSheetDialog`（含 `EtaBottomSheet` / `EtaModelPickerSheet` / `EtaActionMenu`）、`ChatStatsPopover`、`AgentAppShell` 的 TopBarOverflowMenu。**新浮层一律走 EtaDialog/EtaSheetDialog，不许自建 Dialog/Popup 浮层不走这套。**
+- 这条是系统窗口 owner 的适配（不是自创动效）；数值仍按 §2 的 shadcn token（dialogMs 200 + cssEase + zoom 0.95）。
