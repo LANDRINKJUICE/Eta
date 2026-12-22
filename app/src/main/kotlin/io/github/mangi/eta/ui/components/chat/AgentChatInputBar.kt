@@ -48,7 +48,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -323,6 +322,32 @@ internal fun AgentChatInputBar(
             animationSpec = tween(fastMs, easing = EtaMotion.easeOut),
             label = "input_container_border",
         )
+        // 输入快捷入口轨道在输入框（胶囊）外、正上方——不是胶囊里面：
+        // 与胶囊左缘同 16dp 起点（父 padding），以后新增快捷入口直接往这个 rail 里加 item，
+        // 条目变多时左右滑动，不锁宽度。
+        if (!isEditingMessage) {
+            InputShortcutRail(
+                modifier = Modifier.padding(bottom = EtaSpacing.s),
+            ) {
+                if (availableReasoningEfforts.isNotEmpty()) {
+                    item(key = "thinking_effort") {
+                        ThinkingEffortChip(
+                            effort = reasoningEffort,
+                            options = availableReasoningEfforts,
+                            enabled = !isStreaming,
+                            onEffortChange = onReasoningEffortChange,
+                        )
+                    }
+                }
+                item(key = "preset") {
+                    PresetChip(
+                        label = presetLabel,
+                        onClick = onOpenPresets,
+                    )
+                }
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth(),
@@ -335,31 +360,6 @@ internal fun AgentChatInputBar(
                     .border(width = EtaDimens.border, color = inputBorderColor, EtaShapes.xlarge)
                     .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
             ) {
-                // 输入快捷入口轨道：与正文同为胶囊内 8dp + 8dp = 16dp 起点；
-                // 以后新增快捷入口直接往这个 rail 里加 item，条目变多时左右滑动，不锁宽度。
-                if (!isEditingMessage) {
-                    InputShortcutRail(
-                        modifier = Modifier.padding(bottom = EtaSpacing.xs),
-                    ) {
-                        if (availableReasoningEfforts.isNotEmpty()) {
-                            item(key = "thinking_effort") {
-                                ThinkingEffortChip(
-                                    effort = reasoningEffort,
-                                    options = availableReasoningEfforts,
-                                    enabled = !isStreaming,
-                                    onEffortChange = onReasoningEffortChange,
-                                )
-                            }
-                        }
-                        item(key = "preset") {
-                            PresetChip(
-                                label = presetLabel,
-                                onClick = onOpenPresets,
-                            )
-                        }
-                    }
-                }
-
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -596,8 +596,8 @@ internal fun AgentChatInputBar(
 }
 
 /**
- * 输入快捷入口的统一横向轨道：胶囊内全宽可滑，左右 contentPadding 用 EtaSpacing.s，
- * 与输入正文 16dp 起点对齐；以后新增快捷入口直接往这个 rail 里加 item，不设宽度上限。
+ * 输入快捷入口的统一横向轨道：位于输入胶囊外正上方，全宽可滑，
+ * 与胶囊左缘同 16dp 起点；以后新增快捷入口直接往这个 rail 里加 item，不设宽度上限。
  */
 @Composable
 private fun InputShortcutRail(
@@ -608,7 +608,6 @@ private fun InputShortcutRail(
     LazyRow(
         state = state,
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = EtaSpacing.s),
         horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
