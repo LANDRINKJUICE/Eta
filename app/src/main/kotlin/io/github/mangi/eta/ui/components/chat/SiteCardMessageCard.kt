@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -220,6 +221,29 @@ internal fun SiteCardMessageCard(
 private data class VisualItem(val item: JSONObject, val imagePath: String?)
 
 /**
+ * 预览器把 sourceRect 当缩略图 Crop 矩形算回缩插值（cropScale = max(src/fit)），
+ * 而本卡片主图是 ContentScale.Fit：若把整个 Pager 页框当 sourceRect，
+ * 回缩终点会按整框铺开、大于实际可见的 Fit 图，表现为「图卡在画廊框外一下子」。
+ * 所以只上报位图按 Fit 居中后的真实内容矩形；位图未解码时退回整框，避免上报空矩形。
+ */
+private fun fitContentRect(bounds: Rect, bitmap: ImageBitmap?): Rect {
+    if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0 || bounds.width <= 0f || bounds.height <= 0f) {
+        return bounds
+    }
+    val imageAspect = bitmap.width.toFloat() / bitmap.height.toFloat()
+    val boundsAspect = bounds.width / bounds.height
+    return if (imageAspect > boundsAspect) {
+        val contentHeight = bounds.width / imageAspect
+        val top = bounds.top + (bounds.height - contentHeight) / 2f
+        Rect(left = bounds.left, top = top, right = bounds.right, bottom = top + contentHeight)
+    } else {
+        val contentWidth = bounds.height * imageAspect
+        val left = bounds.left + (bounds.width - contentWidth) / 2f
+        Rect(left = left, top = bounds.top, right = left + contentWidth, bottom = bounds.bottom)
+    }
+}
+
+/**
  * 站点图集卡片：一张主图 + 一条缩略胶片。
  *
  * 设计取舍：
@@ -269,6 +293,7 @@ private fun SiteGalleryCard(
 
     var saving by remember { mutableStateOf(false) }
     val imageBounds = remember(messageId) { HashMap<Int, Rect>() }
+    val pageBoxBounds = remember(messageId) { HashMap<Int, Rect>() }
 
     val surfaceBg = Eta.colors.muted
     val frameBg = Eta.colors.muted
@@ -299,11 +324,19 @@ private fun SiteGalleryCard(
             ) { page ->
                 val path = imagePaths.getOrNull(page)
                 val bitmap = rememberChatImageBitmap(path.orEmpty(), maxDimensionPx = heroPx)
+                // 异步解码完成时页框尺寸没变，onGloballyPositioned 不一定重放，按记住的页框补算一次。
+                LaunchedEffect(bitmap) {
+                    pageBoxBounds[page]?.let { imageBounds[page] = fitContentRect(it, bitmap) }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .onGloballyPositioned { coords ->
-                            if (coords.isAttached) imageBounds[page] = coords.boundsInWindow()
+                            if (coords.isAttached) {
+                                val bounds = coords.boundsInWindow()
+                                pageBoxBounds[page] = bounds
+                                imageBounds[page] = fitContentRect(bounds, bitmap)
+                            }
                         }
                         .clickable {
                             previewer?.open(
@@ -311,7 +344,7 @@ private fun SiteGalleryCard(
                                 initialIndex = page,
                                 groupKey = messageId,
                                 sourceBoundsProvider = { page -> imageBounds[page] },
-                                sourceCornerRadius = EtaSpacing.xl - EtaSpacing.xxs,
+                                sourceCornerRadius = EtaSpacing.xxs * 7,
                             )
                         },
                     contentAlignment = Alignment.Center,
