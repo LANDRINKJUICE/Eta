@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,15 +62,26 @@ class EtaNavEntry<T : EtaNavKey>(
     val content: @Composable (T) -> Unit,
 )
 
-/** 推入/返回方向由导航动作决定；不能从已被 pop 的栈里反推（旧栈顶已不在栈中）。 */
-private enum class EtaNavDirection { Push, Pop }
-
 /**
- * 当前过渡是不是「手势驱动」。用普通 var 而不是快照状态：transitionSpec 在过渡开始那一刻读它，
- * 我们按「先置位、再 seekTo/animateTo」的顺序写，所以无需重组就能拿到新值。
+ * 手势过渡的「两端」与「方向边」：只有 (from, to) 与这里记的一致时才用手势那套位移过渡。
+ * 按两端判断而不是一个 boolean 开关：boolean 一旦在 collectLatest 取消时漏复位，
+ * 下一次 push 就会误用手势 spec（新页从左边滑进来 = 用户看到的「突然出现一大块界面」）。
  */
-private class GestureTransitionFlag {
-    var active = false
+private class GestureTransitionRecord {
+    var from: EtaNavKey? = null
+    var to: EtaNavKey? = null
+    var edge: Int = BackEventCompat.EDGE_LEFT
+
+    fun matches(initial: EtaNavKey?, target: EtaNavKey?): Boolean =
+        from != null && from == initial && to == target
+
+    fun clear() {
+        from = null
+        to = null
+    }
+
+    /** 方向符号：左缘手势当前页向右滑出（+1），右缘向左滑出（-1）。 */
+    fun sign(): Float = if (edge == BackEventCompat.EDGE_RIGHT) -1f else 1f
 }
 
 /**
@@ -209,18 +219,10 @@ fun EtaNavDisplay(
     // 手势中看到的是同一份上一页组合 —— 不再额外组合预览，提交时也不用重新组合，不会闪/乱跳。
     val transitionState = remember { SeekableTransitionState(current) }
     val transition = rememberTransition(transitionState)
-    val gestureTransition = remember { GestureTransitionFlag() }
+    val gestureTransition = remember { GestureTransitionRecord() }
 
     // 提交时记下被退出的那一页：只有它在退场时读手势位移，新栈顶不能带着旧位移进场。
     var poppedRoute by remember { mutableStateOf<EtaNavKey?>(null) }
-    // 方向从栈大小推导，避免在组合期写状态。
-    val lastSize = remember { mutableIntStateOf(backStack.size) }
-    val direction = when {
-        poppedRoute != null -> EtaNavDirection.Pop
-        backStack.size > lastSize.intValue -> EtaNavDirection.Push
-        backStack.size < lastSize.intValue -> EtaNavDirection.Pop
-        else -> EtaNavDirection.Push
-    }
     // 时长在组合期算好：etaMotionMs 是 @Composable，transitionSpec / LaunchedEffect 里不能调用。
     val pageMs = etaMotionMs(EtaMotion.pageMs)
     val closeMs = etaMotionMs(EtaMotion.closeMs)
@@ -244,10 +246,6 @@ fun EtaNavDisplay(
         as? EtaNavEntry<EtaNavKey>)?.swipeDismiss
     val motionEnabled = rememberEtaMotionEnabled()
 
-    LaunchedEffect(backStack.size) {
-        // lastSize 立刻跟上栈大小，否则快速连点返回时 direction 会一直读到旧基准。
-        lastSize.intValue = backStack.size
-    }
     // 永久离开栈的 route 清掉它的已保存状态，避免 SaveableStateHolder 无限累积。
     val lastKeys = remember { mutableStateOf<Set<String>>(emptySet()) }
     val currentKeys = backStack.map { it.toString() }.toSet()
@@ -259,19 +257,18 @@ fun EtaNavDisplay(
     // 手势进度 → 过渡 fraction；普通导航/手势收尾 → animateTo(current)。
     // 用 snapshotFlow 而不是组合期读 backState：每帧只更新过渡，不重组整棵页面树。
     LaunchedEffect(transitionState, current) {
-        // collectLatest：每帧新进度都会取消上一次尚未完成的 seekTo，跟手不会排队变迟钝。
         // 进度 clamp 到 0..1：取消回弹的弹簧会短暂冲过 0（负值），不能让过渡倒着 seek。
         snapshotFlow { backState.value().coerceIn(0f, 1f) to poppedRoute }.collectLatest { (progress, popped) ->
+            val top = backStack.lastOrNull() ?: return@collectLatest
             when {
                 // 手势提交：poppedRoute 非空，当前栈顶已换成上一页。把过渡收完再归零——
                 // 固定延时归零会和转场结束抢先后，旧页会闪回满尺寸（用户说的「乱跳」）。
+                // 必须读 backStack 的当前栈顶，不能用本组合闭包里捕获的 current（弹栈后到重组前
+                // 旧 effect 还会跑一拍，用旧 current 会把过渡倒回旧页 = 返回后右边弹回一大块旧界面）。
                 popped != null -> {
-                    // 提交后 onBack() 已经同步弹栈，新栈顶就是被滑出的上一页。这里必须读 backStack 的
-                    // 当前栈顶，不能用本组合闭包里捕获的 current——那是被退出前的旧栈顶：弹栈后到
-                    // 重组前，旧 effect 还会跑一拍，用旧 current 调 animateTo 会把过渡倒回旧页，
-                    // 表现就是「返回结束后右边又弹回一大块旧界面」。
-                    val top = backStack.lastOrNull() ?: return@collectLatest
-                    gestureTransition.active = true
+                    gestureTransition.edge = backState.edge()
+                    gestureTransition.from = popped
+                    gestureTransition.to = top
                     // 过渡若已停在 top（手势已滑到 1.0），不再 animateTo，避免重开一次过渡。
                     if (transitionState.currentState != top || transitionState.targetState != top) {
                         val remaining = (1f - transitionState.fraction).coerceIn(0f, 1f)
@@ -281,11 +278,12 @@ fun EtaNavDisplay(
                         transitionState.animateTo(top, tween(settleMs, easing = EtaMotion.easeOut))
                     }
                     backState.reset()
-                    gestureTransition.active = false
                     poppedRoute = null
                 }
                 progress > 0f && previous != null -> {
-                    gestureTransition.active = true
+                    gestureTransition.edge = backState.edge()
+                    gestureTransition.from = current
+                    gestureTransition.to = previous
                     transitionState.seekTo(
                         fraction = progress.coerceIn(0f, 1f),
                         targetState = previous,
@@ -295,10 +293,10 @@ fun EtaNavDisplay(
                     if (transitionState.currentState == current) {
                         // 手势取消：进度已由 backState 弹簧回到 0，直接把过渡状态归位（不再播一次过渡）。
                         transitionState.snapTo(current)
-                        gestureTransition.active = false
+                        gestureTransition.clear()
                     } else {
-                        // 普通 push / pop（返回键、顶栏返回）。
-                        gestureTransition.active = false
+                        // 普通 push / pop（返回键、顶栏返回）：先清掉手势记录，再播普通过渡。
+                        gestureTransition.clear()
                         transitionState.animateTo(current)
                     }
                 }
@@ -332,32 +330,39 @@ fun EtaNavDisplay(
     ) {
         transition.AnimatedContent(
             transitionSpec = {
-                // 手势跟手与手势提交后的收尾用同一套线性位移过渡（flag 是普通 var，见 GestureTransitionFlag）。
+                // 手势过渡按「两端 + 方向边」判定，而不是一个可能漏复位的开关：
+                // 左缘手势当前页向右滑出、上一页从左侧 1/3 屏宽处视差跟进；右缘镜像。
+                val gesture = gestureTransition.matches(initialState, targetState)
                 when {
-                    gestureTransition.active -> ContentTransform(
-                        // 上一页从左侧 1/3 屏宽处视差滑入；当前页 1:1 跟手向右滑出（fraction = 手指位移/屏宽）。
-                        targetContentEnter = slideInHorizontally(
-                            animationSpec = tween(GestureTransitionMs, easing = LinearEasing),
-                        ) { (-it / GestureParallaxDivisor).toInt() },
-                        initialContentExit = slideOutHorizontally(
-                            animationSpec = tween(GestureTransitionMs, easing = LinearEasing),
-                        ) { it },
-                        // 上一页在底下（zIndex 更低）：当前页从它上面 1:1 滑开，而不是反过来盖住当前页。
-                        targetContentZIndex = -1f,
-                    )
-                    direction == EtaNavDirection.Push -> {
-                        (fadeIn(tween(pageMs, easing = EtaMotion.easeOut)) +
-                            slideInHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { it / 6 }) togetherWith
-                            fadeOut(tween(closeMs, easing = EtaMotion.easeIn))
+                    gesture -> {
+                        val sign = gestureTransition.sign()
+                        ContentTransform(
+                            targetContentEnter = slideInHorizontally(
+                                animationSpec = tween(GestureTransitionMs, easing = LinearEasing),
+                            ) { (-sign * it / GestureParallaxDivisor).toInt() },
+                            initialContentExit = slideOutHorizontally(
+                                animationSpec = tween(GestureTransitionMs, easing = LinearEasing),
+                            ) { (sign * it).toInt() },
+                            // 上一页在底下（zIndex 更低）：当前页从它上面 1:1 滑开，而不是反过来盖住当前页。
+                            targetContentZIndex = -1f,
+                        )
                     }
-                    else -> {
-                        // 普通返回（无手势，点返回键）：新页从左侧 1/12 处淡入滑入、旧页淡出右滑。
-                        // 两边都用 pageMs 的 easeOut：closeMs(150ms) 的滑出太快，看着像被「嗖」地抽走；
-                        // 退场用 easeOut 而不是 easeIn，旧页是滑出去减速停住，不是加速消失。
+                    // 方向不用栈大小推导：快速连点/立即返回时它会读到旧基准。
+                    // 被退出的那页（initialState）已经不在栈里 = 这是返回；它还在栈里 = 推入。
+                    initialState !in backStack -> {
+                        // 普通返回（无手势，点返回键）：新页从左侧 1/12 处淡入滑入、旧页淡出右滑，
+                        // 两边同 pageMs easeOut（closeMs 150ms 的滑出太快，看着像被「嗖」地抽走）。
                         (fadeIn(tween(pageMs, easing = EtaMotion.easeOut)) +
                             slideInHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { -it / 12 }) togetherWith
                             (fadeOut(tween(pageMs, easing = EtaMotion.easeOut)) +
-                                slideOutHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { it / 6 })
+                                slideOutHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { it / 8 })
+                    }
+                    else -> {
+                        // 推入：新页从右侧 1/8 屏宽处滑入，旧页同长 fadeOut（两边同时长才不会
+                        // 「新页还在滑、旧页已没了」）。
+                        (fadeIn(tween(pageMs, easing = EtaMotion.easeOut)) +
+                            slideInHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { it / 8 }) togetherWith
+                            fadeOut(tween(pageMs, easing = EtaMotion.easeOut))
                     }
                 }
             },
