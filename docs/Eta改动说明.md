@@ -3185,3 +3185,15 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - **过渡「嗖一下过去」**：松手收尾按剩余 fraction 给时长（`GestureSettleMs 480` 上限、`GestureSettleMinMs 180` 下限）
   + `EtaMotion.easeOut`（末端减速），不再是「剩余 fraction × 300ms 线性」；普通返回 enter/exit 从 `closeMs 150ms`
   改 `pageMs 260ms` 的 easeOut（旧页滑出减速停住，不是加速消失）。
+
+### 第十五轮：过渡状态机修复 + 速度（`6ea7da23` / `05996565`）
+
+- **快速点击/返回突然出现一大块界面**：`GestureTransitionFlag` 是普通 var 开关，`collectLatest` 取消时可能漏复位，
+  下一次 push 就误用手势 spec（新页从左侧 1/3 屏宽处滑入 = 一大块界面突然出现）。改为
+  `GestureTransitionRecord(from/to/edge)`：`transitionSpec` 用 `matches(initialState, targetState)` 按两端判定，
+  不再依赖开关；手势方向（左/右缘）也进 spec（`sign()`），右缘手势当前页向左滑出。
+- **方向判定**：删除 `EtaNavDirection` 与 `lastSize`（快速连点会读到旧基准），`transitionSpec` 直接看
+  `initialState !in backStack`：被退出的页已不在栈里 = 返回，否则 = 推入。
+- **推入/返回过渡**：`PageTransitionMs 340`（原 260/150 混用）+ `EtaMotion.easeOut`，进入/退出同长；
+  新页 `slideIn 1/10 + scaleIn(0.98→1) + fadeIn`，旧页 `fadeOut + slideOut 1/8`（推入时旧页反向 1/20 视差），
+  不再「死快」也不悬空。
