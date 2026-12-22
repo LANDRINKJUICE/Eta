@@ -2,8 +2,8 @@
 
 > **Eta UI 总则（2026-12-22 第十七轮用户定稿，最高优先）**
 > 1. **极致工整美学**：对齐第一——同一列表的图标尺寸、文字起点、垂直中线、左右 padding 必须一模一样，整整齐齐、板板正正。
-> 2. **不必要的文字摘要不要**：能一个词说清就不写解释句；删废话文案、删多余摘要。
-> 3. **极致的中性色调美学**：默认纯中性灰阶（shadcn neutral），只用语义色表达状态。
+> 2. **不必要的文字摘要不要**：能一个词说清就不写解释句；删废话文案、删多余摘要。**排版工整高于一切**：图标/文字/网格对齐必须严格一致，不齐不准过（见 §布局契约）。
+> 3. **中性色为主、不是全部去色**：以 shadcn/ui neutral 规范为底（大部分中性灰）；该有的强调色要有——用户选的 accent、主要操作/选中/状态用语义色做局部点缀，别把颜色改没，也别乱改整套配色规范。
 > 4. **一套全局规范**：外观主题是全局唯一主题源（EtaTheme）；所有页面/浮层消费同一 token，不许各页自造。
 > 5. **一切照 shadcn/ui + Fluent 原文抄，不自创**：交互、动效、组件解剖都有出处；见 docs/Eta动效规范.md。规则越少越硬。
 > 6. **每个改动交子代理全盘审查**：不只看编译，要看逻辑冲突（同属性双动画、同手势双处理器、同事件双反馈）。
@@ -198,3 +198,9 @@ Toast/Progress/Skeleton/Spinner/Empty/Dialog/Sheet/Menu/Tooltip 的形态画全�
 **2026-12-21 第四批**：共享/壳层全量迁到 Eta UI（ui/components、ui/markdown、ui/navigation、ui/app、agent overlay/voice）；新增 EtaBackdrop/EtaTopBarDefaults/EtaPopupPositionProvider/EtaTooltip/EtaNav/EtaAvatarPalette/EtaNavDisplay；删 11 个无引用旧组件。全仓 Miuix 只剩 AgentAppTheme.kt 的 9 行桥接根。
 
 **未落代码**：其余 shadcn 全量组件按上表排期；不一次性造无人调用的空壳（项目硬约束：新增符号必须有调用者）。
+
+## 布局契约（自动门禁，2026-12-22 第十八轮）
+
+- `app/src/test/.../ui/components/UiLayoutContractTest.kt` 扫全部 Kotlin 源码：`startAction = { EtaIcon(...) }` 必须自带 `padding(end = EtaSpacing.m)`（行内图标-文字 12dp，规范 §五）；0 间距、低于 token 的 xs/s 均判失败、CI 单测直接挂。
+- 已封装的图标 helper（SettingsIcon / ProviderBrandIcon / ProviderIcon / PresetIcon / StatusDot / SiteAvatar / CapabilityRadio）自带间距，白名单放行。
+- 原则：**布局文字图标不整齐不能过**。新增列表行图标必须先过这条契约。

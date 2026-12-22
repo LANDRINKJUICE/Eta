@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FolderZip
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -141,7 +140,6 @@ fun AgentSkillsScreen(
                     } else {
                         stringResource(R.string.skills_import_zip)
                     },
-                    startAction = { EtaIcon(icon = Icons.Rounded.FolderZip, contentDescription = null, size = EtaDimens.icon, modifier = Modifier.padding(end = EtaSpacing.m)) },
                     summary = if (state.isImporting) {
                         stringResource(R.string.skills_installing_package)
                     } else {
@@ -216,7 +214,6 @@ fun AgentSkillsScreen(
                             EtaInfoItem(
                                 title = skill.name,
                                 summary = stringResource(R.string.ui_click_to_reinstall_dc60de),
-                                startAction = { EtaIcon(icon = Icons.Rounded.Refresh, contentDescription = null, size = EtaDimens.icon, modifier = Modifier.padding(end = EtaSpacing.m)) },
                                 enabled = !operationPending,
                                 onClick = {
                                     onAction(AgentSkillsAction.ReinstallBuiltin(skill.id))
