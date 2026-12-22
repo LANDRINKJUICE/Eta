@@ -3149,3 +3149,15 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - **外观与主题重做**：预览卡（Aa+语义色块）、主题模式 EtaTabs 三选、强调色 9 色点 FlowRow、界面缩放 4 档（90/100/110/120%）→ AppearanceSettings.uiScale + DataStore + AgentAppTheme LocalDensity。
 - **文案精简**：Preset 页删 6 处冗余 summary/页脚、缩短 12 条 zh/en 长句、删 4 条死串。
 - **perf**：`AgentOverlayGlow` 已前；本轮 `BlurEffect` 缓存、window blur 随 uiScale 重算、全屏侧滑 routeKey 修复。
+
+### 第十四轮：预测返回真·跟手（2026-12-22 上午，`cf2528fa` / `dcf62df7`）
+
+- **progress = 手指位移 / 屏宽**：`rememberEtaPredictiveDismissState(followTouchDistance = true)` 用 `BackEventCompat.touchX`
+  相对手势起点的位移（按 swipeEdge 取正）算进度；`EtaNavDisplay` 的 `translationX = size.width * p * direction`
+  → 手指到哪页跟到哪（1:1 像素）。弹层微交互仍用系统 progress（`followTouchDistance` 默认 false）。
+- **全屏侧滑**同尺子：`totalDx / size.width`（原 /halfWidth）；0.3 阈值 = 屏宽 30%。
+- **手势中露出上一页真内容**：`BackGesturePreview`（替代纯色底板）在 active 时组合 `previousEntry.content(previous)`，
+  静态绘制（Haze 源不移动、不每帧重采样）；提交/取消后卸掉。
+- **提交瞬时落位**：pop 分支 `ContentTransform(EnterTransition.None, ExitTransition.None)`（上一页已在底下，
+  再 fadeIn 会闪一下）；普通返回恢复 `slideInHorizontally{ -it/12 }` + fadeIn，两边同 closeMs。
+- **小回弹**：取消回弹（系统/全屏）由 `EtaMotion.settle()` → `EtaMotion.snappy()`（damping 0.85，轻微过冲）。
