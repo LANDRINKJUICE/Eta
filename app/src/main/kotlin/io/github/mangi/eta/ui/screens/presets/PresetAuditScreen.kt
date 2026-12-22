@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -52,15 +50,12 @@ internal fun PresetAuditScreen(
 ) {
     LaunchedEffect(Unit) { onLoad() }
 
-    // refreshAudit 没有完成回调：空列表可能是还没读到，也可能是真的没有记录，用状态对象更新区分。
-    val firstState = remember { state }
-    val auditLoaded = remember { mutableStateOf(false) }
-    LaunchedEffect(state) {
-        if (state !== firstState) auditLoaded.value = true
-    }
-
+    // 用状态里的显式 attempt 标志：空列表可能是还没读到，也可能是真的没有记录。
+    // 旧代码靠 `state !== firstState` 判完成：state 是 data class，空列表 copy 后 equals 相同，
+    // 不触发重组 → 永远转圈。
+    val auditLoaded = state.auditLoadAttempted
     val names = state.presets.associate { it.id to it.name }
-    val loadingVisible = rememberEtaDelayedLoading(!auditLoaded.value)
+    val loadingVisible = rememberEtaDelayedLoading(!auditLoaded)
 
     EtaScaffoldPage(
         title = stringResource(R.string.route_preset_audit),
@@ -68,7 +63,7 @@ internal fun PresetAuditScreen(
     ) {
         item(key = "preset_audit_section") {
             EtaSectionHeader(text = stringResource(R.string.preset_audit_section))
-            if (!auditLoaded.value) {
+            if (!auditLoaded) {
                 if (loadingVisible) {
                     Box(
                         modifier = Modifier

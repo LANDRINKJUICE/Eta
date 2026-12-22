@@ -162,7 +162,6 @@ internal fun PresetScreen(
                         others.forEach { preset ->
                             EtaInfoItem(
                                 title = preset.name,
-                                summary = PresetVisuals.taglineOf(preset),
                                 startAction = { PresetIcon(PresetVisuals.iconOf(preset)) },
                                 endActions = {
                                     PresetSelectAction(
@@ -228,7 +227,6 @@ internal fun PresetScreen(
         item(key = "preset_more") {
             EtaExpandableCard(
                 title = stringResource(R.string.preset_more),
-                summary = stringResource(R.string.preset_more_summary),
                 // 它自己和上面几张卡一样是 EtaCard：之前漏了页网格外边距，整张卡贴到屏幕两边，
                 // 和同屏其它卡对不上。
                 modifier = Modifier
@@ -243,7 +241,6 @@ internal fun PresetScreen(
                 )
                 EtaSwitchItem(
                     title = stringResource(R.string.preset_allow_model_edit),
-                    summary = stringResource(R.string.preset_allow_model_edit_summary),
                     checked = state.allowModelEdit,
                     onCheckedChange = onAllowModelEditChange,
                 )
@@ -284,19 +281,13 @@ private fun PresetHeroCard(
         )
         else -> active?.name ?: stringResource(R.string.preset_none)
     }
-    val tagline = when {
-        bindingMissing -> stringResource(R.string.preset_binding_missing_summary)
-        bindingEmpty -> stringResource(R.string.preset_empty_body_summary)
-        active != null -> PresetVisuals.taglineOf(active)
-        else -> stringResource(R.string.preset_none_summary)
-    }
     val switchLabel = stringResource(
         if (conversationId == null) R.string.preset_default_switch else R.string.preset_enable_switch,
     )
     PresetCard {
         EtaHeroCard(
             title = title,
-            summary = tagline,
+            summary = null,
             icon = active?.let(PresetVisuals::iconOf) ?: Icons.Rounded.Tune,
             onClick = if (active != null && !bindingMissing) onEdit else null,
             actionText = if (bindingMissing) {

@@ -107,6 +107,8 @@ internal data class PresetUiState(
      * 绝不能把编辑器当成"空正文"打开：用户随手改一个字保存，磁盘上的原内容就被覆盖成空了。
      */
     val detailLoadFailed: Boolean = false,
+    /** 审计记录至少尝试读过一次盘。没有它时"记录为空"与"还没读"一样，转圈会永远停着。 */
+    val auditLoadAttempted: Boolean = false,
     val notice: PresetNotice? = null,
 ) {
     fun bindingOf(conversationId: String?): String? =

@@ -470,10 +470,12 @@ internal class PresetUiStore(
     }
 
     fun refreshAudit() {
+        state = state.copy(auditLoadAttempted = false)
         scope.launch(Dispatchers.IO) {
             val entries = runCatching { PresetAudit.recent(appContext, 50) }.getOrDefault(emptyList())
             withContext(Dispatchers.Main) {
-                state = state.copy(audit = entries)
+                // 即使记录为空也必须置位：空记录和「还没读完」长得一样，只看 audit 是否变化会永远转圈。
+                state = state.copy(audit = entries, auditLoadAttempted = true)
             }
         }
     }

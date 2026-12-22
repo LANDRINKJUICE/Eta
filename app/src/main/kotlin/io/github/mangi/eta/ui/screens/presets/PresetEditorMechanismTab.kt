@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetFrame
@@ -235,31 +236,38 @@ internal fun LazyListScope.presetMechanismTab(
                 title = stringResource(R.string.preset_policy_attempts),
                 summary = editor.policy.maxAttempts.toString(),
                 endActions = {
-                    EtaIconButton(
-                        icon = Icons.Rounded.Remove,
-                        contentDescription = stringResource(R.string.action_remove),
-                        enabled = editor.policy.maxAttempts > 1,
-                        onClick = {
-                            onPolicyChange(
-                                editor.policy.copy(
-                                    maxAttempts = (editor.policy.maxAttempts - 1).coerceAtLeast(1),
-                                ),
-                            )
-                        },
-                    )
-                    EtaIconButton(
-                        icon = Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.action_add),
-                        enabled = editor.policy.maxAttempts < PresetPolicy.MAX_ATTEMPTS_LIMIT,
-                        onClick = {
-                            onPolicyChange(
-                                editor.policy.copy(
-                                    maxAttempts = (editor.policy.maxAttempts + 1)
-                                        .coerceAtMost(PresetPolicy.MAX_ATTEMPTS_LIMIT),
-                                ),
-                            )
-                        },
-                    )
+                    // 两个按钮必须在同一 Row：endActions 的 lambda 会落进 Box，直接并列会互相重叠，
+                    // 只剩后面的加号可见（重试次数只有加没有减就是这么来的）。
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs),
+                    ) {
+                        EtaIconButton(
+                            icon = Icons.Rounded.Remove,
+                            contentDescription = stringResource(R.string.action_remove),
+                            enabled = editor.policy.maxAttempts > 1,
+                            onClick = {
+                                onPolicyChange(
+                                    editor.policy.copy(
+                                        maxAttempts = (editor.policy.maxAttempts - 1).coerceAtLeast(1),
+                                    ),
+                                )
+                            },
+                        )
+                        EtaIconButton(
+                            icon = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.action_add),
+                            enabled = editor.policy.maxAttempts < PresetPolicy.MAX_ATTEMPTS_LIMIT,
+                            onClick = {
+                                onPolicyChange(
+                                    editor.policy.copy(
+                                        maxAttempts = (editor.policy.maxAttempts + 1)
+                                            .coerceAtMost(PresetPolicy.MAX_ATTEMPTS_LIMIT),
+                                    ),
+                                )
+                            },
+                        )
+                    }
                 },
             )
         }
