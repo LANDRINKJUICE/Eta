@@ -3230,3 +3230,10 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 按用户指示：Skills、MCP 服务器等**动态列表不要图标** → 删除 round16 在这些列表加的图标。
 - 按用户指示：回退 round16 在 SystemEnhanceScreen/ScheduledTasksScreen/AssistantOverlaySettingsScreen/ConversationTitleSettingsScreen/WorkspaceScreen/SpeechSettingsScreen 等页新增的裸 startAction 图标（之前排版好好的）；恢复原干净排版。
 - 中性色总则纠偏：大部分中性（shadcn neutral）不是全去色，该有强调色/局部点缀要保留（UI合体规范 顶部总则 #3）；`docs/UI合体规范.md` §二 #3 同步。
+
+### 第十九轮：侧栏 dock 与两处锚定弹层（72127089）
+
+- 侧栏 dock：搜索框与两个圆按钮统一 48dp 中线、`EtaShapes.large`(10dp) 圆角（原按钮 8dp）；删 Row 固定 48dp/fillMaxHeight，高度由 48dp 组件自然决定。
+- 搜索返回闪屏：`searchExpanded` 时改用 `NavigationBackHandler` 接管返回（只收搜索），`paneBackState.enabled` 加 `!searchExpanded`，删 `visualBackProgress` 钳 0 特判（原来提交后下一帧进度=1 会闪）。
+- 压缩上下文（ChatStatsPopoverPopup）/首页右上角扩展（AnchoredOverflowMenu）按 shadcn Popover/DropdownMenu 原文：150ms `EtaMotion.fast` + `EtaMotion.cssEase` + fade + zoom .95→1 + `translationY -8dp` slide-in-from-top-2（原 200ms、无 slide）。
+- r19 全盘 UI 交互扫描：10 条 A 级 backlog（EtaMotion 旧 token 残留、Tabs/ActionMenu 无 key remember、Tooltip 无动画、裸 clickable 等）见 r19-audit 报告，下一轮按此清单清。
