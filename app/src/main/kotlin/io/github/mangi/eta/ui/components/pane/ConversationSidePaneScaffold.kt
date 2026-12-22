@@ -45,6 +45,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import dev.chrisbanes.haze.HazeState
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.app.LocalTopLayer
@@ -178,20 +181,26 @@ fun ConversationSidePaneScaffold(
                 }
             }
         }
+        // 搜索展开时预测返回必须整段让位：否则手势提交后 paneBackProgress 会停在 1，
+        // 而 closePane 只收搜索不关侧栏；下一帧 searchExpanded 翻 false，钳 0 解除，
+        // offset 会瞬间变成 0 再被 resetKey 拉回，这就是「返回后屏幕闪一下」。
+        // 用一个只认搜索态的 NavigationBackHandler 接管这一层返回，不参与位移计算。
+        val searchBackState = rememberNavigationEventState(NavigationEventInfo.None)
+        NavigationBackHandler(
+            state = searchBackState,
+            isBackEnabled = searchExpanded && backHandlerEnabled && sceneLifecycleState == Lifecycle.State.RESUMED,
+            onBackCompleted = { setSearchExpanded(false) },
+        )
         // 读取函数：手势期间只在绘制/布局期读进度，不触发整棵侧栏重组。
         val paneBackState = rememberEtaPredictiveDismissState(
-            enabled = isRevealed && backHandlerEnabled && sceneLifecycleState == Lifecycle.State.RESUMED,
+            enabled = isRevealed && backHandlerEnabled && !searchExpanded &&
+                sceneLifecycleState == Lifecycle.State.RESUMED,
             onDismiss = closePane,
-            // 搜索展开时返回手势会把进度推到 1 但 closePane 只收搜索、不关侧栏；
-            // 若 resetKey 只看 isRevealed，进度会卡在 1，offset = foregroundOffset*(1-1)=0，
-            // 侧栏看起来关了却仍是展开态，再侧滑就划不动。把 searchExpanded 一起纳入复位键。
+            // 搜索展开时预测返回已禁用，但保留 Pair：收搜索那一帧 enabled 重新变 true，
+            // 这里会顺带复位，避免上一次提交停在 1 的进度漏进下一次侧滑。
             resetKey = Pair(isRevealed, searchExpanded),
         )
         val paneBackProgress: () -> Float = { paneBackState.value() }
-        // 搜索展开时返回只收搜索、不关侧栏；若仍让预测返回进度驱动位移，
-        // 手势提交时侧栏会先被推到 0、closePane 收搜索后又弹回，出现闪跳。
-        // 这里把视觉进度钳到 0，进度本身仍由 paneBackState 正常提交/取消。
-        val visualBackProgress: () -> Float = { if (searchExpanded) 0f else paneBackProgress() }
         // 上一次预测返回提交后进度停在 1；若不清掉，重新侧滑时
         // offset = foregroundOffset*(1-progress) 会让侧栏在整个拖动过程都不动，
         // 直到 isRevealed 翻转才突然出现——这正是「点开输入框返回后再侧滑划不动」。
@@ -298,7 +307,7 @@ fun ConversationSidePaneScaffold(
                             .drawWithContent {
                                 drawContent()
                                 val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress *
-                                    (1f - visualBackProgress())
+                                    (1f - paneBackProgress())
                                 drawRect(scrimColor.copy(alpha = scrimColor.alpha * ConversationPaneMetrics.ChatScrimAlpha * progress))
                             }
                             .background(Eta.colors.background),
@@ -337,7 +346,7 @@ fun ConversationSidePaneScaffold(
                     val dragMotion = conversationPaneMotion(paneDragState.offset, paneWidthPx)
                     // 与拖拽进度相乘而不是二选一：手势提交后进度停在终值，
                     // 侧栏自己的关闭动画还要继续把 foregroundOffset 收到 0，二选一会卡在半开位置。
-                    val offset = (dragMotion.foregroundOffset * (1f - visualBackProgress())).fastRoundToInt()
+                    val offset = (dragMotion.foregroundOffset * (1f - paneBackProgress())).fastRoundToInt()
                     panel.placeWithLayer(offset - panel.width, 0)
                     page.placeWithLayer(offset, 0)
                 }

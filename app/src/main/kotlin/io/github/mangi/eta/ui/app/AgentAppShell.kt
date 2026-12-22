@@ -570,9 +570,10 @@ private fun AnchoredOverflowMenu(
     show: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // shadcn DropdownMenu：fade + zoom 0.95→1、200ms、tw-animate-css ease（与 EtaDialog 同口径）。
-    val openMs = etaMotionMs(EtaMotion.dialogMs)
-    val closeMs = etaMotionMs(EtaMotion.dialogMs)
+    // shadcn DropdownMenu/DropdownMenuContent：fade-in-0 + zoom-in-95 + slide-in-from-top-2，
+    // tw-animate-css 默认 150ms / cubic-bezier(0.25,0.1,0.25,1)，退出反向同步。
+    val openMs = etaMotionMs(EtaMotion.fast)
+    val closeMs = etaMotionMs(EtaMotion.fast)
     // 关闭时保留组合把退出动画播完，否则点空白/返回会瞬间消失（用户点名的“更多选项僵硬”）。
     var rendered by remember { mutableStateOf(show) }
     val progress = remember { Animatable(0f) }
@@ -599,6 +600,8 @@ private fun AnchoredOverflowMenu(
     }
     if (!show && !rendered) return
     val density = LocalDensity.current
+    // shadcn `data-[side=bottom]:slide-in-from-top-2` = Tailwind spacing 2 = 8dp。
+    val slideFromTopPx = with(density) { EtaSpacing.s.toPx() }
     val marginPx = with(density) { EtaSpacing.s.roundToPx() }
     val gapPx = with(density) { EtaSpacing.xs.roundToPx() }
     val buttonBounds = anchorBounds
@@ -659,6 +662,7 @@ private fun AnchoredOverflowMenu(
                         scaleX = scale
                         scaleY = scale
                         transformOrigin = TransformOrigin(1f, 0f)
+                        translationY = -(1f - p) * slideFromTopPx
                         alpha = p
                     }
                     .shadow(EtaDimens.cardShadow, EtaShapes.large, clip = false)

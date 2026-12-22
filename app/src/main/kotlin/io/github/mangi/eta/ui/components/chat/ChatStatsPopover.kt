@@ -416,12 +416,15 @@ internal fun ChatStatsPopoverPopup(
 ) {
     val density = LocalDensity.current
     val positionProvider = remember(density) { StatsPopoverPositionProvider(density) }
+    // shadcn `data-[side=bottom]:slide-in-from-top-2` = Tailwind spacing 2 = 8dp。
+    val slideFromTopPx = with(density) { EtaSpacing.s.toPx() }
     // 关闭时保留组合把退出动画播完，否则点外部/返回会瞬间消失。
     var rendered by remember { mutableStateOf(show) }
     val progress = remember { Animatable(0f) }
-    // shadcn Popover：fade + zoom 0.95→1、200ms、tw-animate-css ease（与 EtaDialog 同口径）。
-    val openMs = etaMotionMs(EtaMotion.dialogMs)
-    val closeMs = etaMotionMs(EtaMotion.dialogMs)
+    // shadcn Popover/PopoverContent：fade-in-0 + zoom-in-95 + slide-in-from-top-2，
+    // tw-animate-css 默认 150ms / cubic-bezier(0.25,0.1,0.25,1)，退出反向同步。
+    val openMs = etaMotionMs(EtaMotion.fast)
+    val closeMs = etaMotionMs(EtaMotion.fast)
     LaunchedEffect(show, openMs, closeMs) {
         if (show) {
             rendered = true
@@ -469,6 +472,7 @@ internal fun ChatStatsPopoverPopup(
                     scaleX = scale
                     scaleY = scale
                     transformOrigin = TransformOrigin(positionProvider.anchorOriginX, positionProvider.anchorOriginY)
+                    translationY = -(1f - p) * slideFromTopPx
                     alpha = p
                 }
                 // 阴影与裁切必须同形，否则圆角处会露出暗边。

@@ -9,15 +9,17 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -45,20 +48,27 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaMotion
+import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaSearchField
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.etaFocusRing
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import io.github.mangi.eta.ui.layout.rememberFloatingBottomBarInsets
 
 internal object ConversationPanelMetrics {
@@ -279,6 +289,10 @@ internal fun ConversationPaneBottomDock(
  * 搜索框与右侧权限/设置双图标共用一条 48dp 中线：
  * 收起态搜索框撑到图标组左侧 8dp（不再留空档），展开态图标组横向收拢+淡出、搜索框铺满整行。
  * 不能再用「固定宽度搜索框 + 图标浮在右侧」的旧布局：搜索框只有 158dp 宽、右边一大段空档。
+ *
+ * 高度只由两个真实 48dp 子组件（[EtaSearchField] / [PaneDockCircleButton]）自然决定。
+ * Row 不再固定 48dp、子项也不再 fillMaxHeight：边框与 focus ring 只改绘制区，
+ * 固定约束救不了视觉差，反而让两处 48dp 定义互相打架。
  */
 @Composable
 private fun CoordinatedDockSearchLayout(
@@ -291,13 +305,10 @@ private fun CoordinatedDockSearchLayout(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // 固定为与按钮同高的一条中线，避免 animateContentSize 在 weight 子项上
-            // 以不确定约束重测导致展开时高度跳、文字错位。
-            .height(ConversationPanelMetrics.DockButtonSize)
             .padding(horizontal = horizontalMargin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.weight(1f).fillMaxHeight()) { searchBar() }
+        Box(modifier = Modifier.weight(1f)) { searchBar() }
         AnimatedVisibility(
             visible = !searchExpanded,
             enter = fadeIn(tween(EtaMotion.fast, easing = EtaMotion.easeOut)) +
@@ -309,7 +320,6 @@ private fun CoordinatedDockSearchLayout(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxHeight()
                     .padding(start = searchIconGap)
                     .focusProperties { canFocus = !searchExpanded },
             ) {
@@ -356,15 +366,50 @@ private fun PaneDockCircleButton(
     onClick: () -> Unit,
 ) {
     val colors = Eta.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val pressScale = rememberEtaPressScale(pressed, enabled)
+    val pressedBackground = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Color.Transparent,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = enabled,
+    )
 
     Box(modifier = Modifier.size(ConversationPanelMetrics.DockButtonSize)) {
-        EtaIconButton(
-            icon = icon,
-            contentDescription = contentDescription,
-            onClick = onClick,
-            enabled = enabled,
-            modifier = Modifier.fillMaxSize(),
-        )
+        // 与 EtaSearchField 一样用 EtaShapes.large(10dp)：EtaIconButton 内置的是
+        // EtaShapes.medium(8dp)，同排放在一起会差 2dp 圆角，属于「不整齐」的来源之一。
+        // 48dp 热区不跟着缩放，只缩内部视觉层。
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                    .clip(EtaShapes.large)
+                    .background(pressedBackground)
+                    .then(Modifier.etaFocusRing(focused, EtaShapes.large)),
+                contentAlignment = Alignment.Center,
+            ) {
+                EtaIcon(
+                    icon = icon,
+                    contentDescription = contentDescription,
+                    tint = if (enabled) colors.foreground else colors.disabled,
+                    size = EtaDimens.iconSmallButton,
+                )
+            }
+        }
 
         if (showBadge) {
             Box(
