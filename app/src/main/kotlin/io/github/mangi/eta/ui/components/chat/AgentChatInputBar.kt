@@ -40,6 +40,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -47,7 +48,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -311,8 +311,9 @@ internal fun AgentChatInputBar(
         }
 
         // 快捷入口与输入区是同一 haze 模糊层内的两块同款玻璃胶囊（兄弟节点，不互相嵌套）：
-        // 相同的 78% popover 底、1dp 描边、14dp 圆角与基础 8dp 水平内边距（rail 再 +8dp 与正文同 16dp 起点），缝隙只露出底层模糊，
-        // 既有统一的材质，也没有底色断层或双重圆角。太透明（14%）像没容器，太实（100%）把模糊盖死。
+        // 相同 78% popover 底、1dp 描边、14dp 圆角、8dp 水平内边距；两胶囊内所有操作统一 48dp 热区 /
+        // 32dp 视觉（8+32+8=48），因此视觉外缘同为 16dp、图标外缘同为 24dp、正文起点落在 64dp 网格。
+        // 缝隙 4dp 只露出底层模糊，总高 48+4+48=100dp。太透明（14%）像没容器，太实（100%）把模糊盖死。
         val inputBg = Eta.colors.popover.copy(alpha = 0.78f)
         val inputBorderColor by animateColorAsState(
             targetValue = when {
@@ -332,15 +333,16 @@ internal fun AgentChatInputBar(
             .border(width = EtaDimens.border, color = inputBorderColor, capsuleShape)
             .padding(horizontal = EtaSpacing.s)
 
-        // 快捷入口在输入胶囊外、正上方，独立成同款 48dp 玻璃条；chip 视觉左缘与下方
-        // 附件图标同在胶囊内 28dp 竖线上。以后新增快捷入口直接往 rail 加 item，横滑不锁宽。
+        // 快捷入口在输入胶囊外、正上方，独立成 48dp 玻璃条；rail 的 8dp contentPadding 让 chip
+        // 视觉左缘落在胶囊内 16dp、图标落在 24dp，与下方附件图标及右侧发送箭头同一竖线网格。
+        // 以后新增快捷入口直接往 rail 加 item，横滑不锁宽。
         if (!isEditingMessage) {
             Row(
                 modifier = capsuleModifier,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 InputShortcutRail(
-                    modifier = Modifier.weight(1f).padding(start = EtaSpacing.s),
+                    modifier = Modifier.weight(1f),
                 ) {
                     if (availableReasoningEfforts.isNotEmpty()) {
                         item(key = "thinking_effort") {
@@ -361,11 +363,24 @@ internal fun AgentChatInputBar(
                 }
                 // 上下文容量环放顶栏右端：不进单行正文的 inline-end，给正文让回约 48dp 宽度。
                 if (showContextUsage && contextUsage.contextTokens != null) {
-                    AgentContextUsageButton(
-                        usage = contextUsage,
-                        onCompact = onCompactContext,
-                        canCompact = canCompactContext && !isStreaming,
-                    )
+                    // 与 chip / 语音 / 发送同为 32dp 视觉 + 48dp 热区，环右缘与下栏箭头同在 24dp 网格。
+                    Box(
+                        modifier = Modifier.size(EtaDimens.touchTarget),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(EtaDimens.controlHeight)
+                                .clip(CircleShape)
+                                .background(Eta.colors.secondary)
+                                .border(EtaDimens.hairline, Eta.colors.borderSubtle, CircleShape),
+                        )
+                        AgentContextUsageButton(
+                            usage = contextUsage,
+                            onCompact = onCompactContext,
+                            canCompact = canCompactContext && !isStreaming,
+                        )
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(EtaSpacing.xs))
@@ -382,7 +397,6 @@ internal fun AgentChatInputBar(
                     icon = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.ui_cancel_edit_c698df),
                     onClick = onCancelMessageEdit,
-                    modifier = Modifier.offset(x = EtaSpacing.xs),
                 )
             } else {
                 AgentAttachmentPickerButton(
@@ -390,7 +404,6 @@ internal fun AgentChatInputBar(
                     onAttachFiles = onAttachFiles,
                     onAttachFolder = onAttachFolder,
                     onAttachFilePath = onAttachFilePath,
-                    modifier = Modifier.offset(x = EtaSpacing.xs),
                 )
             }
 
@@ -451,10 +464,9 @@ internal fun AgentChatInputBar(
 
             // shadcn InputGroupAddon(inline-end) / Fluent ToolbarGroup：
             // 三个动作统一 32dp 视觉圆 + 16dp 图标 + 48dp 热区，组内 0 间距；
-            // offset 抵消胶囊内缩，视觉圆右缘落在 Fluent Toolbar 的 8px 内边距上。
+            // 紧贴胶囊 8dp 内边距，不靠 offset 顶出边界裁掉热区与焦点环。
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.offset(x = EtaSpacing.s),
             ) {
                 if (recognitionEnabled) {
                     SpeechDictationButton(
@@ -610,7 +622,8 @@ private fun InputShortcutRail(
 ) {
     LazyRow(
         state = state,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = EtaSpacing.s),
         horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -873,13 +886,13 @@ private fun InputToolChip(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .heightIn(min = EtaDimens.controlHeight)
+                .height(EtaDimens.controlHeight)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .clip(EtaShapes.full)
                 .background(background)
                 .border(EtaDimens.border / 2f, borderColor, EtaShapes.full)
                 .then(Modifier.etaFocusRing(focused, EtaShapes.full))
-                .padding(horizontal = EtaSpacing.m),
+                .padding(horizontal = EtaSpacing.s),
         ) {
             EtaIcon(
                 icon = icon,

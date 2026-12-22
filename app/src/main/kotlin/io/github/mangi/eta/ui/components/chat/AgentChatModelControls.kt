@@ -7,17 +7,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import kotlin.math.roundToInt
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -63,8 +67,24 @@ internal fun AgentContextUsageButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val pressScale = rememberEtaPressScale(pressed)
+    val density = LocalDensity.current
+    // 输入栏被 IME 顶起时圆环上移，同步收窄浮层高度，让它始终贴着圆环上方而不是被夹到屏顶。
+    var anchorTopPx by remember { mutableIntStateOf(0) }
+    val maxPopoverHeightPx = if (anchorTopPx > 0) {
+        statsPopoverMaxHeightAboveAnchorPx(
+            anchorTopPx = anchorTopPx,
+            marginPx = statsPopoverMarginPx(density),
+            verticalGapPx = statsPopoverVerticalGapPx(density),
+        )
+    } else {
+        0
+    }
 
-    Box(modifier = modifier) {
+    Box(
+        modifier = modifier.onGloballyPositioned { coordinates ->
+            anchorTopPx = coordinates.positionInWindow().y.roundToInt()
+        },
+    ) {
         Box(
             modifier = Modifier
                 .size(EtaDimens.touchTarget)
@@ -94,6 +114,7 @@ internal fun AgentContextUsageButton(
             onCompact = onCompact,
             onDismissRequest = { showPopover = false },
             show = showPopover,
+            maxHeightPx = maxPopoverHeightPx,
         )
     }
 }

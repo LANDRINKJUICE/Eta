@@ -3323,3 +3323,8 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 
 - 按 shadcn InputGroup inline-start / control / inline-end 重构：文本+附件+上下文/语音/发送合到同一行 48dp 胶囊（多行自然长至6行），不再上下两排；快捷入口独立在输入胶囊外正上方，为同款玻璃胶囊（同 78% popover 底/1dp 描边/14dp 圆角/同宽/fillMaxWidth/8dp 水平内边距），之间只留 4dp 缝隙透 Haze；LazyRow 全宽横滑不锁宽。
 - 高 128→100dp（rail48+gap4+input48），编辑态 48dp；所有 48dp 热区保留；`capsuleModifier` 共享同款外壳。
+
+### 第二十七轮：输入框排版网格修整 + 上下文容量浮层跟随 bug
+
+- 排版：删掉三套互相打架的 offset/padding 补偿 → 统一 8/24/16/64 四线：所有热区外缘 8dp、视觉外缘 16dp、图标外缘 24dp、正文起点 64dp（正好规范网格）。顶栏右侧容量环包 32dp 圆视觉壳（48 热区）与 chip/语音/发送同权重；InputShortcutRail contentPadding=8 取代额外 padding；InputToolChip 高 32、内 padding 8。总高 100 不变。
+- 上下文容量浮层：根因 PopupProperties(focusable=true) 抢走 TextField 焦点 → 键盘收起 → imePadding 收回 → anchorBounds 逐帧变化 → 闪跳。改 focusable=false + dismissOnBackPress=false（外点 EtaPopupScrim / 返回 ProvideEtaWindowBackOwner 接管）；新增高度上限按 anchorTop 计算 + 内容 verticalScroll，不再 flip；纯函数+3 用例。

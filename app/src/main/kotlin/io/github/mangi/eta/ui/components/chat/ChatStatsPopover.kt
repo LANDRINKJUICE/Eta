@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +32,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -219,6 +222,7 @@ internal fun ContextUsageStatsPopoverPopup(
     onCompact: () -> Unit,
     onDismissRequest: () -> Unit,
     show: Boolean = true,
+    maxHeightPx: Int = 0,
 ) {
     val stats = usage.sessionStats
     val cacheHit = if (stats.promptTokens > 0 && stats.cachedTokens > 0) {
@@ -405,6 +409,7 @@ internal fun ContextUsageStatsPopoverPopup(
         onDismissRequest = onDismissRequest,
         show = show,
         content = body,
+        maxHeightPx = maxHeightPx,
     )
 }
 
@@ -413,6 +418,7 @@ internal fun ChatStatsPopoverPopup(
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
     show: Boolean = true,
+    maxHeightPx: Int = 0,
 ) {
     val density = LocalDensity.current
     val positionProvider = remember(density) { StatsPopoverPositionProvider(density) }
@@ -453,7 +459,11 @@ internal fun ChatStatsPopoverPopup(
     Popup(
         popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
-        properties = PopupProperties(focusable = true),
+        // 气泡不含输入框：focusable=false 才不会把 TextField 焦点（连同软键盘）抢走，
+        // 否则 imePadding 收回、输入栏落下、anchorBounds 逐帧变化造成闪跳。
+        // 外点关闭由 EtaPopupScrim / Popup.onDismissRequest 接管；返回由下面的
+        // ProvideEtaWindowBackOwner + rememberEtaPredictiveDismissState 在宿主窗口接管。
+        properties = PopupProperties(focusable = false, dismissOnBackPress = false),
     ) {
         ProvideEtaWindowBackOwner {
             val predictiveBack = rememberEtaPredictiveDismissState(
@@ -464,6 +474,16 @@ internal fun ChatStatsPopoverPopup(
             SideEffect { backState.value = predictiveBack }
             val cardModifier = Modifier
                 .widthIn(min = EtaDimens.menuWidth, max = EtaDimens.dialogMaxWidth)
+                .let { base ->
+                    // 键盘顶起输入栏后圆环上方空间变窄：限高并滚动，让面板始终锚在圆环上方。
+                    if (maxHeightPx > 0) {
+                        base
+                            .heightIn(max = with(density) { maxHeightPx.toDp() })
+                            .verticalScroll(rememberScrollState())
+                    } else {
+                        base
+                    }
+                }
                 .graphicsLayer {
                     // 手势期只在绘制期读 backProgress，不触发组合期重组。
                     val p = (progress.value * (1f - predictiveBack.value())).coerceIn(0f, 1f)
@@ -637,11 +657,68 @@ private fun StatsOutputRow(
     }
 }
 
+internal fun statsPopoverMarginPx(density: Density): Int =
+    with(density) { (EtaSpacing.xxs * 6).roundToPx() }
+
+internal fun statsPopoverVerticalGapPx(density: Density): Int =
+    with(density) { (EtaSpacing.xxs * 4).roundToPx() }
+
+/** 圆环上方留给统计浮层的最大高度：不超过它，浮层就不会在键盘弹起时 flip 或夹到屏幕顶。 */
+internal fun statsPopoverMaxHeightAboveAnchorPx(
+    anchorTopPx: Int,
+    marginPx: Int,
+    verticalGapPx: Int,
+): Int = (anchorTopPx - marginPx - verticalGapPx).coerceAtLeast(0)
+
+internal data class StatsPopoverPlacement(
+    val offset: IntOffset,
+    val anchorOriginX: Float,
+    val anchorOriginY: Float,
+)
+
+internal fun calculateStatsPopoverPlacement(
+    anchorBounds: IntRect,
+    windowSize: IntSize,
+    layoutDirection: LayoutDirection,
+    popupContentSize: IntSize,
+    marginPx: Int,
+    verticalGapPx: Int,
+): StatsPopoverPlacement {
+    val minX = marginPx
+    val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(minX)
+    val preferredX = if (layoutDirection == LayoutDirection.Rtl) {
+        anchorBounds.right - popupContentSize.width
+    } else {
+        anchorBounds.left
+    }
+    val x = preferredX.coerceIn(minX, maxX)
+
+    val aboveY = anchorBounds.top - popupContentSize.height - verticalGapPx
+    val belowY = anchorBounds.bottom + verticalGapPx
+    val maxY = (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx)
+    val y = when {
+        aboveY >= marginPx -> aboveY
+        belowY <= maxY -> belowY
+        else -> aboveY.coerceAtLeast(marginPx)
+    }
+    val originX = if (popupContentSize.width > 0 && popupContentSize.height > 0) {
+        (((anchorBounds.left + anchorBounds.right) / 2f - x) / popupContentSize.width).coerceIn(0f, 1f)
+    } else {
+        0.5f
+    }
+    val originY = if (popupContentSize.width > 0 && popupContentSize.height > 0) {
+        (((anchorBounds.top + anchorBounds.bottom) / 2f - y) / popupContentSize.height).coerceIn(0f, 1f)
+    } else {
+        1f
+    }
+    return StatsPopoverPlacement(IntOffset(x, y), originX, originY)
+}
+
 private class StatsPopoverPositionProvider(
     density: Density,
 ) : PopupPositionProvider {
-    private val marginPx = with(density) { (EtaSpacing.xxs * 6).roundToPx() }
-    private val verticalGapPx = with(density) { (EtaSpacing.xxs * 4).roundToPx() }
+    private val marginPx = statsPopoverMarginPx(density)
+    private val verticalGapPx = statsPopoverVerticalGapPx(density)
 
     /** 锚点中心在气泡里的相对坐标：缩放原点落在触发它的按钮上。 */
     var anchorOriginX = 0.5f
@@ -655,29 +732,17 @@ private class StatsPopoverPositionProvider(
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
     ): IntOffset {
-        val minX = marginPx
-        val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(minX)
-        val preferredX = if (layoutDirection == LayoutDirection.Rtl) {
-            anchorBounds.right - popupContentSize.width
-        } else {
-            anchorBounds.left
-        }
-        val x = preferredX.coerceIn(minX, maxX)
-
-        val aboveY = anchorBounds.top - popupContentSize.height - verticalGapPx
-        val belowY = anchorBounds.bottom + verticalGapPx
-        val y = if (aboveY >= marginPx || belowY + popupContentSize.height > windowSize.height - marginPx) {
-            aboveY.coerceAtLeast(marginPx)
-        } else {
-            belowY.coerceAtMost((windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx))
-        }
-        if (popupContentSize.width > 0 && popupContentSize.height > 0) {
-            anchorOriginX = (((anchorBounds.left + anchorBounds.right) / 2f - x) / popupContentSize.width)
-                .coerceIn(0f, 1f)
-            anchorOriginY = (((anchorBounds.top + anchorBounds.bottom) / 2f - y) / popupContentSize.height)
-                .coerceIn(0f, 1f)
-        }
-        return IntOffset(x, y)
+        val placement = calculateStatsPopoverPlacement(
+            anchorBounds = anchorBounds,
+            windowSize = windowSize,
+            layoutDirection = layoutDirection,
+            popupContentSize = popupContentSize,
+            marginPx = marginPx,
+            verticalGapPx = verticalGapPx,
+        )
+        anchorOriginX = placement.anchorOriginX
+        anchorOriginY = placement.anchorOriginY
+        return placement.offset
     }
 }
 
