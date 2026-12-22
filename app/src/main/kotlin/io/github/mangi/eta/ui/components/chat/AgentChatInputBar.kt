@@ -336,7 +336,7 @@ internal fun AgentChatInputBar(
             // 以后新增快捷入口直接往这个 rail 里加 item，条目变多时左右滑动，不锁宽度。
             if (!isEditingMessage) {
                 InputShortcutRail(
-                    modifier = Modifier.padding(horizontal = EtaSpacing.s, bottom = EtaSpacing.s),
+                    modifier = Modifier.padding(horizontal = EtaSpacing.s).padding(bottom = EtaSpacing.s),
                 ) {
                     if (availableReasoningEfforts.isNotEmpty()) {
                         item(key = "thinking_effort") {
