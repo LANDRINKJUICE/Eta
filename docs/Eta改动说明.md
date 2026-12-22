@@ -3161,3 +3161,18 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - **提交瞬时落位**：pop 分支 `ContentTransform(EnterTransition.None, ExitTransition.None)`（上一页已在底下，
   再 fadeIn 会闪一下）；普通返回恢复 `slideInHorizontally{ -it/12 }` + fadeIn，两边同 closeMs。
 - **小回弹**：取消回弹（系统/全屏）由 `EtaMotion.settle()` → `EtaMotion.snappy()`（damping 0.85，轻微过冲）。
+
+### 第十四轮补：返回过渡改用 SeekableTransitionState（`cd64ca7c`）
+
+- 之前是「AnimatedContent 目标状态切换 + 手动叠预览/退出动画」：手势中另组合一份 `previousEntry.content`，
+  提交后 AnimatedContent 又组合一次 → 页面重建、滚动/状态重算、过渡 spec 中途切换 → **过渡不平滑、返回乱跳**。
+- 改为 `SeekableTransitionState(current)` + `rememberTransition` + `transition.AnimatedContent`：
+  - 手势期 `seekTo(fraction = 手指位移/屏宽, targetState = previous)`（每帧 `collectLatest`，不排队）；
+    enter/exit 都用同长 `LinearEasing` 的 `slideIn/slideOut`（`targetContentZIndex = -1` 上一页在底下），
+    fraction 直接等于手指位移比例 → 1:1 跟手且无跳变。
+  - 提交：`animateTo(current)` 收完过渡后再 `reset()` + `poppedRoute = null`（去掉了固定延时 reset 的抢跑）。
+  - 取消：`snapTo(current)`；普通 push/pop：`animateTo(current)`。
+  - 手势过渡与普通过渡由 `GestureTransitionFlag`（普通 var，过渡开始前写入）区分。
+  - 删掉了 `BackGesturePreview` 双组合、`BackBlurEffectCache`/renderEffect 模糊（手势中现在只做位移，保证不掉帧）。
+- `rememberEtaPredictiveDismissState` 的跟手尺度改用 `LocalWindowInfo.containerSize.width`（真实 px；界面缩放下
+  `screenWidthDp * density` 会算成 真实宽×缩放）。
