@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -44,12 +46,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import io.github.mangi.eta.R
@@ -469,7 +470,7 @@ internal fun VirtualDisplayMaterializeOverlay(
     var started by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { started = true }
 
-    val expandProgress by animateFloatAsState(
+    val expandProgress = animateFloatAsState(
         targetValue = if (started) 1f else 0f,
         animationSpec = tween(
             durationMillis = 280,
@@ -477,14 +478,15 @@ internal fun VirtualDisplayMaterializeOverlay(
         ),
         label = "vd_materialize_expand",
     )
-    val density = LocalDensity.current
-    val screenCornerDp = with(density) { corners.radius.toDp() }
-    val currentCorner = lerp(StageCanvasCorner, screenCornerDp, expandProgress)
-    val scale = lerp(0.68f, 1f, expandProgress)
-    val fadeAlpha = if (expandProgress < 0.82f) {
-        1f
-    } else {
-        (1f - (expandProgress - 0.82f) / 0.18f).coerceIn(0f, 1f)
+    val materializeShape = remember(corners.radius) {
+        val animatedCorner = object : CornerSize {
+            override fun toPx(shapeSize: Size, density: Density): Float = lerp(
+                with(density) { StageCanvasCorner.toPx() },
+                corners.radius,
+                expandProgress.value,
+            )
+        }
+        RoundedCornerShape(animatedCorner, animatedCorner, animatedCorner, animatedCorner)
     }
 
     Box(
@@ -498,11 +500,17 @@ internal fun VirtualDisplayMaterializeOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    val progress = expandProgress.value
+                    val scale = lerp(0.68f, 1f, progress)
                     scaleX = scale
                     scaleY = scale
-                    alpha = fadeAlpha
+                    alpha = if (progress < 0.82f) {
+                        1f
+                    } else {
+                        (1f - (progress - 0.82f) / 0.18f).coerceIn(0f, 1f)
+                    }
                 }
-                .clip(RoundedCornerShape(currentCorner)),
+                .clip(materializeShape),
         )
     }
 }

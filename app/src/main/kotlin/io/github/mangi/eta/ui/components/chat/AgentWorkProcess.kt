@@ -60,8 +60,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -471,18 +472,23 @@ internal fun ShimmerText(
         )
         Modifier
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
+            .drawWithCache {
                 val band = maxOf(size.width * 0.35f, (EtaSpacing.xxs * 36).toPx())
-                val center = -band + (size.width + band * 2f) * progress.value
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, highlight, Color.Transparent),
-                        startX = center - band,
-                        endX = center + band,
-                    ),
-                    blendMode = BlendMode.SrcAtop,
+                val shimmerBrush = Brush.horizontalGradient(
+                    colors = listOf(Color.Transparent, highlight, Color.Transparent),
+                    startX = 0f,
+                    endX = band * 2f,
                 )
+                onDrawWithContent {
+                    drawContent()
+                    val center = -band + (size.width + band * 2f) * progress.value
+                    drawRect(
+                        brush = shimmerBrush,
+                        topLeft = Offset(center - band, 0f),
+                        size = Size(band * 2f, size.height),
+                        blendMode = BlendMode.SrcAtop,
+                    )
+                }
             }
     } else {
         Modifier

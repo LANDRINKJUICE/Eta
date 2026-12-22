@@ -6,7 +6,6 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.SpringSpec
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -894,8 +893,9 @@ private fun DragHandle(
 ) {
     // 把手是接管的唯一入口：拉到阈值时变宽并染成主色，配合微文案与触觉反馈提示松手进入本体。
     // 抓手静止宽度用 EtaDimens.sheetHandleWidth（32dp），拉到阈值再变宽。
-    val handleWidth by animateDpAsState(
-        targetValue = if (handoffReady) 52.dp else EtaDimens.sheetHandleWidth,
+    val handleMaxWidth = 52.dp
+    val handleWidthScale by animateFloatAsState(
+        targetValue = if (handoffReady) 1f else EtaDimens.sheetHandleWidth.value / handleMaxWidth.value,
         animationSpec = assistantSpring(dampingRatio = 0.88f, responseSeconds = DragHandleResponse),
         label = "assistant_handle_width",
     )
@@ -919,8 +919,11 @@ private fun DragHandle(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 15.dp)
-                .graphicsLayer { translationY = -7.dp.toPx() * hintAlpha }
-                .size(width = handleWidth, height = 4.dp)
+                .size(width = handleMaxWidth, height = 4.dp)
+                .graphicsLayer {
+                    translationY = -7.dp.toPx() * hintAlpha
+                    scaleX = handleWidthScale
+                }
                 .clip(CircleShape)
                 .background(handleColor),
         )

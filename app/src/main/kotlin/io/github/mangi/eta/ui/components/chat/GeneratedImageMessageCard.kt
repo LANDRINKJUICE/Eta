@@ -188,6 +188,15 @@ private fun GeneratingPlaceholderCard(
     val titleColor = Eta.colors.foreground
     val summaryColor = Eta.colors.mutedForeground
     val maxCardWidth = if (assistantOverlay) EtaSpacing.xxs * 130 else EtaSpacing.xxs * 150
+    val shimmerBrush = remember(accent) {
+        Brush.linearGradient(
+            colors = listOf(
+                accent.copy(alpha = EtaAlpha.skeletonMin),
+                accent.copy(alpha = EtaAlpha.skeletonMax),
+                accent.copy(alpha = EtaAlpha.skeletonMin),
+            ),
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -202,13 +211,7 @@ private fun GeneratingPlaceholderCard(
                 .aspectRatio(aspectRatio)
                 .drawBehind {
                     drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                accent.copy(alpha = EtaAlpha.skeletonMin),
-                                accent.copy(alpha = EtaAlpha.skeletonMax),
-                                accent.copy(alpha = EtaAlpha.skeletonMin),
-                            ),
-                        ),
+                        brush = shimmerBrush,
                         alpha = pulse.value,
                     )
                 },

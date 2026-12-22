@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -57,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -70,6 +72,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.virtualdisplay.VirtualDisplaySnapshot
@@ -165,20 +168,29 @@ internal fun AgentOverlayCapsule(
         finishedListener = { value -> if (value == 0f) onCollapsedSettled() },
     )
 
-    val targetCapsuleWidth by animateDpAsState(
+    val targetCapsuleWidthScale = animateFloatAsState(
         targetValue = when {
-            virtualDisplay.active && expanded -> StageCapsuleWidth
-            virtualDisplay.active -> MicroLensCapsuleWidth
-            else -> DefaultCapsuleWidth
+            virtualDisplay.active && expanded -> 1f
+            virtualDisplay.active -> MicroLensCapsuleWidth.value / StageCapsuleWidth.value
+            else -> DefaultCapsuleWidth.value / StageCapsuleWidth.value
         },
         animationSpec = tween(durationMillis = 260, easing = SmoothOutEasing),
         label = "capsule_width",
     )
-    val targetCapsuleCorner by animateDpAsState(
+    val targetCapsuleCorner = animateDpAsState(
         targetValue = if (virtualDisplay.active && expanded) StageOuterCorner else CapsuleCorner,
         animationSpec = tween(durationMillis = 260, easing = SmoothOutEasing),
         label = "capsule_corner",
     )
+    val capsuleCorner = remember(targetCapsuleCorner) {
+        object : CornerSize {
+            override fun toPx(shapeSize: Size, density: Density): Float =
+                with(density) { targetCapsuleCorner.value.toPx() }
+        }
+    }
+    val capsuleShape = remember(capsuleCorner) {
+        RoundedCornerShape(capsuleCorner, capsuleCorner, capsuleCorner, capsuleCorner)
+    }
 
     AnimatedVisibility(
         visible = visible && !virtualDisplay.materializingToMain,
@@ -187,15 +199,14 @@ internal fun AgentOverlayCapsule(
         exit = slideOutVertically(tween(durationMillis = 200, easing = FastOutSlowInEasing)) { -it } +
             fadeOut(tween(140)),
     ) {
-        val capsuleShape = RoundedCornerShape(targetCapsuleCorner)
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(
                 modifier = Modifier
                     .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.sm)
-                    .width(targetCapsuleWidth)
+                    .width(StageCapsuleWidth)
                     .graphicsLayer {
                         val shrink = 1f - 0.08f * clearance
-                        scaleX = shrink
+                        scaleX = shrink * targetCapsuleWidthScale.value
                         scaleY = shrink
                         translationY = -CapsuleYieldTranslation.toPx() * clearance
                         alpha = 1f - clearance

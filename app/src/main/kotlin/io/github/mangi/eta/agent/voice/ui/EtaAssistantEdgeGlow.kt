@@ -60,6 +60,9 @@ private val entranceDurationSeconds = max(POWER_HALO_END_SECONDS, STREAMER_SETTL
 private val haloEasing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 private val streamerEasing = CubicBezierEasing(0.20f, 0f, 0.12f, 1f)
 private val bottomRevealEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+private val StreamerGradientPositions = floatArrayOf(0f, 0.25f, 0.62f, 0.86f, 1f)
+private val RimGradientPositions = floatArrayOf(0f, 0.18f, 0.42f, 0.64f, 0.84f, 1f)
+private val BottomLobeRadiiRatio = floatArrayOf(0.32f, 0.38f, 0.36f, 0.30f)
 
 /**
  * 光色取当前主题的前景色：浅色主题是近黑、深色主题是近白。
@@ -127,6 +130,33 @@ internal fun EtaAssistantEdgeGlow(
     val streamerGradientArgb = remember(glow) { glowStreamerGradient(glow) }
     val bottomRimGradientArgb = remember(glow) { glowRimGradient(glow) }
     val bottomLobePalettes = remember(glow) { glowLobePalettes(glow) }
+    val powerAuroraBrush = remember(powerAuroraCore, powerAuroraMid) {
+        Brush.radialGradient(
+            colorStops = arrayOf(
+                0f to powerAuroraCore,
+                0.46f to powerAuroraMid,
+                1f to Color.Transparent,
+            ),
+            center = Offset.Zero,
+            radius = 1f,
+        )
+    }
+    val streamerHeadBrush = remember(glow) {
+        Brush.radialGradient(
+            colors = listOf(glow, glow.copy(alpha = 0.50f), Color.Transparent),
+            center = Offset.Zero,
+            radius = 1f,
+        )
+    }
+    val bottomLobeBrushes = remember(bottomLobePalettes) {
+        bottomLobePalettes.map { palette ->
+            Brush.radialGradient(
+                colors = palette,
+                center = Offset.Zero,
+                radius = 1f,
+            )
+        }
+    }
     val motionEnabled = rememberEtaMotionEnabled()
 
     val opacity by animateFloatAsState(
@@ -145,6 +175,9 @@ internal fun EtaAssistantEdgeGlow(
     val segmentPath = remember { Path() }
     val cradleRimPath = remember { Path() }
     val pathMeasure = remember { PathMeasure() }
+    val headPos = remember { FloatArray(2) }
+    val tailPos = remember { FloatArray(2) }
+    val bottomLobeCentersX = remember { FloatArray(4) }
     val haloStrokePaint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -219,20 +252,18 @@ internal fun EtaAssistantEdgeGlow(
                 powerY + (height * 0.62f - powerY) * 0.55f * driftY,
             )
             val haloFade = if (seconds < POWER_HALO_HOLD_SECONDS) early else (1f - late)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0f to powerAuroraCore,
-                        0.46f to powerAuroraMid,
-                        1f to Color.Transparent,
-                    ),
-                    center = center,
-                    radius = radius.coerceAtLeast(1f),
-                ),
-                center = center,
-                radius = radius.coerceAtLeast(1f),
-                alpha = alpha * haloFade,
-            )
+            val safeRadius = radius.coerceAtLeast(1f)
+            withTransform({
+                translate(center.x, center.y)
+                scale(safeRadius, safeRadius, pivot = Offset.Zero)
+            }) {
+                drawCircle(
+                    brush = powerAuroraBrush,
+                    center = Offset.Zero,
+                    radius = 1f,
+                    alpha = alpha * haloFade,
+                )
+            }
         }
 
         // 2. 沿右侧边框经右下真实圆角包覆滑入底边的流光拖尾。
@@ -274,8 +305,6 @@ internal fun EtaAssistantEdgeGlow(
                 val tailDist = (headDist - tailSpan).coerceAtLeast(0f)
                 segmentPath.reset()
                 if (headDist > tailDist + 1f && pathMeasure.getSegment(tailDist, headDist, segmentPath, true)) {
-                    val headPos = FloatArray(2)
-                    val tailPos = FloatArray(2)
                     pathMeasure.getPosTan(headDist, headPos, null)
                     pathMeasure.getPosTan(tailDist, tailPos, null)
 
@@ -285,7 +314,7 @@ internal fun EtaAssistantEdgeGlow(
                         headPos[0] + 0.5f,
                         headPos[1] + 0.5f,
                         streamerGradientArgb,
-                        floatArrayOf(0f, 0.25f, 0.62f, 0.86f, 1f),
+                        StreamerGradientPositions,
                         Shader.TileMode.CLAMP,
                     )
                     drawIntoCanvas { canvas ->
@@ -308,20 +337,17 @@ internal fun EtaAssistantEdgeGlow(
 
                     val headCenter = Offset(headPos[0], headPos[1])
                     val headRadius = 20f * density
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                glow,
-                                glow.copy(alpha = 0.50f),
-                                Color.Transparent,
-                            ),
-                            center = headCenter,
-                            radius = headRadius,
-                        ),
-                        center = headCenter,
-                        radius = headRadius,
-                        alpha = alpha * fadeOut * 0.72f,
-                    )
+                    withTransform({
+                        translate(headCenter.x, headCenter.y)
+                        scale(headRadius, headRadius, pivot = Offset.Zero)
+                    }) {
+                        drawCircle(
+                            brush = streamerHeadBrush,
+                            center = Offset.Zero,
+                            radius = 1f,
+                            alpha = alpha * fadeOut * 0.72f,
+                        )
+                    }
                 }
             }
         }
@@ -341,27 +367,25 @@ internal fun EtaAssistantEdgeGlow(
         val voiceLift = voiceEnvelope * 0.38f
         val glowHeight = (88f + 34f * voiceEnvelope) * density * (0.72f + 0.28f * bottomEntry)
 
-        val centersX = floatArrayOf(
-            (0.12f + slowDrift) * width,
-            (0.39f - secondaryDrift) * width,
-            (0.66f + secondaryDrift) * width,
-            (0.88f - slowDrift * 0.8f) * width,
-        )
-        val radiiRatio = floatArrayOf(0.32f, 0.38f, 0.36f, 0.30f)
+        bottomLobeCentersX[0] = (0.12f + slowDrift) * width
+        bottomLobeCentersX[1] = (0.39f - secondaryDrift) * width
+        bottomLobeCentersX[2] = (0.66f + secondaryDrift) * width
+        bottomLobeCentersX[3] = (0.88f - slowDrift * 0.8f) * width
+        val safeGlowHeight = glowHeight.coerceAtLeast(1f)
 
         for (index in bottomLobePalettes.indices) {
-            val center = Offset(centersX[index], height + glowHeight * 0.12f)
-            val horizontalRadius = (width * radiiRatio[index]).coerceAtLeast(glowHeight)
+            val centerX = bottomLobeCentersX[index]
+            val centerY = height + glowHeight * 0.12f
+            val horizontalRadius = (width * BottomLobeRadiiRatio[index]).coerceAtLeast(glowHeight)
             val lobeAlpha = (alpha * bottomEntry * (0.78f + voiceLift)).coerceIn(0f, 1f)
-            withTransform({ scale(horizontalRadius / glowHeight.coerceAtLeast(1f), 1f, pivot = center) }) {
+            withTransform({
+                translate(centerX, centerY)
+                scale(horizontalRadius, safeGlowHeight, pivot = Offset.Zero)
+            }) {
                 drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = bottomLobePalettes[index],
-                        center = center,
-                        radius = glowHeight.coerceAtLeast(1f),
-                    ),
-                    center = center,
-                    radius = glowHeight.coerceAtLeast(1f),
+                    brush = bottomLobeBrushes[index],
+                    center = Offset.Zero,
+                    radius = 1f,
                     alpha = lobeAlpha,
                 )
             }
@@ -400,7 +424,7 @@ internal fun EtaAssistantEdgeGlow(
             width + shimmerShift,
             height,
             bottomRimGradientArgb,
-            floatArrayOf(0f, 0.18f, 0.42f, 0.64f, 0.84f, 1f),
+            RimGradientPositions,
             Shader.TileMode.CLAMP,
         )
         val rimBreath = 0.46f + 0.12f * sin(seconds * 2.1f) + 0.34f * voiceEnvelope
