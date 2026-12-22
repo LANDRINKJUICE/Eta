@@ -358,10 +358,11 @@ fun EtaNavDisplay(
                         slideInHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { it / 6 }) togetherWith
                         fadeOut(tween(closeMs, easing = EtaMotion.easeIn))
                 } else {
-                    // 普通返回（无手势，点返回键）：和手势提交同一个 fade-through（新页淡入、旧页淡出+右移），
-                    // 两条返回路径观感统一。原来 enter 用 pageMs(260) 的 fadeIn+slideIn{-it/12}：
-                    // 旧页 150ms 就没了、新页还要再滑 110ms，悬在空背景上，看着就是“卡”。
-                    fadeIn(tween(closeMs, easing = EtaMotion.easeOut)) togetherWith
+                    // 普通返回（无手势，点返回键）：新页从左侧 1/12 处淡入滑入、旧页淡出右滑，
+                    // 两边同为 closeMs，不再像旧版那样新页滑 260ms 而旧页 150ms 就没了（悬空像卡顿）；
+                    // 有滑入才有方向感，纯 fade 会显得「动画没了」。
+                    (fadeIn(tween(closeMs, easing = EtaMotion.easeOut)) +
+                        slideInHorizontally(tween(closeMs, easing = EtaMotion.easeOut)) { -it / 12 }) togetherWith
                         (fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
                             slideOutHorizontally(tween(closeMs, easing = EtaMotion.easeIn)) { it / 6 })
                 }
