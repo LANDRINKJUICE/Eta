@@ -3257,3 +3257,11 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
   `refreshAudit` 完成置 true（空记录也置），screen 只用该标志；删 firstState/remember 临时 hack。
 - 预设记录上限：`PresetAudit` 已有界——`MAX_BYTES=1MiB` 轮转（只留 audit.1.jsonl 一份，合计≤约2MiB），
   `MAX_ENTRIES=200` 读取上限、`recent(limit=50)` 页面最近50条。无需再加。
+
+### 第二十一轮：定时任务页排版 + 模型选择浮层统一 + 全浮层玻璃模糊（e5a401da / aa8d28bd / dff9d071）
+
+- 定时任务编辑页「任务内容」EtaCard 内加 Column 16dp 内边距 + spacedBy，删掉 EtaInputField 上重复 padding → 标签不再压卡片边框；「清空记事本」从 EtaTextButton 改 EtaButton Outline（48dp 热区、同 memo 左对齐、保留确认）。
+- 模型选择浮层：新增三语 `model_picker_sheet_title`（模型选择）→ 首页 sheet/popup 补标题；EtaModelPickerSheet 标题移进限宽 Column（与搜索框左缘 26dp 对齐）；OptionRow 加 ModelBrandMark（20dp+12）+ 行度量对齐首页 ModelPickerRow（min52/clip/vertical12/check16）；Follow 行留同宽图标槽。
+- 玻璃模糊：EtaOverlay 抽 `EtaWindowBackgroundBlur()` + `EtaGlassPanelAlpha=0.86f` / `EtaGlassScrimAlphaScale=0.6f`；EtaDialog 全系（含确认/提示/选择弹窗）补上窗口模糊+玻璃底；EtaSheetDialog 复用；EtaDropdownItemWithSummary 选项底改玻璃 alpha。
+- 补：PresetScreen hero 删「本会话启用」switchLabel；重试次数改 EtaButton Outline（− / 数字 / +）强对比步进器（替代小号 EtaIconButton）。
+- CI：51032953815 (e5a401da) / 51034765530 (dff9d071，foojay 瞬时报错 rerun)。
