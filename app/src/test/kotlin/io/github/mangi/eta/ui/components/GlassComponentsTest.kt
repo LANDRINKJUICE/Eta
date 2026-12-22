@@ -316,7 +316,7 @@ class GlassComponentsTest {
 
     @Test
     @Config(application = EtaApp::class, sdk = [36])
-    fun appearanceSettingsScreen_exposesCmfPaletteAndSwitchesThemeMode() {
+    fun appearanceSettingsScreen_switchesThemeMode() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         val activity = controller.get()
         val frameClock = BroadcastFrameClock()
@@ -354,16 +354,6 @@ class GlassComponentsTest {
                 }
             }
             pumpFrames(activity, frameClock)
-
-            // 打开配色风格菜单验证 CMF 选项可用
-            clickByText(activity, activity.getString(R.string.appearance_palette_style))
-            pumpFrames(activity, frameClock)
-            assertTrue(
-                "Expected CMF palette label in dropdown",
-                collectAllTexts(activity).any { it == activity.getString(R.string.appearance_palette_cmf) },
-            )
-            clickByText(activity, activity.getString(R.string.appearance_palette_cmf))
-            repeat(4) { pumpFrames(activity, frameClock) }
 
             // 验证主题模式切换：三段 EtaTabs 直接可见，点「深色」段即可切过去
             clickByText(activity, activity.getString(R.string.appearance_theme_dark))

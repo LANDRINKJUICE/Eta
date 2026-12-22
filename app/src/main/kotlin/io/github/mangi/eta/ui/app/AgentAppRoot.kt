@@ -872,7 +872,7 @@ fun AgentAppRoot(
                             )
                         }
                     }
-                    entry<AppRoute.Browser> { route ->
+                    entry<AppRoute.Browser>(swipeDismiss = activeSwipeDismiss) { route ->
                         // 保留已保存路由的恢复入口；新打开操作直接进入原生浏览器窗口。
                         LaunchedEffect(route) {
                             context.startActivity(AgentBrowserActivity.createIntent(context, route.sessionKey))

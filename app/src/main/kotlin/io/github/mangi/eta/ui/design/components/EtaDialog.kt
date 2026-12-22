@@ -101,29 +101,31 @@ fun EtaDialog(
             dismissOnClickOutside = false,
         ),
     ) {
-        // 返回手势必须注册在 Dialog 内容的组合里，才会绑定到对话框窗口的返回分发器；
-        // 放在 Dialog 外面会注册到 Activity，和页面自己的返回处理抢事件。
+        // 返回手势必须注册在 Dialog 内容的组合里，并把窗口自己的 owner 提供给组合
+        // （见 ProvideEtaWindowBackOwner），否则会绑到 Activity 的分发器而收不到手势事件。
         // 返回进度只作为读取函数传下去：手势期间只在绘制期读，不重组对话框内容。
-        val backProgress = rememberEtaPredictiveDismissState(
-            enabled = show,
-            onDismiss = onDismissRequest,
-            resetKey = show,
-        )
-        val visual: () -> Float = { (progress.value * (1f - backProgress.value())).coerceIn(0f, 1f) }
-        Box(modifier = Modifier.fillMaxSize()) {
-            EtaScrim(visual, onDismiss = { if (show) onDismissRequest() })
-            Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(EtaSpacing.xxl)
-                    .widthIn(max = EtaDimens.dialogMaxWidth)
-                    .fillMaxWidth()
-                    .etaOverlayPanel(EtaShapes.xlarge, visual, fromScale = 0.95f)
-                    // decorFitsSystemWindows=false 后系统不再帮我们避让键盘；表单弹窗必须自己让位。
-                    .imePadding()
-                    .pointerInput(Unit) { detectTapGestures { } },
-                content = content,
+        ProvideEtaWindowBackOwner {
+            val backProgress = rememberEtaPredictiveDismissState(
+                enabled = show,
+                onDismiss = onDismissRequest,
+                resetKey = show,
             )
+            val visual: () -> Float = { (progress.value * (1f - backProgress.value())).coerceIn(0f, 1f) }
+            Box(modifier = Modifier.fillMaxSize()) {
+                EtaScrim(visual, onDismiss = { if (show) onDismissRequest() })
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(EtaSpacing.xxl)
+                        .widthIn(max = EtaDimens.dialogMaxWidth)
+                        .fillMaxWidth()
+                        .etaOverlayPanel(EtaShapes.xlarge, visual, fromScale = 0.95f)
+                        // decorFitsSystemWindows=false 后系统不再帮我们避让键盘；表单弹窗必须自己让位。
+                        .imePadding()
+                        .pointerInput(Unit) { detectTapGestures { } },
+                    content = content,
+                )
+            }
         }
     }
 }

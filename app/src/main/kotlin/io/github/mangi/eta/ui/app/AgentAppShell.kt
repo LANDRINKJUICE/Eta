@@ -91,6 +91,7 @@ import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaTopBarDefaults
 import io.github.mangi.eta.ui.design.components.etaPopoverSurface
 import io.github.mangi.eta.ui.design.components.EtaPopupScrim
+import io.github.mangi.eta.ui.design.components.ProvideEtaWindowBackOwner
 import io.github.mangi.eta.ui.design.components.etaMotionMs
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddComment
@@ -569,20 +570,20 @@ private fun AnchoredOverflowMenu(
     show: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val openMs = etaMotionMs(EtaMotion.openMs)
-    val closeMs = etaMotionMs(EtaMotion.closeMs)
-    val popMs = etaMotionMs(EtaMotion.popMs)
+    // shadcn DropdownMenu：fade + zoom 0.95→1、200ms、tw-animate-css ease（与 EtaDialog 同口径）。
+    val openMs = etaMotionMs(EtaMotion.dialogMs)
+    val closeMs = etaMotionMs(EtaMotion.dialogMs)
     // 关闭时保留组合把退出动画播完，否则点空白/返回会瞬间消失（用户点名的“更多选项僵硬”）。
     var rendered by remember { mutableStateOf(show) }
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(show, openMs, closeMs, popMs) {
+    LaunchedEffect(show, openMs, closeMs) {
         if (show) {
             rendered = true
             progress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = popMs,
-                    easing = EtaMotion.easeOut,
+                    durationMillis = openMs,
+                    easing = EtaMotion.cssEase,
                 ),
             )
         } else if (rendered) {
@@ -590,7 +591,7 @@ private fun AnchoredOverflowMenu(
                 targetValue = 0f,
                 animationSpec = tween(
                     durationMillis = closeMs,
-                    easing = EtaMotion.easeIn,
+                    easing = EtaMotion.cssEase,
                 ),
             )
             rendered = false
@@ -639,32 +640,34 @@ private fun AnchoredOverflowMenu(
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true),
     ) {
-        val predictiveBack = rememberEtaPredictiveDismissState(
-            enabled = show,
-            onDismiss = onDismissRequest,
-            resetKey = show,
-        )
-        SideEffect { backState.value = predictiveBack }
-        Column(
-            modifier = Modifier
-                // 下拉菜单用标准面板宽，不再是贴边展开的一整条横幅。
-                .width(EtaDimens.menuWidth)
-                // 从右上角（菜单按钮处）向下弹出：缩放原点在触发器一侧，而不是从中心放大。
-                .graphicsLayer {
-                    // 手势期只在绘制期读 backProgress，不触发组合期重组。
-                    val p = (progress.value * (1f - predictiveBack.value())).coerceIn(0f, 1f)
-                    val scale = 0.92f + 0.08f * p
-                    scaleX = scale
-                    scaleY = scale
-                    transformOrigin = TransformOrigin(1f, 0f)
-                    alpha = p
-                }
-                .shadow(EtaDimens.cardShadow, EtaShapes.large, clip = false)
-                // popup 是独立 window，Haze 够不到：用半透明的 popover 透出底下内容，补出玻璃感。
-                .etaPopoverSurface(EtaShapes.large, background = Eta.colors.popover.copy(alpha = 0.93f))
-                .padding(vertical = EtaSpacing.xs),
-            content = content,
-        )
+        ProvideEtaWindowBackOwner {
+            val predictiveBack = rememberEtaPredictiveDismissState(
+                enabled = show,
+                onDismiss = onDismissRequest,
+                resetKey = show,
+            )
+            SideEffect { backState.value = predictiveBack }
+            Column(
+                modifier = Modifier
+                    // 下拉菜单用标准面板宽，不再是贴边展开的一整条横幅。
+                    .width(EtaDimens.menuWidth)
+                    // 从右上角（菜单按钮处）向下弹出：缩放原点在触发器一侧，而不是从中心放大。
+                    .graphicsLayer {
+                        // 手势期只在绘制期读 backProgress，不触发组合期重组。
+                        val p = (progress.value * (1f - predictiveBack.value())).coerceIn(0f, 1f)
+                        val scale = 0.95f + 0.05f * p
+                        scaleX = scale
+                        scaleY = scale
+                        transformOrigin = TransformOrigin(1f, 0f)
+                        alpha = p
+                    }
+                    .shadow(EtaDimens.cardShadow, EtaShapes.large, clip = false)
+                    // popup 是独立 window，Haze 够不到：用半透明的 popover 透出底下内容，补出玻璃感。
+                    .etaPopoverSurface(EtaShapes.large, background = Eta.colors.popover.copy(alpha = 0.93f))
+                    .padding(vertical = EtaSpacing.xs),
+                content = content,
+            )
+        }
     }
 }
 

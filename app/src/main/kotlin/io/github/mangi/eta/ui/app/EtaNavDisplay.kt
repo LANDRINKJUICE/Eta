@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.app
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import io.github.mangi.eta.ui.design.components.EtaNavBackStack
@@ -35,7 +36,7 @@ fun EtaNavDisplay(
     val navBackStack = backStack as NavBackStack
     NavDisplay(
         backStack = navBackStack,
-        modifier = modifier,
+        modifier = modifier.fillMaxSize(),
         onBack = onBack,
         effects = NavDisplayEffects(cornerClipRadius = rememberNavSystemCornerRadius()),
         content = entries,

@@ -24,9 +24,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -145,26 +148,64 @@ fun ConversationSidePaneScaffold(
         val scope = rememberCoroutineScope()
         val focusManager = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
+        // 搜索展开态属于整个侧栏，不能只放在 dock 内部：返回键与拖拽手势都在 scaffold 这里，
+        // 必须能读到它才能做到「返回先收搜索、展开时横滑选字不被拖拽抢走」。
+        var searchExpanded by rememberSaveable { mutableStateOf(false) }
+        // 搜索态的副作用（键盘、焦点、清空查询）只在 scaffold 这一处做，避免两处重复实现。
+        val setSearchExpanded: (Boolean) -> Unit = { expanded ->
+            if (searchExpanded != expanded) {
+                searchExpanded = expanded
+                if (expanded) {
+                    keyboard?.show()
+                } else {
+                    if (state.searchQuery.isNotEmpty()) onSearchChange("")
+                    focusManager.clearFocus()
+                    keyboard?.hide()
+                }
+            }
+        }
         val closePane: () -> Unit = {
-            focusManager.clearFocus()
-            keyboard?.hide()
-            if (currentVisible) {
-                currentOnDismiss()
+            // 搜索展开时返回/点遮罩先收搜索，不关闭侧栏；否则再侧滑时状态已错乱、划不动。
+            if (searchExpanded) {
+                setSearchExpanded(false)
             } else {
-                scope.launch { paneDragState.animateTo(ConversationPaneAnchor.Closed, settleAnimation) }
+                focusManager.clearFocus()
+                keyboard?.hide()
+                if (currentVisible) {
+                    currentOnDismiss()
+                } else {
+                    scope.launch { paneDragState.animateTo(ConversationPaneAnchor.Closed, settleAnimation) }
+                }
             }
         }
         // 读取函数：手势期间只在绘制/布局期读进度，不触发整棵侧栏重组。
         val paneBackState = rememberEtaPredictiveDismissState(
             enabled = isRevealed && backHandlerEnabled && sceneLifecycleState == Lifecycle.State.RESUMED,
             onDismiss = closePane,
-            resetKey = isRevealed,
+            // 搜索展开时返回手势会把进度推到 1 但 closePane 只收搜索、不关侧栏；
+            // 若 resetKey 只看 isRevealed，进度会卡在 1，offset = foregroundOffset*(1-1)=0，
+            // 侧栏看起来关了却仍是展开态，再侧滑就划不动。把 searchExpanded 一起纳入复位键。
+            resetKey = Pair(isRevealed, searchExpanded),
         )
         val paneBackProgress: () -> Float = { paneBackState.value() }
+        // 搜索展开时返回只收搜索、不关侧栏；若仍让预测返回进度驱动位移，
+        // 手势提交时侧栏会先被推到 0、closePane 收搜索后又弹回，出现闪跳。
+        // 这里把视觉进度钳到 0，进度本身仍由 paneBackState 正常提交/取消。
+        val visualBackProgress: () -> Float = { if (searchExpanded) 0f else paneBackProgress() }
+        // 上一次预测返回提交后进度停在 1；若不清掉，重新侧滑时
+        // offset = foregroundOffset*(1-progress) 会让侧栏在整个拖动过程都不动，
+        // 直到 isRevealed 翻转才突然出现——这正是「点开输入框返回后再侧滑划不动」。
+        // 手动拖动开始就复位，预测返回手势不置 isDragging，不会互相干扰。
+        LaunchedEffect(isDragging) {
+            if (isDragging) paneBackState.reset()
+        }
         LaunchedEffect(isRevealed) {
             if (isRevealed) {
                 focusManager.clearFocus()
                 keyboard?.hide()
+            } else if (searchExpanded) {
+                // 侧栏关闭时收掉残留搜索态，避免下次划开时输入框已聚焦、手势被吞。
+                setSearchExpanded(false)
             }
         }
 
@@ -211,7 +252,8 @@ fun ConversationSidePaneScaffold(
                     state = paneDragState,
                     reverseDirection = false,
                     orientation = Orientation.Horizontal,
-                    enabled = backHandlerEnabled && sceneLifecycleState == Lifecycle.State.RESUMED,
+                    // 搜索框聚焦时输入框需要横滑选字；让 anchoredDraggable 让位，避免手势打架。
+                    enabled = !searchExpanded && backHandlerEnabled && sceneLifecycleState == Lifecycle.State.RESUMED,
                     flingBehavior = flingBehavior,
                     interactionSource = dragInteractions,
                 ),
@@ -227,6 +269,8 @@ fun ConversationSidePaneScaffold(
                         width = paneWidth,
                         listState = panelListState,
                         isRevealed = isRevealed,
+                        searchExpanded = searchExpanded,
+                        onSearchExpandedChange = setSearchExpanded,
                         activeModelLabel = activeModelLabel,
                         hasPermissionAttention = hasPermissionAttention,
                         hazeState = hazeState,
@@ -254,7 +298,7 @@ fun ConversationSidePaneScaffold(
                             .drawWithContent {
                                 drawContent()
                                 val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress *
-                                    (1f - paneBackProgress())
+                                    (1f - visualBackProgress())
                                 drawRect(scrimColor.copy(alpha = scrimColor.alpha * ConversationPaneMetrics.ChatScrimAlpha * progress))
                             }
                             .background(Eta.colors.background),
@@ -293,7 +337,7 @@ fun ConversationSidePaneScaffold(
                     val dragMotion = conversationPaneMotion(paneDragState.offset, paneWidthPx)
                     // 与拖拽进度相乘而不是二选一：手势提交后进度停在终值，
                     // 侧栏自己的关闭动画还要继续把 foregroundOffset 收到 0，二选一会卡在半开位置。
-                    val offset = (dragMotion.foregroundOffset * (1f - paneBackProgress())).fastRoundToInt()
+                    val offset = (dragMotion.foregroundOffset * (1f - visualBackProgress())).fastRoundToInt()
                     panel.placeWithLayer(offset - panel.width, 0)
                     page.placeWithLayer(offset, 0)
                 }

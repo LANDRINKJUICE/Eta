@@ -3,6 +3,7 @@ import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.components.etaMotionMs
 import io.github.mangi.eta.ui.design.components.etaPopoverSurface
 import io.github.mangi.eta.ui.design.components.EtaPopupScrim
+import io.github.mangi.eta.ui.design.components.ProvideEtaWindowBackOwner
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -418,19 +419,20 @@ internal fun ChatStatsPopoverPopup(
     // 关闭时保留组合把退出动画播完，否则点外部/返回会瞬间消失。
     var rendered by remember { mutableStateOf(show) }
     val progress = remember { Animatable(0f) }
-    val openMs = etaMotionMs(EtaMotion.popMs)
-    val closeMs = etaMotionMs(EtaMotion.closeMs)
+    // shadcn Popover：fade + zoom 0.95→1、200ms、tw-animate-css ease（与 EtaDialog 同口径）。
+    val openMs = etaMotionMs(EtaMotion.dialogMs)
+    val closeMs = etaMotionMs(EtaMotion.dialogMs)
     LaunchedEffect(show, openMs, closeMs) {
         if (show) {
             rendered = true
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = openMs, easing = EtaMotion.easeOut),
+                animationSpec = tween(durationMillis = openMs, easing = EtaMotion.cssEase),
             )
         } else if (rendered) {
             progress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = closeMs, easing = EtaMotion.easeIn),
+                animationSpec = tween(durationMillis = closeMs, easing = EtaMotion.cssEase),
             )
             rendered = false
         }
@@ -450,36 +452,38 @@ internal fun ChatStatsPopoverPopup(
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true),
     ) {
-        val predictiveBack = rememberEtaPredictiveDismissState(
-            enabled = show,
-            onDismiss = onDismissRequest,
-            resetKey = show,
-        )
-        SideEffect { backState.value = predictiveBack }
-        val cardModifier = Modifier
-            .widthIn(min = EtaDimens.menuWidth, max = EtaDimens.dialogMaxWidth)
-            .graphicsLayer {
-                // 手势期只在绘制期读 backProgress，不触发组合期重组。
-                val p = (progress.value * (1f - predictiveBack.value())).coerceIn(0f, 1f)
-                // 缩放原点落在触发它的按钮上（位置由定位器按锚点算），而不是固定角落。
-                val scale = 0.92f + 0.08f * p
-                scaleX = scale
-                scaleY = scale
-                transformOrigin = TransformOrigin(positionProvider.anchorOriginX, positionProvider.anchorOriginY)
-                alpha = p
-            }
-            // 阴影与裁切必须同形，否则圆角处会露出暗边。
-            // popup 是独立 window，Haze 够不到：用半透明的 popover 透出底下内容，补出玻璃感。
-            .etaPopoverSurface(
-                EtaShapes.large,
-                shadow = EtaDimens.dialogShadow,
-                background = Eta.colors.popover.copy(alpha = 0.93f),
+        ProvideEtaWindowBackOwner {
+            val predictiveBack = rememberEtaPredictiveDismissState(
+                enabled = show,
+                onDismiss = onDismissRequest,
+                resetKey = show,
             )
+            SideEffect { backState.value = predictiveBack }
+            val cardModifier = Modifier
+                .widthIn(min = EtaDimens.menuWidth, max = EtaDimens.dialogMaxWidth)
+                .graphicsLayer {
+                    // 手势期只在绘制期读 backProgress，不触发组合期重组。
+                    val p = (progress.value * (1f - predictiveBack.value())).coerceIn(0f, 1f)
+                    // 缩放原点落在触发它的按钮上（位置由定位器按锚点算），而不是固定角落。
+                    val scale = 0.95f + 0.05f * p
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(positionProvider.anchorOriginX, positionProvider.anchorOriginY)
+                    alpha = p
+                }
+                // 阴影与裁切必须同形，否则圆角处会露出暗边。
+                // popup 是独立 window，Haze 够不到：用半透明的 popover 透出底下内容，补出玻璃感。
+                .etaPopoverSurface(
+                    EtaShapes.large,
+                    shadow = EtaDimens.dialogShadow,
+                    background = Eta.colors.popover.copy(alpha = 0.93f),
+                )
 
-        Column(
-            modifier = cardModifier.padding(horizontal = EtaSpacing.xxs * 8, vertical = EtaSpacing.xxs * 7),
-            content = content,
-        )
+            Column(
+                modifier = cardModifier.padding(horizontal = EtaSpacing.xxs * 8, vertical = EtaSpacing.xxs * 7),
+                content = content,
+            )
+        }
     }
 }
 

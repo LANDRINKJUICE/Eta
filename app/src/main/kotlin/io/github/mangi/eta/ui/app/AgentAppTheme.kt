@@ -57,7 +57,8 @@ fun AgentAppTheme(
         appearance.accentColor == AppearanceAccentColor.SYSTEM -> DefaultAccentSeed
         else -> appearance.accentColor.accentSeedColor()
     }
-    val pureBlack = appearance.monetEnabled && appearance.pureBlackEnabled && isDark
+    // 纯黑只由自身开关决定：早先与 Monet 联动，关着动态取色时这个开关按了没反应。
+    val pureBlack = appearance.pureBlackEnabled && isDark
     // 动画缩放在主题层订阅一次：按压反馈是最高频的读取点，逐控件注册 ContentObserver
     // 会让每个可点元素各留一个 binder 观察者。
     val motionScale = rememberSystemEtaMotionScale()

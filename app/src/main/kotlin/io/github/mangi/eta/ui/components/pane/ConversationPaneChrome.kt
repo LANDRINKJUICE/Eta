@@ -1,7 +1,6 @@
 package io.github.mangi.eta.ui.components.pane
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -11,12 +10,14 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
@@ -35,22 +36,16 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,7 +64,6 @@ import io.github.mangi.eta.ui.layout.rememberFloatingBottomBarInsets
 internal object ConversationPanelMetrics {
     val PaneHorizontalPadding = EtaDimens.pageHorizontalPadding
     val TopBarHeight = EtaDimens.topBarHeight
-    val BottomDockHeight = EtaDimens.touchTarget
     val BottomDockVerticalPadding = EtaSpacing.xxs * 5
     val BottomDockGap = EtaSpacing.xxs * 4
     val DockButtonSize = EtaDimens.touchTarget
@@ -190,6 +184,8 @@ private fun PaneNewChatButton(
 internal fun ConversationPaneBottomDock(
     query: String,
     isRevealed: Boolean,
+    searchExpanded: Boolean,
+    onSearchExpandedChange: (Boolean) -> Unit,
     hasPermissionAttention: Boolean,
     containerColor: Color,
     onSearchChange: (String) -> Unit,
@@ -197,8 +193,9 @@ internal fun ConversationPaneBottomDock(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 仅在侧边栏实际展开且当前窗口持有焦点时避让 IME，防止弹窗或主聊天页键盘触发侧栏重排。
-    val applyIme = isRevealed && LocalWindowInfo.current.isWindowFocused
+    // 只按侧栏是否展开决定避让 IME。窗口焦点在键盘弹出/切窗时会反复变化，
+    // 若把它接进来会让 insets 重算 → dock 高度跳动 → 列表 contentPadding 抖动。
+    val applyIme = isRevealed
     val safeDockInsets = rememberFloatingBottomBarInsets(
         baseInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
         fixedBottomPadding = ConversationPanelMetrics.BottomDockVerticalPadding,
@@ -214,30 +211,6 @@ internal fun ConversationPaneBottomDock(
         )
     }
 
-    var searchExpanded by rememberSaveable { mutableStateOf(false) }
-    val keyboard = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
-    val setSearchExpanded: (Boolean) -> Unit = { expanded ->
-        if (searchExpanded != expanded) {
-            searchExpanded = expanded
-            if (expanded) {
-                keyboard?.show()
-            } else {
-                if (query.isNotEmpty()) onSearchChange("")
-                focusManager.clearFocus()
-                keyboard?.hide()
-            }
-        }
-    }
-    // 侧栏收起时同步退出搜索态，确保不会在后台残留焦点或抢占返回键。
-    LaunchedEffect(isRevealed) {
-        if (!isRevealed && searchExpanded) {
-            searchExpanded = false
-            focusManager.clearFocus()
-            keyboard?.hide()
-        }
-    }
-
     val permissionsDesc = if (hasPermissionAttention) {
         stringResource(R.string.conversation_permission_attention)
     } else {
@@ -249,7 +222,12 @@ internal fun ConversationPaneBottomDock(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(bottomScrimBrush),
+            .background(bottomScrimBrush)
+            // dock 叠加在会话列表之上，若自身不消费指针事件，点击 scrim 渐变区、
+            // 搜索框图标与 padding 区会穿透到背后的 ConversationHistoryRow，
+            // 表现就是「点输入框却进了别的会话」。这里只消费指针、不叠加点击副作用，
+            // 以免点搜索框移动光标时被父级误收起；沿用 EtaOverlay 的遮罩拦点击写法。
+            .pointerInput(Unit) { detectTapGestures { } },
     ) {
         Box(
             modifier = Modifier
@@ -273,14 +251,13 @@ internal fun ConversationPaneBottomDock(
             CoordinatedDockSearchLayout(
                 searchExpanded = searchExpanded,
                 horizontalMargin = ConversationPanelMetrics.PaneHorizontalPadding,
-                buttonGap = ConversationPanelMetrics.BottomDockGap,
                 searchIconGap = ConversationPanelMetrics.DockSearchIconGap,
                 searchBar = {
                     EtaSearchField(
                         state = searchState,
                         placeholder = placeholder,
                         modifier = Modifier.fillMaxWidth(),
-                        onFocusChanged = { focused -> if (focused) setSearchExpanded(true) },
+                        onFocusChanged = { focused -> if (focused) onSearchExpandedChange(true) },
                     )
                 },
                 trailingButtons = {
@@ -307,7 +284,6 @@ internal fun ConversationPaneBottomDock(
 private fun CoordinatedDockSearchLayout(
     searchExpanded: Boolean,
     horizontalMargin: Dp,
-    buttonGap: Dp,
     searchIconGap: Dp,
     searchBar: @Composable () -> Unit,
     trailingButtons: @Composable () -> Unit,
@@ -315,11 +291,13 @@ private fun CoordinatedDockSearchLayout(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalMargin)
-            .animateContentSize(animationSpec = EtaMotion.layout()),
+            // 固定为与按钮同高的一条中线，避免 animateContentSize 在 weight 子项上
+            // 以不确定约束重测导致展开时高度跳、文字错位。
+            .height(ConversationPanelMetrics.DockButtonSize)
+            .padding(horizontal = horizontalMargin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.weight(1f)) { searchBar() }
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) { searchBar() }
         AnimatedVisibility(
             visible = !searchExpanded,
             enter = fadeIn(tween(EtaMotion.fast, easing = EtaMotion.easeOut)) +
@@ -331,6 +309,7 @@ private fun CoordinatedDockSearchLayout(
         ) {
             Box(
                 modifier = Modifier
+                    .fillMaxHeight()
                     .padding(start = searchIconGap)
                     .focusProperties { canFocus = !searchExpanded },
             ) {

@@ -15,7 +15,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
@@ -47,6 +47,7 @@ import io.github.mangi.eta.ui.model.ToolGroupUi
 import io.github.mangi.eta.ui.model.projectToolGroups
 import io.github.mangi.eta.ui.state.rememberDeviceCapabilities
 import kotlinx.coroutines.launch
+import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 
@@ -186,7 +187,18 @@ fun AgentToolsScreen(
                             EtaNavItem(
                                 title = stringResource(R.string.capability_enhancements),
                                 summary = stringResource(R.string.capability_enhancements_summary),
-                                startAction = { EtaIcon(icon = Icons.Rounded.Extension, contentDescription = null, size = EtaDimens.icon) },
+                                // 和 ToolSwitchRow 同构：EtaItemLayout 的 startAction 不带尾部间距，
+                                // 不包这一层 8dp 会让 Root 行文字贴着图标、比下面整列左移 8dp。
+                                startAction = {
+                                    Box(modifier = Modifier.padding(end = EtaSpacing.s)) {
+                                        EtaIcon(
+                                            icon = Icons.Rounded.Security,
+                                            contentDescription = null,
+                                            tint = Eta.colors.brandCompound,
+                                            size = EtaDimens.icon,
+                                        )
+                                    }
+                                },
                                 onClick = { onAction(AgentToolsAction.OpenEnhancements) },
                             )
                         }

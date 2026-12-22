@@ -4,8 +4,11 @@ import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +51,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.PopupPositionProvider
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.findViewTreeNavigationEventDispatcherOwner
 import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismissState
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -204,61 +209,65 @@ internal fun EtaSheetDialog(
                 }
             }
         }
-        // 返回手势注册在对话框窗口内，优先级高于对话框自带的 onDismissRequest。
-        val backProgress = rememberEtaPredictiveDismissState(
-            enabled = show,
-            onDismiss = onDismiss,
-            resetKey = show,
-        )
-        val visual: () -> Float = { (progress.value * (1f - backProgress.value())).coerceIn(0f, 1f) }
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            // 遮罩比居中对话框略淡：玻璃面板要透出被模糊的背景，压太暗模糊就看不出来了。
-            EtaScrim(visual, onDismiss = { if (show) onDismiss() }, alphaScale = 0.6f)
-            Column(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        val p = visual()
-                        // shadcn Sheet 只有整幅位移、没有面板 alpha（sheet.tsx:64-70）。
-                        translationY = (1f - p) * size.height
-                    }
-                    .shadow(EtaDimens.dialogShadow, EtaShapes.sheetTop, clip = false)
-                    .clip(EtaShapes.sheetTop)
-                    // 半透明让窗口背后的系统模糊透出来；没有模糊的设备上仍靠遮罩压暗背景保住文字对比。
-                    .background(colors.popover.copy(alpha = 0.86f))
-                    .border(EtaDimens.border, colors.border, EtaShapes.sheetTop)
-                    .navigationBarsPadding()
-                    .pointerInput(Unit) { detectTapGestures { } },
+        // 独立窗口的返回事件只发到该窗口自己的 OnBackInvokedDispatcher，必须把窗口的
+        // owner 提供给组合，PredictiveBackHandler 才能收到进度（见 ProvideEtaWindowBackOwner）。
+        ProvideEtaWindowBackOwner {
+            // 返回手势注册在对话框窗口内，优先级高于对话框自带的 onDismissRequest。
+            val backProgress = rememberEtaPredictiveDismissState(
+                enabled = show,
+                onDismiss = onDismiss,
+                resetKey = show,
+            )
+            val visual: () -> Float = { (progress.value * (1f - backProgress.value())).coerceIn(0f, 1f) }
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.BottomCenter,
             ) {
-                if (handle) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(top = EtaSpacing.s, bottom = EtaSpacing.xs)
-                            .width(EtaDimens.sheetHandleWidth)
-                            .height(EtaDimens.sheetHandleHeight)
-                            .clip(EtaShapes.full)
-                            .background(colors.input),
-                    )
+                // 遮罩比居中对话框略淡：玻璃面板要透出被模糊的背景，压太暗模糊就看不出来了。
+                EtaScrim(visual, onDismiss = { if (show) onDismiss() }, alphaScale = 0.6f)
+                Column(
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            val p = visual()
+                            // shadcn Sheet 只有整幅位移、没有面板 alpha（sheet.tsx:64-70）。
+                            translationY = (1f - p) * size.height
+                        }
+                        .shadow(EtaDimens.dialogShadow, EtaShapes.sheetTop, clip = false)
+                        .clip(EtaShapes.sheetTop)
+                        // 半透明让窗口背后的系统模糊透出来；没有模糊的设备上仍靠遮罩压暗背景保住文字对比。
+                        .background(colors.popover.copy(alpha = 0.86f))
+                        .border(EtaDimens.border, colors.border, EtaShapes.sheetTop)
+                        .navigationBarsPadding()
+                        .pointerInput(Unit) { detectTapGestures { } },
+                ) {
+                    if (handle) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .padding(top = EtaSpacing.s, bottom = EtaSpacing.xs)
+                                .width(EtaDimens.sheetHandleWidth)
+                                .height(EtaDimens.sheetHandleHeight)
+                                .clip(EtaShapes.full)
+                                .background(colors.input),
+                        )
+                    }
+                    if (title != null) {
+                        // 与 EtaDialogTitle 同一字阶：同一套浮层外壳，标题不应忽大忽小。
+                        EtaText(
+                            text = title,
+                            style = Eta.typography.subtitle1,
+                            modifier = Modifier.padding(
+                                start = EtaSpacing.l,
+                                end = EtaSpacing.l,
+                                top = EtaSpacing.s,
+                                bottom = EtaSpacing.xs,
+                            ),
+                        )
+                    }
+                    content()
+                    Spacer(modifier = Modifier.height(EtaSpacing.s))
                 }
-                if (title != null) {
-                    // 与 EtaDialogTitle 同一字阶：同一套浮层外壳，标题不应忽大忽小。
-                    EtaText(
-                        text = title,
-                        style = Eta.typography.subtitle1,
-                        modifier = Modifier.padding(
-                            start = EtaSpacing.l,
-                            end = EtaSpacing.l,
-                            top = EtaSpacing.s,
-                            bottom = EtaSpacing.xs,
-                        ),
-                    )
-                }
-                content()
-                Spacer(modifier = Modifier.height(EtaSpacing.s))
             }
         }
     }
@@ -277,4 +286,36 @@ private fun View.findDialogWindow(): Window? {
         node = (node as? ViewGroup)?.parent as? View
     }
     return null
+}
+
+/**
+ * Dialog / Popup 是独立窗口，系统返回手势只发到该窗口自己的 OnBackInvokedDispatcher。
+ * androidx.compose.ui.window.Dialog 与 Popup 用 rememberCompositionContext() 继承父组合的
+ * CompositionLocal，若不显式提供窗口 owner，PredictiveBackHandler 会绑到 Activity 的分发器上，
+ * 窗口的返回事件全部被 DialogWrapper 的无条件回调吞掉（现象：小卡片侧滑返回失效）。
+ * 这里按当前 LocalView 取窗口自己的 NavigationEventDispatcherOwner（ComponentDialog /
+ * PopupLayout 均通过 setViewTreeNavigationEventDispatcherOwner 挂到 view tree 上）。
+ */
+@Composable
+internal fun ProvideEtaWindowBackOwner(
+    content: @Composable () -> Unit,
+) {
+    val owner = LocalView.current.findViewTreeNavigationEventDispatcherOwner()
+    if (owner == null) {
+        content()
+        return
+    }
+    val backOwner = owner as? OnBackPressedDispatcherOwner
+    if (backOwner != null) {
+        CompositionLocalProvider(
+            LocalNavigationEventDispatcherOwner provides owner,
+            LocalOnBackPressedDispatcherOwner provides backOwner,
+            content = content,
+        )
+    } else {
+        CompositionLocalProvider(
+            LocalNavigationEventDispatcherOwner provides owner,
+            content = content,
+        )
+    }
 }

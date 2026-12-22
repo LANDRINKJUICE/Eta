@@ -102,6 +102,8 @@ internal fun ConversationPanePanel(
     width: Dp,
     listState: LazyListState,
     isRevealed: Boolean,
+    searchExpanded: Boolean,
+    onSearchExpandedChange: (Boolean) -> Unit,
     activeModelLabel: String?,
     hasPermissionAttention: Boolean,
     onSearchChange: (String) -> Unit,
@@ -231,6 +233,8 @@ internal fun ConversationPanePanel(
                     ConversationPaneBottomDock(
                         query = state.searchQuery,
                         isRevealed = isRevealed,
+                        searchExpanded = searchExpanded,
+                        onSearchExpandedChange = onSearchExpandedChange,
                         hasPermissionAttention = hasPermissionAttention,
                         containerColor = containerColor,
                         onSearchChange = onSearchChange,
