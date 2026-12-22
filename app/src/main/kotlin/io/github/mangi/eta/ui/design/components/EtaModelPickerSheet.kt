@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -215,6 +216,10 @@ internal fun EtaModelPickerSheet(
                                 subtitle = entry.subtitle,
                                 selected = isFollowSelected,
                                 onClick = { selection(null) },
+                                // 跟随行用「被跟随的主模型」的品牌图标，与其他模型行的 20dp 图标槽同宽；
+                                // 没有主模型时下面 EtaModelFollowMark 的通用跟随图标兜底。
+                                modelId = pickerState.selectedModel?.modelId,
+                                sourceType = pickerState.selectedModel?.providerSourceType,
                             )
                             is EtaModelPickerEntry.Header -> EtaModelProviderHeader(name = entry.name)
                             is EtaModelPickerEntry.Option -> EtaModelPickerOptionRow(
@@ -348,6 +353,26 @@ private fun EtaModelProviderHeader(name: String) {
     )
 }
 
+
+/** 跟随模型行的兜底图标：20dp 圆底与 ModelBrandMark 同槽同尺寸，SyncAlt 表示「跟随/同步主模型」。 */
+@Composable
+private fun EtaModelFollowMark() {
+    Box(
+        modifier = Modifier
+            .size(EtaDimens.icon)
+            .clip(EtaShapes.full)
+            .background(Eta.colors.primarySubtle),
+        contentAlignment = Alignment.Center,
+    ) {
+        EtaIcon(
+            icon = Icons.Rounded.SyncAlt,
+            contentDescription = null,
+            tint = Eta.colors.primarySubtleForeground,
+            size = EtaDimens.icon - EtaSpacing.xs,
+        )
+    }
+}
+
 @Composable
 private fun EtaModelPickerOptionRow(
     title: String,
@@ -397,7 +422,7 @@ private fun EtaModelPickerOptionRow(
                 size = EtaDimens.icon,
             )
         } else {
-            Spacer(modifier = Modifier.width(EtaDimens.icon))
+            EtaModelFollowMark()
         }
         Spacer(modifier = Modifier.width(EtaSpacing.m))
         Column(modifier = Modifier.weight(1f)) {
