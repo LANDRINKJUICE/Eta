@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.design.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 
@@ -50,6 +53,11 @@ fun EtaSecureTextField(
 ) {
     val colors = Eta.colors
     var focused by remember { mutableStateOf(false) }
+    val fieldBorder by animateColorAsState(
+        targetValue = if (focused) colors.ring else colors.input,
+        animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.colorMs), easing = EtaMotion.cssDefault),
+        label = "eta_field_border",
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -58,11 +66,7 @@ fun EtaSecureTextField(
             .background(if (enabled) colors.muted else colors.disabledBackground)
             .border(
                 EtaDimens.border,
-                when {
-                    isError -> colors.destructive
-                    focused -> colors.ring
-                    else -> colors.input
-                },
+                if (isError) colors.destructive else fieldBorder,
                 EtaShapes.medium,
             )
             .then(Modifier.etaFocusRing(focused, EtaShapes.medium))

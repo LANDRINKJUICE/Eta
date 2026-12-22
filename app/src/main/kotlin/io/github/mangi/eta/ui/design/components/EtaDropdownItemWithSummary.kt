@@ -55,6 +55,12 @@ fun EtaDropdownItemWithSummary(
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
     val pressScale = rememberEtaPressScale(pressed, enabled)
+    val triggerBackground = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = colors.card,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = enabled,
+    )
     val selectedLabel = options.getOrNull(selectedIndex)?.title.orEmpty()
     Box(
         modifier = modifier
@@ -74,13 +80,7 @@ fun EtaDropdownItemWithSummary(
                 .fillMaxWidth()
                 .heightIn(min = EtaDimens.itemMinHeight)
                 .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-                .background(
-                    if (pressed && enabled) {
-                        colors.foreground.copy(alpha = EtaAlpha.pressed)
-                    } else {
-                        colors.card
-                    },
-                )
+                .background(triggerBackground)
                 .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
                 .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
             verticalAlignment = Alignment.CenterVertically,
@@ -125,6 +125,12 @@ fun EtaDropdownItemWithSummary(
                 val focused by interaction.collectIsFocusedAsState()
                 val selected = index == selectedIndex
                 val pressScale = rememberEtaPressScale(pressed, option.enabled)
+                val optionBackground = rememberEtaPressedColor(
+                    pressed = pressed,
+                    resting = colors.popover,
+                    pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+                    enabled = option.enabled,
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -146,13 +152,7 @@ fun EtaDropdownItemWithSummary(
                             .fillMaxWidth()
                             .heightIn(min = EtaDimens.itemMinHeightTwoLine)
                             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-                            .background(
-                                if (pressed && option.enabled) {
-                                    Eta.colors.foreground.copy(alpha = EtaAlpha.pressed)
-                                } else {
-                                    Eta.colors.popover
-                                },
-                            )
+                            .background(optionBackground)
                             .etaFocusRing(focused, EtaShapes.medium)
                             .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
                         verticalAlignment = Alignment.CenterVertically,

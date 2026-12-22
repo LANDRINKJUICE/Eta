@@ -270,7 +270,13 @@ internal fun AgentTopBarChatHeader(
                                     modelId = model.modelId,
                                     sourceType = model.providerSourceType,
                                     selected = model.id == selectedId,
-                                    onClick = { select(model.id) },
+                                    onClick = {
+                                        // pending 期间 select 会忽略点击，重复点当前项也不算确认。
+                                        if (select.pending == null && model.id != selectedId) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        }
+                                        select(model.id)
+                                    },
                                     horizontalPadding = EtaDimens.zero,
                                 )
                             }
@@ -468,6 +474,7 @@ internal fun ModelPickerSheetContent(
         snapshotFlow { queryState.text to providerFilter }.drop(1).collect { listState.scrollToItem(0) }
     }
     val select = rememberConfirmedSelection(onSelectModel)
+    val haptics = LocalHapticFeedback.current
     val effectiveSelectedId = select.pending?.modelId ?: selectedModelId
     val isFollowSelected = if (select.pending != null) {
         select.pending?.modelId == null
@@ -547,7 +554,13 @@ internal fun ModelPickerSheetContent(
                             modelId = entry.option.modelId,
                             sourceType = entry.option.sourceType,
                             selected = isFollowSelected,
-                            onClick = { select(null) },
+                            onClick = {
+                                // pending 期间 select 会忽略点击，重复点当前项也不算确认。
+                                if (select.pending == null && !isFollowSelected) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                }
+                                select(null)
+                            },
                         )
 
                         is ModelSheetEntry.Header -> ModelProviderLabel(entry.name)
@@ -559,7 +572,13 @@ internal fun ModelPickerSheetContent(
                             modelId = entry.model.modelId,
                             sourceType = entry.model.providerSourceType,
                             selected = entry.model.id == effectiveSelectedId,
-                            onClick = { select(entry.model.id) },
+                            onClick = {
+                                val modelId = entry.model.id
+                                if (select.pending == null && modelId != effectiveSelectedId) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                }
+                                select(modelId)
+                            },
                         )
                     }
                 }
@@ -627,59 +646,67 @@ private fun ModelPickerRow(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    Row(
+    val background = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = if (selected) Eta.colors.primarySubtle else Color.Transparent,
+        pressedColor = Eta.colors.accent,
+    )
+    val scale = rememberEtaPressScale(pressed)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = EtaDimens.itemMinHeight)
             .clip(EtaShapes.medium)
-            .background(
-                when {
-                    selected -> Eta.colors.primarySubtle
-                    pressed -> Eta.colors.accent
-                    else -> Color.Transparent
-                },
-            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
-            )
-            .padding(horizontal = horizontalPadding, vertical = EtaSpacing.m),
-        verticalAlignment = Alignment.CenterVertically,
+            ),
     ) {
-        ModelBrandMark(
-            modelId = modelId,
-            sourceType = sourceType,
-            size = EtaDimens.icon,
-        )
-        Spacer(modifier = Modifier.width(EtaSpacing.m))
-        Column(modifier = Modifier.weight(1f)) {
-            EtaText(
-                text = title,
-                style = Eta.typography.body1Strong,
-                color = if (selected) Eta.colors.primarySubtleForeground else Eta.colors.foreground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = EtaDimens.itemMinHeight)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .clip(EtaShapes.medium)
+                .background(background)
+                .padding(horizontal = horizontalPadding, vertical = EtaSpacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ModelBrandMark(
+                modelId = modelId,
+                sourceType = sourceType,
+                size = EtaDimens.icon,
             )
-            if (!subtitle.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(EtaSpacing.m))
+            Column(modifier = Modifier.weight(1f)) {
                 EtaText(
-                    text = subtitle,
-                    style = Eta.typography.caption1,
-                    color = Eta.colors.mutedForeground,
+                    text = title,
+                    style = Eta.typography.body1Strong,
+                    color = if (selected) Eta.colors.primarySubtleForeground else Eta.colors.foreground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (!subtitle.isNullOrBlank()) {
+                    EtaText(
+                        text = subtitle,
+                        style = Eta.typography.caption1,
+                        color = Eta.colors.mutedForeground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
-        if (selected) {
-            Spacer(modifier = Modifier.width(EtaSpacing.s))
-            EtaIcon(
-                icon = Icons.Rounded.Check,
-                contentDescription = stringResource(R.string.ui_current_model_a0af8f),
-                size = EtaDimens.icon - EtaSpacing.xs,
-                tint = Eta.colors.primarySubtleForeground,
-            )
+            if (selected) {
+                Spacer(modifier = Modifier.width(EtaSpacing.s))
+                EtaIcon(
+                    icon = Icons.Rounded.Check,
+                    contentDescription = stringResource(R.string.ui_current_model_a0af8f),
+                    size = EtaDimens.icon - EtaSpacing.xs,
+                    tint = Eta.colors.primarySubtleForeground,
+                )
+            }
         }
     }
 }

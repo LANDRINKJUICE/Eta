@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.design.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 
@@ -43,13 +46,18 @@ fun EtaSearchField(
 ) {
     val colors = Eta.colors
     var focused by remember { mutableStateOf(false) }
+    val fieldBorder by animateColorAsState(
+        targetValue = if (focused) colors.ring else colors.muted,
+        animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.colorMs), easing = EtaMotion.cssDefault),
+        label = "eta_field_border",
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = EtaDimens.touchTarget)
             .clip(EtaShapes.large)
             .background(if (enabled) colors.muted else colors.disabledBackground)
-            .border(if (focused) EtaDimens.border else EtaDimens.zero, if (focused) colors.ring else colors.muted, EtaShapes.large)
+            .border(if (focused) EtaDimens.border else EtaDimens.zero, fieldBorder, EtaShapes.large)
             .then(Modifier.etaFocusRing(focused, EtaShapes.large))
             .onFocusChanged { focused = it.isFocused; onFocusChanged(it.isFocused) }
             .padding(horizontal = EtaSpacing.m),
