@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Search
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
@@ -24,6 +25,7 @@ import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import io.github.mangi.eta.ui.design.components.etaHazeBlur
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -203,6 +205,11 @@ internal fun ConversationPanePanel(
                                         key = { it.id },
                                     ) { conversation ->
                                         ConversationHistoryRow(
+                                            modifier = Modifier.animateItem(
+                                                fadeInSpec = tween(EtaMotion.fast, easing = EtaMotion.easeOut),
+                                                placementSpec = EtaMotion.layout(),
+                                                fadeOutSpec = tween(EtaMotion.closeMs, easing = EtaMotion.easeIn),
+                                            ),
                                             conversation = conversation,
                                             selected = conversation.id == state.selectedConversationId,
                                             onClick = { onConversationSelected(conversation.id) },
@@ -424,6 +431,7 @@ private fun ConversationSectionHeader(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ConversationHistoryRow(
+    modifier: Modifier = Modifier,
     conversation: ConversationSummaryUi,
     selected: Boolean,
     onClick: () -> Unit,
@@ -461,7 +469,7 @@ private fun ConversationHistoryRow(
     }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = ConversationPanelMetrics.PaneHorizontalPadding),
     ) {

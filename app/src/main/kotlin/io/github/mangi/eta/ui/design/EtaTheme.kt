@@ -543,6 +543,8 @@ object EtaMotion {
     const val sheetCloseMs = 300
     /** shadcn Accordion：展开/收起 200ms ease-out（accordion.tsx / tw-animate-css）。 */
     const val accordionMs = 200
+    /** shadcn Skeleton：`animate-pulse` 2000ms 循环（tailwind theme.css）。 */
+    const val skeletonMs = 2000
 
     /** 按压缩放用无过冲弹簧，避免“果冻”AI 感。 */
     fun <T> snappy(): SpringSpec<T> = spring(dampingRatio = 0.85f, stiffness = 600f)

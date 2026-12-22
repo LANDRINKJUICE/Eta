@@ -422,6 +422,11 @@ internal fun ProviderModelsTab(
                 ) { model ->
                     EtaCard(
                         modifier = Modifier
+                            .animateItem(
+                                fadeInSpec = tween(EtaMotion.fast, easing = EtaMotion.easeOut),
+                                placementSpec = EtaMotion.layout(),
+                                fadeOutSpec = tween(EtaMotion.closeMs, easing = EtaMotion.easeIn),
+                            )
                             .padding(horizontal = EtaDimens.pageHorizontalPadding)
                             .padding(bottom = EtaSpacing.m),
                     ) {

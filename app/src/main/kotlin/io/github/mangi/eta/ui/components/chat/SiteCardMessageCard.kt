@@ -35,6 +35,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -546,6 +547,8 @@ private fun TextRows(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            // 展开/收起改变可见行数，不加布局动画会瞬跳。
+            .animateContentSize(animationSpec = EtaMotion.layout())
             .clip(RoundedCornerShape(EtaSpacing.xxs * 10))
             .background(Eta.colors.muted)
             .border(

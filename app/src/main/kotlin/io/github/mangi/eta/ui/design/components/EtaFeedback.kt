@@ -96,7 +96,7 @@ fun EtaSkeleton(
         initialValue = EtaAlpha.skeletonMin,
         targetValue = if (motionEnabled) EtaAlpha.skeletonMax else EtaAlpha.skeletonMin,
         animationSpec = infiniteRepeatable(
-            animation = tween(if (motionEnabled) EtaMotion.progressMs else 1),
+            animation = tween(if (motionEnabled) EtaMotion.skeletonMs else 1),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "eta_skeleton_alpha",

@@ -491,7 +491,11 @@ private fun GeneratedImagesGalleryCard(
                 }
             }
 
-            AnimatedVisibility(visible = promptExpanded) {
+            AnimatedVisibility(
+                visible = promptExpanded,
+                enter = ExpandDownEnter(),
+                exit = CollapseUpExit(),
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

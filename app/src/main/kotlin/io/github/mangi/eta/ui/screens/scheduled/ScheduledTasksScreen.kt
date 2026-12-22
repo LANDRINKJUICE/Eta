@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui.screens.scheduled
 
 import android.content.Context
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -45,6 +46,7 @@ import io.github.mangi.eta.data.model.ScheduledTask
 import io.github.mangi.eta.data.model.ScheduledTaskPresets
 import io.github.mangi.eta.data.repository.ScheduledTaskRepository
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaButton
@@ -185,6 +187,11 @@ internal fun ScheduledTasksScreen(
                 key = { _, item -> item.id },
             ) { _, task ->
                 ScheduledTaskCard(
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = tween(EtaMotion.fast, easing = EtaMotion.easeOut),
+                        placementSpec = EtaMotion.layout(),
+                        fadeOutSpec = tween(EtaMotion.closeMs, easing = EtaMotion.easeIn),
+                    ),
                     task = task,
                     isRunning = task.id in activeTaskIds,
                     nowMs = nowMs,
@@ -236,6 +243,7 @@ private fun HealthBannerCard(
 
 @Composable
 private fun ScheduledTaskCard(
+    modifier: Modifier = Modifier,
     task: ScheduledTask,
     isRunning: Boolean,
     nowMs: Long,
@@ -256,7 +264,7 @@ private fun ScheduledTaskCard(
     val switchScale = rememberEtaPressScale(switchPressed)
 
     EtaCard(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.xs),
     ) {

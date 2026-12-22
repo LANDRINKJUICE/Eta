@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.screens.terminal
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import io.github.mangi.eta.agent.terminal.TerminalEnvironment
 import io.github.mangi.eta.ui.state.displayName
 import io.github.mangi.eta.ui.components.StatusSuccess
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
@@ -69,6 +71,11 @@ internal fun SessionListDialog(
             ) {
                 items(items = rows, key = { it.id }) { row ->
                     SessionRow(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(EtaMotion.fast, easing = EtaMotion.easeOut),
+                            placementSpec = EtaMotion.layout(),
+                            fadeOutSpec = tween(EtaMotion.closeMs, easing = EtaMotion.easeIn),
+                        ),
                         row = row,
                         onSelect = { onSelect(row.id); onDismiss() },
                         onRestart = { onRestart(row.id) },
@@ -91,6 +98,7 @@ internal fun SessionListDialog(
 
 @Composable
 private fun SessionRow(
+    modifier: Modifier = Modifier,
     row: SessionDialogRow,
     onSelect: () -> Unit,
     onRestart: () -> Unit,
@@ -101,7 +109,7 @@ private fun SessionRow(
         summary = sessionSummary(row),
         onClick = onSelect,
         // 行宽统一：active 行不再单独缩进 4dp（之前普通行与 active 行的左右边不齐）。
-        modifier = Modifier
+        modifier = modifier
             .padding(horizontal = EtaSpacing.xs)
             .then(
                 if (row.active) {
