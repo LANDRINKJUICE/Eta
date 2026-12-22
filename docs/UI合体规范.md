@@ -21,6 +21,8 @@
 | [compose-fluent/compose-fluent-ui](https://github.com/compose-fluent/compose-fluent-ui) | Apache-2.0 | Compose 侧组件对照：Switch 40×20、Button 32dp 高、Dialog / Expander / InfoBar 的尺寸与状态 |
 | [lucide-icons/lucide](https://github.com/lucide-icons/lucide) | ISC | 线性图标（20dp，线宽 1.6，按钮内 16dp） |
 
+> **完整存档见 `docs/ui-reference/README.md`**（2026-12-22 第二十三轮冻结：shadcn v4 `new-york-v4/ui/` 全套 61 个 `*.tsx` + `style-nova.css`、Fluent `@fluentui/tokens` 1.0.0-alpha.25 数值源、miuix-nav `NavDisplay`/`NavTransitions.MiuixDefault`、Lucide 说明；含 commit SHA、逐文件 SHA-256 与 Eta 组件适配速查表）。
+
 **不要抄**：`rikkahub/rikkahub`（AGPL-3.0）的代码只能看视觉，不能拷进 GPL-3.0 的 Eta。
 **Compose 落地**：组件层自建薄封装，Fluent Compose 只作参考/挑着 vendor；不要整套依赖它的主题，否则和 Eta 的玻璃、Monet、纯黑设置打架。
 

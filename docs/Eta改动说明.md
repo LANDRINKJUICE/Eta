@@ -3280,3 +3280,21 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 
 - 根因：SiteGalleryCard 主图是 `ContentScale.Fit`，sourceBounds 却上报整个 fillMaxSize 页框（当 Crop 矩形算）→ 回缩终点按整框铺开、大于实际 Fit 图，表现为「卡在画廊框外一下子」。
 - 修：`fitContentRect(bounds, bitmap)` 按 imageAspect vs boundsAspect 计算 Fit 居中真实内容矩形；`onGloballyPositioned` + `LaunchedEffect(bitmap)` 补算；`sourceCornerRadius` 对齐 Pager clip `EtaSpacing.xxs * 7`(14dp)。
+
+### 第二十三轮补：UI 上游规范存档（文档库，不改 app 源码）
+
+- 新建 `docs/ui-reference/`（只写文档/参考快照，不改 app 源码，不 commit/push）：把 Eta UI 依赖的全部上游来源与规范拉下来归档，形成 Eta 自己的一套可查找、可对照、可适配的规范库。
+- 存档 91 个上游文件 / 482,356 字节（2026-12-22 拉取），全部含 commit SHA、许可与逐文件 SHA-256：
+  - `shadcn-ui/`：`main` @ `b37b8de86abf8da35698ac8a0249118959330ed6`（MIT），`apps/v4/registry/new-york-v4/ui/` 全套 61 个 `*.tsx` + `_registry.ts`、`apps/v4/registry/styles/style-nova.css`、`LICENSE.md`。
+  - `fluentui/`：`master` @ `5c5f85992e8ceef8187f985a5d7fe58bd1ddc024`（MIT），`@fluentui/tokens` `1.0.0-alpha.25` 的 `global/*`（durations/curves/fonts/spacings/borderRadius/colors/colorPalette/brandColors/strokeWidths/typographyStyles/index）、`utils/shadows.ts`（仓库实际路径，非 `global/shadows.ts`）、`themes/web/{lightTheme,darkTheme}.ts`。
+  - `miuix-nav/`：`compose-miuix-ui/miuix` `main` @ `b316aa37fc7485c11fb3fa72fbab0ea7a4ff3aad`（Apache-2.0），`NavDisplay.kt`、`NavTransitions.kt`（`MiuixDefault` L95，`opaqueDepth = 1f`）、`NavMotion.kt`、`NavSettleEasing.kt`、官方指南；核实 KernelSU 是下游消费者（`tiann/KernelSU@f261dc4`），`NavDisplay` 不在 KernelSU 仓库。
+  - `lucide/`：`main` @ `4b22f8baf30548409000fb1ce59d00d634ccd4b6`（ISC），仅 `README.md` / `LICENSE` / `package.json`。
+- 新增 `docs/ui-reference/README.md`（为什么有这套、目录结构、版本一览、**37 行适配速查表**：Eta 组件 → shadcn 源文件 → Fluent 数值来源 → Eta 落地文件）、`SOURCES.md`（全部 URL / SHA / 日期 / license / 「只作设计/API 参考，不把外部代码进 GPL 主源码」）、`MANIFEST.md`（文件数、总大小、逐文件 SHA-256），以及各子目录 `SOURCE.md`。
+- `docs/UI合体规范.md` §一 来源表后补完整存档引用。
+
+### 第二十三轮：侧栏搜索玻璃 / 输入栏三控件与上下文进度环 / 站点首帧性能
+
+- 侧栏 dock：`ConversationPanePanel` 新建本地 `rememberHazeState()`，`LazyColumn.hazeSource`；搜索框 `EtaSearchField` 加 `hazeState/surfaceColor` 玻璃层（与图标按钮同 `EtaShapes.large` 10dp、48dp、1dp input 描边、同 72% popover 玻璃底、同按压反馈），`DockSearchIconGap` 8→12dp。
+- 输入栏：`EtaProgressRing(progress: Float?)` Fluent 确定进度环（12 点起顺时针、StrokeCap.Round、150ms cssDefault，无旋转）；上下文圈改用它，`AgentContextUsageButton` 32dp 视觉；三控件统一 32dp 视觉圆 + 16dp 图标 + 48dp 热区、0 间距、offset 8dp（shadcn InputGroup / Fluent ToolbarGroup）；`SpeechInputFeedback` 底改 popover 0.78 与输入胶囊同玻璃。
+- 站点首帧：`SitesScreen`/`SiteDetailScreen` 合并 ON_RESUME 回放重复 refresh（refreshJob 在途去重）、单次 IO 读（disabledSiteIds + SiteSessions.load 各一次）、详情 `SiteDisplayCache` 改按 siteId 的 Map 预热；开关/导入写盘移 IO；站点/能力行改 `etaCardRowItems` 逐行 lazy；`EtaCard.kt` 新增该 helper、`AgentToolsScreen` 也套用。
+- 参考库：`docs/ui-reference/` 91 上游文件全量存档（见上条）。
