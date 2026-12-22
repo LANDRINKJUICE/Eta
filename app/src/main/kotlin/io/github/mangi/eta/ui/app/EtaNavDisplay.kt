@@ -4,6 +4,8 @@ import android.util.Log
 import androidx.activity.BackEventCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -71,14 +73,12 @@ class EtaNavEntry<T : EtaNavKey>(
 private enum class EtaNavDirection { Push, Pop }
 
 /**
- * 返回手势里当前页的跟手变换（Android 15 预测返回规范：当前页缩到 90%、圆角、向滑动侧略移）。
- * 规范给的 x 位移是 (屏宽/20 − 8dp)≈ 屏宽 3~4%，取 0.04；缩到 90% 比旧版 0.94 更接近规范。
- * 只做 transform：位移/缩放/透明度都是同一个 progress 的线性函数，跟手阶段不能再叠 easing
- * （easing 只属于松手后的提交/回弹）。
+ * 返回手势里当前页的跟手变换：progress 现在是「手指位移 / 屏宽」，所以 translationX 直接取
+ * `屏宽 * p` —— 手指到哪页就跟到哪（1:1 像素）；缩放/透明只是给滑出的卡片一点层次。
+ * 只做 transform：都是同一个 progress 的线性函数，跟手阶段不叠 easing（easing 只属于松手后）。
  */
-private const val BackShiftFraction = 0.04f
-private const val BackScaleFraction = 0.1f
-private const val BackAlphaFraction = 0.1f
+private const val BackScaleFraction = 0.06f
+private const val BackAlphaFraction = 0.08f
 
 // 手势进度过半后当前页最多模糊 10dp：晚一点起糊，避免刚碰边缘整页发虚。
 private const val BackBlurStart = 0.5f
@@ -144,8 +144,8 @@ private fun Modifier.fullScreenSwipeDismissGesture(
         BackEventCompat.EDGE_RIGHT
     }
     val sign = if (direction == EtaNavSwipeDirection.LeftToRight) 1f else -1f
-    // 屏宽一半为 1.0：0.3 阈值 ≈ 屏宽 15%。
-    val halfWidth = (size.width.coerceAtLeast(1) * 0.5f)
+    // 屏宽为 1.0：和系统边缘手势同一把尺子（进度 = 手指位移 / 屏宽）→ translationX 1:1 跟手。
+    val widthPx = size.width.coerceAtLeast(1).toFloat()
     var totalDx = 0f
     var tracking = false
 
@@ -153,7 +153,8 @@ private fun Modifier.fullScreenSwipeDismissGesture(
         coroutineScope.launch {
             backState.animateProgressTo(
                 target = 0f,
-                spec = if (motionEnabled) EtaMotion.settle() else tween(0),
+                // 和系统边缘手势同一条回弹：snappy 带一点点过冲，松手回位不是死板贴回去。
+                spec = if (motionEnabled) EtaMotion.snappy() else tween(0),
             )
             // 取消才清方向边：提交后不能清——被退出的那页在退场转场里还要读 edge 决定 translationX 方向。
             backState.updateEdge(BackEventCompat.EDGE_NONE)
@@ -173,7 +174,7 @@ private fun Modifier.fullScreenSwipeDismissGesture(
             // 方向反了不是本手势：不 consume、不拖状态，让子级或别的模块处理这一串事件。
             if (totalDx * sign <= 0f) return@detectHorizontalDragGestures
             coroutineScope.launch {
-                backState.dragTo((totalDx * sign / halfWidth).coerceIn(0f, 1f))
+                backState.dragTo((totalDx * sign / widthPx).coerceIn(0f, 1f))
             }
             change.consume()
         },
@@ -201,37 +202,24 @@ private fun Modifier.fullScreenSwipeDismissGesture(
     )
 }
 
-/** 手势期间垫在底下的上一页占位层：随进度从 0.94 放大回 1（只做变换，不组合上一页）。 */
-private const val PreviousRestScale = 0.94f
-private const val PreviousRestAlpha = 0.55f
-
 /**
- * 返回手势时垫在当前页底下的“上一页”。不再组合上一页的 content：上一页往往是整条聊天流，
- * 手势第一帧全量组合必然掉帧（用户实测卡死）；这里只画一层随进度缩放淡入的底板。
- * [active] 由本函数读取，手势开始/结束只重组这一层，不牵动 [EtaNavDisplay] 的整棵页面树。
+ * 返回手势时垫在当前页底下的上一页真实内容：当前页按手指位移 1:1 滑开，露出的必须是上一页
+ * 而不是一块占位色，否则「返回」像滑进空白。上一页是静态绘制（不随 p 做 transform）：
+ * 它内部的 Haze 源不移动就不会每帧重采样；只在手势期间组合，松手/取消后随 active=false 卸掉。
+ * [active] 在这里读，翻转只重组这一层，不牵动 [EtaNavDisplay] 的整棵页面树。
  */
 @Composable
-private fun BackGesturePlate(
+private fun BackGesturePreview(
     active: State<Boolean>,
-    backState: EtaDismissProgressState,
-    visible: Boolean,
+    previous: EtaNavKey?,
+    previousEntry: EtaNavEntry<EtaNavKey>?,
 ) {
-    if (!visible || !active.value) return
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                val p = backState.value().coerceIn(0f, 1f)
-                val scale = PreviousRestScale + (1f - PreviousRestScale) * p
-                scaleX = scale
-                scaleY = scale
-                alpha = PreviousRestAlpha + (1f - PreviousRestAlpha) * p
-                // clip 只在手势期间打开一次；p 回到 0 时层已被移出组合，不用再写回去。
-                clip = true
-                shape = EtaNavBackShape
-            }
-            .background(Eta.colors.muted),
-    )
+    if (previous == null || !active.value) return
+    if (previousEntry != null) {
+        previousEntry.content(previous)
+    } else {
+        Box(modifier = Modifier.fillMaxSize().background(Eta.colors.muted))
+    }
 }
 
 /**
@@ -281,6 +269,7 @@ fun EtaNavDisplay(
             poppedRoute = current
             onBack()
         },
+        followTouchDistance = true,
     )
 
     // 当前栈顶 entry 的 swipeDismiss：设置里「全屏侧滑返回」→ activeSwipeDismiss（按 LTR/RTL 选方向）
@@ -288,6 +277,10 @@ fun EtaNavDisplay(
     @Suppress("UNCHECKED_CAST")
     val currentSwipeDismiss = (scope.entries.entries.firstOrNull { it.key.isInstance(current) }?.value
         as? EtaNavEntry<EtaNavKey>)?.swipeDismiss
+    @Suppress("UNCHECKED_CAST")
+    val previousEntry = previous?.let { prev ->
+        scope.entries.entries.firstOrNull { it.key.isInstance(prev) }?.value as? EtaNavEntry<EtaNavKey>
+    }
     val motionEnabled = rememberEtaMotionEnabled()
 
     // 退出转场播完后再归零：多等一个帧间隔，等 AnimatedContent 真正把旧页从组合里摘掉——
@@ -343,24 +336,21 @@ fun EtaNavDisplay(
     Box(
         modifier = modifier.fillMaxSize().background(Eta.colors.background).then(swipeDismissModifier),
     ) {
-        BackGesturePlate(
+        BackGesturePreview(
             active = gestureActive,
-            backState = backState,
-            visible = previous != null,
+            previous = previous,
+            previousEntry = previousEntry,
         )
         AnimatedContent(
             targetState = current,
             transitionSpec = {
                 // pageMs/closeMs 已按系统动画缩放换算过：缩放为 0 时直接切页。
                 if (direction == EtaNavDirection.Pop && poppedRoute != null) {
-                    // 手势提交后：被退出的那页还停在跟手终态（缩小 + 圆角 + 右移），要继续盖在新页上面
-                    // 退场才接得上手感。AnimatedContent 同 zIndex 时目标页在上（后放的盖住先放的），
-                    // 会把刚看到的“卡片”瞬间盖掉 → targetContentZIndex = -1 让退场页留在上层。
-                    // 新页用 fadeIn(closeMs) 落位（和退场同时长），两页交叠做 fade-through，不硬切。
+                    // 手势已经把当前页 1:1 滑出屏外，底下就是上一页（BackGesturePreview 真内容）。
+                    // 这一帧只需要把旧页摘掉、新页直接落位——再 fadeIn 会让已经看到的上一页闪一下。
                     ContentTransform(
-                        targetContentEnter = fadeIn(tween(closeMs, easing = EtaMotion.easeOut)),
-                        initialContentExit = fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
-                            slideOutHorizontally(tween(closeMs, easing = EtaMotion.easeIn)) { it / 6 },
+                        targetContentEnter = EnterTransition.None,
+                        initialContentExit = ExitTransition.None,
                         targetContentZIndex = -1f,
                     )
                 } else if (direction == EtaNavDirection.Push) {
@@ -413,7 +403,8 @@ fun EtaNavDisplay(
                             0f
                         }
                         val shiftDirection = backShiftDirection(backState.edge())
-                        translationX = size.width * BackShiftFraction * p * shiftDirection
+                        // progress = 手指位移 / 屏宽 → 乘以屏宽就是 1:1 像素跟手。
+                        translationX = size.width * p * shiftDirection
                         val scale = 1f - BackScaleFraction * p
                         scaleX = scale
                         scaleY = scale

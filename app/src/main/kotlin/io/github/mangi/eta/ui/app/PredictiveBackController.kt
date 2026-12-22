@@ -14,6 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.components.etaMotionMs
@@ -102,6 +104,10 @@ internal fun rememberEtaPredictiveDismissState(
     enabled: Boolean,
     onDismiss: () -> Unit,
     resetKey: Any? = null,
+    // 页面级返回要「手到哪、页面跟到哪」：进度改由手指位移 / 屏宽算（而不是系统给的归一化
+    // progress，那个到提交阈值就是 1，页面只走 4% 位移看起来完全不跟手）。弹层微交互保持
+    // 原来的 progress 语义（它们按 0..1 缩放/滑出已经是对的手感）。
+    followTouchDistance: Boolean = false,
 ): EtaDismissProgressState {
     val motionEnabled = rememberEtaMotionEnabled()
     // 松手提交时把跟手进度补到 1 的时长：手势停在 0.7 直接 dismiss 会让画面跳变。
@@ -110,6 +116,7 @@ internal fun rememberEtaPredictiveDismissState(
     val scope = rememberCoroutineScope()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val state = remember { EtaDismissProgressState(progress) }
+    val screenWidthPx = LocalConfiguration.current.screenWidthDp * LocalDensity.current.density
     // 重新打开/重新进入可返回状态时归零；关闭过程中不能归零，否则消费方的 `1 - progress`
     // 会瞬间回满，画面从“已跟手退出”弹回全开再播退出动画。
     LaunchedEffect(enabled, resetKey) { if (enabled) progress.snapTo(0f) }
@@ -117,10 +124,19 @@ internal fun rememberEtaPredictiveDismissState(
         try {
             // 每次新手势从 0 起算：上一次提交后进度停在终值，直接 collect 会从旧值跳变。
             progress.snapTo(0f)
+            var startTouchX = Float.NaN
             events.collect { event ->
                 // 首帧就记下边缘：手势开始后 translationX 立刻朝手指方向，不等下一次事件。
                 state.updateEdge(event.swipeEdge)
-                progress.snapTo(event.progress.coerceIn(0f, 1f))
+                if (followTouchDistance && screenWidthPx > 0f) {
+                    // 手指位移（像素）→ 进度：屏宽为 1.0，translationX = 屏宽 * progress 就是 1:1 跟手。
+                    if (startTouchX.isNaN()) startTouchX = event.touchX
+                    val sign = if (event.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                    val dragged = (event.touchX - startTouchX) * sign
+                    progress.snapTo((dragged / screenWidthPx).coerceIn(0f, 1f))
+                } else {
+                    progress.snapTo(event.progress.coerceIn(0f, 1f))
+                }
             }
             // 松手提交：先把手势补到终态再 dismiss，消费方的 `1 - progress` 才能连续落到 0。
             if (progress.value < 1f) {
@@ -131,9 +147,11 @@ internal fun rememberEtaPredictiveDismissState(
             // 手势取消：起一个独立协程做回弹。必须在当前协程里 rethrow，
             // 否则 PredictiveBackHandler 会认为手势正常结束。
             scope.launch {
+                // 取消回弹带一点过冲（snappy 的 damping<1）：用户说的「小回弹」就是手势松手后
+                // 页面回到原位时轻轻弹一下，而不是死板地匀速贴回去。
                 progress.animateTo(
                     targetValue = 0f,
-                    animationSpec = if (motionEnabled) EtaMotion.settle() else tween(0),
+                    animationSpec = if (motionEnabled) EtaMotion.snappy() else tween(0),
                 )
             }
             throw cancelled
