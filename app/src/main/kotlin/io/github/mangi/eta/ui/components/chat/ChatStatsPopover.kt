@@ -1,8 +1,11 @@
 package io.github.mangi.eta.ui.components.chat
+import io.github.mangi.eta.ui.app.EtaDismissProgressState
+import top.yukonga.miuix.kmp.nav.gesture.PredictiveBackHandler
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.components.etaMotionMs
 import io.github.mangi.eta.ui.design.components.etaPopoverSurface
 import io.github.mangi.eta.ui.design.components.EtaPopupScrim
+import io.github.mangi.eta.ui.design.components.rememberEtaMotionEnabled
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -40,6 +43,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,8 +72,8 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.core.AppStrings
 import io.github.mangi.eta.ui.model.AgentContextUsageUi
 import io.github.mangi.eta.ui.model.TokenUsageUi
-import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismissState
 import java.text.NumberFormat
+import kotlinx.coroutines.CancellationException
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -410,6 +415,50 @@ internal fun ContextUsageStatsPopoverPopup(
     )
 }
 
+/**
+ * token 面板专用预测返回：挂到 `androidx.navigationevent` 的 entry-scoped dispatcher（miuix-nav 的
+ * handlers 竞争模型：last-composed-enabled-first），而不是 androidx.activity 的旧 OnBackPressedDispatcher。
+ * focusable=false 的 Popup 拿不到窗口级返回，宿主 composition 里只有 navigationevent handler 会被
+ * miuix NavDisplay 认（打开的浮层先于导航消费 back）。
+ */
+@Composable
+private fun rememberStatsPopoverPredictiveBackState(
+    enabled: Boolean,
+    onDismiss: () -> Unit,
+    resetKey: Any?,
+): EtaDismissProgressState {
+    val motionEnabled = rememberEtaMotionEnabled()
+    val progress = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val state = remember { EtaDismissProgressState(progress) }
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(enabled, resetKey) { if (enabled) progress.snapTo(0f) }
+    PredictiveBackHandler(
+        enabled = enabled,
+        onProgress = { events ->
+            try {
+                progress.snapTo(0f)
+                events.collect { event -> progress.snapTo(event.progress.coerceIn(0f, 1f)) }
+                if (progress.value < 1f) {
+                    progress.animateTo(1f, tween(etaMotionMs(EtaMotion.closeMs), easing = EtaMotion.easeOut))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            }
+        },
+        onCommit = { currentOnDismiss() },
+        onCancel = {
+            scope.launch {
+                progress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = if (motionEnabled) EtaMotion.snappy() else tween(0),
+                )
+            }
+        },
+    )
+    return state
+}
+
 @Composable
 internal fun ChatStatsPopoverPopup(
     onDismissRequest: () -> Unit,
@@ -446,7 +495,7 @@ internal fun ChatStatsPopoverPopup(
     // PredictiveBackHandler 必须无条件调用（不能放在 early return 后）：条件注册会改变
     // handler 顺序，导致预测返回不可预测/失效。focusable=false 的 Popup 没有自己的窗口
     // 返回分发器，这里注册到宿主 entry-scoped dispatcher，手势进度同时驱动遮罩与卡片。
-    val predictiveBack = rememberEtaPredictiveDismissState(
+    val predictiveBack = rememberStatsPopoverPredictiveBackState(
         enabled = show,
         onDismiss = onDismissRequest,
         resetKey = show,
@@ -465,7 +514,7 @@ internal fun ChatStatsPopoverPopup(
         // 气泡不含输入框：focusable=false 才不会把 TextField 焦点（连同软键盘）抢走，
         // 否则 imePadding 收回、输入栏落下、anchorBounds 逐帧变化造成闪跳。
         // 外点关闭由 EtaPopupScrim / Popup.onDismissRequest 接管；返回由上面的
-        // rememberEtaPredictiveDismissState 在宿主窗口接管。
+        // rememberStatsPopoverPredictiveBackState（miuix NavigationEvent handler）接管。
         properties = PopupProperties(focusable = false, dismissOnBackPress = false),
     ) {
         val cardModifier = Modifier
