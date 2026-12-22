@@ -329,14 +329,14 @@ internal fun AgentChatInputBar(
                 .clip(EtaShapes.xlarge)
                 .background(color = inputBg)
                 .border(width = EtaDimens.border, color = inputBorderColor, EtaShapes.xlarge)
-                .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
+                .padding(horizontal = EtaSpacing.s),
         ) {
             // 输入快捷入口轨道在输入框（胶囊）外、正上方——不是胶囊里面：
             // 与输入区共用同一玻璃容器，chip 左缘与输入正文同 16dp 起点（8dp 容器 + 8dp 轨道）；
             // 以后新增快捷入口直接往这个 rail 里加 item，条目变多时左右滑动，不锁宽度。
             if (!isEditingMessage) {
                 InputShortcutRail(
-                    modifier = Modifier.padding(horizontal = EtaSpacing.s).padding(bottom = EtaSpacing.s),
+                    modifier = Modifier.padding(horizontal = EtaSpacing.s),
                 ) {
                     if (availableReasoningEfforts.isNotEmpty()) {
                         item(key = "thinking_effort") {
@@ -357,15 +357,13 @@ internal fun AgentChatInputBar(
                 }
             }
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = EtaSpacing.s),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = EtaDimens.itemMinHeight)
-                        .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
+                        .defaultMinSize(minHeight = EtaDimens.controlHeight)
+                        .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xxs),
                     contentAlignment = Alignment.TopStart,
                 ) {
                     // 占位文字与输入正文共用同一行高，首字输入时基线不跳动。

@@ -3313,3 +3313,8 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 
 - 根因：外层 `etaGlass(hazeState, EtaShapes.xlarge)` 只画一层 20/22% tint；rail 无 78% popover 底，胶囊有 → 交界亮度断层、胶囊上沿另画 14dp 圆角造成双重圆角。
 - 方案（shadcn InputGroup block-start addon）：把 `clip/background(inputBg 0.78)/border/padding` 从胶囊 Column 提到包住「快捷入口 rail + 输入区」的同一个外层 Column；rail `padding(horizontal=8,bottom=8)`，chip 左缘 16dp 不变；不拆 haze、不再叠 tint。`AgentChatBody` 仅注释。
+
+### 第二十五轮修正：是长度（高度）不是宽度
+
+- 用户澄清「这是长度」：第二十五轮把 380→308dp 的限宽是误读（且破 16dp 页面网格），已 revert（c06700e4）恢复 16dp 网格全宽。
+- 只压纵向：玻璃容器上下 padding 4→0、rail bottom 8→0、内层 Column 去多余 horizontal 8、文本框 minHeight 48→EtaDimens.controlHeight 32、vertical padding 4→2 → 总高 164→128dp（-22%）；宽度 380 不变。
