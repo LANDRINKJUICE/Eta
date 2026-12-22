@@ -3197,3 +3197,17 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - **推入/返回过渡**：`PageTransitionMs 340`（原 260/150 混用）+ `EtaMotion.easeOut`，进入/退出同长；
   新页 `slideIn 1/10 + scaleIn(0.98→1) + fadeIn`，旧页 `fadeOut + slideOut 1/8`（推入时旧页反向 1/20 视差），
   不再「死快」也不悬空。
+
+### 第十六轮：抄原文（KSU/miuix-nav · shadcn · Fluent）+ 图标 + 性能 + 逻辑冲突（66b89560 → a9b25af4）
+
+- **导航全换 KernelSU manager 同款 miuix-nav `NavDisplay`**：`EtaNavDisplay` 变薄包装（`EtaNavKey : NavKey`、`EtaNavBackStack=SnapshotStateList`、`EtaNavSwipeDirection=NavSwipeDirection`），
+  `NavDisplay(backStack, onBack, effects=NavDisplayEffects(cornerClipRadius=rememberNavSystemCornerRadius()))` + 默认 `NavTransitions.MiuixDefault`
+  （整幅滑入、下层 1/4 视差 + 10% 渐隐、系统圆角、0.5 scrim、500ms 程序化 / 临界阻尼 spring 146）。删 400 行自写过渡状态机。
+- **按 shadcn 原文抄动效**：EtaMotion 加 `cssDefault/cssEase/cssEaseInOut`、`dialogMs=200、sheetOpenMs=500、sheetCloseMs=300、accordionMs=200、skeletonMs=2000`；
+  EtaDialog 200/200+zoom0.95；EtaSheetDialog 500/300+cssEaseInOut+纯位移（删 alpha=p）；EtaProgress translateX 150ms；EtaExpandableCard 200ms；
+  5 个输入框焦点边框 150ms；Skeleton 2000ms；`Eta动效规范.md` 新增。
+- **微交互**：ModelPicker 行 / DropdownItemWithSummary 按压色+缩放+Confirm 触觉；聊天卡展开 animateContentSize/ExpandDownEnter；会话/任务/模型/终端列表 animateItem。
+- **图标**：12 个页面补图标（工具能力页「能力发现」Extension、能力页 InfoBar、SystemEnhance 8 行、Workspace 3 行…）；`iconSmallButton` 18→16dp。
+- **逻辑冲突**：按压缩放 5 值→统一 0.97；clickable 与 graphicsLayer 拆层（不缩 48dp 热区）；双 toggleable 唯一化；pager×全屏侧滑（userScrollEnabled=!swipeDismissEnabled + PagerDots 可点）；
+  5 处 <48dp 热区补齐；6 处裸 clickable 接 Eta 按压反馈。
+- **性能**：6 文件逐帧 Brush → remember/drawWithCache/withTransform；VirtualDisplayStageCard/AgentOverlayCapsule/EtaVoicePanel 组合期读值 → graphicsLayer 派生。

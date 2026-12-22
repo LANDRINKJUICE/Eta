@@ -88,6 +88,7 @@
   `easeOut = cubic-bezier(0.23,1,0.32,1)`、`easeIn = cubic-bezier(0.4,0,1,1)`、`easeBack = easeOut`（去过冲）；
   `snappy() 0.85/600`、`settle() 1f/320`、`layout() 1f/420`；按压 0.97 缩放（缩放只作用于内层视觉，不缩热区）、
   退出比进入快、系统动画半速按 `etaMotionMs()` 等比缩短、缩放为 0 直接落终态。
+  **2026-12-22 第十六轮起以 `docs/Eta动效规范.md` 为准：动效数值照 shadcn/ui 原文 + Fluent 2 motion tokens（不自创）；本段旧 emil 数值作废仅留档。**
 
 ## 六、组件清单（两边合体后的 Eta 组件）
 
