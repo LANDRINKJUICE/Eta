@@ -6,17 +6,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetAuditEntry
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBadge
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
@@ -54,7 +68,9 @@ internal fun PresetAuditScreen(
     // 旧代码靠 `state !== firstState` 判完成：state 是 data class，空列表 copy 后 equals 相同，
     // 不触发重组 → 永远转圈。
     val auditLoaded = state.auditLoadAttempted
-    val names = state.presets.associate { it.id to it.name }
+    // 预设列表在本页停留期间不会变，但 state 每次审计回填都会 copy；
+    // associate 若跟着每次重组重算，50 行各取一次名字前就先白建一张表。
+    val names = remember(state.presets) { state.presets.associate { it.id to it.name } }
     val loadingVisible = rememberEtaDelayedLoading(!auditLoaded)
 
     EtaScaffoldPage(
@@ -80,17 +96,101 @@ internal fun PresetAuditScreen(
                     icon = Icons.Rounded.History,
                     modifier = Modifier.padding(bottom = EtaSpacing.m),
                 )
-            } else {
-                PresetCard {
-                    state.audit.forEach { entry ->
-                        PresetAuditRow(
-                            entry = entry,
-                            presetName = names[entry.presetId] ?: entry.presetId,
-                        )
-                    }
-                }
             }
         }
+        // 原来 50 行全塞在一个 item 的 PresetCard 里，首帧要一次性组合满 50 行 + 每行 FlowRow，
+        // 低端机上明显掉帧（第二次进才因为组合缓存热了而顺）。改成逐行 lazy item 后只组合可视区。
+        // 卡片观感靠每行自带表面维持：首行收上圆角、末行收下圆角，描边只画外轮廓，
+        // 相邻行之间没有横线，拼起来和原来一整张 EtaCard 一致。
+        if (auditLoaded && state.audit.isNotEmpty()) {
+            itemsIndexed(state.audit, key = { index, _ -> "audit-$index" }) { index, entry ->
+                PresetAuditRow(
+                    entry = entry,
+                    presetName = names[entry.presetId] ?: entry.presetId,
+                    modifier = Modifier
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                        .auditCardRowSurface(
+                            isFirst = index == 0,
+                            isLast = index == state.audit.lastIndex,
+                            backgroundColor = Eta.colors.card,
+                            borderColor = Eta.colors.border,
+                            borderWidth = EtaDimens.border,
+                        ),
+                )
+            }
+            // PresetCard 原本在卡片外留 12dp 底边距；lazy 拆开后由末尾空行补上。
+            item(key = "preset_audit_card_bottom") {
+                Spacer(Modifier.height(EtaSpacing.m))
+            }
+        }
+    }
+}
+
+/** 与 EtaShapes.large 的 10dp 同口径；EtaCard 没有单独暴露半径，这里只能按同一数值写。 */
+private val AuditCardCorner = 10.dp
+
+/**
+ * 审计行自带的一张卡的表面：首行收上圆角、末行收下圆角，中间行方角。
+ * 背景连成一片；描边只走外轮廓（左右竖边恒在，上/下边只在首/末行），所以行间没有分隔线。
+ */
+private fun Modifier.auditCardRowSurface(
+    isFirst: Boolean,
+    isLast: Boolean,
+    backgroundColor: Color,
+    borderColor: Color,
+    borderWidth: Dp,
+): Modifier = this.drawBehind {
+    val stroke = borderWidth.toPx()
+    val shape = RoundedCornerShape(
+        topStart = if (isFirst) AuditCardCorner else 0.dp,
+        topEnd = if (isFirst) AuditCardCorner else 0.dp,
+        bottomStart = if (isLast) AuditCardCorner else 0.dp,
+        bottomEnd = if (isLast) AuditCardCorner else 0.dp,
+    )
+    drawOutline(
+        outline = shape.createOutline(size, layoutDirection, this),
+        color = backgroundColor,
+    )
+    // EtaCard 的 border 往内缩半个描边宽，照做才能让描边不越出行边界。
+    val inner = Size(size.width - stroke, size.height - stroke)
+    val outline = auditRowBorderPath(
+        size = inner,
+        radius = AuditCardCorner.toPx() - stroke / 2f,
+        top = isFirst,
+        bottom = isLast,
+    )
+    translate(stroke / 2f, stroke / 2f) {
+        drawPath(outline, borderColor, style = Stroke(width = stroke))
+    }
+}
+
+/** 只含外轮廓的描边路径：左右两条竖边恒在，上/下边只在首/末行出现。 */
+private fun auditRowBorderPath(
+    size: Size,
+    radius: Float,
+    top: Boolean,
+    bottom: Boolean,
+): Path {
+    val r = radius.coerceAtLeast(0f).coerceAtMost(size.minDimension / 2f)
+    return Path().apply {
+        moveTo(0f, if (top) r else 0f)
+        if (top) {
+            quadraticBezierTo(0f, 0f, r, 0f)
+            lineTo(size.width - r, 0f)
+            quadraticBezierTo(size.width, 0f, size.width, r)
+        } else {
+            // 下一笔要画右竖边，先从左上角"抬笔"过去，别画出一条斜线。
+            moveTo(size.width, 0f)
+        }
+        lineTo(size.width, size.height - if (bottom) r else 0f)
+        if (bottom) {
+            quadraticBezierTo(size.width, size.height, size.width - r, size.height)
+            lineTo(r, size.height)
+            quadraticBezierTo(0f, size.height, 0f, size.height - r)
+        } else {
+            moveTo(0f, size.height)
+        }
+        lineTo(0f, if (top) r else 0f)
     }
 }
 
@@ -100,18 +200,23 @@ internal fun PresetAuditScreen(
 private fun PresetAuditRow(
     entry: PresetAuditEntry,
     presetName: String,
+    modifier: Modifier = Modifier,
 ) {
     val armText = if (entry.arm.isNotBlank()) {
         stringResource(R.string.preset_audit_arm, entry.arm)
     } else {
         ""
     }
-    val meta = auditMeta(presetName = presetName, attempt = entry.attempt, arm = armText)
-    val details = auditDetails(entry.reason)
+    // 纯字符串处理在每行每次重组时都会重跑；这些输入在一次读盘之间不变，记住结果。
+    val meta = remember(presetName, entry.attempt, armText) {
+        auditMeta(presetName = presetName, attempt = entry.attempt, arm = armText)
+    }
+    val details = remember(entry.reason) { auditDetails(entry.reason) }
+    val timeText = remember(entry.ts) { formatTime(entry.ts) }
     val charsText = if (entry.chars > 0) stringResource(R.string.preset_chars_only, entry.chars) else null
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
         verticalAlignment = Alignment.Top,
@@ -126,7 +231,7 @@ private fun PresetAuditRow(
                     modifier = Modifier.weight(1f),
                 )
                 EtaText(
-                    text = formatTime(entry.ts),
+                    text = timeText,
                     style = Eta.typography.caption1,
                     color = Eta.colors.mutedForeground,
                 )

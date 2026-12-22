@@ -470,7 +470,8 @@ internal class PresetUiStore(
     }
 
     fun refreshAudit() {
-        state = state.copy(auditLoadAttempted = false)
+        // 不重置 auditLoadAttempted：初值就是 false，首进自然走延迟 spinner；
+        // 重进保留上一份 audit 直接渲染，读盘在后台完成，避免先清状态→转圈→再回填的闪屏。
         scope.launch(Dispatchers.IO) {
             val entries = runCatching { PresetAudit.recent(appContext, 50) }.getOrDefault(emptyList())
             withContext(Dispatchers.Main) {

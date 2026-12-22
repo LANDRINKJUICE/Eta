@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,6 +42,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -426,7 +428,7 @@ fun EtaSwitchIndicator(
 ) {
     val colors = Eta.colors
     val motionEnabled = rememberEtaMotionEnabled()
-    val trackColor by animateColorAsState(
+    val trackColor = animateColorAsState(
         targetValue = when {
             !enabled -> colors.disabledBackground
             checked -> colors.brandCompound
@@ -437,7 +439,7 @@ fun EtaSwitchIndicator(
             easing = EtaMotion.easeOut,
         ),
     )
-    val thumbColor by animateColorAsState(
+    val thumbColor = animateColorAsState(
         targetValue = when {
             !enabled -> colors.disabled
             checked -> colors.onCompound
@@ -448,7 +450,7 @@ fun EtaSwitchIndicator(
             easing = EtaMotion.easeOut,
         ),
     )
-    val offset by animateDpAsState(
+    val offset = animateDpAsState(
         targetValue = if (checked) EtaDimens.switchTravel else EtaDimens.zero,
         animationSpec = if (motionEnabled) EtaMotion.snappy() else tween(0),
         label = "eta_switch_thumb",
@@ -458,11 +460,15 @@ fun EtaSwitchIndicator(
         checked -> colors.brandCompound
         else -> colors.mutedForeground
     }
+    // 动画值只在 draw/offset 阶段读取，开关过渡不再触发逐帧重组。
     Box(
         modifier = Modifier
             .size(width = EtaDimens.switchWidth, height = EtaDimens.switchHeight)
             .clip(EtaShapes.full)
-            .background(trackColor)
+            .drawBehind {
+                val outline = EtaShapes.full.createOutline(size, layoutDirection, this)
+                drawOutline(outline, color = trackColor.value)
+            }
             .border(EtaDimens.border, borderColor, EtaShapes.full),
     ) {
         Box(
@@ -472,10 +478,13 @@ fun EtaSwitchIndicator(
         ) {
             Box(
                 modifier = Modifier
-                    .offset(x = offset)
+                    .offset { IntOffset(offset.value.roundToPx(), 0) }
                     .size(EtaDimens.switchThumb)
                     .clip(EtaShapes.full)
-                    .background(thumbColor),
+                    .drawBehind {
+                        val outline = EtaShapes.full.createOutline(size, layoutDirection, this)
+                        drawOutline(outline, color = thumbColor.value)
+                    },
             )
         }
     }

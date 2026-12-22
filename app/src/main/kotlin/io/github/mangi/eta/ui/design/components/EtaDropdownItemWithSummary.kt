@@ -119,7 +119,7 @@ fun EtaDropdownItemWithSummary(
         LazyColumn(
             modifier = Modifier.heightIn(max = EtaDimens.selectMaxHeight),
         ) {
-            itemsIndexed(options) { index, option ->
+            itemsIndexed(options, contentType = { _, _ -> "dropdown_option_row" }) { index, option ->
                 val interaction = remember { MutableInteractionSource() }
                 val pressed by interaction.collectIsPressedAsState()
                 val focused by interaction.collectIsFocusedAsState()

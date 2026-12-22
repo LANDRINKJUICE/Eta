@@ -324,7 +324,7 @@ fun EtaSelectDialog(
                 .fillMaxWidth()
                 .heightIn(max = EtaDimens.selectMaxHeight),
         ) {
-            itemsIndexed(items) { index, label ->
+            itemsIndexed(items, contentType = { _, _ -> "select_dialog_row" }) { index, label ->
                 val selected = index == selectedIndex
                 val interaction = remember { MutableInteractionSource() }
                 val pressed by interaction.collectIsPressedAsState()

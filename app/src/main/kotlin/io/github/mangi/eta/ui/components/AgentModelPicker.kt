@@ -265,7 +265,11 @@ internal fun AgentTopBarChatHeader(
                         contentPadding = PaddingValues(vertical = EtaSpacing.xs),
                     ) {
                         state.providerGroups.forEachIndexed { groupIndex, group ->
-                            items(group.models, key = { it.id }) { model ->
+                            items(
+                                group.models,
+                                key = { it.id },
+                                contentType = { "model_option_row" },
+                            ) { model ->
                                 ModelPickerRow(
                                     title = model.displayName,
                                     subtitle = if (showGroupLabels) group.providerName else null,
@@ -532,7 +536,11 @@ internal fun ModelPickerSheetContent(
                             onClick = { providerFilter = null },
                         )
                     }
-                    items(pickerState.providerGroups, key = { it.providerId }) { group ->
+                    items(
+                        pickerState.providerGroups,
+                        key = { it.providerId },
+                        contentType = { "provider_filter_chip" },
+                    ) { group ->
                         ChoiceChip(
                             text = group.providerName,
                             selected = providerFilter == group.providerId,
@@ -562,7 +570,7 @@ internal fun ModelPickerSheetContent(
                         )
                     }
                 }
-                items(entries, key = { it.key }) { entry ->
+                items(entries, key = { it.key }, contentType = { it::class }) { entry ->
                     when (entry) {
                         is ModelSheetEntry.Follow -> ModelPickerRow(
                             title = entry.option.title,

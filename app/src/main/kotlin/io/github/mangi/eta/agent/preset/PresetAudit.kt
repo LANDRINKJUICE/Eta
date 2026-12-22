@@ -5,6 +5,7 @@ import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.core.safeLogType
 import org.json.JSONObject
 import java.io.File
+import java.io.RandomAccessFile
 
 /** 预设审计：一行一条 JSONL，超过 1 MiB 轮转一次，只保留上一份。 */
 internal object PresetAudit {
@@ -51,8 +52,8 @@ internal object PresetAudit {
         // merge 只取最近 limit 条：每份文件只留尾部最可能入选的 2 倍行数就够（时间相同的边界也覆盖）。
         val cap = (limit.coerceIn(1, MAX_ENTRIES) * 2).coerceAtMost(MAX_ENTRIES * 2)
         mergeRecent(
-            older = readLines(File(dir, ROTATED_NAME)).takeLast(cap),
-            current = readLines(File(dir, FILE_NAME)).takeLast(cap),
+            older = readTailLines(File(dir, ROTATED_NAME), cap),
+            current = readTailLines(File(dir, FILE_NAME), cap),
             limit = limit,
         )
     }
@@ -76,14 +77,40 @@ internal object PresetAudit {
         .asReversed()
 
     /**
-     * 读一份日志的每一行。
+     * 只读一份日志的尾部 [maxLines] 行，等价于原来的 `readLines().takeLast(maxLines)`。
      *
+     * 文件上限 1 MiB，进诊断页时把整份读进内存再丢掉大头是白做功；这里从文件尾倒扫换行定位
+     * 起点，只解码真正会参与 merge 的那几行。起点落在行首，UTF-8 多字节字符不会被切断。
      * 文件不存在是正常状态（还没写过）；存在却读不出来必须留痕，
      * 否则诊断页空着的样子跟"从没记录过"一模一样，排查时无从下手。
      */
-    private fun readLines(file: File): List<String> {
-        if (!file.isFile) return emptyList()
-        return runCatching { file.readLines() }.getOrElse { throwable ->
+    private fun readTailLines(file: File, maxLines: Int): List<String> {
+        if (!file.isFile || maxLines <= 0) return emptyList()
+        return runCatching {
+            RandomAccessFile(file, "r").use { raf ->
+                val fileLength = raf.length()
+                if (fileLength == 0L) return@use emptyList()
+                // 末尾的换行只是上一行的结束符，不占一行；倒扫前先跳过它。
+                var end = fileLength
+                raf.seek(end - 1)
+                if (raf.read() == '\n'.code) end -= 1L
+                if (end == 0L) return@use emptyList()
+
+                var pos = end
+                var found = 0
+                while (pos > 0L && found < maxLines) {
+                    pos -= 1L
+                    raf.seek(pos)
+                    if (raf.read() == '\n'.code) found += 1
+                }
+                // 找到第 maxLines 个换行 → 从它下一行开始；没找够 → 整个文件都要。
+                val start = if (found >= maxLines) pos + 1L else 0L
+                val buffer = ByteArray((end - start).toInt())
+                raf.seek(start)
+                raf.readFully(buffer)
+                String(buffer, Charsets.UTF_8).lines()
+            }
+        }.getOrElse { throwable ->
             AndroidAgentLogger.warnThrottled("preset_audit_failed") {
                 "Preset audit read failed: type=${throwable.safeLogType()}"
             }

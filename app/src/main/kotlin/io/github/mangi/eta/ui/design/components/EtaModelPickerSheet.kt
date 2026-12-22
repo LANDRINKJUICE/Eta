@@ -174,7 +174,11 @@ internal fun EtaModelPickerSheet(
                                 onClick = { providerFilter = null },
                             )
                         }
-                        items(pickerState.providerGroups, key = { it.providerId }) { group ->
+                        items(
+                            pickerState.providerGroups,
+                            key = { it.providerId },
+                            contentType = { "provider_filter_chip" },
+                        ) { group ->
                             EtaChip(
                                 text = group.providerName,
                                 selected = providerFilter == group.providerId,
