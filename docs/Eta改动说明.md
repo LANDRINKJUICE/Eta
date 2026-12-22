@@ -3221,3 +3221,12 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - **工具能力页**：Root 与系统增强 行 icon 加 8dp 右间距、改 `Security` + brandCompound tint（与下方 ToolSwitchRow 一致），文字起点 60dp 对齐。
 - **规范**：`docs/UI合体规范.md` 顶部新增《Eta UI 总则》（极致工整美学 / 不必要文字摘要不要 / 极致中性色 / 一套全局规范 / 全照 shadcn+Fluent 原文 / 子代理全盘审查）。
 - CI 50998600615 success。
+
+### 第十八轮：排版规范与图标对齐（a3d904ca → 986c844a → 66e69a09）
+
+- 新增 `docs/UI排版规范.md`（竖向网格：页面16→卡片16→图标槽20→间距12→文字起点64；图标/文字硬规则；门禁）并写入 ../AGENTS.md 硬约束15。
+- `UiLayoutContractTest`：`startAction = { EtaIcon(...) }` 必须 `padding(end = EtaSpacing.m)`、禁 xs/s/裸 dp；已加入 magpie-build.yml `--tests` 白名单（单测红=不能过）。
+- 全部 startAction 图标间距统一 12dp；8dp 的旧错位一并改（ToolCard/AgentTools/Sites/EtaCard/...）。
+- 按用户指示：Skills、MCP 服务器等**动态列表不要图标** → 删除 round16 在这些列表加的图标。
+- 按用户指示：回退 round16 在 SystemEnhanceScreen/ScheduledTasksScreen/AssistantOverlaySettingsScreen/ConversationTitleSettingsScreen/WorkspaceScreen/SpeechSettingsScreen 等页新增的裸 startAction 图标（之前排版好好的）；恢复原干净排版。
+- 中性色总则纠偏：大部分中性（shadcn neutral）不是全去色，该有强调色/局部点缀要保留（UI合体规范 顶部总则 #3）；`docs/UI合体规范.md` §二 #3 同步。
