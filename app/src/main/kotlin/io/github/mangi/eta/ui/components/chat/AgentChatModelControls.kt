@@ -79,7 +79,8 @@ internal fun AgentContextUsageButton(
         ) {
             EtaProgressRing(
                 progress = progress,
-                size = EtaDimens.controlHeight,
+                // 与麦克风/发送图标同 16dp 视觉尺寸：之前的 32dp 圈太大，抢了输入栏的视线。
+                size = EtaDimens.iconSmall,
                 color = progressColor,
                 // 缩放放在内层进度环：外层 48dp 热区不跟着缩。
                 modifier = Modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale },
