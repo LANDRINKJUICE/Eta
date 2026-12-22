@@ -3237,3 +3237,11 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 搜索返回闪屏：`searchExpanded` 时改用 `NavigationBackHandler` 接管返回（只收搜索），`paneBackState.enabled` 加 `!searchExpanded`，删 `visualBackProgress` 钳 0 特判（原来提交后下一帧进度=1 会闪）。
 - 压缩上下文（ChatStatsPopoverPopup）/首页右上角扩展（AnchoredOverflowMenu）按 shadcn Popover/DropdownMenu 原文：150ms `EtaMotion.fast` + `EtaMotion.cssEase` + fade + zoom .95→1 + `translationY -8dp` slide-in-from-top-2（原 200ms、无 slide）。
 - r19 全盘 UI 交互扫描：10 条 A 级 backlog（EtaMotion 旧 token 残留、Tabs/ActionMenu 无 key remember、Tooltip 无动画、裸 clickable 等）见 r19-audit 报告，下一轮按此清单清。
+
+### 第十九轮续：全盘审计 A 级修复（e5e01131 / dd2ffe28）
+
+- EtaTabs：`tabs.forEachIndexed` 里的 `remember { MutableInteractionSource() }` 抽为 `RowScope.EtaTabItem` + `key(index)`，重排/增删不串 pressed/focus 状态。
+- EtaActionMenu：`items.forEachIndexed` 同样抽 `EtaActionMenuRow` + key。
+- EtaTooltip：补 shadcn Tooltip 原文进/出动画（150ms fast+cssEase、fade+zoom0.95+slideY 8dp）、`ProvideEtaWindowBackOwner` + `rememberEtaPredictiveDismissState` 接预测返回、rendered 状态保退出动画。
+- 7 处裸 clickable 接统一按压反馈：ChatImageViewer、GeneratedImageMessageCard、ChatMessageItem、AgentChatModelControls、CharacterPortraitCard、CharacterHero、CapabilityComponents。
+- r19-verify 复核：A 级主体全部落实、无阻断逻辑错误；剩余一致性项：4 处裸 clickable、EtaTooltip 锚点未接反馈、Popup 缺 dismissOnBackPress=false（列 backlog）。
