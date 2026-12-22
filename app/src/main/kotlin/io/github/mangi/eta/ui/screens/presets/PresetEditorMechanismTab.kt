@@ -2,23 +2,23 @@ package io.github.mangi.eta.ui.screens.presets
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.preset.PresetFrame
 import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.agent.preset.PresetToolProfile
 import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
+import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaChip
 import io.github.mangi.eta.ui.design.components.EtaField
-import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
@@ -234,42 +234,54 @@ internal fun LazyListScope.presetMechanismTab(
             )
             EtaInfoItem(
                 title = stringResource(R.string.preset_policy_attempts),
-                summary = editor.policy.maxAttempts.toString(),
                 endActions = {
-                    // 两个按钮必须在同一 Row：endActions 的 lambda 会落进 Box，直接并列会互相重叠，
-                    // 只剩后面的加号可见（重试次数只有加没有减就是这么来的）。
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs),
-                    ) {
-                        EtaIconButton(
-                            icon = Icons.Rounded.Remove,
-                            contentDescription = stringResource(R.string.action_remove),
-                            enabled = editor.policy.maxAttempts > 1,
-                            onClick = {
-                                onPolicyChange(
-                                    editor.policy.copy(
-                                        maxAttempts = (editor.policy.maxAttempts - 1).coerceAtLeast(1),
-                                    ),
-                                )
-                            },
-                        )
-                        EtaIconButton(
-                            icon = Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.action_add),
-                            enabled = editor.policy.maxAttempts < PresetPolicy.MAX_ATTEMPTS_LIMIT,
-                            onClick = {
-                                onPolicyChange(
-                                    editor.policy.copy(
-                                        maxAttempts = (editor.policy.maxAttempts + 1)
-                                            .coerceAtMost(PresetPolicy.MAX_ATTEMPTS_LIMIT),
-                                    ),
-                                )
-                            },
-                        )
-                    }
+                    // 用 EtaButton Outline（现有强对比组件）的 −/数字/+ 步进器：比小号 EtaIconButton
+                    // 的 16dp 浅色图标更清楚；整组与上面各行同右缘（EtaItemLayout 同 padding）。
+                    PresetRetryStepper(
+                        value = editor.policy.maxAttempts,
+                        min = 1,
+                        max = PresetPolicy.MAX_ATTEMPTS_LIMIT,
+                        onValueChange = { value ->
+                            onPolicyChange(editor.policy.copy(maxAttempts = value))
+                        },
+                    )
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun PresetRetryStepper(
+    value: Int,
+    min: Int,
+    max: Int,
+    onValueChange: (Int) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xs),
+    ) {
+        EtaButton(
+            text = "−",
+            onClick = { onValueChange((value - 1).coerceAtLeast(min)) },
+            enabled = value > min,
+            variant = EtaButtonVariant.Outline,
+            modifier = Modifier.width(EtaDimens.touchTarget),
+        )
+        EtaText(
+            text = value.toString(),
+            style = Eta.typography.body1Strong,
+            color = Eta.colors.foreground,
+            modifier = Modifier.width(EtaDimens.touchTarget),
+            textAlign = TextAlign.Center,
+        )
+        EtaButton(
+            text = "+",
+            onClick = { onValueChange((value + 1).coerceAtMost(max)) },
+            enabled = value < max,
+            variant = EtaButtonVariant.Outline,
+            modifier = Modifier.width(EtaDimens.touchTarget),
+        )
     }
 }

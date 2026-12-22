@@ -281,9 +281,6 @@ private fun PresetHeroCard(
         )
         else -> active?.name ?: stringResource(R.string.preset_none)
     }
-    val switchLabel = stringResource(
-        if (conversationId == null) R.string.preset_default_switch else R.string.preset_enable_switch,
-    )
     PresetCard {
         EtaHeroCard(
             title = title,
@@ -296,7 +293,7 @@ private fun PresetHeroCard(
                 null
             },
             onAction = if (bindingMissing) onResetBinding else null,
-            switchLabel = if (bindingMissing) null else switchLabel,
+            switchLabel = null,
             switchChecked = enabled,
             onSwitchChange = if (bindingMissing) null else ({ onToggle() }),
         )
