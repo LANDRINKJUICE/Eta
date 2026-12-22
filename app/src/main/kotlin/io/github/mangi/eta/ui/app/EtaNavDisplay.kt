@@ -258,12 +258,19 @@ fun EtaNavDisplay(
                 // 手势提交：poppedRoute 非空，当前栈顶已换成上一页。把过渡收完再归零——
                 // 固定延时归零会和转场结束抢先后，旧页会闪回满尺寸（用户说的「乱跳」）。
                 popped != null -> {
-                    // 提交后的收尾仍是手势那套线性位移（spec 中途换掉会让两页跳一下）。
+                    // 提交后 onBack() 已经同步弹栈，新栈顶就是被滑出的上一页。这里必须读 backStack 的
+                    // 当前栈顶，不能用本组合闭包里捕获的 current——那是被退出前的旧栈顶：弹栈后到
+                    // 重组前，旧 effect 还会跑一拍，用旧 current 调 animateTo 会把过渡倒回旧页，
+                    // 表现就是「返回结束后右边又弹回一大块旧界面」。
+                    val top = backStack.lastOrNull() ?: return@collectLatest
                     gestureTransition.active = true
-                    transitionState.animateTo(current)
+                    // 过渡若已停在 top（手势已滑到 1.0），不再 animateTo，避免重开一次过渡。
+                    if (transitionState.currentState != top || transitionState.targetState != top) {
+                        transitionState.animateTo(top)
+                    }
                     backState.reset()
-                    poppedRoute = null
                     gestureTransition.active = false
+                    poppedRoute = null
                 }
                 progress > 0f && previous != null -> {
                     gestureTransition.active = true
