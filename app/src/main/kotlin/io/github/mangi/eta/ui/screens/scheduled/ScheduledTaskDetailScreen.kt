@@ -54,7 +54,6 @@ import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import io.github.mangi.eta.ui.design.components.EtaText
-import io.github.mangi.eta.ui.design.components.EtaTextButton
 import io.github.mangi.eta.ui.navigation.AppRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
@@ -297,8 +296,9 @@ internal fun ScheduledTaskDetailScreen(
                                 maxLines = 8,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            EtaTextButton(
+                            EtaButton(
                                 text = stringResource(R.string.scheduled_action_clear_memo),
+                                variant = EtaButtonVariant.Outline,
                                 onClick = { showClearMemoConfirm = true },
                             )
                         }

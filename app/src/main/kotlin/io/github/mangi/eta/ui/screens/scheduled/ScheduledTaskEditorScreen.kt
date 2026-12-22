@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.screens.scheduled
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -411,22 +412,27 @@ internal fun ScheduledTaskEditorScreen(
                     .padding(horizontal = EtaDimens.pageHorizontalPadding)
                     .padding(bottom = EtaSpacing.m),
             ) {
-                EtaField(label = stringResource(R.string.scheduled_editor_name_label_with_example)) {
-                    EtaInputField(
-                        state = nameState,
-                        label = stringResource(R.string.scheduled_editor_name_label_with_example),
-                        inputTransformation = InputTransformation.maxLengthTrim(80),
-                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-                    )
-                }
-                EtaField(label = stringResource(R.string.scheduled_editor_prompt_label)) {
-                    EtaInputField(
-                        state = promptState,
-                        label = stringResource(R.string.scheduled_editor_prompt_label),
-                        singleLine = false,
-                        inputTransformation = InputTransformation.maxLengthTrim(8000),
-                        modifier = Modifier.padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+                    verticalArrangement = Arrangement.spacedBy(EtaSpacing.m),
+                ) {
+                    EtaField(label = stringResource(R.string.scheduled_editor_name_label_with_example)) {
+                        EtaInputField(
+                            state = nameState,
+                            label = stringResource(R.string.scheduled_editor_name_label_with_example),
+                            inputTransformation = InputTransformation.maxLengthTrim(80),
+                        )
+                    }
+                    EtaField(label = stringResource(R.string.scheduled_editor_prompt_label)) {
+                        EtaInputField(
+                            state = promptState,
+                            label = stringResource(R.string.scheduled_editor_prompt_label),
+                            singleLine = false,
+                            inputTransformation = InputTransformation.maxLengthTrim(8000),
+                        )
+                    }
                 }
             }
         }

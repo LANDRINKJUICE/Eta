@@ -52,7 +52,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import io.github.mangi.eta.R
+import io.github.mangi.eta.ui.components.ModelBrandMark
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -134,7 +136,7 @@ internal fun EtaModelPickerSheet(
         listState.scrollToItem(0)
     }
 
-    EtaSheetDialog(onDismiss = onDismiss, title = title, show = show, modifier = Modifier.imePadding()) {
+    EtaSheetDialog(onDismiss = onDismiss, title = null, show = show, modifier = Modifier.imePadding()) {
         // 面板是满屏宽的 sheet，搜索框跟着铺满会显得过宽突兀：内容收进 dialogMaxWidth 并居中，
         // 与 EtaDialog 的 340 上限同网格，两侧留出对称留白。
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -143,6 +145,17 @@ internal fun EtaModelPickerSheet(
                     .widthIn(max = EtaDimens.dialogMaxWidth)
                     .fillMaxWidth(),
             ) {
+                // 标题放进与搜索框同一个限宽 Column：外壳标题从屏边 16dp 起，这里从限宽列 16dp 起，
+                // 窄屏上两者会差 10dp，看起来像标题没对齐。
+                EtaText(
+                    text = title,
+                    style = Eta.typography.subtitle1,
+                    color = colors.foreground,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = EtaSpacing.l)
+                        .padding(top = EtaSpacing.s, bottom = EtaSpacing.xs),
+                )
                 EtaModelSearchField(
                     state = searchState,
                     label = stringResource(R.string.ui_search_model_df5586),
@@ -205,6 +218,8 @@ internal fun EtaModelPickerSheet(
                                 subtitle = entry.model.modelId.takeIf {
                                     !it.equals(entry.model.displayName, ignoreCase = true)
                                 },
+                                modelId = entry.model.modelId,
+                                sourceType = entry.model.providerSourceType,
                                 selected = entry.model.id == effectiveSelectedId,
                                 onClick = { selection(entry.model.id) },
                             )
@@ -335,6 +350,8 @@ private fun EtaModelPickerOptionRow(
     subtitle: String?,
     selected: Boolean,
     onClick: () -> Unit,
+    modelId: String? = null,
+    sourceType: String? = null,
 ) {
     val colors = Eta.colors
     val interaction = remember { MutableInteractionSource() }
@@ -349,7 +366,7 @@ private fun EtaModelPickerOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = EtaDimens.touchTarget)
+            .heightIn(min = EtaDimens.itemMinHeight)
             .selectable(
                 selected = selected,
                 interactionSource = interaction,
@@ -362,17 +379,30 @@ private fun EtaModelPickerOptionRow(
                 scaleX = pressScale
                 scaleY = pressScale
             }
+            .clip(EtaShapes.medium)
             .background(pressedBg)
             .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
-            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.s),
+            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Follow 行没有品牌图标，但保留同宽图标槽，文字起点才和模型行落在同一条竖线上。
+        if (modelId != null) {
+            ModelBrandMark(
+                modelId = modelId,
+                sourceType = sourceType,
+                size = EtaDimens.icon,
+            )
+        } else {
+            Spacer(modifier = Modifier.width(EtaDimens.icon))
+        }
+        Spacer(modifier = Modifier.width(EtaSpacing.m))
         Column(modifier = Modifier.weight(1f)) {
             EtaText(
                 text = title,
                 style = Eta.typography.body1Strong,
                 color = if (selected) colors.primarySubtleForeground else colors.foreground,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrBlank()) {
                 EtaText(
@@ -380,7 +410,7 @@ private fun EtaModelPickerOptionRow(
                     style = Eta.typography.caption1,
                     color = colors.mutedForeground,
                     maxLines = 1,
-                    modifier = Modifier.padding(top = EtaSpacing.xxs),
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -388,9 +418,9 @@ private fun EtaModelPickerOptionRow(
             Spacer(modifier = Modifier.width(EtaSpacing.s))
             EtaIcon(
                 icon = Icons.Rounded.Check,
-                tint = colors.brandCompound,
+                tint = colors.primarySubtleForeground,
                 contentDescription = stringResource(R.string.ui_current_model_a0af8f),
-                size = EtaDimens.iconSmallButton,
+                size = EtaDimens.icon - EtaSpacing.xs,
             )
         }
     }

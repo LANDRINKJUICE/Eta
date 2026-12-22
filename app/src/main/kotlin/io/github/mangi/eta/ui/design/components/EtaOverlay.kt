@@ -60,6 +60,11 @@ import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 
+/** 独立窗口玻璃面板的实底透明度：让窗口背后的系统模糊透出来，又不压掉文字对比。 */
+internal const val EtaGlassPanelAlpha = 0.86f
+/** 玻璃浮层遮罩相对全屏遮罩的衰减：压太暗就看不出背后的模糊。 */
+internal const val EtaGlassScrimAlphaScale = 0.6f
+
 /** 遮罩：随进度淡入淡出，点击空白处关闭。 */
 @Composable
 internal fun EtaScrim(
@@ -110,7 +115,7 @@ private object FullscreenPopupPositionProvider : PopupPositionProvider {
     ): IntOffset = IntOffset.Zero
 }
 
-/** 面板表面：实底 popover + 1px 描边 + 浮层阴影，随进度缩放淡入。 */
+/** 玻璃面板：半透明 popover + 1px 描边 + 浮层阴影，随进度缩放淡入（窗口模糊见 [EtaWindowBackgroundBlur]）。 */
 @Composable
 internal fun Modifier.etaOverlayPanel(
     shape: Shape,
@@ -128,8 +133,32 @@ internal fun Modifier.etaOverlayPanel(
         }
         .shadow(EtaDimens.dialogShadow, shape, clip = false)
         .clip(shape)
-        .background(colors.popover)
+        .background(colors.popover.copy(alpha = EtaGlassPanelAlpha))
         .border(EtaDimens.border, colors.border, shape)
+}
+
+/**
+ * 让当前 Dialog 窗口在系统层做实时背景模糊，半透明面板才能透出被模糊的页面。
+ * 必须在 Dialog 内容组合里调用：放在 Dialog 外拿到的是 Activity 视图，沿 parent 链找不到
+ * [DialogWindowProvider]。模糊半径全仓只用 [EtaDimens.sheetBlurRadius]，API 31+ 生效。
+ */
+@Composable
+internal fun EtaWindowBackgroundBlur() {
+    val dialogView = LocalView.current
+    val blurRadius = with(LocalDensity.current) { EtaDimens.sheetBlurRadius.roundToPx() }
+    // blurRadius 也是 key：界面缩放改了 LocalDensity 后半径要重算，只按 view 记会停在旧值。
+    DisposableEffect(dialogView, blurRadius) {
+        val window = dialogView.findDialogWindow()
+        if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            window.setBackgroundBlurRadius(blurRadius)
+        }
+        onDispose {
+            // 窗口可能被复用，不还原会把模糊带到下一个 Dialog。
+            if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                window.setBackgroundBlurRadius(0)
+            }
+        }
+    }
 }
 
 /**
@@ -191,24 +220,7 @@ internal fun EtaSheetDialog(
             dismissOnClickOutside = false,
         ),
     ) {
-        // 面板是独立 Dialog 窗口，Haze 取不到它后面的页面；只能让系统在窗口背后做实时模糊，
-        // 半透明 popover 才能透出被模糊的聊天内容。LocalView 必须在 Dialog 内容里取——
-        // 放在 Dialog 外面拿到的是 Activity 的视图，parent 链里找不到 DialogWindowProvider。
-        val dialogView = LocalView.current
-        val blurRadius = with(LocalDensity.current) { EtaDimens.sheetBlurRadius.roundToPx() }
-        // blurRadius 也是 key：界面缩放改了 LocalDensity 后半径要重算，只按 view 记会停在旧值。
-        DisposableEffect(dialogView, blurRadius) {
-            val window = dialogView.findDialogWindow()
-            if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                window.setBackgroundBlurRadius(blurRadius)
-            }
-            onDispose {
-                // 窗口可能被复用，不还原会把模糊带到下一个 Dialog。
-                if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    window.setBackgroundBlurRadius(0)
-                }
-            }
-        }
+        EtaWindowBackgroundBlur()
         // 独立窗口的返回事件只发到该窗口自己的 OnBackInvokedDispatcher，必须把窗口的
         // owner 提供给组合，PredictiveBackHandler 才能收到进度（见 ProvideEtaWindowBackOwner）。
         ProvideEtaWindowBackOwner {
@@ -223,8 +235,11 @@ internal fun EtaSheetDialog(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                // 遮罩比居中对话框略淡：玻璃面板要透出被模糊的背景，压太暗模糊就看不出来了。
-                EtaScrim(visual, onDismiss = { if (show) onDismiss() }, alphaScale = 0.6f)
+                EtaScrim(
+                    visual,
+                    onDismiss = { if (show) onDismiss() },
+                    alphaScale = EtaGlassScrimAlphaScale,
+                )
                 Column(
                     modifier = modifier
                         .fillMaxWidth()
@@ -236,7 +251,7 @@ internal fun EtaSheetDialog(
                         .shadow(EtaDimens.dialogShadow, EtaShapes.sheetTop, clip = false)
                         .clip(EtaShapes.sheetTop)
                         // 半透明让窗口背后的系统模糊透出来；没有模糊的设备上仍靠遮罩压暗背景保住文字对比。
-                        .background(colors.popover.copy(alpha = 0.86f))
+                        .background(colors.popover.copy(alpha = EtaGlassPanelAlpha))
                         .border(EtaDimens.border, colors.border, EtaShapes.sheetTop)
                         .navigationBarsPadding()
                         .pointerInput(Unit) { detectTapGestures { } },
@@ -277,7 +292,7 @@ internal fun EtaSheetDialog(
  * Dialog 内容里的 View 不一定是 [DialogWindowProvider] 本身（Compose 会再包一层），
  * 沿 parent 链向上找到承载窗口的那个 View；按 [View.getRootView] 收尾，不依赖 ParentData。
  */
-private fun View.findDialogWindow(): Window? {
+internal fun View.findDialogWindow(): Window? {
     var node: View? = this
     val root = rootView
     while (node != null) {

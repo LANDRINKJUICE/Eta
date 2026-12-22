@@ -70,6 +70,7 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaBottomSheet
 import io.github.mangi.eta.ui.design.components.EtaDialog
 import io.github.mangi.eta.ui.design.components.EtaDialogContent
+import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaInputField
 import io.github.mangi.eta.ui.design.components.EtaText
@@ -257,6 +258,7 @@ internal fun AgentTopBarChatHeader(
         val showGroupLabels = state.providerGroups.size > 1
 
             EtaDialog(onDismissRequest = { showPopup = false }, show = showPopup) {
+                EtaDialogTitle(text = stringResource(R.string.model_picker_sheet_title))
                 EtaDialogContent(scrollable = false) {
                     LazyColumn(
                         modifier = Modifier.heightIn(max = EtaDimens.selectMaxHeight),
@@ -431,6 +433,7 @@ private fun ModelSheetContent(
         onSelectModel = { modelId ->
             if (modelId != null) onModelSelected(modelId)
         },
+        title = stringResource(R.string.model_picker_sheet_title),
     )
 }
 
@@ -440,6 +443,7 @@ internal fun ModelPickerSheetContent(
     selectedModelId: String?,
     followOption: ModelPickerFollowOption?,
     onSelectModel: (String?) -> Unit,
+    title: String? = null,
 ) {
     val queryState = remember { TextFieldState() }
     var providerFilter by remember { mutableStateOf<String?>(null) }
@@ -494,6 +498,18 @@ internal fun ModelPickerSheetContent(
                 .fillMaxWidth()
                 .height(sheetHeight),
         ) {
+            // 外壳标题从屏边起算，搜索框从限宽列起算；窄屏上会差 10dp，所以标题也放进这一列。
+            if (title != null) {
+                EtaText(
+                    text = title,
+                    style = Eta.typography.subtitle1,
+                    color = Eta.colors.foreground,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = EtaSpacing.l)
+                        .padding(top = EtaSpacing.s, bottom = EtaSpacing.xs),
+                )
+            }
             EtaInputField(
                 state = queryState,
                 label = searchLabel,

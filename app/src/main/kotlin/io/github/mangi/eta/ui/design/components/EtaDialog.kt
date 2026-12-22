@@ -101,6 +101,8 @@ fun EtaDialog(
             dismissOnClickOutside = false,
         ),
     ) {
+        // 独立 Dialog 窗口背后做系统级模糊，与 EtaSheetDialog 共用同一半径和玻璃底。
+        EtaWindowBackgroundBlur()
         // 返回手势必须注册在 Dialog 内容的组合里，并把窗口自己的 owner 提供给组合
         // （见 ProvideEtaWindowBackOwner），否则会绑到 Activity 的分发器而收不到手势事件。
         // 返回进度只作为读取函数传下去：手势期间只在绘制期读，不重组对话框内容。
@@ -112,7 +114,11 @@ fun EtaDialog(
             )
             val visual: () -> Float = { (progress.value * (1f - backProgress.value())).coerceIn(0f, 1f) }
             Box(modifier = Modifier.fillMaxSize()) {
-                EtaScrim(visual, onDismiss = { if (show) onDismissRequest() })
+                EtaScrim(
+                    visual,
+                    onDismiss = { if (show) onDismissRequest() },
+                    alphaScale = EtaGlassScrimAlphaScale,
+                )
                 Column(
                     modifier = Modifier
                         .align(Alignment.Center)
