@@ -16,6 +16,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.components.etaMotionMs
@@ -116,7 +117,11 @@ internal fun rememberEtaPredictiveDismissState(
     val scope = rememberCoroutineScope()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val state = remember { EtaDismissProgressState(progress) }
-    val screenWidthPx = LocalConfiguration.current.screenWidthDp * LocalDensity.current.density
+    // 真实窗口宽（px）：跟手进度 = 手指位移 / 窗口宽，translationX = 宽 * p 才是 1:1 像素。
+    // 用 containerSize 而不是 screenWidthDp * density：后者在界面缩放下会算成 真实宽*缩放。
+    val containerWidth = LocalWindowInfo.current.containerSize.width
+    val fallbackWidth = LocalConfiguration.current.screenWidthDp * LocalDensity.current.density
+    val screenWidthPx = if (containerWidth > 0) containerWidth.toFloat() else fallbackWidth
     // 重新打开/重新进入可返回状态时归零；关闭过程中不能归零，否则消费方的 `1 - progress`
     // 会瞬间回满，画面从“已跟手退出”弹回全开再播退出动画。
     LaunchedEffect(enabled, resetKey) { if (enabled) progress.snapTo(0f) }
