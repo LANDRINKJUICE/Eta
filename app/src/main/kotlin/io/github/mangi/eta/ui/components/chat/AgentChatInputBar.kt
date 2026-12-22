@@ -48,10 +48,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -332,6 +335,31 @@ internal fun AgentChatInputBar(
                     .border(width = EtaDimens.border, color = inputBorderColor, EtaShapes.xlarge)
                     .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
             ) {
+                // 输入快捷入口轨道：与正文同为胶囊内 8dp + 8dp = 16dp 起点；
+                // 以后新增快捷入口直接往这个 rail 里加 item，条目变多时左右滑动，不锁宽度。
+                if (!isEditingMessage) {
+                    InputShortcutRail(
+                        modifier = Modifier.padding(bottom = EtaSpacing.xs),
+                    ) {
+                        if (availableReasoningEfforts.isNotEmpty()) {
+                            item(key = "thinking_effort") {
+                                ThinkingEffortChip(
+                                    effort = reasoningEffort,
+                                    options = availableReasoningEfforts,
+                                    enabled = !isStreaming,
+                                    onEffortChange = onReasoningEffortChange,
+                                )
+                            }
+                        }
+                        item(key = "preset") {
+                            PresetChip(
+                                label = presetLabel,
+                                onClick = onOpenPresets,
+                            )
+                        }
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -403,24 +431,6 @@ internal fun AgentChatInputBar(
                                 onAttachFiles = onAttachFiles,
                                 onAttachFolder = onAttachFolder,
                                 onAttachFilePath = onAttachFilePath,
-                            )
-
-                            Spacer(modifier = Modifier.width(EtaSpacing.xxs * 1))
-
-                            if (availableReasoningEfforts.isNotEmpty()) {
-                                ThinkingEffortChip(
-                                    effort = reasoningEffort,
-                                    options = availableReasoningEfforts,
-                                    enabled = !isStreaming,
-                                    onEffortChange = onReasoningEffortChange,
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(EtaSpacing.xxs * 2))
-
-                            PresetChip(
-                                label = presetLabel,
-                                onClick = onOpenPresets,
                             )
                         }
 
@@ -583,6 +593,26 @@ internal fun AgentChatInputBar(
         }
     }
 
+}
+
+/**
+ * 输入快捷入口的统一横向轨道：胶囊内全宽可滑，左右 contentPadding 用 EtaSpacing.s，
+ * 与输入正文 16dp 起点对齐；以后新增快捷入口直接往这个 rail 里加 item，不设宽度上限。
+ */
+@Composable
+private fun InputShortcutRail(
+    state: LazyListState = rememberLazyListState(),
+    modifier: Modifier = Modifier,
+    content: LazyListScope.() -> Unit,
+) {
+    LazyRow(
+        state = state,
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = EtaSpacing.s),
+        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
 }
 
 /**

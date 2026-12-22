@@ -3298,3 +3298,8 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 输入栏：`EtaProgressRing(progress: Float?)` Fluent 确定进度环（12 点起顺时针、StrokeCap.Round、150ms cssDefault，无旋转）；上下文圈改用它，`AgentContextUsageButton` 32dp 视觉；三控件统一 32dp 视觉圆 + 16dp 图标 + 48dp 热区、0 间距、offset 8dp（shadcn InputGroup / Fluent ToolbarGroup）；`SpeechInputFeedback` 底改 popover 0.78 与输入胶囊同玻璃。
 - 站点首帧：`SitesScreen`/`SiteDetailScreen` 合并 ON_RESUME 回放重复 refresh（refreshJob 在途去重）、单次 IO 读（disabledSiteIds + SiteSessions.load 各一次）、详情 `SiteDisplayCache` 改按 siteId 的 Map 预热；开关/导入写盘移 IO；站点/能力行改 `etaCardRowItems` 逐行 lazy；`EtaCard.kt` 新增该 helper、`AgentToolsScreen` 也套用。
 - 参考库：`docs/ui-reference/` 91 上游文件全量存档（见上条）。
+
+### 第二十三轮补：输入框上方快捷入口轨道
+
+- 把「深度思考」`ThinkingEffortChip` 与「会话预设」`PresetChip` 从输入栏底部操作 Row 挪到输入胶囊内、text field 上方。
+- 新增 `InputShortcutRail`（`LazyRow` 全宽、contentPadding EtaSpacing.s、spacedBy EtaSpacing.s、EtaSpacing.xs bottom）统一轨道：以后新增快捷入口直接 `item {}`，条目多了横向滑动，不锁死宽度；左缘与正文 16dp 对齐；`!isEditingMessage` 显示。
