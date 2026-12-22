@@ -3346,3 +3346,9 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 ### 第二十八轮补：token 面板预测性返回改挂 miuix NavigationEvent
 
 - 上轮 `rememberEtaPredictiveDismissState` 的 androidx.activity PredictiveBackHandler 在 `focusable=false` 的 token 面板不再收到（不在其 window 的 dispatcher 上）。改 `ChatStatsPopover.kt` 新增 `rememberStatsPopoverPredictiveBackState`，用 `top.yukonga.miuix.kmp.nav.gesture.PredictiveBackHandler`（androidx.navigationevent entry-scoped dispatcher，last-composed-enabled-first）驱动同一 `EtaDismissProgressState`：onProgress→progress，onCommit→dismiss，onCancel→snap回0。无条件 early-return；与 NavDisplay 同 dispatcher 才抢得到。
+
+### 第二十八轮补：token 面板预测返回恢复同款 + 两菜单动画统一
+
+- 撤销上一补的 miuix NavigationEvent 方案（无效）：`ChatStatsPopover.kt`、`AgentChatModelControls.kt`、workflow 白名单、ChatStatsPopoverPositionTest 全部回退 e2cc224a。
+- token 面板恢复与右上角扩展完全相同的 `focusable=true` + `ProvideEtaWindowBackOwner` + `rememberEtaPredictiveDismissState`（在原 Popup 内容里注册），即 `AnchoredOverflowMenu` 同款，预测返回恢复。
+- 两者预测返回动画统一到其他浮层（EtaDialog `etaOverlayPanel`）的 visual 语义：只做 scale .95→1 + alpha，不再用 anchor TransformOrigin 的 8dp translationY（这两处独有造成不一致）。`

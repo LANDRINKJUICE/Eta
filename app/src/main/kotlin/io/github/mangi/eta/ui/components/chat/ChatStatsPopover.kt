@@ -1,11 +1,9 @@
 package io.github.mangi.eta.ui.components.chat
-import io.github.mangi.eta.ui.app.EtaDismissProgressState
-import top.yukonga.miuix.kmp.nav.gesture.PredictiveBackHandler
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.components.etaMotionMs
 import io.github.mangi.eta.ui.design.components.etaPopoverSurface
 import io.github.mangi.eta.ui.design.components.EtaPopupScrim
-import io.github.mangi.eta.ui.design.components.rememberEtaMotionEnabled
+import io.github.mangi.eta.ui.design.components.ProvideEtaWindowBackOwner
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -25,7 +23,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,21 +31,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -72,8 +65,9 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.core.AppStrings
 import io.github.mangi.eta.ui.model.AgentContextUsageUi
 import io.github.mangi.eta.ui.model.TokenUsageUi
+import io.github.mangi.eta.ui.app.EtaDismissProgressState
+import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismissState
 import java.text.NumberFormat
-import kotlinx.coroutines.CancellationException
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -224,7 +218,6 @@ internal fun ContextUsageStatsPopoverPopup(
     onCompact: () -> Unit,
     onDismissRequest: () -> Unit,
     show: Boolean = true,
-    maxHeightPx: Int = 0,
 ) {
     val stats = usage.sessionStats
     val cacheHit = if (stats.promptTokens > 0 && stats.cachedTokens > 0) {
@@ -411,52 +404,7 @@ internal fun ContextUsageStatsPopoverPopup(
         onDismissRequest = onDismissRequest,
         show = show,
         content = body,
-        maxHeightPx = maxHeightPx,
     )
-}
-
-/**
- * token 面板专用预测返回：挂到 `androidx.navigationevent` 的 entry-scoped dispatcher（miuix-nav 的
- * handlers 竞争模型：last-composed-enabled-first），而不是 androidx.activity 的旧 OnBackPressedDispatcher。
- * focusable=false 的 Popup 拿不到窗口级返回，宿主 composition 里只有 navigationevent handler 会被
- * miuix NavDisplay 认（打开的浮层先于导航消费 back）。
- */
-@Composable
-private fun rememberStatsPopoverPredictiveBackState(
-    enabled: Boolean,
-    onDismiss: () -> Unit,
-    resetKey: Any?,
-): EtaDismissProgressState {
-    val motionEnabled = rememberEtaMotionEnabled()
-    val progress = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    val state = remember { EtaDismissProgressState(progress) }
-    val currentOnDismiss by rememberUpdatedState(onDismiss)
-    LaunchedEffect(enabled, resetKey) { if (enabled) progress.snapTo(0f) }
-    PredictiveBackHandler(
-        enabled = enabled,
-        onProgress = { events ->
-            try {
-                progress.snapTo(0f)
-                events.collect { event -> progress.snapTo(event.progress.coerceIn(0f, 1f)) }
-                if (progress.value < 1f) {
-                    progress.animateTo(1f, tween(etaMotionMs(EtaMotion.closeMs), easing = EtaMotion.easeOut))
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            }
-        },
-        onCommit = { currentOnDismiss() },
-        onCancel = {
-            scope.launch {
-                progress.animateTo(
-                    targetValue = 0f,
-                    animationSpec = if (motionEnabled) EtaMotion.snappy() else tween(0),
-                )
-            }
-        },
-    )
-    return state
 }
 
 @Composable
@@ -464,12 +412,9 @@ internal fun ChatStatsPopoverPopup(
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
     show: Boolean = true,
-    maxHeightPx: Int = 0,
 ) {
     val density = LocalDensity.current
     val positionProvider = remember(density) { StatsPopoverPositionProvider(density) }
-    // shadcn `data-[side=bottom]:slide-in-from-top-2` = Tailwind spacing 2 = 8dp。
-    val slideFromTopPx = with(density) { EtaSpacing.s.toPx() }
     // 关闭时保留组合把退出动画播完，否则点外部/返回会瞬间消失。
     var rendered by remember { mutableStateOf(show) }
     val progress = remember { Animatable(0f) }
@@ -492,52 +437,36 @@ internal fun ChatStatsPopoverPopup(
             rendered = false
         }
     }
-    // PredictiveBackHandler 必须无条件调用（不能放在 early return 后）：条件注册会改变
-    // handler 顺序，导致预测返回不可预测/失效。focusable=false 的 Popup 没有自己的窗口
-    // 返回分发器，这里注册到宿主 entry-scoped dispatcher，手势进度同时驱动遮罩与卡片。
-    val predictiveBack = rememberStatsPopoverPredictiveBackState(
-        enabled = show,
-        onDismiss = onDismissRequest,
-        resetKey = show,
-    )
     if (!show && !rendered) return
 
     // 与菜单同一套：先铺一层随 progress 淡入的遮罩，再画气泡窗口。
-    // 气泡 focusable=false 防止抢走 TextField 焦点（否则键盘收起、输入栏下落造成闪跳）。
+    // 返回手势状态建在 Popup 的 composition 里才绑得上 popup 窗口的返回分发器（建在外层会挂到 Activity，
+    // popup 有焦点时收不到）。遮罩是另一个全屏 window，只能经这个 holder 读同一份手势进度。
+    val backState = remember { mutableStateOf<EtaDismissProgressState?>(null) }
     EtaPopupScrim(
-        progress = { progress.value * (1f - predictiveBack.value()) },
+        progress = { progress.value * (1f - (backState.value?.value() ?: 0f)) },
         onDismiss = onDismissRequest,
     )
     Popup(
         popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
-        // 气泡不含输入框：focusable=false 才不会把 TextField 焦点（连同软键盘）抢走，
-        // 否则 imePadding 收回、输入栏落下、anchorBounds 逐帧变化造成闪跳。
-        // 外点关闭由 EtaPopupScrim / Popup.onDismissRequest 接管；返回由上面的
-        // rememberStatsPopoverPredictiveBackState（miuix NavigationEvent handler）接管。
-        properties = PopupProperties(focusable = false, dismissOnBackPress = false),
+        properties = PopupProperties(focusable = true),
     ) {
-        val cardModifier = Modifier
+        ProvideEtaWindowBackOwner {
+            val predictiveBack = rememberEtaPredictiveDismissState(
+                enabled = show,
+                onDismiss = onDismissRequest,
+                resetKey = show,
+            )
+            SideEffect { backState.value = predictiveBack }
+            val cardModifier = Modifier
                 .widthIn(min = EtaDimens.menuWidth, max = EtaDimens.dialogMaxWidth)
-                .let { base ->
-                    // 键盘顶起输入栏后圆环上方空间变窄：限高并滚动，让面板始终锚在圆环上方。
-                    if (maxHeightPx > 0) {
-                        base
-                            .heightIn(max = with(density) { maxHeightPx.toDp() })
-                            .verticalScroll(rememberScrollState())
-                    } else {
-                        base
-                    }
-                }
                 .graphicsLayer {
                     // 手势期只在绘制期读 backProgress，不触发组合期重组。
                     val p = (progress.value * (1f - predictiveBack.value())).coerceIn(0f, 1f)
-                    // 缩放原点落在触发它的按钮上（位置由定位器按锚点算），而不是固定角落。
                     val scale = 0.95f + 0.05f * p
                     scaleX = scale
                     scaleY = scale
-                    transformOrigin = TransformOrigin(positionProvider.anchorOriginX, positionProvider.anchorOriginY)
-                    translationY = -(1f - p) * slideFromTopPx
                     alpha = p
                 }
                 // 阴影与裁切必须同形，否则圆角处会露出暗边。
@@ -548,10 +477,11 @@ internal fun ChatStatsPopoverPopup(
                     background = Eta.colors.popover.copy(alpha = 0.93f),
                 )
 
-        Column(
-            modifier = cardModifier.padding(horizontal = EtaSpacing.xxs * 8, vertical = EtaSpacing.xxs * 7),
-            content = content,
-        )
+            Column(
+                modifier = cardModifier.padding(horizontal = EtaSpacing.xxs * 8, vertical = EtaSpacing.xxs * 7),
+                content = content,
+            )
+        }
     }
 }
 
@@ -701,68 +631,11 @@ private fun StatsOutputRow(
     }
 }
 
-internal fun statsPopoverMarginPx(density: Density): Int =
-    with(density) { (EtaSpacing.xxs * 6).roundToPx() }
-
-internal fun statsPopoverVerticalGapPx(density: Density): Int =
-    with(density) { (EtaSpacing.xxs * 4).roundToPx() }
-
-/** 圆环上方留给统计浮层的最大高度：不超过它，浮层就不会在键盘弹起时 flip 或夹到屏幕顶。 */
-internal fun statsPopoverMaxHeightAboveAnchorPx(
-    anchorTopPx: Int,
-    marginPx: Int,
-    verticalGapPx: Int,
-): Int = (anchorTopPx - marginPx - verticalGapPx).coerceAtLeast(0)
-
-internal data class StatsPopoverPlacement(
-    val offset: IntOffset,
-    val anchorOriginX: Float,
-    val anchorOriginY: Float,
-)
-
-internal fun calculateStatsPopoverPlacement(
-    anchorBounds: IntRect,
-    windowSize: IntSize,
-    layoutDirection: LayoutDirection,
-    popupContentSize: IntSize,
-    marginPx: Int,
-    verticalGapPx: Int,
-): StatsPopoverPlacement {
-    val minX = marginPx
-    val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(minX)
-    val preferredX = if (layoutDirection == LayoutDirection.Rtl) {
-        anchorBounds.right - popupContentSize.width
-    } else {
-        anchorBounds.left
-    }
-    val x = preferredX.coerceIn(minX, maxX)
-
-    val aboveY = anchorBounds.top - popupContentSize.height - verticalGapPx
-    val belowY = anchorBounds.bottom + verticalGapPx
-    val maxY = (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx)
-    val y = when {
-        aboveY >= marginPx -> aboveY
-        belowY <= maxY -> belowY
-        else -> aboveY.coerceAtLeast(marginPx)
-    }
-    val originX = if (popupContentSize.width > 0 && popupContentSize.height > 0) {
-        (((anchorBounds.left + anchorBounds.right) / 2f - x) / popupContentSize.width).coerceIn(0f, 1f)
-    } else {
-        0.5f
-    }
-    val originY = if (popupContentSize.width > 0 && popupContentSize.height > 0) {
-        (((anchorBounds.top + anchorBounds.bottom) / 2f - y) / popupContentSize.height).coerceIn(0f, 1f)
-    } else {
-        1f
-    }
-    return StatsPopoverPlacement(IntOffset(x, y), originX, originY)
-}
-
 private class StatsPopoverPositionProvider(
     density: Density,
 ) : PopupPositionProvider {
-    private val marginPx = statsPopoverMarginPx(density)
-    private val verticalGapPx = statsPopoverVerticalGapPx(density)
+    private val marginPx = with(density) { (EtaSpacing.xxs * 6).roundToPx() }
+    private val verticalGapPx = with(density) { (EtaSpacing.xxs * 4).roundToPx() }
 
     /** 锚点中心在气泡里的相对坐标：缩放原点落在触发它的按钮上。 */
     var anchorOriginX = 0.5f
@@ -776,17 +649,29 @@ private class StatsPopoverPositionProvider(
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
     ): IntOffset {
-        val placement = calculateStatsPopoverPlacement(
-            anchorBounds = anchorBounds,
-            windowSize = windowSize,
-            layoutDirection = layoutDirection,
-            popupContentSize = popupContentSize,
-            marginPx = marginPx,
-            verticalGapPx = verticalGapPx,
-        )
-        anchorOriginX = placement.anchorOriginX
-        anchorOriginY = placement.anchorOriginY
-        return placement.offset
+        val minX = marginPx
+        val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(minX)
+        val preferredX = if (layoutDirection == LayoutDirection.Rtl) {
+            anchorBounds.right - popupContentSize.width
+        } else {
+            anchorBounds.left
+        }
+        val x = preferredX.coerceIn(minX, maxX)
+
+        val aboveY = anchorBounds.top - popupContentSize.height - verticalGapPx
+        val belowY = anchorBounds.bottom + verticalGapPx
+        val y = if (aboveY >= marginPx || belowY + popupContentSize.height > windowSize.height - marginPx) {
+            aboveY.coerceAtLeast(marginPx)
+        } else {
+            belowY.coerceAtMost((windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx))
+        }
+        if (popupContentSize.width > 0 && popupContentSize.height > 0) {
+            anchorOriginX = (((anchorBounds.left + anchorBounds.right) / 2f - x) / popupContentSize.width)
+                .coerceIn(0f, 1f)
+            anchorOriginY = (((anchorBounds.top + anchorBounds.bottom) / 2f - y) / popupContentSize.height)
+                .coerceIn(0f, 1f)
+        }
+        return IntOffset(x, y)
     }
 }
 

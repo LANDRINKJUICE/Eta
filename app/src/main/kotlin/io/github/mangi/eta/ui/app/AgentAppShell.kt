@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -600,8 +599,6 @@ private fun AnchoredOverflowMenu(
     }
     if (!show && !rendered) return
     val density = LocalDensity.current
-    // shadcn `data-[side=bottom]:slide-in-from-top-2` = Tailwind spacing 2 = 8dp。
-    val slideFromTopPx = with(density) { EtaSpacing.s.toPx() }
     val marginPx = with(density) { EtaSpacing.s.roundToPx() }
     val gapPx = with(density) { EtaSpacing.xs.roundToPx() }
     val buttonBounds = anchorBounds
@@ -654,15 +651,12 @@ private fun AnchoredOverflowMenu(
                 modifier = Modifier
                     // 下拉菜单用标准面板宽，不再是贴边展开的一整条横幅。
                     .width(EtaDimens.menuWidth)
-                    // 从右上角（菜单按钮处）向下弹出：缩放原点在触发器一侧，而不是从中心放大。
                     .graphicsLayer {
                         // 手势期只在绘制期读 backProgress，不触发组合期重组。
                         val p = (progress.value * (1f - predictiveBack.value())).coerceIn(0f, 1f)
                         val scale = 0.95f + 0.05f * p
                         scaleX = scale
                         scaleY = scale
-                        transformOrigin = TransformOrigin(1f, 0f)
-                        translationY = -(1f - p) * slideFromTopPx
                         alpha = p
                     }
                     .shadow(EtaDimens.cardShadow, EtaShapes.large, clip = false)
