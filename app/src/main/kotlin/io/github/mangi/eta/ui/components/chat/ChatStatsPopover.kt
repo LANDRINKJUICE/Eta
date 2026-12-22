@@ -3,7 +3,6 @@ import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.components.etaMotionMs
 import io.github.mangi.eta.ui.design.components.etaPopoverSurface
 import io.github.mangi.eta.ui.design.components.EtaPopupScrim
-import io.github.mangi.eta.ui.design.components.ProvideEtaWindowBackOwner
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -39,7 +38,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -69,7 +67,6 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.core.AppStrings
 import io.github.mangi.eta.ui.model.AgentContextUsageUi
 import io.github.mangi.eta.ui.model.TokenUsageUi
-import io.github.mangi.eta.ui.app.EtaDismissProgressState
 import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismissState
 import java.text.NumberFormat
 import java.util.Locale
@@ -449,11 +446,16 @@ internal fun ChatStatsPopoverPopup(
     if (!show && !rendered) return
 
     // 与菜单同一套：先铺一层随 progress 淡入的遮罩，再画气泡窗口。
-    // 返回手势状态建在 Popup 的 composition 里才绑得上 popup 窗口的返回分发器（建在外层会挂到 Activity，
-    // popup 有焦点时收不到）。遮罩是另一个全屏 window，只能经这个 holder 读同一份手势进度。
-    val backState = remember { mutableStateOf<EtaDismissProgressState?>(null) }
+    // 气泡改为 focusable=false 防止抢走 TextField 焦点（否则键盘收起、输入栏下落造成闪跳）；
+    // 非 focusable 的 Popup 没有自己的窗口返回分发器，因此预测返回注册在宿主窗口的 dispatcher 上，
+    // 手势进度同时驱动遮罩和卡片，返回行为与 focusable 时一致。
+    val predictiveBack = rememberEtaPredictiveDismissState(
+        enabled = show,
+        onDismiss = onDismissRequest,
+        resetKey = show,
+    )
     EtaPopupScrim(
-        progress = { progress.value * (1f - (backState.value?.value() ?: 0f)) },
+        progress = { progress.value * (1f - predictiveBack.value()) },
         onDismiss = onDismissRequest,
     )
     Popup(
@@ -461,18 +463,11 @@ internal fun ChatStatsPopoverPopup(
         onDismissRequest = onDismissRequest,
         // 气泡不含输入框：focusable=false 才不会把 TextField 焦点（连同软键盘）抢走，
         // 否则 imePadding 收回、输入栏落下、anchorBounds 逐帧变化造成闪跳。
-        // 外点关闭由 EtaPopupScrim / Popup.onDismissRequest 接管；返回由下面的
-        // ProvideEtaWindowBackOwner + rememberEtaPredictiveDismissState 在宿主窗口接管。
+        // 外点关闭由 EtaPopupScrim / Popup.onDismissRequest 接管；返回由上面的
+        // rememberEtaPredictiveDismissState 在宿主窗口接管。
         properties = PopupProperties(focusable = false, dismissOnBackPress = false),
     ) {
-        ProvideEtaWindowBackOwner {
-            val predictiveBack = rememberEtaPredictiveDismissState(
-                enabled = show,
-                onDismiss = onDismissRequest,
-                resetKey = show,
-            )
-            SideEffect { backState.value = predictiveBack }
-            val cardModifier = Modifier
+        val cardModifier = Modifier
                 .widthIn(min = EtaDimens.menuWidth, max = EtaDimens.dialogMaxWidth)
                 .let { base ->
                     // 键盘顶起输入栏后圆环上方空间变窄：限高并滚动，让面板始终锚在圆环上方。
@@ -503,11 +498,10 @@ internal fun ChatStatsPopoverPopup(
                     background = Eta.colors.popover.copy(alpha = 0.93f),
                 )
 
-            Column(
-                modifier = cardModifier.padding(horizontal = EtaSpacing.xxs * 8, vertical = EtaSpacing.xxs * 7),
-                content = content,
-            )
-        }
+        Column(
+            modifier = cardModifier.padding(horizontal = EtaSpacing.xxs * 8, vertical = EtaSpacing.xxs * 7),
+            content = content,
+        )
     }
 }
 

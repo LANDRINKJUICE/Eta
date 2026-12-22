@@ -3328,3 +3328,9 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 
 - 排版：删掉三套互相打架的 offset/padding 补偿 → 统一 8/24/16/64 四线：所有热区外缘 8dp、视觉外缘 16dp、图标外缘 24dp、正文起点 64dp（正好规范网格）。顶栏右侧容量环包 32dp 圆视觉壳（48 热区）与 chip/语音/发送同权重；InputShortcutRail contentPadding=8 取代额外 padding；InputToolChip 高 32、内 padding 8。总高 100 不变。
 - 上下文容量浮层：根因 PopupProperties(focusable=true) 抢走 TextField 焦点 → 键盘收起 → imePadding 收回 → anchorBounds 逐帧变化 → 闪跳。改 focusable=false + dismissOnBackPress=false（外点 EtaPopupScrim / 返回 ProvideEtaWindowBackOwner 接管）；新增高度上限按 anchorTop 计算 + 内容 verticalScroll，不再 flip；纯函数+3 用例。
+
+### 第二十七轮修正：撤销排版补丁，恢复预测性返回
+
+- 用户反馈 r27 排版越改越丑且 context popup 预测返回失效：`AgentChatInputBar.kt` 整体还原到 e2cc224a（只保留上一版输入栏，不再叠加 offset 补偿/圆壳补丁）。
+- 保留 `focusable=false`（防键盘被抢、闪跳）但把 `rememberEtaPredictiveDismissState` 从 Popup 内容里移到宿主 composition（`ChatStatsPopover.kt`），非 focusable Popup 无窗口返回分发器时由 Activity/Nav 的 dispatcher 接管预测返回；恢复 `EtaPopupScrim` 共用进度。
+- 保留 anchorTop 限高/滚动与纯函数测试。
