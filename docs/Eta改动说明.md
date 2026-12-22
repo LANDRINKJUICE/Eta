@@ -3211,3 +3211,13 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - **逻辑冲突**：按压缩放 5 值→统一 0.97；clickable 与 graphicsLayer 拆层（不缩 48dp 热区）；双 toggleable 唯一化；pager×全屏侧滑（userScrollEnabled=!swipeDismissEnabled + PagerDots 可点）；
   5 处 <48dp 热区补齐；6 处裸 clickable 接 Eta 按压反馈。
 - **性能**：6 文件逐帧 Brush → remember/drawWithCache/withTransform；VirtualDisplayStageCard/AgentOverlayCapsule/EtaVoicePanel 组合期读值 → graphicsLayer 派生。
+
+### 第十七轮：全盘返工（4c6defd4）——侧滑返回、小卡片预测返回、侧边栏、外观主题、工具图标
+
+- **全局侧滑返回失效**：`AgentAppRoot.kt:875` 唯一漏传 `swipeDismiss` 的 `entry<AppRoute.Browser>` 补上；`EtaNavDisplay` 的 NavDisplay 容器补 `modifier.fillMaxSize()`（`navSwipeDismissImpl` 挂容器，原容器非满屏命中区不全）。
+- **小卡片/面板预测返回失效根因**：Dialog/Popup 是独立窗口，原 `rememberEtaPredictiveDismissState` 的 `PredictiveBackHandler` 绑在 Activity 的 dispatcher，收不到窗口返回（DialogWrapper 无条件回调吞掉）。新增 `ProvideEtaWindowBackOwner`（`LocalView.findViewTreeNavigationEventDispatcherOwner` → provide LocalNavigationEventDispatcherOwner / LocalOnBackPressedDispatcherOwner），用于 EtaDialog/EtaSheetDialog/ChatStatsPopover/AgentAppShell。同时两处锚定 popup 的旧 220ms/150ms 动效改 shadcn dialog 200ms + cssEase + zoom0.95。
+- **侧边栏抽屉**：bottom dock 外层 `pointerInput{detectTapGestures{}}` 挡点击穿透（修「点输入框误触进会话」）；`searchExpanded` 提升到 Scaffold，`anchoredDraggable enabled=!searchExpanded`（修手势打架）、`resetKey=Pair(isRevealed, searchExpanded)`、`closePane` 先收搜索（修「输入框之后划不动」）；删 `animateContentSize`、固定 48dp 中线对齐。
+- **外观与主题**：删「外观预览」整卡、删死设置 `paletteStyle` 下拉、删全部废话 summary；强调色改 9 个圆点（无文字标签，semantics 带名）；`pureBlackEnabled` 不再被 monetEnabled 捆绑；段标题文字起点与卡片内文对齐 32dp；8 个字段全部核实有全局消费。
+- **工具能力页**：Root 与系统增强 行 icon 加 8dp 右间距、改 `Security` + brandCompound tint（与下方 ToolSwitchRow 一致），文字起点 60dp 对齐。
+- **规范**：`docs/UI合体规范.md` 顶部新增《Eta UI 总则》（极致工整美学 / 不必要文字摘要不要 / 极致中性色 / 一套全局规范 / 全照 shadcn+Fluent 原文 / 子代理全盘审查）。
+- CI 50998600615 success。
