@@ -3245,3 +3245,15 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - EtaTooltip：补 shadcn Tooltip 原文进/出动画（150ms fast+cssEase、fade+zoom0.95+slideY 8dp）、`ProvideEtaWindowBackOwner` + `rememberEtaPredictiveDismissState` 接预测返回、rendered 状态保退出动画。
 - 7 处裸 clickable 接统一按压反馈：ChatImageViewer、GeneratedImageMessageCard、ChatMessageItem、AgentChatModelControls、CharacterPortraitCard、CharacterHero、CapabilityComponents。
 - r19-verify 复核：A 级主体全部落实、无阻断逻辑错误；剩余一致性项：4 处裸 clickable、EtaTooltip 锚点未接反馈、Popup 缺 dismissOnBackPress=false（列 backlog）。
+
+### 第二十轮：会话预设页修复（894e1cc5）
+
+- 删用户圈出的垃圾摘要：预设 hero 卡的 tagline（破甲「什么都能接…」）、列表 tagline（编程「先读后写…」）、
+  「更多」副标题 `preset_more_summary`、允许模型修改预设 summary `preset_allow_model_edit_summary` → summary 传 null/删参数。
+- 重试次数行：两个 `EtaIconButton` 原为 endActions 的 lambda 直接并列落进 Box（互相覆盖，只剩后一个 + 可见）→
+  包 `Row(verticalAlignment=CenterVertically, spacedBy xxs)`：−/+ 同排、48dp 热区、与现有风格一致。
+- 「预设记录」一直转圈：`PresetAuditScreen` 旧代码用 `state !== firstState` 判加载完成，`PresetUiState` 是 data class，
+  空 audit copy 后 equals 相同不触发重组 → 永远转圈。改 `PresetUiState.auditLoadAttempted`：
+  `refreshAudit` 完成置 true（空记录也置），screen 只用该标志；删 firstState/remember 临时 hack。
+- 预设记录上限：`PresetAudit` 已有界——`MAX_BYTES=1MiB` 轮转（只留 audit.1.jsonl 一份，合计≤约2MiB），
+  `MAX_ENTRIES=200` 读取上限、`recent(limit=50)` 页面最近50条。无需再加。
