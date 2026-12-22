@@ -309,8 +309,8 @@ internal fun AgentChatInputBar(
             )
         }
 
-        // shadcn InputGroup 的一片外壳：block-start 快捷入口 + 输入区 + block-end 控件共用同一块 78% popover 底、
-        // 同一描边与圆角；外层 etaHazeBlur 只负责模糊与一次 tint，不在内圈再叠底色。
+        // 外层 etaHazeBlur 已经负责模糊与一次 tint；快捷入口与输入区共用同一块 78% popover 底、
+        // 同一描边和同一圆角，否则轨道只露出模糊 tint，会和胶囊之间出现明显的底色断层。
         // 太透明（14%）会像没有容器，太实（100%）又会把模糊盖死。
         val inputBg = Eta.colors.popover.copy(alpha = 0.78f)
         val inputBorderColor by animateColorAsState(
@@ -331,11 +331,12 @@ internal fun AgentChatInputBar(
                 .border(width = EtaDimens.border, color = inputBorderColor, EtaShapes.xlarge)
                 .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
         ) {
-            // InputGroupAddon(block-start)：与输入区共用玻璃容器，chip 左缘与输入正文同 16dp 起点
-            // （8dp 容器 + 8dp 轨道 / 8dp 容器 + 8dp 文本框）；48dp 热区自带 8dp 上下视觉留白，不另加 bottom padding。
+            // 输入快捷入口轨道在输入框（胶囊）外、正上方——不是胶囊里面：
+            // 与输入区共用同一玻璃容器，chip 左缘与输入正文同 16dp 起点（8dp 容器 + 8dp 轨道）；
+            // 以后新增快捷入口直接往这个 rail 里加 item，条目变多时左右滑动，不锁宽度。
             if (!isEditingMessage) {
                 InputShortcutRail(
-                    modifier = Modifier.padding(horizontal = EtaSpacing.s),
+                    modifier = Modifier.padding(horizontal = EtaSpacing.s).padding(bottom = EtaSpacing.s),
                 ) {
                     if (availableReasoningEfforts.isNotEmpty()) {
                         item(key = "thinking_effort") {
@@ -357,13 +358,14 @@ internal fun AgentChatInputBar(
             }
             Column(
                 modifier = Modifier
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .padding(horizontal = EtaSpacing.s),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = EtaDimens.touchTarget)
-                        .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.s),
+                        .defaultMinSize(minHeight = EtaDimens.itemMinHeight)
+                        .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
                     contentAlignment = Alignment.TopStart,
                 ) {
                     // 占位文字与输入正文共用同一行高，首字输入时基线不跳动。
@@ -595,8 +597,8 @@ internal fun AgentChatInputBar(
 }
 
 /**
- * 输入快捷入口的统一横向轨道：InputGroupAddon(block-start)，与输入区共用同一玻璃容器，全宽可滑，
- * chip 左缘与输入正文同 16dp 起点；以后新增快捷入口直接往这个 rail 里加 item，不锁宽度。
+ * 输入快捷入口的统一横向轨道：位于输入区正上方、与胶囊共用同一玻璃容器，全宽可滑，
+ * chip 左缘与输入正文同 16dp 起点；以后新增快捷入口直接往这个 rail 里加 item，不设宽度上限。
  */
 @Composable
 private fun InputShortcutRail(

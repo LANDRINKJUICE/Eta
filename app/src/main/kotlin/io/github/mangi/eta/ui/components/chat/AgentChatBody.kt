@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -1084,9 +1083,9 @@ private fun AgentChatBottomBar(
         modifier = modifier
             .fillMaxWidth()
             .then(if (imeAvoidanceEnabled) Modifier.imePadding() else Modifier),
-        contentAlignment = Alignment.TopCenter,
     ) {
-        // 限宽并居中：模糊层与输入玻璃容器共用同一宽度、shape 与内缩，否则窄容器与模糊底错位。
+        // 输入栏背后是真实模糊（Haze）。模糊层与输入玻璃容器（快捷入口 + 输入区）共用同一 shape 与内缩，
+        // 否则屏幕两侧会露出两条直角灰带、键盘弹出时边界还会和容器错开。
         val barPadding = PaddingValues(
             top = EtaSpacing.l,
             start = EtaSpacing.l,
@@ -1095,61 +1094,54 @@ private fun AgentChatBottomBar(
         )
         Box(
             modifier = Modifier
-                .widthIn(max = EtaDimens.composerMaxWidth)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.TopCenter,
+                .matchParentSize()
+                // 与胶囊吃同一份底部 inset：否则导航栏/手势条圆角屏上模糊底边会下沉错位。
+                .windowInsetsPadding(bottomBarInsets)
+                .padding(barPadding)
+                .etaHazeBlur(hazeState, shape = EtaShapes.xlarge, blurRadius = EtaDimens.glassBlur),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(bottomBarInsets)
+                .padding(barPadding),
         ) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    // 与胶囊吃同一份底部 inset：否则导航栏/手势条圆角屏上模糊底边会下沉错位。
-                    .windowInsetsPadding(bottomBarInsets)
-                    .padding(barPadding)
-                    .etaHazeBlur(hazeState, shape = EtaShapes.xlarge, blurRadius = EtaDimens.glassBlur),
+            AgentChatInputBar(
+                input = input,
+                isCompacting = isCompacting,
+                contextUsage = contextUsage,
+                showContextUsage = showContextUsage,
+                isStreaming = isStreaming,
+                reasoningEffort = reasoningEffort,
+                availableReasoningEfforts = availableReasoningEfforts,
+                pendingImages = pendingImages,
+                pendingFileReferences = pendingFileReferences,
+                queuedMessages = queuedMessages,
+                inputSyncVersion = inputSyncVersion,
+                focusInputOnSync = focusInputOnSync,
+                presetLabel = presetLabel,
+                onOpenPresets = onOpenPresets,
+                isEditingMessage = messageEdit != null,
+                editHasLaterTurns = messageEdit?.hasLaterTurns == true,
+                preserveFollowingMessages = messageEdit?.preserveFollowingMessages == true,
+                onSubmit = onSubmit,
+                onInterruptAndSubmit = onInterruptAndSubmit,
+                onSteerQueuedMessage = onSteerQueuedMessage,
+                onRecallQueuedMessage = onRecallQueuedMessage,
+                onRemoveQueuedMessage = onRemoveQueuedMessage,
+                onReasoningEffortChange = onReasoningEffortChange,
+                onCompactContext = onCompactContext,
+                canCompactContext = canCompactContext,
+                onStop = onStop,
+                onAttachImage = onAttachImage,
+                onRemoveImage = onRemoveImage,
+                onAttachFiles = onAttachFiles,
+                onAttachFolder = onAttachFolder,
+                onAttachFilePath = onAttachFilePath,
+                onRemoveFileReference = onRemoveFileReference,
+                onCancelMessageEdit = onCancelMessageEdit,
+                modifier = Modifier.fillMaxWidth(),
             )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(bottomBarInsets)
-                    .padding(barPadding),
-            ) {
-                AgentChatInputBar(
-                    input = input,
-                    isCompacting = isCompacting,
-                    contextUsage = contextUsage,
-                    showContextUsage = showContextUsage,
-                    isStreaming = isStreaming,
-                    reasoningEffort = reasoningEffort,
-                    availableReasoningEfforts = availableReasoningEfforts,
-                    pendingImages = pendingImages,
-                    pendingFileReferences = pendingFileReferences,
-                    queuedMessages = queuedMessages,
-                    inputSyncVersion = inputSyncVersion,
-                    focusInputOnSync = focusInputOnSync,
-                    presetLabel = presetLabel,
-                    onOpenPresets = onOpenPresets,
-                    isEditingMessage = messageEdit != null,
-                    editHasLaterTurns = messageEdit?.hasLaterTurns == true,
-                    preserveFollowingMessages = messageEdit?.preserveFollowingMessages == true,
-                    onSubmit = onSubmit,
-                    onInterruptAndSubmit = onInterruptAndSubmit,
-                    onSteerQueuedMessage = onSteerQueuedMessage,
-                    onRecallQueuedMessage = onRecallQueuedMessage,
-                    onRemoveQueuedMessage = onRemoveQueuedMessage,
-                    onReasoningEffortChange = onReasoningEffortChange,
-                    onCompactContext = onCompactContext,
-                    canCompactContext = canCompactContext,
-                    onStop = onStop,
-                    onAttachImage = onAttachImage,
-                    onRemoveImage = onRemoveImage,
-                    onAttachFiles = onAttachFiles,
-                    onAttachFolder = onAttachFolder,
-                    onAttachFilePath = onAttachFilePath,
-                    onRemoveFileReference = onRemoveFileReference,
-                    onCancelMessageEdit = onCancelMessageEdit,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
         }
     }
 }

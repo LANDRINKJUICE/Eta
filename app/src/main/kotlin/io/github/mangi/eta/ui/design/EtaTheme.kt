@@ -481,8 +481,6 @@ object EtaDimens {
     val switchThumb = 18.dp
     val switchTravel = 20.dp
     val dialogMaxWidth = 340.dp
-    /** 输入玻璃整体（含 16dp 内缩）的宽度上限；与 dialogMaxWidth 同 340dp 网格，宽屏居中。 */
-    val composerMaxWidth = dialogMaxWidth
     val selectMaxHeight = 420.dp
     /** 卡片内自定义内容（表单/动作区）的统一内边距，避免各页 12/16 漂移。 */
     val cardContentPadding = 16.dp
