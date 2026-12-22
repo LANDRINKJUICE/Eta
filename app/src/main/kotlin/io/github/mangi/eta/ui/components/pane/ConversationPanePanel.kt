@@ -83,6 +83,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.model.ConversationPaneUiState
 import io.github.mangi.eta.ui.model.ConversationSummaryUi
@@ -128,6 +130,9 @@ internal fun ConversationPanePanel(
     val isSearching = query.isNotBlank()
     val groups = remember(state.conversations) { state.conversations.groupForDrawer() }
     val containerColor = conversationPaneContainerColor()
+    // 首页那份 hazeState 的源在侧栏右侧，侧栏底部 dock 取不到；这里给会话列表单独建源，
+    // 让搜索框与两个图标按钮模糊的是它们真正压住的内容，不改首页顶栏/输入栏的语义。
+    val dockHazeState = rememberHazeState()
     val barInsets = remember { PaneBarInsets() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(listState.isScrollInProgress) {
@@ -166,6 +171,7 @@ internal fun ConversationPanePanel(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clipToBounds()
+                                .hazeSource(dockHazeState)
                                 .windowInsetsPadding(
                                     WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
                                 ),
@@ -237,6 +243,7 @@ internal fun ConversationPanePanel(
                         onSearchExpandedChange = onSearchExpandedChange,
                         hasPermissionAttention = hasPermissionAttention,
                         containerColor = containerColor,
+                        hazeState = dockHazeState,
                         onSearchChange = onSearchChange,
                         onOpenPermissions = onOpenPermissions,
                         onOpenSettings = onOpenSettings,

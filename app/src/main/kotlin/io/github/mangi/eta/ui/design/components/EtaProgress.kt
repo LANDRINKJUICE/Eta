@@ -101,6 +101,53 @@ fun EtaProgress(
     }
 }
 
+/**
+ * Fluent ProgressRing 的确定进度态：轨道 + 从 12 点起顺时针的圆弧。
+ * 解剖照 compose-fluent ProgressRing（startAngle = -90f、sweepAngle = progress * 360f、StrokeCap.Round），
+ * 轨道取 Fluent colorNeutralBackground6 对应的 Eta.colors.input；progress 为 null 时只画静态空环，不旋转。
+ */
+@Composable
+fun EtaProgressRing(
+    progress: Float?,
+    modifier: Modifier = Modifier,
+    size: Dp = EtaDimens.progressSize,
+    strokeWidth: Dp = EtaDimens.progressStroke,
+    color: Color = Eta.colors.brandCompound,
+    trackColor: Color = Eta.colors.input,
+) {
+    val value = progress?.coerceIn(0f, 1f)
+    // Fluent useProgressBarStyles：接近 0 时不做动画，避免清零时反向扫一圈。
+    val animated = animateFloatAsState(
+        targetValue = value ?: 0f,
+        animationSpec = tween(
+            durationMillis = if (value == null || value <= 0.01f) 0 else etaMotionMs(EtaMotion.colorMs),
+            easing = EtaMotion.cssDefault,
+        ),
+        label = "eta_progress_ring_value",
+    )
+    Canvas(modifier = modifier.size(size)) {
+        val arcSize = this.size
+        drawArc(
+            color = trackColor,
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            size = arcSize,
+            style = Stroke(width = strokeWidth.toPx()),
+        )
+        if (value != null && animated.value > 0f) {
+            drawArc(
+                color = color,
+                startAngle = -90f,
+                sweepAngle = animated.value * 360f,
+                useCenter = false,
+                size = arcSize,
+                style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round),
+            )
+        }
+    }
+}
+
 
 /**
  * 短暂 loading 不闪转圈：只有 loading 持续超过 [delayMs] 才返回 true。

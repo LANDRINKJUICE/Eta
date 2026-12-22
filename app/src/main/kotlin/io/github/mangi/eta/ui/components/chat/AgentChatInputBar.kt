@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -425,150 +426,156 @@ internal fun AgentChatInputBar(
 
                         Spacer(modifier = Modifier.weight(1f))
 
-                        if (showContextUsage && contextUsage.contextTokens != null) {
-                            AgentContextUsageButton(
-                                usage = contextUsage,
-                                onCompact = onCompactContext,
-                                canCompact = canCompactContext && !isStreaming,
-                            )
-                            Spacer(modifier = Modifier.width(EtaSpacing.xxs * 1))
-                        }
+                        // shadcn InputGroupAddon(inline-end) / Fluent ToolbarGroup：
+                        // 三个动作统一 32dp 视觉圆 + 16dp 图标 + 48dp 热区，组内 0 间距；
+                        // offset 抵消胶囊内缩，视觉圆右缘落在 Fluent Toolbar 的 8px 内边距上。
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.offset(x = EtaSpacing.s),
+                        ) {
+                            if (showContextUsage && contextUsage.contextTokens != null) {
+                                AgentContextUsageButton(
+                                    usage = contextUsage,
+                                    onCompact = onCompactContext,
+                                    canCompact = canCompactContext && !isStreaming,
+                                )
+                            }
 
-                        if (recognitionEnabled) {
-                            SpeechDictationButton(
-                                controller = dictation,
-                                enabled = !isCompacting,
-                                holdCancelling = holdCancelling,
-                                onHoldCancellingChange = { holdCancelling = it },
-                            )
-                            Spacer(modifier = Modifier.width(EtaSpacing.xxs * 1))
-                        }
+                            if (recognitionEnabled) {
+                                SpeechDictationButton(
+                                    controller = dictation,
+                                    enabled = !isCompacting,
+                                    holdCancelling = holdCancelling,
+                                    onHoldCancellingChange = { holdCancelling = it },
+                                )
+                            }
 
-                        val showStreamingSend = isStreaming && !isCompacting && canSend
-                        val submitCurrentDraft: (Boolean) -> Unit = { interrupt ->
-                            if (canSend) {
-                                dictation.cancel()
-                                val submittedText = textFieldState.text.toString()
-                                textFieldState.clearText()
-                                if (interrupt) {
-                                    onInterruptAndSubmit(submittedText)
-                                } else {
-                                    onSubmit(submittedText)
+                            val showStreamingSend = isStreaming && !isCompacting && canSend
+                            val submitCurrentDraft: (Boolean) -> Unit = { interrupt ->
+                                if (canSend) {
+                                    dictation.cancel()
+                                    val submittedText = textFieldState.text.toString()
+                                    textFieldState.clearText()
+                                    if (interrupt) {
+                                        onInterruptAndSubmit(submittedText)
+                                    } else {
+                                        onSubmit(submittedText)
+                                    }
                                 }
                             }
-                        }
 
-                        AnimatedVisibility(
-                            visible = showStreamingSend,
-                            enter = fadeIn(tween(fastMs, easing = EtaMotion.easeOut)) +
-                                scaleIn(tween(fastMs, easing = EtaMotion.easeOut), initialScale = 0.78f) +
-                                expandHorizontally(tween(fastMs, easing = EtaMotion.easeOut)),
-                            exit = fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
-                                scaleOut(tween(closeMs, easing = EtaMotion.easeIn), targetScale = 0.78f) +
-                                shrinkHorizontally(tween(closeMs, easing = EtaMotion.easeIn)),
-                        ) {
-                            EtaIconButton(
-                                icon = Icons.Rounded.Stop,
-                                contentDescription = stringResource(R.string.chat_stop),
-                                onClick = onStop,
+                            AnimatedVisibility(
+                                visible = showStreamingSend,
+                                enter = fadeIn(tween(fastMs, easing = EtaMotion.easeOut)) +
+                                    scaleIn(tween(fastMs, easing = EtaMotion.easeOut), initialScale = 0.78f) +
+                                    expandHorizontally(tween(fastMs, easing = EtaMotion.easeOut)),
+                                exit = fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
+                                    scaleOut(tween(closeMs, easing = EtaMotion.easeIn), targetScale = 0.78f) +
+                                    shrinkHorizontally(tween(closeMs, easing = EtaMotion.easeIn)),
+                            ) {
+                                EtaIconButton(
+                                    icon = Icons.Rounded.Stop,
+                                    contentDescription = stringResource(R.string.chat_stop),
+                                    onClick = onStop,
+                                )
+                            }
+
+                            val showPrimaryStop = isStreaming && !showStreamingSend
+                            val sendInteraction = remember { MutableInteractionSource() }
+                            val sendPressed by sendInteraction.collectIsPressedAsState()
+                            val sendFocused by sendInteraction.collectIsFocusedAsState()
+                            val sendScale = rememberEtaPressScale(
+                                sendPressed,
+                                isStreaming || canSend,
                             )
-                        }
-
-                        val showPrimaryStop = isStreaming && !showStreamingSend
-                        val sendInteraction = remember { MutableInteractionSource() }
-                        val sendPressed by sendInteraction.collectIsPressedAsState()
-                        val sendFocused by sendInteraction.collectIsFocusedAsState()
-                        val sendScale = rememberEtaPressScale(
-                            sendPressed,
-                            isStreaming || canSend,
-                        )
-                        val sendRestingColor = when {
-                            showPrimaryStop -> Eta.colors.foreground
-                            canSend -> Eta.colors.primary
-                            else -> Eta.colors.disabledBackground
-                        }
-                        val sendButtonColor = rememberEtaPressedColor(
-                            pressed = sendPressed,
-                            resting = sendRestingColor,
-                            pressedColor = if (canSend || showPrimaryStop) {
-                                Eta.colors.primaryPressed
-                            } else {
-                                Eta.colors.disabledBackground
-                            },
-                            enabled = isStreaming || canSend,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(EtaDimens.touchTarget)
-                                .combinedClickable(
-                                    interactionSource = sendInteraction,
-                                    indication = null,
-                                    enabled = isStreaming || canSend,
-                                    onClick = {
-                                        if (showPrimaryStop) {
-                                            onStop()
-                                        } else {
-                                            submitCurrentDraft(false)
-                                        }
-                                    },
-                                    onLongClick = if (showStreamingSend) {
-                                        {
-                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            submitCurrentDraft(true)
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
+                            val sendRestingColor = when {
+                                showPrimaryStop -> Eta.colors.foreground
+                                canSend -> Eta.colors.primary
+                                else -> Eta.colors.disabledBackground
+                            }
+                            val sendButtonColor = rememberEtaPressedColor(
+                                pressed = sendPressed,
+                                resting = sendRestingColor,
+                                pressedColor = if (canSend || showPrimaryStop) {
+                                    Eta.colors.primaryPressed
+                                } else {
+                                    Eta.colors.disabledBackground
+                                },
+                                enabled = isStreaming || canSend,
+                            )
                             Box(
                                 modifier = Modifier
                                     .size(EtaDimens.touchTarget)
-                                    .graphicsLayer { scaleX = sendScale; scaleY = sendScale }
-                                    .clip(CircleShape)
-                                    .then(Modifier.etaFocusRing(sendFocused, CircleShape)),
+                                    .combinedClickable(
+                                        interactionSource = sendInteraction,
+                                        indication = null,
+                                        enabled = isStreaming || canSend,
+                                        onClick = {
+                                            if (showPrimaryStop) {
+                                                onStop()
+                                            } else {
+                                                submitCurrentDraft(false)
+                                            }
+                                        },
+                                        onLongClick = if (showStreamingSend) {
+                                            {
+                                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                submitCurrentDraft(true)
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(EtaSpacing.xxxl)
+                                        .size(EtaDimens.touchTarget)
+                                        .graphicsLayer { scaleX = sendScale; scaleY = sendScale }
                                         .clip(CircleShape)
-                                        .background(sendButtonColor),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                AnimatedContent(
-                                    targetState = showPrimaryStop,
-                                    transitionSpec = {
-                                        (fadeIn(tween(pressMs, easing = EtaMotion.easeOut)) +
-                                            scaleIn(tween(fastMs, easing = EtaMotion.easeOut), initialScale = 0.72f))
-                                            .togetherWith(
-                                                fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
-                                                    scaleOut(tween(closeMs, easing = EtaMotion.easeIn), targetScale = 0.72f)
+                                        .then(Modifier.etaFocusRing(sendFocused, CircleShape)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(EtaDimens.controlHeight)
+                                            .clip(CircleShape)
+                                            .background(sendButtonColor),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        AnimatedContent(
+                                            targetState = showPrimaryStop,
+                                            transitionSpec = {
+                                                (fadeIn(tween(pressMs, easing = EtaMotion.easeOut)) +
+                                                    scaleIn(tween(fastMs, easing = EtaMotion.easeOut), initialScale = 0.72f))
+                                                    .togetherWith(
+                                                        fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
+                                                            scaleOut(tween(closeMs, easing = EtaMotion.easeIn), targetScale = 0.72f)
+                                                    )
+                                            },
+                                            label = "send_stop_icon",
+                                        ) { stopIcon ->
+                                            EtaIcon(
+                                                icon = if (stopIcon) {
+                                                    Icons.Rounded.Stop
+                                                } else {
+                                                    Icons.Rounded.ArrowUpward
+                                                },
+                                                contentDescription = when {
+                                                    stopIcon -> stringResource(R.string.chat_stop)
+                                                    isEditingMessage && preserveFollowingMessages -> stringResource(R.string.chat_save_message)
+                                                    else -> stringResource(R.string.chat_send)
+                                                },
+                                                modifier = Modifier.size(EtaDimens.iconSmallButton),
+                                                tint = when {
+                                                    stopIcon -> Eta.colors.primaryForeground
+                                                    canSend -> Eta.colors.primaryForeground
+                                                    else -> Eta.colors.disabled
+                                                },
                                             )
-                                    },
-                                    label = "send_stop_icon",
-                                ) { stopIcon ->
-                                    EtaIcon(
-                                        icon = if (stopIcon) {
-                                            Icons.Rounded.Stop
-                                        } else {
-                                            Icons.Rounded.ArrowUpward
-                                        },
-                                        contentDescription = when {
-                                            stopIcon -> stringResource(R.string.chat_stop)
-                                            isEditingMessage && preserveFollowingMessages -> stringResource(R.string.chat_save_message)
-                                            else -> stringResource(R.string.chat_send)
-                                        },
-                                        modifier = Modifier.size(if (stopIcon) EtaDimens.iconSmall else EtaDimens.icon),
-                                        tint = when {
-                                            stopIcon -> Eta.colors.primaryForeground
-                                            canSend -> Eta.colors.primaryForeground
-                                            else -> Eta.colors.disabled
-                                        },
-                                    )
+                                        }
+                                    }
                                 }
-                            }
                             }
                         }
                 }

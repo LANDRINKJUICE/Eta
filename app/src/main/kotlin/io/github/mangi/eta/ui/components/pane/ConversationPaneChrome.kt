@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -55,6 +56,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import dev.chrisbanes.haze.HazeState
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
@@ -66,6 +68,7 @@ import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaSearchField
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.etaHazeBlur
 import io.github.mangi.eta.ui.design.components.etaFocusRing
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
@@ -77,8 +80,8 @@ internal object ConversationPanelMetrics {
     val BottomDockVerticalPadding = EtaSpacing.xxs * 5
     val BottomDockGap = EtaSpacing.xxs * 4
     val DockButtonSize = EtaDimens.touchTarget
-    // 搜索框与双图标之间的横向间隔：8dp 与页网格一致，收起态搜索框撑到图标组左侧 8dp。
-    val DockSearchIconGap = EtaSpacing.s
+    // 搜索框与双图标之间走 UI 排版规范的 12dp 图标后间距，收起态搜索框撑到图标组左侧。
+    val DockSearchIconGap = EtaSpacing.m
     val BrandBadgeSize = EtaDimens.badgeHeight
     val BrandIconSize = EtaDimens.iconSmall
     val NewChatIconSize = EtaDimens.iconSmallButton
@@ -113,6 +116,13 @@ internal object ConversationPanelMetrics {
  */
 @Composable
 internal fun conversationPaneContainerColor(): Color = Eta.colors.card.copy(alpha = 0.86f)
+
+/**
+ * 底部 dock 三件套共用的玻璃面：Haze 负责模糊，这层 72% 半透 popover 只负责让控件边界可读。
+ * 与输入栏 78% 的处理同一套口径；比实底 muted 轻，又不会把模糊盖成灰块。
+ */
+@Composable
+internal fun conversationPaneDockGlassColor(): Color = Eta.colors.popover.copy(alpha = 0.72f)
 
 @Composable
 internal fun conversationPaneCardColor(): Color = Eta.colors.muted
@@ -198,6 +208,7 @@ internal fun ConversationPaneBottomDock(
     onSearchExpandedChange: (Boolean) -> Unit,
     hasPermissionAttention: Boolean,
     containerColor: Color,
+    hazeState: HazeState? = null,
     onSearchChange: (String) -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -228,6 +239,7 @@ internal fun ConversationPaneBottomDock(
     }
     val settingsDesc = stringResource(R.string.route_settings)
     val placeholder = stringResource(R.string.conversation_search_hint)
+    val dockGlassColor = conversationPaneDockGlassColor()
 
     Box(
         modifier = modifier
@@ -267,12 +279,16 @@ internal fun ConversationPaneBottomDock(
                         state = searchState,
                         placeholder = placeholder,
                         modifier = Modifier.fillMaxWidth(),
+                        hazeState = hazeState,
+                        surfaceColor = dockGlassColor,
                         onFocusChanged = { focused -> if (focused) onSearchExpandedChange(true) },
                     )
                 },
                 trailingButtons = {
                     PaneDockActionButtons(
                         enabled = !searchExpanded,
+                        hazeState = hazeState,
+                        glassColor = dockGlassColor,
                         hasPermissionAttention = hasPermissionAttention,
                         permissionsDesc = permissionsDesc,
                         settingsDesc = settingsDesc,
@@ -287,7 +303,7 @@ internal fun ConversationPaneBottomDock(
 
 /**
  * 搜索框与右侧权限/设置双图标共用一条 48dp 中线：
- * 收起态搜索框撑到图标组左侧 8dp（不再留空档），展开态图标组横向收拢+淡出、搜索框铺满整行。
+ * 收起态搜索框撑到图标组左侧 12dp（不再留空档），展开态图标组横向收拢+淡出、搜索框铺满整行。
  * 不能再用「固定宽度搜索框 + 图标浮在右侧」的旧布局：搜索框只有 158dp 宽、右边一大段空档。
  *
  * 高度只由两个真实 48dp 子组件（[EtaSearchField] / [PaneDockCircleButton]）自然决定。
@@ -332,6 +348,8 @@ private fun CoordinatedDockSearchLayout(
 @Composable
 private fun PaneDockActionButtons(
     enabled: Boolean,
+    hazeState: HazeState?,
+    glassColor: Color,
     hasPermissionAttention: Boolean,
     permissionsDesc: String,
     settingsDesc: String,
@@ -344,6 +362,8 @@ private fun PaneDockActionButtons(
             contentDescription = permissionsDesc,
             showBadge = hasPermissionAttention,
             enabled = enabled,
+            hazeState = hazeState,
+            glassColor = glassColor,
             onClick = onOpenPermissions,
         )
         Spacer(Modifier.width(ConversationPanelMetrics.BottomDockGap))
@@ -352,6 +372,8 @@ private fun PaneDockActionButtons(
             contentDescription = settingsDesc,
             showBadge = false,
             enabled = enabled,
+            hazeState = hazeState,
+            glassColor = glassColor,
             onClick = onOpenSettings,
         )
     }
@@ -363,6 +385,8 @@ private fun PaneDockCircleButton(
     contentDescription: String,
     showBadge: Boolean,
     enabled: Boolean,
+    hazeState: HazeState?,
+    glassColor: Color,
     onClick: () -> Unit,
 ) {
     val colors = Eta.colors
@@ -398,10 +422,23 @@ private fun PaneDockCircleButton(
                     .matchParentSize()
                     .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                     .clip(EtaShapes.large)
-                    .background(pressedBackground)
                     .then(Modifier.etaFocusRing(focused, EtaShapes.large)),
                 contentAlignment = Alignment.Center,
             ) {
+                if (hazeState != null) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .etaHazeBlur(hazeState, shape = EtaShapes.large, blurRadius = EtaDimens.glassBlur),
+                    )
+                }
+                Box(modifier = Modifier.matchParentSize().background(glassColor))
+                Box(modifier = Modifier.matchParentSize().background(pressedBackground))
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .border(EtaDimens.border, colors.input, EtaShapes.large),
+                )
                 EtaIcon(
                     icon = icon,
                     contentDescription = contentDescription,

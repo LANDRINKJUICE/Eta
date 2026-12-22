@@ -21,7 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
-import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
+import io.github.mangi.eta.ui.design.components.EtaProgressRing
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.model.AgentContextUsageUi
 import io.github.mangi.eta.ui.model.formatContextUsage
@@ -36,7 +36,7 @@ internal fun AgentContextUsageButton(
     val progress = usage.progress
     val isDark = Eta.colors.isDark
     val ink = Eta.colors.foreground
-    // 常态低占用采用中性细环，避免小比例蓝色缺口在输入栏里看起来像卡住的加载圈；高水位再亮起预警色。
+    // 环形显示已用上下文容量（contextTokens / contextWindow 的占比）：低/中占用用中性弧，高水位亮起预警色；没有窗口/用量时只画静态空环。
     val progressColor = when {
         progress == null -> ink.copy(alpha = if (isDark) 0.36f else 0.32f)
         progress >= 0.92f -> Eta.colors.destructive
@@ -77,8 +77,9 @@ internal fun AgentContextUsageButton(
                 .semantics { contentDescription = usageDescription },
             contentAlignment = Alignment.Center,
         ) {
-            EtaProgressIndicator(
-                size = EtaDimens.iconSmall,
+            EtaProgressRing(
+                progress = progress,
+                size = EtaDimens.controlHeight,
                 color = progressColor,
                 // 缩放放在内层进度环：外层 48dp 热区不跟着缩。
                 modifier = Modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale },

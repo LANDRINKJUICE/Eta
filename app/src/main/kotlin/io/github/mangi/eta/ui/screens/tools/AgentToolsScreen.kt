@@ -41,6 +41,7 @@ import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaTabs
+import io.github.mangi.eta.ui.design.components.etaCardRowItems
 import io.github.mangi.eta.ui.model.AgentToolsAction
 import io.github.mangi.eta.ui.model.AgentToolsUiState
 import io.github.mangi.eta.ui.model.ToolGroupUi
@@ -226,23 +227,22 @@ fun AgentToolsScreen(
                             )
                         }
                     }
-                    item(key = "${group.id}-tools") {
-                        EtaCard(
-                            modifier = Modifier
-                                .padding(horizontal = EtaDimens.pageHorizontalPadding)
-                                .padding(bottom = EtaSpacing.m),
-                        ) {
-                            group.tools.forEach { tool ->
-                                ToolSwitchRow(
-                                    tool = tool,
-                                    checked = Prefs.isToolEnabledInSet(tool.id, disabledTools),
-                                    onCheckedChange = { enabled -> setToolEnabled(tool.id, enabled) },
-                                    rootGranted = capabilities.root.isGranted,
-                                    capabilities = capabilities.tools,
-                                    onAction = onAction,
-                                )
-                            }
-                        }
+                    etaCardRowItems(
+                        count = group.tools.size,
+                        key = { "${group.id}_tool_${group.tools[it].id}" },
+                        modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding),
+                        bottomPadding = EtaSpacing.m,
+                        contentType = "tool_switch_row",
+                    ) { index ->
+                        val tool = group.tools[index]
+                        ToolSwitchRow(
+                            tool = tool,
+                            checked = Prefs.isToolEnabledInSet(tool.id, disabledTools),
+                            onCheckedChange = { enabled -> setToolEnabled(tool.id, enabled) },
+                            rootGranted = capabilities.root.isGranted,
+                            capabilities = capabilities.tools,
+                            onAction = onAction,
+                        )
                     }
                 }
             }

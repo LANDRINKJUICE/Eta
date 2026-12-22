@@ -66,7 +66,9 @@ import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextArea
+import io.github.mangi.eta.ui.design.components.etaCardRowItems
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -108,7 +110,9 @@ internal fun SiteDetailScreen(
     var testTarget by remember { mutableStateOf<SiteOperation?>(null) }
     // 关闭后保留最后一次目标，让对话框的退出动画有内容可画。
     var retainedTestTarget by remember { mutableStateOf<SiteOperation?>(null) }
-    testTarget?.let { retainedTestTarget = it }
+    LaunchedEffect(testTarget) {
+        if (testTarget != null) retainedTestTarget = testTarget
+    }
     val testArgsState = remember { TextFieldState() }
     var testArgsError by remember { mutableStateOf<String?>(null) }
     // 密钥编辑：缺哪个就列哪个，填了就能用；模型和用户都不用记字段名。
@@ -154,12 +158,20 @@ internal fun SiteDetailScreen(
         loading = false
     }
 
-    LaunchedEffect(siteId) { refresh() }
+    // 与 SitesScreen 同理：已 RESUMED 的 lifecycle owner 注册 observer 会立即回放 ON_RESUME，
+    // 首帧不能跑两遍全量站点+cookie 读取；合并在途请求，后续真正回前台仍会重读。
+    val refreshJob = remember(siteId) { mutableStateOf<Job?>(null) }
+    fun requestRefresh() {
+        if (refreshJob.value?.isActive == true) return
+        refreshJob.value = scope.launch { refresh() }
+    }
+
+    LaunchedEffect(siteId) { requestRefresh() }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) scope.launch { refresh() }
+            if (event == Lifecycle.Event.ON_RESUME) requestRefresh()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -466,14 +478,19 @@ internal fun SiteDetailScreen(
                     checked = enabled,
                     onCheckedChange = { value ->
                         enabled = value
-                        if (!SiteSettingsRepository.setEnabled(context, current.id, value)) {
-                            android.widget.Toast.makeText(
-                                context,
-                                context.getString(R.string.sites_toggle_failed),
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                SiteSettingsRepository.setEnabled(context, current.id, value)
+                            }
+                            if (!ok) {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    context.getString(R.string.sites_toggle_failed),
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                            refresh()
                         }
-                        scope.launch { refresh() }
                     },
                 )
                 // 只有配了网页登录地址的站点才显示"登录"入口；哔咔这类纯 API 鉴权的站点没有网页登录页。
@@ -506,13 +523,13 @@ internal fun SiteDetailScreen(
         item(key = "capabilities_title") {
             EtaSectionHeader(text = stringResource(R.string.sites_capabilities))
         }
-        item(key = "capabilities") {
-            EtaCard(
-                modifier = Modifier
-                    .padding(horizontal = EtaDimens.pageHorizontalPadding)
-                    .padding(bottom = EtaSpacing.m),
-            ) {
-                if (current.operations.isEmpty()) {
+        if (current.operations.isEmpty()) {
+            item(key = "capabilities", contentType = "site_empty") {
+                EtaCard(
+                    modifier = Modifier
+                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
+                        .padding(bottom = EtaSpacing.m),
+                ) {
                     EtaInfoItem(
                         title = stringResource(R.string.sites_no_capabilities_title),
                         summary = stringResource(
@@ -520,63 +537,70 @@ internal fun SiteDetailScreen(
                             else R.string.sites_no_capabilities,
                         ),
                     )
-                } else {
-                    current.operations.forEach { operation ->
-                        EtaNavItem(
-                            title = operation.title,
-                            summary = operation.description,
-                            enabled = testing == null,
-                            endActions = {
-                                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                    if (operation.writes) {
-                                        EtaBadge(
-                                            text = stringResource(R.string.sites_writes_badge),
-                                            variant = EtaBadgeVariant.Destructive,
-                                        )
-                                    }
-                                    if (testing == operation.name) {
-                                        EtaText(
-                                            text = stringResource(R.string.sites_test_running),
-                                            style = Eta.typography.caption1,
-                                            color = Eta.colors.mutedForeground,
-                                        )
-                                    } else {
-                                        EtaText(
-                                            text = stringResource(R.string.sites_test),
-                                            style = Eta.typography.caption1,
-                                            color = Eta.colors.brandForeground,
-                                        )
-                                    }
-                                }
-                            },
-                            onClick = {
-                                if (testing != null) return@EtaNavItem
-                                val required = SiteArguments.required(operation)
-                                val defaults = SiteArguments.defaults(operation)
-                                if (required.isEmpty()) {
-                                    // 无必填参数：直接用定义里的默认值跑。
-                                    testing = operation.name
-                                    scope.launch {
-                                        val result = withContext(Dispatchers.IO) {
-                                            SiteTester.test(context, current.siteKey(), operation.name)
-                                        }
-                                        testing = null
-                                        testResult = result
-                                    }
-                                } else {
-                                    // 有必填参数：先让用户填，别直接报 SITE_ARGS_MISSING。
-                                    testArgsError = null
-                                    testArgsState.setTextAndPlaceCursorAtEnd(
-                                        JSONObject().also { json ->
-                                            defaults.forEach { (key, value) -> json.put(key, value) }
-                                        }.toString(),
-                                    )
-                                    testTarget = operation
-                                }
-                            },
-                        )
-                    }
                 }
+            }
+        } else {
+            etaCardRowItems(
+                count = current.operations.size,
+                key = { "capability_${current.operations[it].name}" },
+                modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding),
+                bottomPadding = EtaSpacing.m,
+                contentType = "site_capability",
+            ) { index ->
+                val operation = current.operations[index]
+                EtaNavItem(
+                    title = operation.title,
+                    summary = operation.description,
+                    enabled = testing == null,
+                    endActions = {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            if (operation.writes) {
+                                EtaBadge(
+                                    text = stringResource(R.string.sites_writes_badge),
+                                    variant = EtaBadgeVariant.Destructive,
+                                )
+                            }
+                            if (testing == operation.name) {
+                                EtaText(
+                                    text = stringResource(R.string.sites_test_running),
+                                    style = Eta.typography.caption1,
+                                    color = Eta.colors.mutedForeground,
+                                )
+                            } else {
+                                EtaText(
+                                    text = stringResource(R.string.sites_test),
+                                    style = Eta.typography.caption1,
+                                    color = Eta.colors.brandForeground,
+                                )
+                            }
+                        }
+                    },
+                    onClick = {
+                        if (testing != null) return@EtaNavItem
+                        val required = SiteArguments.required(operation)
+                        val defaults = SiteArguments.defaults(operation)
+                        if (required.isEmpty()) {
+                            // 无必填参数：直接用定义里的默认值跑。
+                            testing = operation.name
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    SiteTester.test(context, current.siteKey(), operation.name)
+                                }
+                                testing = null
+                                testResult = result
+                            }
+                        } else {
+                            // 有必填参数：先让用户填，别直接报 SITE_ARGS_MISSING。
+                            testArgsError = null
+                            testArgsState.setTextAndPlaceCursorAtEnd(
+                                JSONObject().also { json ->
+                                    defaults.forEach { (key, value) -> json.put(key, value) }
+                                }.toString(),
+                            )
+                            testTarget = operation
+                        }
+                    },
+                )
             }
         }
 
@@ -679,7 +703,7 @@ private fun testSummary(result: JSONObject?): String {
 }
 
 /** 详情页一次读取的全部状态；字段多了以后别再往 Triple 里塞。 */
-private data class SiteSnapshot(
+internal data class SiteSnapshot(
     val site: SiteDefinition?,
     val enabled: Boolean,
     val loggedIn: Boolean,
@@ -704,17 +728,16 @@ private data class SiteDisplayCache(
 )
 
 private val siteCacheLock = Any()
-private var cachedSiteId: String? = null
-private var cachedSite: SiteDisplayCache? = null
+// 按 siteId 存：列表页会为每个站点预热，单槽会被最后一个站点覆盖，回到原站点反而没缓存。
+private val cachedSites = HashMap<String, SiteDisplayCache>()
 
 private fun lastSiteFor(siteId: String): SiteDisplayCache? = synchronized(siteCacheLock) {
-    cachedSite.takeIf { cachedSiteId == siteId }
+    cachedSites[siteId]
 }
 
-private fun publishLastSite(siteId: String, snapshot: SiteSnapshot) {
+internal fun publishLastSite(siteId: String, snapshot: SiteSnapshot) {
     synchronized(siteCacheLock) {
-        cachedSiteId = siteId
-        cachedSite = SiteDisplayCache(
+        cachedSites[siteId] = SiteDisplayCache(
             site = snapshot.site,
             enabled = snapshot.enabled,
             loggedIn = snapshot.loggedIn,

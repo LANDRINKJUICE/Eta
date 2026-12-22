@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.site.SiteCatalog
 import io.github.mangi.eta.agent.site.SiteDefinition
+import io.github.mangi.eta.agent.site.SiteSecrets
 import io.github.mangi.eta.agent.site.SiteSessions
 import io.github.mangi.eta.agent.site.SiteStore
 import io.github.mangi.eta.data.repository.SiteAuthHealthRepository
@@ -66,12 +67,14 @@ import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextArea
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
+import io.github.mangi.eta.ui.design.components.etaCardRowItems
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.screens.browser.AgentBrowserActivity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.mangi.eta.ui.design.EtaDimens
 
 /**
  * 站点页：分「内置」「导入」两组，一行一站。
@@ -96,20 +99,42 @@ internal fun SitesScreen(
     val importText = remember { TextFieldState() }
 
     suspend fun refresh() {
-        isLoading = true
+        // 已有内容时重读不回 loading：否则回到前台会先多一次整页重组。
+        if (rows.isEmpty()) isLoading = true
         val loaded = withContext(Dispatchers.IO) {
             runCatching {
-                Triple(
-                    loadRows(context),
-                    SiteSessions.load(SiteCatalog.all(context), SiteAuthHealthRepository.expiredSiteIds(context)).readFailure(),
-                    SiteStore.broken(context),
-                )
+                val all = SiteCatalog.all(context)
+                val disabled = SiteSettingsRepository.disabledSiteIds(context)
+                // 一次 IO 只读一遍 cookie 库：SiteSessions.load 的主成本是逐域 CookieManager IPC，
+                // 旧实现在 loadRows 和此处各调一次，首屏等待翻倍。
+                val sessions = SiteSessions.load(all, SiteAuthHealthRepository.expiredSiteIds(context))
+                val readFailure = sessions.readFailure()
+                val loadedRows = all.map { site ->
+                    val enabled = site.id !in disabled
+                    val loggedIn = sessions.isLoggedIn(site)
+                    // 顺手预热详情缓存：从列表点进详情首帧就有内容，不再空白等 IO 后整页跳入。
+                    publishLastSite(
+                        site.id,
+                        SiteSnapshot(
+                            site = site,
+                            enabled = enabled,
+                            loggedIn = loggedIn,
+                            overridden = SiteStore.isOverridden(context, site.id),
+                            readFailure = readFailure,
+                            loginHint = sessions.loginHint(site),
+                            secretKeys = runCatching { SiteSecrets.requiredKeys(site) }.getOrElse { emptyList() },
+                            secretValues = site.secrets,
+                        ),
+                    )
+                    SiteRow(site = site, enabled = enabled, loggedIn = loggedIn)
+                }
+                SitePageData(loadedRows, readFailure, SiteStore.broken(context))
             }
         }
-        loaded.onSuccess { (loadedRows, readFailure, broken) ->
-            rows = loadedRows
-            sessionError = readFailure
-            brokenFiles = broken
+        loaded.onSuccess { data ->
+            rows = data.rows
+            sessionError = data.sessionError
+            brokenFiles = data.brokenFiles
             loadError = null
         }.onFailure { failure ->
             loadError = failure.message ?: failure.javaClass.simpleName
@@ -117,13 +142,21 @@ internal fun SitesScreen(
         isLoading = false
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    // LifecycleRegistry 给已 RESUMED 的 owner addObserver 时会立即回放一次 ON_RESUME，
+    // 与 LaunchedEffect 的首屏 refresh 撞成两次全量 cookie 读取；合并在途请求只跑一次。
+    val refreshJob = remember { mutableStateOf<Job?>(null) }
+    fun requestRefresh() {
+        if (refreshJob.value?.isActive == true) return
+        refreshJob.value = scope.launch { refresh() }
+    }
+
+    LaunchedEffect(Unit) { requestRefresh() }
 
     // 登录窗与详情页都是另外的页面；回到这里就重读一次，避免显示的还是旧状态。
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) scope.launch { refresh() }
+            if (event == Lifecycle.Event.ON_RESUME) requestRefresh()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -161,15 +194,19 @@ internal fun SitesScreen(
                         confirmText = stringResource(R.string.sites_import_confirm),
                         onCancel = { showImport = false },
                         onConfirm = {
-                            SiteStore.import(context, importText.text.toString())
-                                .onSuccess {
-                                    showImport = false
-                                    scope.launch { refresh() }
+                            val raw = importText.text.toString()
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    SiteStore.import(context, raw)
                                 }
-                                .onFailure { failure ->
+                                result.onSuccess {
+                                    showImport = false
+                                    requestRefresh()
+                                }.onFailure { failure ->
                                     importError = failure.message
                                         ?: context.getString(R.string.sites_import_failed, "")
                                 }
+                            }
                         },
                     )
                 }
@@ -179,31 +216,30 @@ internal fun SitesScreen(
         val custom = rows.filter { !it.site.builtin }
 
         if (builtin.isNotEmpty()) {
-            item(key = "builtin_title") {
+            item(key = "builtin_title", contentType = "sites_section") {
                 EtaSectionHeader(text = stringResource(R.string.sites_section_builtin))
             }
-            item(key = "builtin_list") {
-                EtaCard(
-                    modifier = Modifier
-                        .padding(horizontal = EtaDimens.pageHorizontalPadding)
-                        .padding(bottom = EtaSpacing.m),
-                ) {
-                    builtin.forEach { row ->
-                        SiteRowItem(
-                            row = row,
-                            onToggle = { enabled -> toggleSite(context, row, enabled, scope) { refresh() } },
-                            onClick = { onOpenDetail(row.site.id) },
-                        )
-                    }
-                }
+            etaCardRowItems(
+                count = builtin.size,
+                key = { "builtin_${builtin[it].site.id}" },
+                modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding),
+                bottomPadding = EtaSpacing.m,
+                contentType = "site_row",
+            ) { index ->
+                val row = builtin[index]
+                SiteRowItem(
+                    row = row,
+                    onToggle = { enabled -> toggleSite(context, row, enabled, scope) { requestRefresh() } },
+                    onClick = { onOpenDetail(row.site.id) },
+                )
             }
         }
 
-        item(key = "custom_title") {
+        item(key = "custom_title", contentType = "sites_section") {
             EtaSectionHeader(text = stringResource(R.string.sites_section_custom))
         }
         if (isLoading && rows.isEmpty()) {
-            item(key = "sites_loading") {
+            item(key = "sites_loading", contentType = "sites_loading") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -214,45 +250,50 @@ internal fun SitesScreen(
                 }
             }
         }
-        if (!isLoading || custom.isNotEmpty()) {
-            item(key = "custom_list") {
+        if (custom.isEmpty() && !isLoading) {
+            item(key = "custom_empty", contentType = "sites_empty") {
                 EtaCard(
                     modifier = Modifier
                         .padding(horizontal = EtaDimens.pageHorizontalPadding)
                         .padding(bottom = EtaSpacing.m),
                 ) {
-                    if (custom.isEmpty() && !isLoading) {
-                        EtaEmptyState(
-                            title = stringResource(R.string.sites_empty_title),
-                            description = stringResource(R.string.sites_empty_summary),
-                            icon = Icons.Rounded.Language,
-                            action = {
-                                EtaButton(
-                                    text = stringResource(R.string.sites_import),
-                                    variant = EtaButtonVariant.Primary,
-                                    onClick = {
-                                        importError = null
-                                        importText.setTextAndPlaceCursorAtEnd("")
-                                        showImport = true
-                                    },
-                                )
-                            },
-                        )
-                    } else {
-                        custom.forEach { row ->
-                            SiteRowItem(
-                                row = row,
-                                onToggle = { enabled -> toggleSite(context, row, enabled, scope) { refresh() } },
-                                onClick = { onOpenDetail(row.site.id) },
+                    EtaEmptyState(
+                        title = stringResource(R.string.sites_empty_title),
+                        description = stringResource(R.string.sites_empty_summary),
+                        icon = Icons.Rounded.Language,
+                        action = {
+                            EtaButton(
+                                text = stringResource(R.string.sites_import),
+                                variant = EtaButtonVariant.Primary,
+                                onClick = {
+                                    importError = null
+                                    importText.setTextAndPlaceCursorAtEnd("")
+                                    showImport = true
+                                },
                             )
-                        }
-                    }
+                        },
+                    )
                 }
+            }
+        } else if (custom.isNotEmpty()) {
+            etaCardRowItems(
+                count = custom.size,
+                key = { "custom_${custom[it].site.id}" },
+                modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding),
+                bottomPadding = EtaSpacing.m,
+                contentType = "site_row",
+            ) { index ->
+                val row = custom[index]
+                SiteRowItem(
+                    row = row,
+                    onToggle = { enabled -> toggleSite(context, row, enabled, scope) { requestRefresh() } },
+                    onClick = { onOpenDetail(row.site.id) },
+                )
             }
         }
 
         loadError?.let { message ->
-            item(key = "load_error") {
+            item(key = "load_error", contentType = "sites_error") {
                 ErrorCard(
                     title = stringResource(R.string.sites_load_failed),
                     summary = message,
@@ -261,7 +302,7 @@ internal fun SitesScreen(
             }
         }
         sessionError?.let { message ->
-            item(key = "session_error") {
+            item(key = "session_error", contentType = "sites_error") {
                 ErrorCard(
                     title = stringResource(R.string.sites_session_read_failed),
                     summary = message,
@@ -270,7 +311,7 @@ internal fun SitesScreen(
             }
         }
         if (brokenFiles.isNotEmpty()) {
-            item(key = "broken_files") {
+            item(key = "broken_files", contentType = "sites_error") {
                 Column(verticalArrangement = Arrangement.spacedBy(EtaSpacing.s)) {
                     brokenFiles.forEach { (fileName, reason) ->
                         EtaInfoBar(
@@ -285,7 +326,7 @@ internal fun SitesScreen(
                 }
             }
         }
-        item(key = "sites_hint") {
+        item(key = "sites_hint", contentType = "sites_hint") {
             EtaText(
                 text = stringResource(R.string.sites_hint),
                 style = Eta.typography.caption1,
@@ -303,14 +344,19 @@ private fun toggleSite(
     scope: kotlinx.coroutines.CoroutineScope,
     refresh: suspend () -> Unit,
 ) {
-    if (!SiteSettingsRepository.setEnabled(context, row.site.id, enabled)) {
-        android.widget.Toast.makeText(
-            context,
-            context.getString(R.string.sites_toggle_failed),
-            android.widget.Toast.LENGTH_SHORT,
-        ).show()
+    scope.launch {
+        val ok = withContext(Dispatchers.IO) {
+            SiteSettingsRepository.setEnabled(context, row.site.id, enabled)
+        }
+        if (!ok) {
+            android.widget.Toast.makeText(
+                context,
+                context.getString(R.string.sites_toggle_failed),
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
+        refresh()
     }
-    scope.launch { refresh() }
 }
 
 @Composable
@@ -415,17 +461,11 @@ internal data class SiteRow(
     val loggedIn: Boolean,
 )
 
-private fun loadRows(context: Context): List<SiteRow> {
-    val all = SiteCatalog.all(context)
-    val sessions = SiteSessions.load(all, SiteAuthHealthRepository.expiredSiteIds(context))
-    return all.map { site ->
-        SiteRow(
-            site = site,
-            enabled = SiteSettingsRepository.isEnabled(context, site.id),
-            loggedIn = sessions.isLoggedIn(site),
-        )
-    }
-}
+private data class SitePageData(
+    val rows: List<SiteRow>,
+    val sessionError: String?,
+    val brokenFiles: List<Pair<String, String>>,
+)
 
 /**
  * 打开该站点的登录页。

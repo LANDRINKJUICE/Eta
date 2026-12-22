@@ -184,7 +184,7 @@ internal fun rememberSpeechPermission(onGranted: () -> Unit): () -> Unit {
 private const val HOLD_TO_TALK_THRESHOLD_MS = 150L
 private val HoldCancelMargin = EtaSpacing.xxxl + EtaSpacing.xs
 private val HoldMaxMagneticOffset = EtaSpacing.xs + EtaSpacing.xxs / 2
-private val MicVisualSize = EtaDimens.icon + EtaSpacing.xs * 4
+private val MicVisualSize = EtaDimens.controlHeight
 private val MicButtonSize = EtaDimens.touchTarget
 private val SpeechFeedbackHeight = EtaSpacing.xxxl + EtaSpacing.s - EtaSpacing.xxs
 private val SpeechFeedbackCorner = SpeechFeedbackHeight / 2
@@ -538,7 +538,7 @@ internal fun SpeechDictationButton(
                     MicGlyphState.IDLE, MicGlyphState.HOLD_TALKING, MicGlyphState.RECOGNIZING -> Icons.Rounded.Mic
                 },
                 contentDescription = null,
-                size = EtaDimens.icon,
+                size = EtaDimens.iconSmallButton,
                 tint = iconTint,
             )
         }
@@ -556,7 +556,8 @@ internal fun SpeechInputFeedback(
     val motionEnabled = rememberEtaMotionEnabled()
     val isHold = state.active && state.holdToTalk
     val isHoldCancel = isHold && holdCancelling
-    val baseContainer = Eta.colors.muted
+    // 与输入胶囊同一玻璃底（AgentChatInputBar 的 inputBg），Haze 模糊透过半透层，避免语音条变成不透明灰块。
+    val baseContainer = Eta.colors.popover.copy(alpha = 0.78f)
     val primaryColor = Eta.colors.brandCompound
     val errorColor = StatusError
     val containerColor by animateColorAsState(

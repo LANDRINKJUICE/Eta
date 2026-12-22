@@ -22,7 +22,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -35,15 +39,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -66,6 +75,64 @@ fun EtaCard(
             .border(EtaDimens.border, colors.border, EtaShapes.large),
         content = content,
     )
+}
+
+/**
+ * 把一张 [EtaCard] 的多行内容拆成 LazyColumn 的逐行 item：首帧只组合视口内的行，
+ * 外观与 [EtaCard] 对齐（同一圆角、1dp 外描边与 card 底色；行间不画分隔线）。
+ *
+ * 卡片外边距经 [modifier] 作用于每一行，[bottomPadding] 只落在最后一行，
+ * 与整卡 `.padding(horizontal = …).padding(bottom = …)` 的视觉效果一致。
+ */
+fun LazyListScope.etaCardRowItems(
+    count: Int,
+    key: (index: Int) -> Any,
+    modifier: Modifier = Modifier,
+    bottomPadding: Dp = EtaDimens.zero,
+    contentType: Any = "eta_card_row",
+    rowContent: @Composable (index: Int) -> Unit,
+) {
+    items(count = count, key = key, contentType = { contentType }) { index ->
+        val isFirst = index == 0
+        val isLast = index == count - 1
+        val corner = EtaShapes.large.topStart
+        val zeroCorner = CornerSize(EtaDimens.zero)
+        val shape: Shape = when {
+            isFirst && isLast -> EtaShapes.large
+            isFirst -> RoundedCornerShape(
+                topStart = corner,
+                topEnd = corner,
+                bottomEnd = zeroCorner,
+                bottomStart = zeroCorner,
+            )
+            isLast -> RoundedCornerShape(
+                topStart = zeroCorner,
+                topEnd = zeroCorner,
+                bottomEnd = corner,
+                bottomStart = corner,
+            )
+            else -> RectangleShape
+        }
+        val colors = Eta.colors
+        Column(
+            modifier = modifier
+                .then(if (isLast) Modifier.padding(bottom = bottomPadding) else Modifier)
+                .fillMaxWidth()
+                .clip(shape)
+                .background(colors.card)
+                .drawBehind {
+                    // 只画外轮廓需要的边：中间行不画上下边，避免相邻 item 拼出双线。
+                    val stroke = EtaDimens.border.toPx()
+                    val line = colors.border
+                    drawRect(line, topLeft = Offset(0f, 0f), size = Size(stroke, size.height))
+                    drawRect(line, topLeft = Offset(size.width - stroke, 0f), size = Size(stroke, size.height))
+                    if (isFirst) drawRect(line, topLeft = Offset(0f, 0f), size = Size(size.width, stroke))
+                    if (isLast) drawRect(line, topLeft = Offset(0f, size.height - stroke), size = Size(size.width, stroke))
+                },
+        ) {
+            rowContent(index)
+        }
+    }
 }
 
 @Composable
