@@ -84,6 +84,14 @@ private const val GestureTransitionMs = 300
 private const val GestureParallaxDivisor = 3f
 
 /**
+ * 松手后把剩余 fraction 收完的时长上限/下限。默认 animateTo 是「剩余 fraction × 过渡时长」线性跑完，
+ * 300ms 的过渡在 0.3 处松手只剩 210ms 线性 → 观感就是「嗖一下过去」。
+ * 按剩余距离给时长（上限 480ms、下限 180ms）+ easeOut 减速，滑出的卡片是缓缓停住而不是被抽走。
+ */
+private const val GestureSettleMs = 480
+private const val GestureSettleMinMs = 180
+
+/**
  * 全屏侧滑返回的松手阈值：横移超过屏宽的一半算 1.0，过 0.3 即提交（≈ 屏宽 15%）。
  * 取 0.3 而不是 0.5：能滑过屏宽六分之一就算有心返回，太晚提交会像没反应。
  */
@@ -266,7 +274,11 @@ fun EtaNavDisplay(
                     gestureTransition.active = true
                     // 过渡若已停在 top（手势已滑到 1.0），不再 animateTo，避免重开一次过渡。
                     if (transitionState.currentState != top || transitionState.targetState != top) {
-                        transitionState.animateTo(top)
+                        val remaining = (1f - transitionState.fraction).coerceIn(0f, 1f)
+                        val settleMs = (remaining * GestureSettleMs).toInt()
+                            .coerceIn(GestureSettleMinMs, GestureSettleMs)
+                        // 对 fraction 用 easeOut：起手还有速度、末端自然减速落位，不硬停。
+                        transitionState.animateTo(top, tween(settleMs, easing = EtaMotion.easeOut))
                     }
                     backState.reset()
                     gestureTransition.active = false
@@ -339,12 +351,13 @@ fun EtaNavDisplay(
                             fadeOut(tween(closeMs, easing = EtaMotion.easeIn))
                     }
                     else -> {
-                        // 普通返回（无手势，点返回键）：新页从左侧 1/12 处淡入滑入、旧页淡出右滑，
-                        // 两边同为 closeMs，有方向感又不拖尾。
-                        (fadeIn(tween(closeMs, easing = EtaMotion.easeOut)) +
-                            slideInHorizontally(tween(closeMs, easing = EtaMotion.easeOut)) { -it / 12 }) togetherWith
-                            (fadeOut(tween(closeMs, easing = EtaMotion.easeIn)) +
-                                slideOutHorizontally(tween(closeMs, easing = EtaMotion.easeIn)) { it / 6 })
+                        // 普通返回（无手势，点返回键）：新页从左侧 1/12 处淡入滑入、旧页淡出右滑。
+                        // 两边都用 pageMs 的 easeOut：closeMs(150ms) 的滑出太快，看着像被「嗖」地抽走；
+                        // 退场用 easeOut 而不是 easeIn，旧页是滑出去减速停住，不是加速消失。
+                        (fadeIn(tween(pageMs, easing = EtaMotion.easeOut)) +
+                            slideInHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { -it / 12 }) togetherWith
+                            (fadeOut(tween(pageMs, easing = EtaMotion.easeOut)) +
+                                slideOutHorizontally(tween(pageMs, easing = EtaMotion.easeOut)) { it / 6 })
                     }
                 }
             },
