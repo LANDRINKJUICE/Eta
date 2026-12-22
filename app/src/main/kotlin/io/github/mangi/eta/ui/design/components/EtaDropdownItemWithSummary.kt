@@ -127,7 +127,8 @@ fun EtaDropdownItemWithSummary(
                 val pressScale = rememberEtaPressScale(pressed, option.enabled)
                 val optionBackground = rememberEtaPressedColor(
                     pressed = pressed,
-                    resting = colors.popover,
+                    // 与外层 EtaDialog 的玻璃底同 alpha：不透明的 popover 会把窗口模糊整块盖死。
+                    resting = colors.popover.copy(alpha = EtaGlassPanelAlpha),
                     pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
                     enabled = option.enabled,
                 )
