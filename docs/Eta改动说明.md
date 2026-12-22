@@ -3334,3 +3334,5 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 用户反馈 r27 排版越改越丑且 context popup 预测返回失效：`AgentChatInputBar.kt` 整体还原到 e2cc224a（只保留上一版输入栏，不再叠加 offset 补偿/圆壳补丁）。
 - 保留 `focusable=false`（防键盘被抢、闪跳）但把 `rememberEtaPredictiveDismissState` 从 Popup 内容里移到宿主 composition（`ChatStatsPopover.kt`），非 focusable Popup 无窗口返回分发器时由 Activity/Nav 的 dispatcher 接管预测返回；恢复 `EtaPopupScrim` 共用进度。
 - 保留 anchorTop 限高/滚动与纯函数测试。
+
+- 复核补：`rememberEtaPredictiveDismissState` 移到 `if (!show && !rendered) return` 之前（PredictiveBackHandler 必须无条件调用，防返回失效）；`ChatStatsPopoverPositionTest` 加入 magpie-build.yml 白名单。

@@ -443,17 +443,18 @@ internal fun ChatStatsPopoverPopup(
             rendered = false
         }
     }
-    if (!show && !rendered) return
-
-    // 与菜单同一套：先铺一层随 progress 淡入的遮罩，再画气泡窗口。
-    // 气泡改为 focusable=false 防止抢走 TextField 焦点（否则键盘收起、输入栏下落造成闪跳）；
-    // 非 focusable 的 Popup 没有自己的窗口返回分发器，因此预测返回注册在宿主窗口的 dispatcher 上，
-    // 手势进度同时驱动遮罩和卡片，返回行为与 focusable 时一致。
+    // PredictiveBackHandler 必须无条件调用（不能放在 early return 后）：条件注册会改变
+    // handler 顺序，导致预测返回不可预测/失效。focusable=false 的 Popup 没有自己的窗口
+    // 返回分发器，这里注册到宿主 entry-scoped dispatcher，手势进度同时驱动遮罩与卡片。
     val predictiveBack = rememberEtaPredictiveDismissState(
         enabled = show,
         onDismiss = onDismissRequest,
         resetKey = show,
     )
+    if (!show && !rendered) return
+
+    // 与菜单同一套：先铺一层随 progress 淡入的遮罩，再画气泡窗口。
+    // 气泡 focusable=false 防止抢走 TextField 焦点（否则键盘收起、输入栏下落造成闪跳）。
     EtaPopupScrim(
         progress = { progress.value * (1f - predictiveBack.value()) },
         onDismiss = onDismissRequest,
