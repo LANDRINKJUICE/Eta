@@ -91,47 +91,54 @@ internal fun EtaPopupItem(
                     }
                 },
                 onClick = onClick,
-            )
-            // 缩放/底色/焦点环都在 combinedClickable 之后的内层：热区不缩。
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(EtaShapes.medium)
-            .background(background)
-            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
-            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
-            EtaIcon(
-                icon = icon,
-                contentDescription = null,
-                modifier = Modifier.padding(end = EtaSpacing.m),
-                tint = color,
-                size = EtaDimens.icon,
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            EtaText(
-                text = text,
-                style = Eta.typography.body1,
-                color = color,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (summary != null) {
+        // 缩放/底色/焦点环放到内层节点：外层 combinedClickable 的命中区不缩。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = EtaDimens.touchTarget)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+                .clip(EtaShapes.medium)
+                .background(background)
+                .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
+                .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                EtaIcon(
+                    icon = icon,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = EtaSpacing.m),
+                    tint = color,
+                    size = EtaDimens.icon,
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
                 EtaText(
-                    text = summary,
-                    style = Eta.typography.caption1,
-                    color = summaryInk,
+                    text = text,
+                    style = Eta.typography.body1,
+                    color = color,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (summary != null) {
+                    EtaText(
+                        text = summary,
+                        style = Eta.typography.caption1,
+                        color = summaryInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
-        if (running) {
-            RunningDot(color = StatusSuccess)
+            if (running) {
+                RunningDot(color = StatusSuccess)
+            }
         }
     }
 }

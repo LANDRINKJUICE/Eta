@@ -193,45 +193,53 @@ private fun AgentWorkHeader(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = WorkRowHeight)
-            .clip(headerShape)
             .clickable(
                 interactionSource = headerInteraction,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
-            )
-            .graphicsLayer { scaleX = headerScale; scaleY = headerScale }
-            .background(headerBackground, headerShape)
-            .then(Modifier.etaFocusRing(headerFocused, headerShape)),
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.width(WorkGutterWidth), contentAlignment = Alignment.Center) {
-            EtaIcon(
-                icon = when {
-                    runningTool != null -> iconForTool(runningTool.toolName)
-                    working -> Icons.Rounded.Lightbulb
-                    else -> Icons.Rounded.Checklist
-                },
-                contentDescription = null,
-                modifier = Modifier.size(EtaSpacing.m + EtaDimens.border * 1.5f),
-                tint = if (working) colors.primary else iconInk,
+        // 缩放/底色/焦点环放到内层节点：外层 clickable 的命中区不缩。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = WorkRowHeight)
+                .graphicsLayer { scaleX = headerScale; scaleY = headerScale }
+                .clip(headerShape)
+                .background(headerBackground, headerShape)
+                .then(Modifier.etaFocusRing(headerFocused, headerShape)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(modifier = Modifier.width(WorkGutterWidth), contentAlignment = Alignment.Center) {
+                EtaIcon(
+                    icon = when {
+                        runningTool != null -> iconForTool(runningTool.toolName)
+                        working -> Icons.Rounded.Lightbulb
+                        else -> Icons.Rounded.Checklist
+                    },
+                    contentDescription = null,
+                    modifier = Modifier.size(EtaSpacing.m + EtaDimens.border * 1.5f),
+                    tint = if (working) colors.primary else iconInk,
+                )
+            }
+            Spacer(modifier = Modifier.width(WorkGutterGap))
+            ShimmerText(
+                text = text,
+                active = working,
+                style = Eta.typography.body2.copy(fontSize = Eta.typography.body1.fontSize),
+                color = mutedInk,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            ExpandChevron(
+                expanded = expanded,
+                contentDescription = stringResource(
+                    if (expanded) R.string.work_collapse else R.string.work_expand,
+                ),
+                modifier = Modifier.padding(start = EtaSpacing.xxs * 2, end = EtaSpacing.xxs * 2),
             )
         }
-        Spacer(modifier = Modifier.width(WorkGutterGap))
-        ShimmerText(
-            text = text,
-            active = working,
-            style = Eta.typography.body2.copy(fontSize = Eta.typography.body1.fontSize),
-            color = mutedInk,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        ExpandChevron(
-            expanded = expanded,
-            contentDescription = stringResource(
-                if (expanded) R.string.work_collapse else R.string.work_expand,
-            ),
-            modifier = Modifier.padding(start = EtaSpacing.xxs * 2, end = EtaSpacing.xxs * 2),
-        )
     }
 }
 

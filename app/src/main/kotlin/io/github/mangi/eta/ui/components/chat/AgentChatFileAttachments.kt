@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -253,22 +254,29 @@ internal fun PendingFileReferenceStrip(
                 Box(
                     modifier = Modifier
                         .size(EtaDimens.touchTarget)
-                        .clip(CircleShape)
-                        .background(removeBackground)
                         .clickable(
                             interactionSource = removeInteraction,
                             indication = null,
                             onClick = { onRemoveReference(pending.id) },
-                        )
-                        .graphicsLayer { scaleX = removeScale; scaleY = removeScale },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    EtaIcon(
-                        icon = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.ui_remove_file_reference_04bbfc),
-                        modifier = Modifier.size(EtaDimens.iconSmall),
-                        tint = Eta.colors.mutedForeground,
-                    )
+                    // 缩放/圆形底放内层：48dp 热区不跟着缩。
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .graphicsLayer { scaleX = removeScale; scaleY = removeScale }
+                            .clip(CircleShape)
+                            .background(removeBackground),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EtaIcon(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.ui_remove_file_reference_04bbfc),
+                            modifier = Modifier.size(EtaDimens.iconSmall),
+                            tint = Eta.colors.mutedForeground,
+                        )
+                    }
                 }
             }
         }

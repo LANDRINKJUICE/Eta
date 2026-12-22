@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -365,7 +366,6 @@ private fun ChatImageViewerOverlay(
                     .background(Eta.colors.imageScrim.copy(alpha = 0.56f))
                     .padding(
                         horizontal = EtaSpacing.s + EtaSpacing.xxs,
-                        vertical = EtaSpacing.s - EtaSpacing.xxs,
                     ),
                 horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s - EtaSpacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
@@ -444,6 +444,7 @@ private fun ViewerActionPill(
         modifier = Modifier
             .clip(CircleShape)
             .clickable(enabled = enabled, onClick = onClick)
+            .sizeIn(minWidth = EtaDimens.touchTarget, minHeight = EtaDimens.touchTarget)
             .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s - EtaSpacing.xxs / 2),
         horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xs + EtaSpacing.xxs / 2),
         verticalAlignment = Alignment.CenterVertically,

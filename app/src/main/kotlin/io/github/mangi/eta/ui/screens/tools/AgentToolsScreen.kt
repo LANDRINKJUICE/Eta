@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
@@ -35,6 +37,7 @@ import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaChip
 import io.github.mangi.eta.ui.design.components.EtaContentScaffoldPage
+import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaSectionHeader
 import io.github.mangi.eta.ui.design.components.EtaTabs
@@ -183,6 +186,7 @@ fun AgentToolsScreen(
                             EtaNavItem(
                                 title = stringResource(R.string.capability_enhancements),
                                 summary = stringResource(R.string.capability_enhancements_summary),
+                                startAction = { EtaIcon(icon = Icons.Rounded.Extension, contentDescription = null, size = EtaDimens.icon) },
                                 onClick = { onAction(AgentToolsAction.OpenEnhancements) },
                             )
                         }

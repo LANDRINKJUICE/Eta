@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.DialogProperties
@@ -191,7 +190,7 @@ internal fun EtaSheetDialog(
         // 半透明 popover 才能透出被模糊的聊天内容。LocalView 必须在 Dialog 内容里取——
         // 放在 Dialog 外面拿到的是 Activity 的视图，parent 链里找不到 DialogWindowProvider。
         val dialogView = LocalView.current
-        val blurRadius = with(LocalDensity.current) { EtaSheetBlurRadius.roundToPx() }
+        val blurRadius = with(LocalDensity.current) { EtaDimens.sheetBlurRadius.roundToPx() }
         // blurRadius 也是 key：界面缩放改了 LocalDensity 后半径要重算，只按 view 记会停在旧值。
         DisposableEffect(dialogView, blurRadius) {
             val window = dialogView.findDialogWindow()
@@ -264,8 +263,6 @@ internal fun EtaSheetDialog(
         }
     }
 }
-
-private val EtaSheetBlurRadius = 24.dp
 
 /**
  * Dialog 内容里的 View 不一定是 [DialogWindowProvider] 本身（Compose 会再包一层），

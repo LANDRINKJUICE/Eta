@@ -66,6 +66,7 @@ import io.github.mangi.eta.ui.design.components.EtaDialogFooter
 import io.github.mangi.eta.ui.design.components.EtaDialogTitle
 import io.github.mangi.eta.ui.design.components.EtaEmptyState
 import io.github.mangi.eta.ui.design.components.EtaField
+import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaInfoBar
@@ -299,6 +300,7 @@ internal fun McpServersScreen(
                                 server.activeTools.size,
                                 server.tools.size,
                             ),
+                            startAction = { EtaIcon(icon = Icons.Rounded.Hub, contentDescription = null, size = EtaDimens.icon) },
                             onClick = { onNavigate(AppRoute.McpServerDetail(server.id)) },
                         )
                     }
@@ -667,13 +669,13 @@ private fun McpToolSwitchRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = EtaDimens.touchTarget)
-                .toggleable(
-                    value = checked,
+                // 行与内嵌开关各自只切一次：行用普通 clickable，避免两个 Role.Switch 双触发。
+                .clickable(
                     interactionSource = rowInteraction,
                     indication = null,
                     enabled = true,
-                    role = Role.Switch,
-                    onValueChange = onCheckedChange,
+                    role = Role.Button,
+                    onClick = { onCheckedChange(!checked) },
                 )
                 .graphicsLayer { alpha = if (rowPressed) 0.94f else 1f },
             verticalAlignment = Alignment.CenterVertically,

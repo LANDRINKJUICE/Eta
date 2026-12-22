@@ -1,7 +1,6 @@
 package io.github.mangi.eta.ui.design.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,12 +55,7 @@ fun EtaTabs(
             val interaction = remember { MutableInteractionSource() }
             val pressed by interaction.collectIsPressedAsState()
             val focused by interaction.collectIsFocusedAsState()
-            val motionEnabled = rememberEtaMotionEnabled()
-            val pressScale by animateFloatAsState(
-                targetValue = if (pressed && enabled && motionEnabled) 0.98f else 1f,
-                animationSpec = EtaMotion.snappy(),
-                label = "eta_tab_press_$index",
-            )
+            val pressScale = rememberEtaPressScale(pressed, enabled)
             val background by animateColorAsState(
                 targetValue = when {
                     !enabled -> Color.Transparent

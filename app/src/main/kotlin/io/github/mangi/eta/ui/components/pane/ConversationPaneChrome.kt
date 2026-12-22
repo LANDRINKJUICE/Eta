@@ -93,7 +93,8 @@ internal object ConversationPanelMetrics {
     val RowGap = EtaSpacing.xs
     val RowCornerRadius = EtaSpacing.xxs * 7
     val RowHorizontalPadding = EtaSpacing.xxs * 7
-    val RowVerticalPadding = EtaSpacing.xxs * 5
+    // 选中行「更多」用 48dp 热区，与 48dp 行高同格，取消上下内边距以免把行顶高。
+    val RowVerticalPadding = EtaDimens.zero
     val CharacterAvatarSize = EtaSpacing.xxs * 12
     val CharacterAvatarGap = EtaSpacing.xxs * 5
     val ActiveDotSize = EtaSpacing.xxs * 3

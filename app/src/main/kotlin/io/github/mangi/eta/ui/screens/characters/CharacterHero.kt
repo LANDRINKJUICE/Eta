@@ -4,6 +4,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,9 +18,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -28,7 +34,10 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,15 +50,26 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import kotlin.math.abs
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.roleplay.CharacterMacros
 import io.github.mangi.eta.agent.roleplay.CharacterProfile
+import io.github.mangi.eta.ui.app.LocalAppearanceSettings
 import io.github.mangi.eta.ui.components.CharacterAvatar
 import io.github.mangi.eta.ui.components.rememberCharacterImage
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
@@ -59,10 +79,14 @@ import io.github.mangi.eta.ui.design.components.EtaCard
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
+import kotlinx.coroutines.launch
 
 private val HeroAvatarWidth = EtaDimens.dropdownValueMaxWidth + EtaSpacing.s
 private val HeroAvatarHeight = EtaDimens.textAreaMaxHeight + EtaSpacing.xl
 private val HeroBlurRadius = EtaSpacing.xxxl + EtaSpacing.xxxl
+private val AvatarChangeVisualSize = EtaDimens.iconSmallButton + EtaDimens.iconSmallButton
 
 /**
  * 角色详情主视觉：头像本身放大模糊作为氛围底色并渐隐到页面背景，前景是竖版头像与名字。
@@ -164,22 +188,30 @@ internal fun CharacterHero(
                         .height(HeroAvatarHeight)
                         .clip(CharacterPortraitCorner),
                 )
+                // 48dp 热区里居中放视觉按钮，外扩半个尺寸差抵消内缩，视觉位置与原来一致。
+                val avatarChangeOffset = EtaSpacing.xs + (EtaDimens.touchTarget - AvatarChangeVisualSize) / 2
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .offset(x = EtaSpacing.xs, y = EtaSpacing.xs)
-                        .size(EtaDimens.iconSmallButton + EtaDimens.iconSmallButton)
-                        .background(colors.card, EtaShapes.large)
-                        .border(EtaDimens.border, colors.border.copy(alpha = 0.5f), EtaShapes.large)
+                        .offset(x = avatarChangeOffset, y = avatarChangeOffset)
+                        .size(EtaDimens.touchTarget)
                         .clickable(enabled = !busy, onClick = onChangeAvatar),
                     contentAlignment = Alignment.Center,
                 ) {
-                    EtaIcon(
-                        icon = Icons.Rounded.PhotoCamera,
-                        contentDescription = stringResource(R.string.character_action_change_avatar),
-                        size = EtaDimens.iconSmallButton,
-                        tint = colors.foreground,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(AvatarChangeVisualSize)
+                            .background(colors.card, EtaShapes.large)
+                            .border(EtaDimens.border, colors.border.copy(alpha = 0.5f), EtaShapes.large),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EtaIcon(
+                            icon = Icons.Rounded.PhotoCamera,
+                            contentDescription = stringResource(R.string.character_action_change_avatar),
+                            size = EtaDimens.iconSmallButton,
+                            tint = colors.foreground,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(EtaSpacing.xl))
@@ -238,6 +270,7 @@ internal fun CharacterHero(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
+                        .sizeIn(minWidth = EtaDimens.touchTarget, minHeight = EtaDimens.touchTarget)
                         .clip(EtaShapes.xlarge)
                         .clickable(onClick = onReadDescription)
                         .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
@@ -268,21 +301,40 @@ internal fun GreetingPager(
 ) {
     val colors = Eta.colors
     val pagerState = rememberPagerState(initialPage = selected.coerceIn(0, greetings.lastIndex)) { greetings.size }
+    // 全屏侧滑返回启用时，HorizontalPager 不能抢同一条横向手势。
+    val pagerScrollEnabled = !LocalAppearanceSettings.current.swipeDismissEnabled
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect(onSelect)
     }
     Column(modifier = Modifier.padding(bottom = EtaSpacing.l)) {
         HorizontalPager(
             state = pagerState,
+            userScrollEnabled = pagerScrollEnabled,
             contentPadding = PaddingValues(horizontal = CharacterCardPadding),
             pageSpacing = EtaSpacing.m,
         ) { page ->
             val text = greetings[page]
+            val interaction = remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            val pressScale = rememberEtaPressScale(pressed, enabled = text.isNotBlank())
+            val pressedColor = rememberEtaPressedColor(
+                pressed = pressed,
+                resting = Color.Transparent,
+                pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+                enabled = text.isNotBlank(),
+            )
             EtaCard(modifier = Modifier.fillMaxWidth().height(GreetingCardHeight)) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(enabled = text.isNotBlank()) { onRead(page) }
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            enabled = text.isNotBlank(),
+                            onClick = { onRead(page) },
+                        )
+                        .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                        .background(pressedColor)
                         .padding(EtaSpacing.l),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -331,31 +383,92 @@ internal fun GreetingPager(
             }
         }
         if (greetings.size > 1) {
-            PagerDots(count = greetings.size, current = pagerState.currentPage)
+            val scope = rememberCoroutineScope()
+            PagerDots(
+                count = greetings.size,
+                current = pagerState.currentPage,
+                onSelect = { page -> scope.launch { pagerState.animateScrollToPage(page) } },
+            )
         }
     }
 }
 
 @Composable
-private fun PagerDots(count: Int, current: Int) {
+private fun PagerDots(count: Int, current: Int, onSelect: (Int) -> Unit) {
     val colors = Eta.colors
-    Row(
+    val visibleCount = count.coerceAtMost(MaxDots)
+    // 48dp 热区由整行提供，点击落到最近的指示点；这样圆点间距不变，热区也不会互相盖住。
+    val dotCenters = remember(visibleCount) { mutableStateListOf<Float>() }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressedColor = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Color.Transparent,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+    )
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = EtaDimens.touchTarget)
             .padding(top = EtaSpacing.s),
-        horizontalArrangement = Arrangement.spacedBy(EtaSpacing.sm, Alignment.CenterHorizontally),
     ) {
-        repeat(count.coerceAtMost(MaxDots)) { index ->
-            val active = index == current.coerceAtMost(MaxDots - 1)
-            Box(
-                modifier = Modifier
-                    .height(EtaDimens.progressTrackHeight)
-                    .width(if (active) EtaDimens.iconSmall else EtaDimens.progressTrackHeight)
-                    .background(
-                        if (active) colors.brandCompound else colors.mutedForeground.copy(alpha = 0.3f),
-                        CircleShape,
-                    ),
-            )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .semantics {
+                    role = Role.Button
+                    contentDescription = stringResource(R.string.character_greeting_numbered, current + 1)
+                    onClick {
+                        onSelect((current + 1) % visibleCount)
+                        true
+                    }
+                }
+                .pointerInput(visibleCount) {
+                    detectTapGestures(
+                        onPress = { offset ->
+                            val press = PressInteraction.Press(offset)
+                            interaction.emit(press)
+                            val consumed = tryAwaitRelease()
+                            interaction.emit(
+                                if (consumed) PressInteraction.Release(press) else PressInteraction.Cancel(press),
+                            )
+                        },
+                        onTap = { offset ->
+                            val nearest = dotCenters.withIndex()
+                                .minByOrNull { (_, centerX) -> abs(centerX - offset.x) }
+                                ?.index
+                            if (nearest != null) onSelect(nearest)
+                        },
+                    )
+                }
+                .background(pressedColor),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.Center),
+            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.sm, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            repeat(visibleCount) { index ->
+                val active = index == current.coerceAtMost(MaxDots - 1)
+                Box(
+                    modifier = Modifier
+                        .onGloballyPositioned { coords ->
+                            if (coords.isAttached) {
+                                val centerX = coords.boundsInParent().center.x
+                                while (dotCenters.size <= index) dotCenters.add(0f)
+                                dotCenters[index] = centerX
+                            }
+                        }
+                        .height(EtaDimens.progressTrackHeight)
+                        .width(if (active) EtaDimens.iconSmall else EtaDimens.progressTrackHeight)
+                        .background(
+                            if (active) colors.brandCompound else colors.mutedForeground.copy(alpha = 0.3f),
+                            CircleShape,
+                        ),
+                )
+            }
         }
     }
 }

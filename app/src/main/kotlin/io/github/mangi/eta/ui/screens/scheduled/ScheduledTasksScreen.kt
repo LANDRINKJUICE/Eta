@@ -52,6 +52,7 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
 import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
 import io.github.mangi.eta.ui.design.components.EtaInfoBar
 import io.github.mangi.eta.ui.design.components.EtaInfoTone
@@ -67,6 +68,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Schedule
 import io.github.mangi.eta.ui.design.EtaDimens
 
 @Composable
@@ -162,6 +164,7 @@ internal fun ScheduledTasksScreen(
                         EtaNavItem(
                             title = stringResource(preset.titleRes),
                             summary = "${ScheduledTaskScheduleCalculator.describeSchedule(preset.schedule)} · ${stringResource(preset.subtitleRes)}",
+                            startAction = { EtaIcon(icon = Icons.Rounded.Schedule, contentDescription = null, size = EtaDimens.icon) },
                             onClick = { onNavigate(AppRoute.ScheduledTaskEditor(presetId = preset.id)) },
                         )
                     }

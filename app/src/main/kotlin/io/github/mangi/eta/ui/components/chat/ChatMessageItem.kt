@@ -1108,7 +1108,7 @@ internal fun AnswerActionButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val focused by interactionSource.collectIsFocusedAsState()
-    val scale = rememberEtaPressScale(pressed, enabled, pressedScale = 0.95f)
+    val scale = rememberEtaPressScale(pressed, enabled)
     // 按压底色走 150ms 过渡，和按钮/列表项同一节奏。
     val pressedBackground = rememberEtaPressedColor(
         pressed = pressed,
@@ -1454,32 +1454,39 @@ private fun RunTraceRow(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .heightIn(min = EtaDimens.touchTarget)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .background(pressedBackground)
-            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
-            .padding(horizontal = EtaSpacing.m),
+            .heightIn(min = EtaDimens.touchTarget),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        EtaIcon(
-            icon = Icons.Rounded.Check,
-            contentDescription = null,
-            modifier = Modifier.size(EtaDimens.iconSmall),
-            tint = Eta.colors.brandCompound,
-        )
-        Spacer(modifier = Modifier.width(EtaSpacing.s))
-        EtaText(
-            text = stringResource(R.string.ui_available_capacity_743337),
-            style = Eta.typography.body2,
-            color = Eta.colors.foreground,
-            modifier = Modifier.weight(1f),
-        )
-        EtaIcon(
-            icon = Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            modifier = Modifier.size(EtaDimens.iconSmall),
-            tint = Eta.colors.mutedForeground.copy(alpha = 0.7f),
-        )
+        // 缩放/底色/焦点环放到内层节点：外层 clickable 的命中区不缩。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .background(pressedBackground)
+                .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
+                .padding(horizontal = EtaSpacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EtaIcon(
+                icon = Icons.Rounded.Check,
+                contentDescription = null,
+                modifier = Modifier.size(EtaDimens.iconSmall),
+                tint = Eta.colors.brandCompound,
+            )
+            Spacer(modifier = Modifier.width(EtaSpacing.s))
+            EtaText(
+                text = stringResource(R.string.ui_available_capacity_743337),
+                style = Eta.typography.body2,
+                color = Eta.colors.foreground,
+                modifier = Modifier.weight(1f),
+            )
+            EtaIcon(
+                icon = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                modifier = Modifier.size(EtaDimens.iconSmall),
+                tint = Eta.colors.mutedForeground.copy(alpha = 0.7f),
+            )
+        }
     }
 }
 
@@ -1583,23 +1590,29 @@ private fun SuggestionChip(
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
-            )
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
-            .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s),
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        EtaIcon(
-            icon = Icons.Rounded.AutoAwesome,
-            contentDescription = null,
-            modifier = Modifier.size(EtaDimens.iconSmall),
-            tint = Eta.colors.brandForeground,
-        )
-        Spacer(modifier = Modifier.width(EtaSpacing.s))
-        EtaText(
-            text = text,
-            style = Eta.typography.caption1,
-            color = Eta.colors.foreground,
-        )
+        // 缩放/焦点环/内边距放到内层节点：外层 clickable 的命中区不缩。
+        Row(
+            modifier = Modifier
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
+                .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EtaIcon(
+                icon = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                modifier = Modifier.size(EtaDimens.iconSmall),
+                tint = Eta.colors.brandForeground,
+            )
+            Spacer(modifier = Modifier.width(EtaSpacing.s))
+            EtaText(
+                text = text,
+                style = Eta.typography.caption1,
+                color = Eta.colors.foreground,
+            )
+        }
     }
 }

@@ -88,47 +88,53 @@ private fun EtaItemLayout(
     )
     Row(
         modifier = modifier
-            .fillMaxWidth()
-            // EtaItemLayout 在 clickable/toggleable 之后（内层），这里的缩放只缩视觉、不缩热区。
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .background(pressedBackground)
-            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
-            .heightIn(
-                min = if (summary != null) EtaDimens.itemMinHeightTwoLine else EtaDimens.itemMinHeight,
-            )
-            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+            .fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (startAction != null) startAction()
-        Column(modifier = Modifier.weight(1f)) {
-            EtaText(
-                text = title,
-                style = Eta.typography.body1Strong,
-                color = if (enabled) colors.foreground else colors.disabled,
-                maxLines = 2,
-            )
-            if (summary != null) {
-                EtaText(
-                    text = summary,
-                    style = Eta.typography.caption1,
-                    color = colors.mutedForeground,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = EtaSpacing.xxs),
+        // 调用方把 clickable/toggleable 挂在外层；缩放/底色留内层，只缩视觉、不缩热区。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+                .background(pressedBackground)
+                .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
+                .heightIn(
+                    min = if (summary != null) EtaDimens.itemMinHeightTwoLine else EtaDimens.itemMinHeight,
                 )
+                .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (startAction != null) startAction()
+            Column(modifier = Modifier.weight(1f)) {
+                EtaText(
+                    text = title,
+                    style = Eta.typography.body1Strong,
+                    color = if (enabled) colors.foreground else colors.disabled,
+                    maxLines = 2,
+                )
+                if (summary != null) {
+                    EtaText(
+                        text = summary,
+                        style = Eta.typography.caption1,
+                        color = colors.mutedForeground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = EtaSpacing.xxs),
+                    )
+                }
             }
-        }
-        if (endActions != null) {
-            Box(modifier = Modifier.padding(start = EtaSpacing.s)) {
-                endActions()
+            if (endActions != null) {
+                Box(modifier = Modifier.padding(start = EtaSpacing.s)) {
+                    endActions()
+                }
             }
-        }
-        if (trailing != null) {
-            Box(modifier = Modifier.padding(start = EtaSpacing.s)) {
-                trailing()
+            if (trailing != null) {
+                Box(modifier = Modifier.padding(start = EtaSpacing.s)) {
+                    trailing()
+                }
             }
         }
     }

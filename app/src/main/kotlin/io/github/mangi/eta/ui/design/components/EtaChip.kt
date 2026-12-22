@@ -1,7 +1,6 @@
 package io.github.mangi.eta.ui.design.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,12 +41,7 @@ fun EtaChip(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val motionEnabled = rememberEtaMotionEnabled()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed && enabled && motionEnabled) 0.96f else 1f,
-        animationSpec = EtaMotion.snappy(),
-        label = "eta_chip_press",
-    )
+    val pressScale = rememberEtaPressScale(pressed, enabled)
     val restingBackground = when {
         !enabled -> colors.disabledBackground
         selected -> colors.primarySubtle

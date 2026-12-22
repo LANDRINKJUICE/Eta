@@ -2,7 +2,6 @@ package io.github.mangi.eta.ui.design.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -46,12 +45,7 @@ fun EtaCheckbox(
     val pressed by interactionSource.collectIsPressedAsState()
     val focused by interactionSource.collectIsFocusedAsState()
     val haptics = LocalHapticFeedback.current
-    val motionEnabled = rememberEtaMotionEnabled()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed && enabled && motionEnabled) 0.94f else 1f,
-        animationSpec = EtaMotion.snappy(),
-        label = "eta_checkbox_press",
-    )
+    val pressScale = rememberEtaPressScale(pressed, enabled)
     // checked 也是状态切换：和按压一样需要颜色过渡，否则勾选瞬间底色/描边会“跳”。
     val boxBackground by animateColorAsState(
         targetValue = when {

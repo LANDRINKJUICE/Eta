@@ -468,7 +468,7 @@ object EtaDimens {
     val touchTarget = 48.dp
     val icon = 20.dp
     val iconSmall = 16.dp
-    val iconSmallButton = 18.dp
+    val iconSmallButton = 16.dp
     val itemMinHeight = 52.dp
     val itemMinHeightTwoLine = 64.dp
     val controlHeight = 32.dp
@@ -489,6 +489,8 @@ object EtaDimens {
     val dialogShadow = 16.dp
     val cardShadow = 2.dp
     val glassBlur = 18.dp
+    /** 系统 Dialog 窗口背后模糊半径（独立于 Haze 的玻璃模糊）。 */
+    val sheetBlurRadius = 24.dp
     val sheetHandleWidth = 32.dp
     val sheetHandleHeight = 4.dp
     val badgeHeight = 20.dp

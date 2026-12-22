@@ -37,7 +37,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.AppearanceAccentColor
 import io.github.mangi.eta.data.model.AppearancePaletteStyle
@@ -370,7 +369,7 @@ private fun AccentSwatch(
     ) {
         Box(
             modifier = Modifier
-                .size(20.dp)
+                .size(EtaDimens.icon)
                 .clip(EtaShapes.full)
                 .background(dotColor)
                 .border(EtaDimens.hairline, colors.border, EtaShapes.full),

@@ -8,6 +8,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,10 +38,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.components.rememberDraftTextFieldState
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
@@ -59,6 +65,8 @@ import io.github.mangi.eta.ui.design.components.EtaTabs
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextArea
 import io.github.mangi.eta.ui.design.components.EtaTextButton
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import io.github.mangi.eta.ui.markdown.LazyStaticMarkdown
 import io.github.mangi.eta.ui.markdown.MarkdownTone
 import io.github.mangi.eta.ui.model.AgentMemoryAction
@@ -244,16 +252,32 @@ private fun MemoryDocumentCard(
 @Composable
 private fun MemoryPreview(content: String, onStartEditing: () -> Unit) {
     if (content.isBlank()) {
+        val interaction = remember { MutableInteractionSource() }
+        val pressed by interaction.collectIsPressedAsState()
+        val pressScale = rememberEtaPressScale(pressed)
+        val pressedColor = rememberEtaPressedColor(
+            pressed = pressed,
+            resting = Color.Transparent,
+            pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clickable(onClick = onStartEditing)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onStartEditing,
+                )
+                .background(pressedColor),
         ) {
-            EtaEmptyState(
-                icon = Icons.AutoMirrored.Rounded.Notes,
-                title = stringResource(R.string.memory_empty_title),
-                description = stringResource(R.string.ui_core_memory_user_name_long_term_preferences_aa6ff9),
-            )
+            Box(modifier = Modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale }) {
+                EtaEmptyState(
+                    icon = Icons.AutoMirrored.Rounded.Notes,
+                    title = stringResource(R.string.memory_empty_title),
+                    description = stringResource(R.string.ui_core_memory_user_name_long_term_preferences_aa6ff9),
+                )
+            }
         }
         return
     }

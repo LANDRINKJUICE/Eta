@@ -3,6 +3,8 @@ package io.github.mangi.eta.ui.screens.imagegen
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.imagegen.GeneratedImageRecord
@@ -56,6 +59,8 @@ import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.rememberEtaDelayedLoading
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -266,6 +271,17 @@ private fun GalleryImageTile(
 ) {
     val previewer = LocalChatImagePreviewer.current
     val bitmap = rememberChatImageBitmap(record.filePath, maxDimensionPx = 560)
+    val tileInteraction = remember { MutableInteractionSource() }
+    val tilePressed by tileInteraction.collectIsPressedAsState()
+    val tileScale = rememberEtaPressScale(tilePressed)
+    val deleteInteraction = remember { MutableInteractionSource() }
+    val deletePressed by deleteInteraction.collectIsPressedAsState()
+    val deleteScale = rememberEtaPressScale(deletePressed)
+    val deleteBackground = rememberEtaPressedColor(
+        pressed = deletePressed,
+        resting = Eta.colors.popover.copy(alpha = 0.85f),
+        pressedColor = Eta.colors.accent,
+    )
     val dateLabel = remember(record.createdAt) {
         SimpleDateFormat("MM/dd HH:mm", Locale.getDefault()).format(Date(record.createdAt))
     }
@@ -281,10 +297,16 @@ private fun GalleryImageTile(
                 .onGloballyPositioned { coords ->
                     if (coords.isAttached) onBoundsChanged(coords.boundsInWindow())
                 }
+                .clickable(
+                    interactionSource = tileInteraction,
+                    indication = null,
+                    onClick = onClick,
+                )
                 .graphicsLayer {
                     alpha = if (previewer?.isPresenting("image_gen_gallery", index) == true) 0f else 1f
-                }
-                .clickable(onClick = onClick),
+                    scaleX = tileScale
+                    scaleY = tileScale
+                },
         ) {
             if (bitmap != null) {
                 Image(
@@ -299,18 +321,30 @@ private fun GalleryImageTile(
                     .align(Alignment.TopEnd)
                     .padding(EtaSpacing.s)
                     .size(EtaDimens.touchTarget)
-                    .clip(EtaShapes.full)
-                    .background(Eta.colors.popover.copy(alpha = 0.85f))
-                    .clickable(onClick = onDelete),
+                    .clickable(
+                        interactionSource = deleteInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onDelete,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
-                val deleteImageDesc = stringResource(R.string.imagegen_gallery_delete_image_desc)
-                EtaIcon(
-                    icon = Icons.Rounded.DeleteOutline,
-                    contentDescription = deleteImageDesc,
-                    tint = Eta.colors.primaryForeground,
-                    size = EtaDimens.iconSmall,
-                )
+                Box(
+                    modifier = Modifier
+                        .size(EtaDimens.touchTarget)
+                        .graphicsLayer { scaleX = deleteScale; scaleY = deleteScale }
+                        .clip(EtaShapes.full)
+                        .background(deleteBackground),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val deleteImageDesc = stringResource(R.string.imagegen_gallery_delete_image_desc)
+                    EtaIcon(
+                        icon = Icons.Rounded.DeleteOutline,
+                        contentDescription = deleteImageDesc,
+                        tint = Eta.colors.primaryForeground,
+                        size = EtaDimens.iconSmall,
+                    )
+                }
             }
         }
         Column(

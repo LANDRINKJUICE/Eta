@@ -1,14 +1,19 @@
 package io.github.mangi.eta.ui.screens.voice
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
+import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.data.model.TtsProvider
 import io.github.mangi.eta.data.repository.SpeechSettingsRepository
+import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaNavItem
 import io.github.mangi.eta.ui.design.components.EtaScaffoldPage
 import io.github.mangi.eta.ui.design.components.EtaSwitchItem
@@ -35,11 +40,13 @@ internal fun SpeechSettingsScreen(onBack: () -> Unit, onNavigate: (AppRoute) -> 
                     title = stringResource(R.string.speech_recognition_title),
                     summary = if (current.recognitionEnabled) current.asr.label()
                     else stringResource(R.string.speech_recognition_disabled),
+                    startAction = { EtaIcon(icon = Icons.Rounded.Mic, contentDescription = null, size = EtaDimens.icon) },
                     onClick = { onNavigate(AppRoute.SpeechRecognition) },
                 )
                 EtaNavItem(
                     title = stringResource(R.string.speech_synthesis_title),
                     summary = current.tts.label(),
+                    startAction = { EtaIcon(icon = Icons.Rounded.VolumeUp, contentDescription = null, size = EtaDimens.icon) },
                     onClick = { onNavigate(AppRoute.SpeechSynthesis) },
                 )
             }

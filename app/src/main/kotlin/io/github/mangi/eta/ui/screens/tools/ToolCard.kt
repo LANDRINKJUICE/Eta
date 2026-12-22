@@ -78,7 +78,7 @@ internal fun ToolSwitchRow(
         title = tool.title,
         summary = description,
         enabled = true,
-        onClick = { onCheckedChange(!checked) },
+        // 开关自己持有 toggleable；整行不再直接翻转 checked，避免同一次点击切两次。
         modifier = modifier,
         startAction = {
             Box(modifier = Modifier.padding(end = EtaSpacing.s)) {

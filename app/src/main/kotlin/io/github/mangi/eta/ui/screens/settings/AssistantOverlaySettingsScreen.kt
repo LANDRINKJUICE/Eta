@@ -2,6 +2,8 @@ package io.github.mangi.eta.ui.screens.settings
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,6 +25,7 @@ import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaCard
+import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaDropdownItem
 import io.github.mangi.eta.ui.design.components.EtaInfoItem
 import io.github.mangi.eta.ui.design.components.EtaModelPickerSheet
@@ -156,6 +159,7 @@ internal fun AssistantOverlaySettingsScreen(
                 EtaNavItem(
                     title = modelTitle,
                     summary = modelSummary,
+                    startAction = { EtaIcon(icon = Icons.Rounded.Cloud, contentDescription = null, size = EtaDimens.icon) },
                     onClick = { showModelSheet = true },
                 )
                 if (effortOptions.size > 1) {

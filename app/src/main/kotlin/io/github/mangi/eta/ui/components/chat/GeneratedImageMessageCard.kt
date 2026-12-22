@@ -627,27 +627,34 @@ internal fun ImageCardChipButton(
                 enabled = interactive,
                 role = Role.Button,
                 onClick = onClick,
-            )
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .padding(horizontal = EtaSpacing.xxs * 5, vertical = EtaSpacing.xxs * 3),
+            ),
         horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (loading) {
-            EtaProgressIndicator(size = EtaDimens.iconSmall)
-        } else {
-            EtaIcon(
-                icon = icon,
-                contentDescription = label,
-                tint = if (interactive) contentColor else Eta.colors.disabled,
-                modifier = Modifier.size(EtaDimens.iconSmall),
+        // 缩放/内边距放到内层节点：外层 clickable 命中区不缩。
+        Row(
+            modifier = Modifier
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .padding(horizontal = EtaSpacing.xxs * 5, vertical = EtaSpacing.xxs * 3),
+            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 2),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (loading) {
+                EtaProgressIndicator(size = EtaDimens.iconSmall)
+            } else {
+                EtaIcon(
+                    icon = icon,
+                    contentDescription = label,
+                    tint = if (interactive) contentColor else Eta.colors.disabled,
+                    modifier = Modifier.size(EtaDimens.iconSmall),
+                )
+            }
+            EtaText(
+                text = label,
+                fontSize = Eta.typography.caption1.fontSize,
+                color = if (interactive) contentColor else Eta.colors.disabled,
             )
         }
-        EtaText(
-            text = label,
-            fontSize = Eta.typography.caption1.fontSize,
-            color = if (interactive) contentColor else Eta.colors.disabled,
-        )
     }
 }
 

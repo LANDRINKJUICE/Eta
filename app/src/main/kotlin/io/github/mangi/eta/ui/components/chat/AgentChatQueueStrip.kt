@@ -280,29 +280,36 @@ private fun QueuedMessagePreviewText(
     )
     Row(
         modifier = modifier
-            .clip(EtaShapes.medium)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .background(background)
-            .padding(horizontal = EtaSpacing.xs, vertical = EtaSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,
     ) {
-        EtaText(
-            text = displayText,
-            style = Eta.typography.body2,
-            color = Eta.colors.foreground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (singleLine.isNotEmpty() && attachmentCount > 0) {
-            Spacer(modifier = Modifier.width(EtaSpacing.xs))
+        // 缩放/底色放到内层节点：外层 clickable 的命中区不跟着缩。
+        Row(
+            modifier = Modifier
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .clip(EtaShapes.medium)
+                .background(background)
+                .padding(horizontal = EtaSpacing.xs, vertical = EtaSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Start,
+        ) {
             EtaText(
-                text = "+$attachmentCount",
-                style = Eta.typography.caption2,
-                color = Eta.colors.mutedForeground,
+                text = displayText,
+                style = Eta.typography.body2,
+                color = Eta.colors.foreground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
+            if (singleLine.isNotEmpty() && attachmentCount > 0) {
+                Spacer(modifier = Modifier.width(EtaSpacing.xs))
+                EtaText(
+                    text = "+$attachmentCount",
+                    style = Eta.typography.caption2,
+                    color = Eta.colors.mutedForeground,
+                )
+            }
         }
     }
 }

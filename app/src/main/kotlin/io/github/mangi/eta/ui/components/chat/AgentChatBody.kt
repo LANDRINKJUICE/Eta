@@ -1312,35 +1312,40 @@ private fun SuggestionCard(
             indication = null,
             onClick = onClick,
         )
-        .graphicsLayer { scaleX = scale; scaleY = scale }
     Row(
-        modifier = modifier
-            .then(shapeModifier)
-            .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.m),
+        modifier = modifier.then(shapeModifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
+        // 缩放内移到独立节点：clickable 留在外层，命中区不缩。
+        Row(
             modifier = Modifier
-                .size(EtaDimens.icon + EtaSpacing.s)
-                .clip(CircleShape)
-                .background(Eta.colors.primarySubtle),
-            contentAlignment = Alignment.Center,
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.m),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            EtaIcon(
-                icon = item.icon,
-                contentDescription = null,
-                modifier = Modifier.size(EtaDimens.iconSmall),
-                tint = Eta.colors.brandForeground,
+            Box(
+                modifier = Modifier
+                    .size(EtaDimens.icon + EtaSpacing.s)
+                    .clip(CircleShape)
+                    .background(Eta.colors.primarySubtle),
+                contentAlignment = Alignment.Center,
+            ) {
+                EtaIcon(
+                    icon = item.icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(EtaDimens.iconSmall),
+                    tint = Eta.colors.brandForeground,
+                )
+            }
+            Spacer(modifier = Modifier.width(EtaSpacing.s))
+            EtaText(
+                text = item.title,
+                style = Eta.typography.body1,
+                color = Eta.colors.foreground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(modifier = Modifier.width(EtaSpacing.s))
-        EtaText(
-            text = item.title,
-            style = Eta.typography.body1,
-            color = Eta.colors.foreground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 

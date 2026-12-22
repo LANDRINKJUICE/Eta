@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -152,6 +153,7 @@ internal fun CapabilitiesScreen(
                 EtaInfoBar(
                     text = message,
                     tone = EtaInfoTone.Danger,
+                    icon = Icons.Rounded.ErrorOutline,
                     modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.s),
                 )
             }
@@ -161,6 +163,7 @@ internal fun CapabilitiesScreen(
                 EtaInfoBar(
                     text = message,
                     tone = EtaInfoTone.Warning,
+                    icon = Icons.Rounded.Warning,
                     modifier = Modifier.padding(horizontal = EtaDimens.pageHorizontalPadding, vertical = EtaSpacing.s),
                 )
             }

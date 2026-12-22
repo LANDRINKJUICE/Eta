@@ -19,9 +19,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -282,7 +286,17 @@ internal fun CapabilityNotice(
     tone: EtaInfoTone,
     modifier: Modifier = Modifier,
 ) {
-    EtaInfoBar(text = text, tone = tone, modifier = modifier)
+    EtaInfoBar(
+        text = text,
+        tone = tone,
+        icon = when (tone) {
+            EtaInfoTone.Info -> Icons.Rounded.Info
+            EtaInfoTone.Success -> Icons.Rounded.CheckCircle
+            EtaInfoTone.Warning -> Icons.Rounded.Warning
+            EtaInfoTone.Danger -> Icons.Rounded.ErrorOutline
+        },
+        modifier = modifier,
+    )
 }
 
 /** 详情页分组容器里的统一内边距与间距：字段不再各自算位置。 */
@@ -465,6 +479,11 @@ internal fun CapabilityResultCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
         ) {
+            EtaIcon(
+                icon = if (result.ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                size = EtaDimens.icon,
+            )
             EtaBadge(
                 text = stringResource(if (result.ok) R.string.capability_test_success else R.string.capability_test_failed),
                 variant = if (result.ok) EtaBadgeVariant.Success else EtaBadgeVariant.Warning,

@@ -1,6 +1,5 @@
 package io.github.mangi.eta.ui.design.components
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,7 +25,6 @@ import androidx.compose.ui.text.TextStyle
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
-import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 
@@ -45,12 +43,7 @@ fun EtaTextButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val motionEnabled = rememberEtaMotionEnabled()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed && enabled && motionEnabled) 0.96f else 1f,
-        animationSpec = EtaMotion.snappy(),
-        label = "eta_text_button_press",
-    )
+    val pressScale = rememberEtaPressScale(pressed, enabled)
     val contentColor = when {
         !enabled -> colors.disabled
         destructive -> colors.destructive

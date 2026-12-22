@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,10 +24,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -37,6 +42,7 @@ import io.github.mangi.eta.agent.preset.PresetJudge
 import io.github.mangi.eta.agent.preset.PresetPolicy
 import io.github.mangi.eta.agent.preset.PresetStore
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import io.github.mangi.eta.ui.design.EtaDimens
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
@@ -50,6 +56,8 @@ import io.github.mangi.eta.ui.design.components.EtaNoticeDialog
 import io.github.mangi.eta.ui.design.components.EtaTabs
 import io.github.mangi.eta.ui.design.components.EtaButton
 import io.github.mangi.eta.ui.design.components.EtaButtonVariant
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import io.github.mangi.eta.ui.model.PresetUiState
 import kotlinx.coroutines.delay
 
@@ -287,6 +295,14 @@ internal fun PresetEditorScreen(
             // 状态点只在有状态时占位：之前常驻 48dp 槽位把 Tab 条右端挤短 48dp，和下方卡片对不齐。
             val status = statusText
             if (status != null) {
+                val statusInteraction = remember { MutableInteractionSource() }
+                val statusPressed by statusInteraction.collectIsPressedAsState()
+                val statusScale = rememberEtaPressScale(statusPressed)
+                val statusBackground = rememberEtaPressedColor(
+                    pressed = statusPressed,
+                    resting = Color.Transparent,
+                    pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+                )
                 Box(
                     modifier = Modifier.size(EtaDimens.touchTarget),
                     contentAlignment = Alignment.Center,
@@ -294,13 +310,19 @@ internal fun PresetEditorScreen(
                     Box(
                         modifier = Modifier
                             .size(EtaDimens.touchTarget)
-                            .clickable(role = Role.Button) { showStatus = true }
+                            .clickable(
+                                interactionSource = statusInteraction,
+                                indication = null,
+                                role = Role.Button,
+                            ) { showStatus = true }
+                            .background(statusBackground)
                             .semantics { contentDescription = status },
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(EtaSpacing.sm)
+                                .graphicsLayer { scaleX = statusScale; scaleY = statusScale }
                                 .background(
                                     if (statusIsError) Eta.colors.destructive else Eta.colors.brandCompound,
                                     EtaShapes.full,

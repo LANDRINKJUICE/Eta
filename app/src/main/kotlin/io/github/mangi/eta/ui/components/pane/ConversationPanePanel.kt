@@ -566,8 +566,9 @@ private fun ConversationHistoryRow(
                 val moreLabel = stringResource(R.string.action_more)
                 Box(
                     modifier = Modifier
-                        .padding(start = EtaSpacing.xxs * 2)
-                        .size(EtaSpacing.xxs * 14)
+                        // 48dp 热区内居中放 28dp 视觉图标；负 start 偏移抵消内缩，图标原位不动。
+                        .padding(start = EtaSpacing.xxs * 2 - (EtaDimens.touchTarget - EtaSpacing.xxs * 14) / 2)
+                        .size(EtaDimens.touchTarget)
                         .clip(CircleShape)
                         .clickable(
                             role = Role.Button,
@@ -577,13 +578,15 @@ private fun ConversationHistoryRow(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    EtaIcon(
-                        icon = Icons.Rounded.MoreVert,
-                        contentDescription = moreLabel,
-                        modifier = Modifier
-                            .size(EtaSpacing.xxs * 10),
-                        tint = summaryColor,
-                    )
+                    Box(modifier = Modifier.size(EtaSpacing.xxs * 14), contentAlignment = Alignment.Center) {
+                        EtaIcon(
+                            icon = Icons.Rounded.MoreVert,
+                            contentDescription = moreLabel,
+                            modifier = Modifier
+                                .size(EtaSpacing.xxs * 10),
+                            tint = summaryColor,
+                        )
+                    }
                 }
             }
             }

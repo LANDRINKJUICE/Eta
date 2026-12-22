@@ -15,6 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -143,6 +145,7 @@ internal fun WorkspaceScreen(onBack: () -> Unit) {
                 EtaInfoItem(
                     title = stringResource(R.string.capability_workspace_private),
                     summary = stringResource(R.string.capability_workspace_private_summary),
+                    startAction = { EtaIcon(icon = Icons.Rounded.Lock, contentDescription = null, size = EtaDimens.icon) },
                 )
             }
         }
@@ -160,6 +163,7 @@ internal fun WorkspaceScreen(onBack: () -> Unit) {
                 EtaNavItem(
                     title = stringResource(R.string.capability_workspace_import),
                     enabled = !busy,
+                    startAction = { EtaIcon(icon = Icons.AutoMirrored.Rounded.InsertDriveFile, contentDescription = null, size = EtaDimens.icon) },
                     endActions = {
                         if (busy) {
                             EtaProgressIndicator(size = EtaDimens.icon)
@@ -170,6 +174,7 @@ internal fun WorkspaceScreen(onBack: () -> Unit) {
                 EtaNavItem(
                     title = stringResource(R.string.capability_workspace_public),
                     summary = publicSummary,
+                    startAction = { EtaIcon(icon = Icons.Rounded.Public, contentDescription = null, size = EtaDimens.icon) },
                     onClick = onOpenPublicAccess,
                 )
             }
