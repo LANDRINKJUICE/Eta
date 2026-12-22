@@ -407,6 +407,7 @@ private fun PagerDots(count: Int, current: Int, onSelect: (Int) -> Unit) {
         resting = Color.Transparent,
         pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
     )
+    val description = stringResource(R.string.character_greeting_numbered, current + 1)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -418,7 +419,7 @@ private fun PagerDots(count: Int, current: Int, onSelect: (Int) -> Unit) {
                 .matchParentSize()
                 .semantics {
                     role = Role.Button
-                    contentDescription = stringResource(R.string.character_greeting_numbered, current + 1)
+                    contentDescription = description
                     onClick {
                         onSelect((current + 1) % visibleCount)
                         true
