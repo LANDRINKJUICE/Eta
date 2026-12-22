@@ -2,23 +2,20 @@ package io.github.mangi.eta.ui.design.components
 
 import android.util.Log
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
+import top.yukonga.miuix.kmp.nav.core.NavKey
 
-/** 路由键的最小契约：只要求可判等，导航栈按实例去重。 */
-@Stable
-interface EtaNavKey
+/** 路由键：直接实现 miuix-nav 的 NavKey，导航交给 miuix 的 NavDisplay（KSU 同款）。 */
+interface EtaNavKey : NavKey
 
-/** 可观察的导航栈。直接实现 MutableList，便于现有 push/replace/pop 逻辑零成本迁移。 */
-@Stable
-class EtaNavBackStack<T : EtaNavKey>(
-    vararg initial: T,
-) : MutableList<T> by mutableStateListOf(*initial)
+/** 导航栈：miuix-nav 的 NavBackStack 就是 SnapshotStateList<NavKey>，这里保持泛型别名。 */
+typealias EtaNavBackStack<T> = SnapshotStateList<T>
 
 @Composable
 inline fun <reified T : EtaNavKey> rememberEtaNavBackStack(
@@ -36,9 +33,9 @@ inline fun <reified T : EtaNavKey> rememberEtaNavBackStack(
                         }
                         .getOrNull()
                 }
-                EtaNavBackStack(*(restored.ifEmpty { initial.toList() }).toTypedArray())
+                mutableStateListOf<T>().apply { addAll(restored.ifEmpty { initial.toList() }) }
             },
         )
     }
-    return rememberSaveable(saver = saver) { EtaNavBackStack(*initial) }
+    return rememberSaveable(saver = saver) { mutableStateListOf(*initial) }
 }
