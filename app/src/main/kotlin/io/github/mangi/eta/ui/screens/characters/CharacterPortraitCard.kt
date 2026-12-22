@@ -204,6 +204,24 @@ internal fun CharacterAddTile(
     modifier: Modifier = Modifier,
 ) {
     val colors = Eta.colors
+    val createInteraction = remember { MutableInteractionSource() }
+    val createPressed by createInteraction.collectIsPressedAsState()
+    val createScale = rememberEtaPressScale(createPressed, enabled)
+    val createBg = rememberEtaPressedColor(
+        pressed = createPressed,
+        resting = Color.Transparent,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = enabled,
+    )
+    val importInteraction = remember { MutableInteractionSource() }
+    val importPressed by importInteraction.collectIsPressedAsState()
+    val importScale = rememberEtaPressScale(importPressed, enabled)
+    val importBg = rememberEtaPressedColor(
+        pressed = importPressed,
+        resting = Color.Transparent,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = enabled,
+    )
     Column(
         modifier = modifier
             .aspectRatio(CharacterPortraitAspect)
@@ -216,29 +234,42 @@ internal fun CharacterAddTile(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .clickable(enabled = enabled, onClick = onCreate),
+                .background(createBg)
+                .clickable(
+                    interactionSource = createInteraction,
+                    indication = null,
+                    enabled = enabled,
+                    onClick = onCreate,
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(EtaDimens.touchTarget)
-                    .background(colors.primarySubtle, CircleShape),
-                contentAlignment = Alignment.Center,
+            // 缩放放在内层视觉节点：外层 clickable 的命中区不跟着缩。
+            Column(
+                modifier = Modifier.graphicsLayer { scaleX = createScale; scaleY = createScale },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
-                EtaIcon(
-                    icon = Icons.Rounded.Add,
-                    contentDescription = null,
-                    size = EtaDimens.emptyIconGlyph,
-                    tint = colors.brandForeground,
+                Box(
+                    modifier = Modifier
+                        .size(EtaDimens.touchTarget)
+                        .background(colors.primarySubtle, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EtaIcon(
+                        icon = Icons.Rounded.Add,
+                        contentDescription = null,
+                        size = EtaDimens.emptyIconGlyph,
+                        tint = colors.brandForeground,
+                    )
+                }
+                Spacer(Modifier.height(EtaSpacing.m))
+                EtaText(
+                    text = stringResource(R.string.character_action_new),
+                    style = Eta.typography.body1Strong,
+                    color = colors.foreground,
                 )
             }
-            Spacer(Modifier.height(EtaSpacing.m))
-            EtaText(
-                text = stringResource(R.string.character_action_new),
-                style = Eta.typography.body1Strong,
-                color = colors.foreground,
-            )
         }
         Box(
             modifier = Modifier
@@ -249,23 +280,35 @@ internal fun CharacterAddTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(enabled = enabled, onClick = onImport)
+                .background(importBg)
+                .clickable(
+                    interactionSource = importInteraction,
+                    indication = null,
+                    enabled = enabled,
+                    onClick = onImport,
+                )
                 .padding(vertical = EtaSpacing.m),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            EtaIcon(
-                icon = Icons.Rounded.FileUpload,
-                contentDescription = null,
-                size = EtaDimens.iconSmall,
-                tint = colors.mutedForeground,
-            )
-            Spacer(Modifier.width(EtaSpacing.xs))
-            EtaText(
-                text = stringResource(R.string.character_action_import_card),
-                style = Eta.typography.caption1,
-                color = colors.mutedForeground,
-            )
+            Row(
+                modifier = Modifier.graphicsLayer { scaleX = importScale; scaleY = importScale },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                EtaIcon(
+                    icon = Icons.Rounded.FileUpload,
+                    contentDescription = null,
+                    size = EtaDimens.iconSmall,
+                    tint = colors.mutedForeground,
+                )
+                Spacer(Modifier.width(EtaSpacing.xs))
+                EtaText(
+                    text = stringResource(R.string.character_action_import_card),
+                    style = Eta.typography.caption1,
+                    color = colors.mutedForeground,
+                )
+            }
         }
     }
 }

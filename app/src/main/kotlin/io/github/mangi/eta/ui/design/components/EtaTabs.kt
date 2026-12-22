@@ -10,11 +10,13 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +43,6 @@ fun EtaTabs(
     enabled: Boolean = true,
 ) {
     val colors = Eta.colors
-    val haptics = LocalHapticFeedback.current
     Row(
         modifier = modifier
             .clip(EtaShapes.large)
@@ -51,68 +52,95 @@ fun EtaTabs(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         tabs.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            val interaction = remember { MutableInteractionSource() }
-            val pressed by interaction.collectIsPressedAsState()
-            val focused by interaction.collectIsFocusedAsState()
-            val pressScale = rememberEtaPressScale(pressed, enabled)
-            val background by animateColorAsState(
-                targetValue = when {
-                    !enabled -> Color.Transparent
-                    selected -> colors.card
-                    pressed -> colors.foreground.copy(alpha = EtaAlpha.pressed)
-                    else -> Color.Transparent
-                },
-                // 颜色过渡也随系统动画缩放换算，半速/关闭时一致。
-                animationSpec = tween(
-                    durationMillis = etaMotionMs(EtaMotion.colorMs),
-                    easing = EtaMotion.easeOut,
-                ),
-                label = "eta_tab_bg_$index",
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = EtaDimens.touchTarget)
-                    .clickable(
-                        interactionSource = interaction,
-                        indication = null,
-                        enabled = enabled,
-                        role = Role.Button,
-                        onClick = {
-                            // 切到不同项才震；重复点当前项不震。
-                            if (index != selectedIndex) {
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                            }
-                            onSelect(index)
-                        },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = EtaDimens.touchTarget)
-                        // 缩放/底色都在 clickable 之后的内层：热区不缩、命中不变。
-                        .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-                        .clip(EtaShapes.medium)
-                        .background(background)
-                        .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
-                        .padding(horizontal = EtaSpacing.s),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    EtaText(
-                        text = label,
-                        style = if (selected) Eta.typography.body1Strong else Eta.typography.body1,
-                        color = when {
-                            !enabled -> colors.disabled
-                            selected -> colors.foreground
-                            else -> colors.mutedForeground
-                        },
-                        maxLines = 1,
-                    )
-                }
+            // 按 index 设 key：每项占独立 composable 组，pressed/focus 状态不会被重排/增删贴到别行。
+            key(index) {
+                EtaTabItem(
+                    label = label,
+                    index = index,
+                    selected = index == selectedIndex,
+                    selectedIndex = selectedIndex,
+                    enabled = enabled,
+                    onSelect = onSelect,
+                )
             }
+        }
+    }
+}
+
+/**
+ * 单个 tab 的按压/焦点状态必须留在自己的 composable 作用域里：
+ * 抽出来后用 key(index) 固定槽位，重排/增删不会把 pressed/focus 贴到别的 tab。
+ */
+@Composable
+private fun RowScope.EtaTabItem(
+    label: String,
+    index: Int,
+    selected: Boolean,
+    selectedIndex: Int,
+    enabled: Boolean,
+    onSelect: (Int) -> Unit,
+) {
+    val colors = Eta.colors
+    val haptics = LocalHapticFeedback.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val pressScale = rememberEtaPressScale(pressed, enabled)
+    val background by animateColorAsState(
+        targetValue = when {
+            !enabled -> Color.Transparent
+            selected -> colors.card
+            pressed -> colors.foreground.copy(alpha = EtaAlpha.pressed)
+            else -> Color.Transparent
+        },
+        // 颜色过渡也随系统动画缩放换算，半速/关闭时一致。
+        animationSpec = tween(
+            durationMillis = etaMotionMs(EtaMotion.colorMs),
+            easing = EtaMotion.easeOut,
+        ),
+        label = "eta_tab_bg_$index",
+    )
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .heightIn(min = EtaDimens.touchTarget)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = {
+                    // 切到不同项才震；重复点当前项不震。
+                    if (index != selectedIndex) {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    }
+                    onSelect(index)
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = EtaDimens.touchTarget)
+                // 缩放/底色都在 clickable 之后的内层：热区不缩、命中不变。
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                .clip(EtaShapes.medium)
+                .background(background)
+                .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
+                .padding(horizontal = EtaSpacing.s),
+            contentAlignment = Alignment.Center,
+        ) {
+            EtaText(
+                text = label,
+                style = if (selected) Eta.typography.body1Strong else Eta.typography.body1,
+                color = when {
+                    !enabled -> colors.disabled
+                    selected -> colors.foreground
+                    else -> colors.mutedForeground
+                },
+                maxLines = 1,
+            )
         }
     }
 }

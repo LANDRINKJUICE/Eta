@@ -191,18 +191,34 @@ internal fun CharacterHero(
                 )
                 // 48dp 热区里居中放视觉按钮，外扩半个尺寸差抵消内缩，视觉位置与原来一致。
                 val avatarChangeOffset = EtaSpacing.xs + (EtaDimens.touchTarget - AvatarChangeVisualSize) / 2
+                val avatarChangeInteraction = remember { MutableInteractionSource() }
+                val avatarChangePressed by avatarChangeInteraction.collectIsPressedAsState()
+                val avatarChangeScale = rememberEtaPressScale(avatarChangePressed, enabled = !busy)
+                val avatarChangeBg = rememberEtaPressedColor(
+                    pressed = avatarChangePressed,
+                    resting = colors.card,
+                    pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+                    enabled = !busy,
+                )
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .offset(x = avatarChangeOffset, y = avatarChangeOffset)
                         .size(EtaDimens.touchTarget)
-                        .clickable(enabled = !busy, onClick = onChangeAvatar),
+                        .clickable(
+                            interactionSource = avatarChangeInteraction,
+                            indication = null,
+                            enabled = !busy,
+                            onClick = onChangeAvatar,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
                         modifier = Modifier
                             .size(AvatarChangeVisualSize)
-                            .background(colors.card, EtaShapes.large)
+                            // 缩放放在内层视觉按钮：外层 48dp 热区不跟着缩。
+                            .graphicsLayer { scaleX = avatarChangeScale; scaleY = avatarChangeScale }
+                            .background(avatarChangeBg, EtaShapes.large)
                             .border(EtaDimens.border, colors.border.copy(alpha = 0.5f), EtaShapes.large),
                         contentAlignment = Alignment.Center,
                     ) {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,51 +39,64 @@ fun EtaActionMenu(
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val colors = Eta.colors
     EtaSheetDialog(onDismiss = onDismiss, title = title, show = show) {
         items.forEachIndexed { index, item ->
-            val interaction = remember { MutableInteractionSource() }
-            val pressed by interaction.collectIsPressedAsState()
-            val focused by interaction.collectIsFocusedAsState()
-            val pressScale = rememberEtaPressScale(pressed, item.enabled)
-            val pressedBg = rememberEtaPressedColor(
-                pressed = pressed,
-                resting = Color.Transparent,
-                pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
-                enabled = item.enabled,
-            )
-            // 缩放放在 selectable 之后的内层视觉上：热区保持 48dp 不跟着缩。
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = EtaDimens.touchTarget)
-                    .selectable(
-                        selected = false,
-                        interactionSource = interaction,
-                        indication = null,
-                        enabled = item.enabled,
-                        role = Role.Button,
-                        onClick = { onSelect(index) },
-                    )
-                    .graphicsLayer {
-                        scaleX = pressScale
-                        scaleY = pressScale
-                    }
-                    .background(pressedBg)
-                    .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
-                    .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                EtaText(
-                    text = item.text,
-                    style = Eta.typography.body1,
-                    color = when {
-                        !item.enabled -> colors.disabled
-                        item.destructive -> colors.destructive
-                        else -> colors.foreground
-                    },
-                )
+            // 按 index 设 key：每行占独立 remember 槽，重排/增删不会把 pressed/focus 贴错行。
+            // 菜单项文本可能重复，且 onSelect 用的是下标，不能用 item 内容做 key。
+            key(index) {
+                EtaActionMenuRow(item = item, index = index, onSelect = onSelect)
             }
         }
+    }
+}
+
+@Composable
+private fun EtaActionMenuRow(
+    item: EtaActionMenuItem,
+    index: Int,
+    onSelect: (Int) -> Unit,
+) {
+    val colors = Eta.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val pressScale = rememberEtaPressScale(pressed, item.enabled)
+    val pressedBg = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Color.Transparent,
+        pressedColor = colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = item.enabled,
+    )
+    // 缩放放在 selectable 之后的内层视觉上：热区保持 48dp 不跟着缩。
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = EtaDimens.touchTarget)
+            .selectable(
+                selected = false,
+                interactionSource = interaction,
+                indication = null,
+                enabled = item.enabled,
+                role = Role.Button,
+                onClick = { onSelect(index) },
+            )
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .background(pressedBg)
+            .then(Modifier.etaFocusRing(focused, EtaShapes.medium))
+            .padding(horizontal = EtaSpacing.l, vertical = EtaSpacing.m),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EtaText(
+            text = item.text,
+            style = Eta.typography.body1,
+            color = when {
+                !item.enabled -> colors.disabled
+                item.destructive -> colors.destructive
+                else -> colors.foreground
+            },
+        )
     }
 }

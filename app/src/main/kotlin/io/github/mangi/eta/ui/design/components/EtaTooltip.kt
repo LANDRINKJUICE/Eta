@@ -1,5 +1,7 @@
 package io.github.mangi.eta.ui.design.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -30,8 +34,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import io.github.mangi.eta.ui.app.rememberEtaPredictiveDismissState
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaText
@@ -71,7 +78,10 @@ internal fun EtaTooltipBox(
     content: @Composable () -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
-    val gapPx = with(LocalDensity.current) { EtaSpacing.s.roundToPx() }
+    val density = LocalDensity.current
+    val gapPx = with(density) { EtaSpacing.s.roundToPx() }
+    // shadcn `data-[side=bottom]:slide-in-from-top-2` = Tailwind spacing 2 = 8dp，从上方滑入。
+    val slideFromTopPx = with(density) { EtaSpacing.s.toPx() }
     Box(
         modifier = modifier
             .then(if (focusable) Modifier.focusRequester(focusRequester) else Modifier)
@@ -86,8 +96,33 @@ internal fun EtaTooltipBox(
         content()
     }
 
-    if (!state.isVisible || !enableUserInput) return
+    val show = state.isVisible && enableUserInput
+    // shadcn Tooltip：fade-in-0 + zoom-in-95 + slide-in-from-top-2，150ms / tw-animate-css ease，退出反向同步。
+    val openMs = etaMotionMs(EtaMotion.fast)
+    val closeMs = etaMotionMs(EtaMotion.fast)
+    // state.isVisible 变 false 时先播完退出动画再卸载 popup，否则点外部/返回会瞬间消失。
+    var rendered by remember { mutableStateOf(false) }
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(show, openMs, closeMs) {
+        if (show) {
+            rendered = true
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = openMs, easing = EtaMotion.cssEase),
+            )
+        } else if (rendered) {
+            progress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = closeMs, easing = EtaMotion.cssEase),
+            )
+            rendered = false
+        }
+    }
+    // show 为真时不能因 rendered 早退：rendered 在 LaunchedEffect 里才置 true，
+    // 用 `if (!rendered) return` 会让打开的首帧是空帧。
+    if (!show && !rendered) return
 
+    // 全屏遮罩是另一个 Popup window，只负责接住外部点击；退出动画期间与内容一起保留。
     Popup(popupPositionProvider = EtaFullscreenPopupPositionProvider) {
         Box(
             modifier = Modifier
@@ -98,8 +133,32 @@ internal fun EtaTooltipBox(
     Popup(
         popupPositionProvider = EtaAnchorTooltipPositionProvider(gapPx = gapPx),
         onDismissRequest = state::dismiss,
+        properties = PopupProperties(focusable = true),
     ) {
-        tooltip()
+        // popup 是独立窗口，返回事件只发到该窗口自己的分发器：必须把 owner 提供给组合
+        // （见 ProvideEtaWindowBackOwner），否则预测返回绑到 Activity 而收不到手势。
+        ProvideEtaWindowBackOwner {
+            val predictiveBack = rememberEtaPredictiveDismissState(
+                enabled = show,
+                onDismiss = state::dismiss,
+                resetKey = show,
+            )
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        // 手势期只在绘制期读进度，不触发组合期重组。
+                        val p = (progress.value * (1f - predictiveBack.value())).coerceIn(0f, 1f)
+                        // shadcn zoom-in-95 + slide-in-from-top-2。
+                        val scale = 0.95f + 0.05f * p
+                        scaleX = scale
+                        scaleY = scale
+                        translationY = -(1f - p) * slideFromTopPx
+                        alpha = p
+                    }
+            ) {
+                tooltip()
+            }
+        }
     }
 }
 

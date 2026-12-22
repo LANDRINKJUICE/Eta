@@ -4,6 +4,8 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -38,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -68,6 +71,7 @@ import io.github.mangi.eta.ui.design.components.EtaSecureTextField
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaTextArea
 import io.github.mangi.eta.ui.design.components.EtaTextField
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import java.util.Date
 
 @Composable
@@ -135,11 +139,16 @@ internal fun CapabilitySourceRow(
                     CapabilityTag(text = tag, style = tagStyle)
                 }
                 if (chevron) {
+                    val chevronInteraction = remember { MutableInteractionSource() }
+                    val chevronPressed by chevronInteraction.collectIsPressedAsState()
+                    val chevronScale = rememberEtaPressScale(chevronPressed)
                     Box(
                         modifier = Modifier
                             .size(EtaDimens.touchTarget)
                             .clip(EtaShapes.medium)
                             .clickable(
+                                interactionSource = chevronInteraction,
+                                indication = null,
                                 onClickLabel = title,
                                 onClick = onChevronClick ?: onClick,
                             )
@@ -150,6 +159,11 @@ internal fun CapabilitySourceRow(
                             icon = Icons.Rounded.ChevronRight,
                             tint = Eta.colors.mutedForeground,
                             size = EtaDimens.iconSmall,
+                            // 缩放放在内层图标：外层 48dp 热区不跟着缩。
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = chevronScale
+                                scaleY = chevronScale
+                            },
                         )
                     }
                 }

@@ -734,7 +734,23 @@ private fun UserMessageImageCard(
     onBoundsChanged: (Rect) -> Unit,
     onClick: (() -> Unit)?,
 ) {
-    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale = rememberEtaPressScale(pressed, enabled = onClick != null)
+    val pressedBg = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Eta.colors.muted,
+        pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = onClick != null,
+    )
+    val clickModifier = if (onClick != null) {
+        Modifier.clickable(
+            interactionSource = interaction,
+            indication = null,
+            role = Role.Button,
+            onClick = onClick,
+        )
+    } else Modifier
     Box(
         modifier = Modifier
             .size(width = width, height = height)
@@ -749,10 +765,10 @@ private fun UserMessageImageCard(
                     val shape = RoundedCornerShape(cornerRadius)
                     Modifier
                         .clip(shape)
-                        .background(Eta.colors.muted, shape)
+                        .background(pressedBg, shape)
                         .border(borderWidth, borderColor, shape)
                 } else {
-                    Modifier.clip(EtaShapes.large).background(color = Eta.colors.muted)
+                    Modifier.clip(EtaShapes.large).background(color = pressedBg)
                 },
             )
             .then(clickModifier),
@@ -763,13 +779,17 @@ private fun UserMessageImageCard(
                 if (onClick != null) R.string.chat_view_image else R.string.chat_image_attachment,
             ),
             contentScale = ContentScale.Crop,
-            modifier = Modifier.matchParentSize(),
+            // 缩放放在内层视觉节点：外层 clickable 的热区不跟着缩。
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale },
         )
         if (!assistantOverlay) {
             // 边框置于前景层才能叠在位图之上收边。
             Box(
                 modifier = Modifier
                     .matchParentSize()
+                    .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                     .border(width = borderWidth, color = borderColor, EtaShapes.large),
             )
         }

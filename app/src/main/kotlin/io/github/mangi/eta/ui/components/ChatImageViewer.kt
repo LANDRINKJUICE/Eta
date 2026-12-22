@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +43,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -60,6 +62,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.util.lerp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
+import io.github.mangi.eta.ui.design.EtaAlpha
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 import android.widget.Toast
@@ -86,6 +89,8 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaText
+import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
+import io.github.mangi.eta.ui.design.components.rememberEtaPressedColor
 import java.io.File
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -440,34 +445,56 @@ private fun ViewerActionPill(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale = rememberEtaPressScale(pressed, enabled)
+    val pressedBg = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = Color.Transparent,
+        pressedColor = Eta.colors.imageOnSurface.copy(alpha = EtaAlpha.pressed),
+        enabled = enabled,
+    )
     Row(
         modifier = Modifier
             .clip(CircleShape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .background(pressedBg)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            )
             .sizeIn(minWidth = EtaDimens.touchTarget, minHeight = EtaDimens.touchTarget)
             .padding(horizontal = EtaSpacing.m, vertical = EtaSpacing.s - EtaSpacing.xxs / 2),
         horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xs + EtaSpacing.xxs / 2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        EtaIcon(
-            icon = icon,
-            contentDescription = label,
-            tint = if (enabled) {
-                Eta.colors.imageOnSurface.copy(alpha = 0.94f)
-            } else {
-                Eta.colors.imageOnSurfaceMuted.copy(alpha = 0.45f)
-            },
-            size = EtaDimens.icon,
-        )
-        EtaText(
-            text = label,
-            style = Eta.typography.caption1Strong,
-            color = if (enabled) {
-                Eta.colors.imageOnSurface.copy(alpha = 0.94f)
-            } else {
-                Eta.colors.imageOnSurfaceMuted.copy(alpha = 0.45f)
-            },
-        )
+        // 缩放放在内层视觉节点：外层 clickable 的 48dp 命中区不跟着缩。
+        Row(
+            modifier = Modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale },
+            horizontalArrangement = Arrangement.spacedBy(EtaSpacing.xs + EtaSpacing.xxs / 2),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EtaIcon(
+                icon = icon,
+                contentDescription = label,
+                tint = if (enabled) {
+                    Eta.colors.imageOnSurface.copy(alpha = 0.94f)
+                } else {
+                    Eta.colors.imageOnSurfaceMuted.copy(alpha = 0.45f)
+                },
+                size = EtaDimens.icon,
+            )
+            EtaText(
+                text = label,
+                style = Eta.typography.caption1Strong,
+                color = if (enabled) {
+                    Eta.colors.imageOnSurface.copy(alpha = 0.94f)
+                } else {
+                    Eta.colors.imageOnSurfaceMuted.copy(alpha = 0.45f)
+                },
+            )
+        }
     }
 }
 

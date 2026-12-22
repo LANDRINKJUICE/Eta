@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -546,6 +547,16 @@ private fun GeneratedImageTile(
 ) {
     val bitmap = rememberChatImageBitmap(source = filePath, maxDimensionPx = 1600)
     val fileMissing = remember(filePath, bitmap) { bitmap == null && !File(filePath.removePrefix("file://")).isFile }
+    val interactive = bitmap != null && previewer != null
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale = rememberEtaPressScale(pressed, enabled = interactive)
+    val pressedBg = rememberEtaPressedColor(
+        pressed = pressed,
+        resting = surfaceBg,
+        pressedColor = Eta.colors.foreground.copy(alpha = EtaAlpha.pressed),
+        enabled = interactive,
+    )
 
     Box(
         modifier = modifier
@@ -555,42 +566,56 @@ private fun GeneratedImageTile(
             .graphicsLayer {
                 alpha = if (previewer?.isPresenting(groupKey, index) == true) 0f else 1f
             }
-            .clip(EtaShapes.large).background(color = surfaceBg)
+            .clip(EtaShapes.large).background(color = pressedBg)
             .border(EtaDimens.border, borderColor, EtaShapes.large)
-            .clickable(enabled = bitmap != null && previewer != null, onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = interactive,
+                role = Role.Button,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        when {
-            bitmap != null -> {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = stringResource(R.string.imagegen_generated_image_desc),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            fileMissing -> {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 2),
-                    modifier = Modifier.padding(EtaSpacing.xxs * 6),
-                ) {
-                    EtaIcon(
-                        icon = Icons.Rounded.BrokenImage,
-                        contentDescription = null,
-                        tint = Eta.colors.mutedForeground,
-                        modifier = Modifier.size(EtaSpacing.xxs * 11),
-                    )
-                    EtaText(
-                        text = stringResource(R.string.imagegen_card_image_missing),
-                        fontSize = Eta.typography.caption2.fontSize,
-                        color = Eta.colors.mutedForeground,
+        // 缩放放在内层视觉节点：外层 clickable 的热区与 border 不跟着缩。
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale },
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                bitmap != null -> {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = stringResource(R.string.imagegen_generated_image_desc),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
-            }
-            else -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    EtaProgressIndicator(size = EtaDimens.progressSize)
+                fileMissing -> {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(EtaSpacing.xxs * 2),
+                        modifier = Modifier.padding(EtaSpacing.xxs * 6),
+                    ) {
+                        EtaIcon(
+                            icon = Icons.Rounded.BrokenImage,
+                            contentDescription = null,
+                            tint = Eta.colors.mutedForeground,
+                            modifier = Modifier.size(EtaSpacing.xxs * 11),
+                        )
+                        EtaText(
+                            text = stringResource(R.string.imagegen_card_image_missing),
+                            fontSize = Eta.typography.caption2.fontSize,
+                            color = Eta.colors.mutedForeground,
+                        )
+                    }
+                }
+                else -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        EtaProgressIndicator(size = EtaDimens.progressSize)
+                    }
                 }
             }
         }
