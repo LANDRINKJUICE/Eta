@@ -280,7 +280,7 @@ private fun QueuedMessagePreviewText(
     )
     Row(
         modifier = modifier
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,
     ) {

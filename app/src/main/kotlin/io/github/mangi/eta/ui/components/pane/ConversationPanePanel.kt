@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -566,8 +567,8 @@ private fun ConversationHistoryRow(
                 val moreLabel = stringResource(R.string.action_more)
                 Box(
                     modifier = Modifier
-                        // 48dp 热区内居中放 28dp 视觉图标；负 start 偏移抵消内缩，图标原位不动。
-                        .padding(start = EtaSpacing.xxs * 2 - (EtaDimens.touchTarget - EtaSpacing.xxs * 14) / 2)
+                        // 48dp 热区内居中放 28dp 视觉图标；用 offset（padding 不能为负）抵消内缩，图标原位不动。
+                        .offset(x = EtaSpacing.xxs * 2 - (EtaDimens.touchTarget - EtaSpacing.xxs * 14) / 2)
                         .size(EtaDimens.touchTarget)
                         .clip(CircleShape)
                         .clickable(
