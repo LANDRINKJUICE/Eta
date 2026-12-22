@@ -3265,3 +3265,9 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 玻璃模糊：EtaOverlay 抽 `EtaWindowBackgroundBlur()` + `EtaGlassPanelAlpha=0.86f` / `EtaGlassScrimAlphaScale=0.6f`；EtaDialog 全系（含确认/提示/选择弹窗）补上窗口模糊+玻璃底；EtaSheetDialog 复用；EtaDropdownItemWithSummary 选项底改玻璃 alpha。
 - 补：PresetScreen hero 删「本会话启用」switchLabel；重试次数改 EtaButton Outline（− / 数字 / +）强对比步进器（替代小号 EtaIconButton）。
 - CI：51032953815 (e5a401da) / 51034765530 (dff9d071，foojay 瞬时报错 rerun)。
+
+### 第二十二轮：渲染性能（138c91ee / 0f08619c）
+
+- 预设记录首进卡顿/闪：`PresetUiStore.refreshAudit` 不再每次 reset `auditLoadAttempted=false`（重进保留旧 audit，不闪）；`PresetAuditScreen` 50 行从单 item forEach 改 `itemsIndexed` 逐行 lazy（首末行圆角自绘 surface 保持原卡观感）+ remember 派生值；`PresetAudit.readTailLines` 用 RandomAccessFile 从文件尾只读 cap 行，不再 readLines 全 1MiB。
+- 全局：`EtaSwitchIndicator` 的 animateColorAsState/animateDpAsState 值不再 composition 读（drawBehind + offset lambda）；多个 Lazy 列表补 contentType。
+- 依据 2026-12 官方：android/skills jetpack-compose-performance skill、Compose Nov 2026 release、developer.android.com/develop/ui/compose/performance/bestpractices。
