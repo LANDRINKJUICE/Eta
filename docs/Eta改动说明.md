@@ -3352,3 +3352,8 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 撤销上一补的 miuix NavigationEvent 方案（无效）：`ChatStatsPopover.kt`、`AgentChatModelControls.kt`、workflow 白名单、ChatStatsPopoverPositionTest 全部回退 e2cc224a。
 - token 面板恢复与右上角扩展完全相同的 `focusable=true` + `ProvideEtaWindowBackOwner` + `rememberEtaPredictiveDismissState`（在原 Popup 内容里注册），即 `AnchoredOverflowMenu` 同款，预测返回恢复。
 - 两者预测返回动画统一到其他浮层（EtaDialog `etaOverlayPanel`）的 visual 语义：只做 scale .95→1 + alpha，不再用 anchor TransformOrigin 的 8dp translationY（这两处独有造成不一致）。`
+
+### 第二十九轮：token 面板上浮显示（尝试）
+
+- 用户说「能解决上浮显示最好」：重放 `focusable=false` + `top.yukonga.miuix.kmp.nav.gesture.PredictiveBackHandler`（androidx.navigationevent entry-scoped dispatcher）方案；修上次编译：`etaMotionMs` 提前到组合期、补 kotlinx.coroutines.launch import。
+- 保留上轮动画统一（去 transformOrigin/translationY）、保留按 anchorTop 的 maxHeight 限高。

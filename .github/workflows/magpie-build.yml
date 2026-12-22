@@ -61,7 +61,8 @@ jobs:
             --tests "io.github.mangi.eta.agent.web.RegexSafetyTest" \
             --tests "io.github.mangi.eta.data.repository.WebToolsEndpointsTest" \
             --tests "io.github.mangi.eta.agent.tool.ToolRegistrationAuditTest" \
-            --tests "io.github.mangi.eta.ui.components.UiLayoutContractTest"
+            --tests "io.github.mangi.eta.ui.components.UiLayoutContractTest" \
+            --tests "io.github.mangi.eta.ui.components.chat.ChatStatsPopoverPositionTest"
 
       - name: 构建 Debug 与 Release APK
         env:
