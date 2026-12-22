@@ -3308,3 +3308,8 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 
 - 用户反馈站点页越修越掉帧、点进去闪一下：9c 的站点预热只存了 SiteSnapshot 的子集（readFailure/secretKeys/secretValues 丢），详情首帧少字段随后跳变 → 回退 SitesScreen/SiteDetailScreen 到 7bbbfef3 原版（去掉列表预热、逐行 item 等全部 9c 站点改动）；保留 EtaCard.etaCardRowItems 供 AgentToolsScreen。
 - etaCardRowItems 外框改沿 10dp 圆角 `createOutline/manual path stroke` 补全（原 drawRect 直边被 clip 裁出断角）→ 框显示不全修好。
+
+### 第二十四轮：输入框与快捷入口玻璃衔接（r23-glassjoin）
+
+- 根因：外层 `etaGlass(hazeState, EtaShapes.xlarge)` 只画一层 20/22% tint；rail 无 78% popover 底，胶囊有 → 交界亮度断层、胶囊上沿另画 14dp 圆角造成双重圆角。
+- 方案（shadcn InputGroup block-start addon）：把 `clip/background(inputBg 0.78)/border/padding` 从胶囊 Column 提到包住「快捷入口 rail + 输入区」的同一个外层 Column；rail `padding(horizontal=8,bottom=8)`，chip 左缘 16dp 不变；不拆 haze、不再叠 tint。`AgentChatBody` 仅注释。

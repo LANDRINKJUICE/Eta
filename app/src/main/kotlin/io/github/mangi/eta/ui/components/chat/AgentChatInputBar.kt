@@ -309,7 +309,8 @@ internal fun AgentChatInputBar(
             )
         }
 
-        // 外层 etaHazeBlur 已经负责模糊；胶囊本身保留半实底（78%）才能在模糊层上读出“这是一个输入框”，
+        // 外层 etaHazeBlur 已经负责模糊与一次 tint；快捷入口与输入区共用同一块 78% popover 底、
+        // 同一描边和同一圆角，否则轨道只露出模糊 tint，会和胶囊之间出现明显的底色断层。
         // 太透明（14%）会像没有容器，太实（100%）又会把模糊盖死。
         val inputBg = Eta.colors.popover.copy(alpha = 0.78f)
         val inputBorderColor by animateColorAsState(
@@ -322,43 +323,43 @@ internal fun AgentChatInputBar(
             animationSpec = tween(fastMs, easing = EtaMotion.easeOut),
             label = "input_container_border",
         )
-        // 输入快捷入口轨道在输入框（胶囊）外、正上方——不是胶囊里面：
-        // 与胶囊左缘同 16dp 起点（父 padding），以后新增快捷入口直接往这个 rail 里加 item，
-        // 条目变多时左右滑动，不锁宽度。
-        if (!isEditingMessage) {
-            InputShortcutRail(
-                modifier = Modifier.padding(bottom = EtaSpacing.s),
-            ) {
-                if (availableReasoningEfforts.isNotEmpty()) {
-                    item(key = "thinking_effort") {
-                        ThinkingEffortChip(
-                            effort = reasoningEffort,
-                            options = availableReasoningEfforts,
-                            enabled = !isStreaming,
-                            onEffortChange = onReasoningEffortChange,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(EtaShapes.xlarge)
+                .background(color = inputBg)
+                .border(width = EtaDimens.border, color = inputBorderColor, EtaShapes.xlarge)
+                .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
+        ) {
+            // 输入快捷入口轨道在输入框（胶囊）外、正上方——不是胶囊里面：
+            // 与输入区共用同一玻璃容器，chip 左缘与输入正文同 16dp 起点（8dp 容器 + 8dp 轨道）；
+            // 以后新增快捷入口直接往这个 rail 里加 item，条目变多时左右滑动，不锁宽度。
+            if (!isEditingMessage) {
+                InputShortcutRail(
+                    modifier = Modifier.padding(horizontal = EtaSpacing.s, bottom = EtaSpacing.s),
+                ) {
+                    if (availableReasoningEfforts.isNotEmpty()) {
+                        item(key = "thinking_effort") {
+                            ThinkingEffortChip(
+                                effort = reasoningEffort,
+                                options = availableReasoningEfforts,
+                                enabled = !isStreaming,
+                                onEffortChange = onReasoningEffortChange,
+                            )
+                        }
+                    }
+                    item(key = "preset") {
+                        PresetChip(
+                            label = presetLabel,
+                            onClick = onOpenPresets,
                         )
                     }
                 }
-                item(key = "preset") {
-                    PresetChip(
-                        label = presetLabel,
-                        onClick = onOpenPresets,
-                    )
-                }
             }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(),
-        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(EtaShapes.xlarge)
-                    .background(color = inputBg)
-                    .border(width = EtaDimens.border, color = inputBorderColor, EtaShapes.xlarge)
-                    .padding(horizontal = EtaSpacing.s, vertical = EtaSpacing.xs),
+                    .padding(horizontal = EtaSpacing.s),
             ) {
                 Box(
                     modifier = Modifier
@@ -596,8 +597,8 @@ internal fun AgentChatInputBar(
 }
 
 /**
- * 输入快捷入口的统一横向轨道：位于输入胶囊外正上方，全宽可滑，
- * 与胶囊左缘同 16dp 起点；以后新增快捷入口直接往这个 rail 里加 item，不设宽度上限。
+ * 输入快捷入口的统一横向轨道：位于输入区正上方、与胶囊共用同一玻璃容器，全宽可滑，
+ * chip 左缘与输入正文同 16dp 起点；以后新增快捷入口直接往这个 rail 里加 item，不设宽度上限。
  */
 @Composable
 private fun InputShortcutRail(

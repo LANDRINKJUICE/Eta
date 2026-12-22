@@ -1084,8 +1084,8 @@ private fun AgentChatBottomBar(
             .fillMaxWidth()
             .then(if (imeAvoidanceEnabled) Modifier.imePadding() else Modifier),
     ) {
-        // 输入栏背后是真实模糊（Haze）。模糊层与输入胶囊共用同一 shape 与内缩，
-        // 否则屏幕两侧会露出两条直角灰带、键盘弹出时边界还会和胶囊错开。
+        // 输入栏背后是真实模糊（Haze）。模糊层与输入玻璃容器（快捷入口 + 输入区）共用同一 shape 与内缩，
+        // 否则屏幕两侧会露出两条直角灰带、键盘弹出时边界还会和容器错开。
         val barPadding = PaddingValues(
             top = EtaSpacing.l,
             start = EtaSpacing.l,
