@@ -39,13 +39,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -95,23 +97,25 @@ fun LazyListScope.etaCardRowItems(
     items(count = count, key = key, contentType = { contentType }) { index ->
         val isFirst = index == 0
         val isLast = index == count - 1
-        val corner = EtaShapes.large.topStart
-        val zeroCorner = CornerSize(EtaDimens.zero)
-        val shape: Shape = when {
-            isFirst && isLast -> EtaShapes.large
-            isFirst -> RoundedCornerShape(
-                topStart = corner,
-                topEnd = corner,
-                bottomEnd = zeroCorner,
-                bottomStart = zeroCorner,
-            )
-            isLast -> RoundedCornerShape(
-                topStart = zeroCorner,
-                topEnd = zeroCorner,
-                bottomEnd = corner,
-                bottomStart = corner,
-            )
-            else -> RectangleShape
+        val shape: Shape = remember(isFirst, isLast) {
+            val corner = EtaShapes.large.topStart
+            val zeroCorner = CornerSize(EtaDimens.zero)
+            when {
+                isFirst && isLast -> EtaShapes.large
+                isFirst -> RoundedCornerShape(
+                    topStart = corner,
+                    topEnd = corner,
+                    bottomEnd = zeroCorner,
+                    bottomStart = zeroCorner,
+                )
+                isLast -> RoundedCornerShape(
+                    topStart = zeroCorner,
+                    topEnd = zeroCorner,
+                    bottomEnd = corner,
+                    bottomStart = corner,
+                )
+                else -> RectangleShape
+            }
         }
         val colors = Eta.colors
         Column(
@@ -119,19 +123,56 @@ fun LazyListScope.etaCardRowItems(
                 .then(if (isLast) Modifier.padding(bottom = bottomPadding) else Modifier)
                 .fillMaxWidth()
                 .clip(shape)
-                .background(colors.card)
                 .drawBehind {
-                    // 只画外轮廓需要的边：中间行不画上下边，避免相邻 item 拼出双线。
+                    drawOutline(
+                        outline = shape.createOutline(size, layoutDirection, this),
+                        color = colors.card,
+                    )
                     val stroke = EtaDimens.border.toPx()
-                    val line = colors.border
-                    drawRect(line, topLeft = Offset(0f, 0f), size = Size(stroke, size.height))
-                    drawRect(line, topLeft = Offset(size.width - stroke, 0f), size = Size(stroke, size.height))
-                    if (isFirst) drawRect(line, topLeft = Offset(0f, 0f), size = Size(size.width, stroke))
-                    if (isLast) drawRect(line, topLeft = Offset(0f, size.height - stroke), size = Size(size.width, stroke))
+                    val inner = Size(size.width - stroke, size.height - stroke)
+                    val outline = etaCardRowBorderPath(
+                        size = inner,
+                        radius = EtaShapes.large.topStart.toPx(size, this) - stroke / 2f,
+                        top = isFirst,
+                        bottom = isLast,
+                    )
+                    translate(stroke / 2f, stroke / 2f) {
+                        drawPath(outline, color = colors.border, style = Stroke(width = stroke))
+                    }
                 },
         ) {
             rowContent(index)
         }
+    }
+}
+
+/** 只含卡片外轮廓的描边：左右竖边恒在，上/下边只在首/末行，避免行间横线。 */
+private fun etaCardRowBorderPath(
+    size: Size,
+    radius: Float,
+    top: Boolean,
+    bottom: Boolean,
+): Path {
+    val r = radius.coerceAtLeast(0f).coerceAtMost(size.minDimension / 2f)
+    return Path().apply {
+        moveTo(0f, if (top) r else 0f)
+        if (top) {
+            quadraticBezierTo(0f, 0f, r, 0f)
+            lineTo(size.width - r, 0f)
+            quadraticBezierTo(size.width, 0f, size.width, r)
+        } else {
+            // 抬笔到右上角，别从左上角斜拉一条线。
+            moveTo(size.width, 0f)
+        }
+        lineTo(size.width, size.height - if (bottom) r else 0f)
+        if (bottom) {
+            quadraticBezierTo(size.width, size.height, size.width - r, size.height)
+            lineTo(r, size.height)
+            quadraticBezierTo(0f, size.height, 0f, size.height - r)
+        } else {
+            moveTo(0f, size.height)
+        }
+        lineTo(0f, if (top) r else 0f)
     }
 }
 

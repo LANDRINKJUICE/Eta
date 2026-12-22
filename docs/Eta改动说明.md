@@ -3303,3 +3303,8 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 
 - 把「深度思考」`ThinkingEffortChip` 与「会话预设」`PresetChip` 从输入栏底部操作 Row 挪到输入胶囊内、text field 上方。
 - 新增 `InputShortcutRail`（`LazyRow` 全宽、contentPadding EtaSpacing.s、spacedBy EtaSpacing.s、EtaSpacing.xs bottom）统一轨道：以后新增快捷入口直接 `item {}`，条目多了横向滑动，不锁死宽度；左缘与正文 16dp 对齐；`!isEditingMessage` 显示。
+
+### 第二十三轮修正：站点页回退（4cacb544→18e1364c 后）
+
+- 用户反馈站点页越修越掉帧、点进去闪一下：9c 的站点预热只存了 SiteSnapshot 的子集（readFailure/secretKeys/secretValues 丢），详情首帧少字段随后跳变 → 回退 SitesScreen/SiteDetailScreen 到 7bbbfef3 原版（去掉列表预热、逐行 item 等全部 9c 站点改动）；保留 EtaCard.etaCardRowItems 供 AgentToolsScreen。
+- etaCardRowItems 外框改沿 10dp 圆角 `createOutline/manual path stroke` 补全（原 drawRect 直边被 clip 裁出断角）→ 框显示不全修好。
