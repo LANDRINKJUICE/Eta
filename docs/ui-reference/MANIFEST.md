@@ -1,120 +1,575 @@
 # Eta UI 参考快照清单（MANIFEST）
 
-- 生成日期：2026-12-22
-- 拉取日期：2026-12-22；Eta 对应提交 `feat/presets` @ `7bbbfef3894c74fb6e89052de842b5e20e5c6de8`
-- **上游快照文件：91 个 / 482,356 B (471.1 KiB)**
-- **本地索引文档：6 个 / 22,174 B (21.7 KiB)**
-- **合计（不含本文件）：97 个 / 504,530 B (492.7 KiB)**
-- 逐文件 SHA-256 均在拉取时按原始字节计算并复核；刷新上游时可用 `sha256sum` 对照。
-
-## 按目录统计
-
-| 目录 | 上游文件数 | 上游字节 | 本地索引文件数 | 本地索引字节 | commit SHA |
-| --- | ---: | ---: | ---: | ---: | --- |
-| `shadcn-ui/` | 64 | 308,999 | 1 | 765 | `b37b8de86abf8da35698ac8a0249118959330ed6` |
-| `fluentui/` | 17 | 34,032 | 1 | 1,045 | `5c5f85992e8ceef8187f985a5d7fe58bd1ddc024` |
-| `miuix-nav/` | 7 | 124,111 | 1 | 1,481 | `b316aa37fc7485c11fb3fa72fbab0ea7a4ff3aad` |
-| `lucide/` | 3 | 15,214 | 1 | 588 | `4b22f8baf30548409000fb1ce59d00d634ccd4b6` |
-| `根索引` | 0 | 0 | 2 | 18,295 | `—` |
+- 生成日期：2026-12-22（全量补全版）
+- 文件数：566（含本地索引） / 总字节：3232800
 
 ## 逐文件 SHA-256
 
-| 文件（相对 `docs/ui-reference/`） | 类型 | 字节 | SHA-256 |
-| --- | --- | ---: | --- |
-| `README.md` | 本地索引 | 12,787 | `606f9c71c08a5940bb67b28fdb97ed826b8f37236b17f1a41f61b41dae75de79` |
-| `SOURCES.md` | 本地索引 | 5,508 | `1133a3c0b958896bcb91abfb2f0487076e8226a4f188474b921437163d025898` |
-| `fluentui/LICENSE` | 上游快照 | 1,254 | `8189edb8b17032b0fa631dc776cc363080a51e8650821c8faad43ec22a303685` |
-| `fluentui/ROOT-LICENSE` | 上游快照 | 1,212 | `1434c6b2a8417d41e4db20ff3b772888e66a0069e20d928f83fa1390f44758c7` |
-| `fluentui/SOURCE.md` | 本地索引 | 1,045 | `e9e8a45977f48bb282a057c991086db771dcef7536d7aa7ab6cf9590a0f5be6e` |
-| `fluentui/package.json` | 上游快照 | 973 | `7c5d0c017123e9c548dd06b2cb487b7fe8cb9f32d5efe2480d643faadeaf05a2` |
-| `fluentui/src/global/borderRadius.ts` | 上游快照 | 435 | `156bf14d20515100a28356daa7c07c9766a1108a0e4efef86ae171ee8c505f34` |
-| `fluentui/src/global/brandColors.ts` | 上游快照 | 1,353 | `96cb090622261ef2abfc90422d1297b35eca81beb8f45f2216ae9bccf054774e` |
-| `fluentui/src/global/colorPalette.ts` | 上游快照 | 1,061 | `aa6bce4c58269a03050548a6a06f86e1087a33a15f114ff4371718f45938b3cc` |
-| `fluentui/src/global/colors.ts` | 上游快照 | 18,257 | `9f25bd8412c3506c1e324c3f3bc9a069c0696e7b08cf74c322038777f8d0ea6b` |
-| `fluentui/src/global/curves.ts` | 上游快照 | 527 | `e1681eb819b86380e9ef6d52b9821b5fce2382d8d0070a33eef6429c4e0e2a6c` |
-| `fluentui/src/global/durations.ts` | 上游快照 | 312 | `34ef2eb5444fa422632f5ec1c2033f947d953f96c569e23e0ad8f78a6921f6bf` |
-| `fluentui/src/global/fonts.ts` | 上游快照 | 1,336 | `ba5c662e2ec0e216f98ca28433ab439ecb4036d30d2311aa3f7d9c362ddcb2e9` |
-| `fluentui/src/global/index.ts` | 上游快照 | 1,132 | `50ba28ad1ba8cb8fea9f26740afb613c8d2883986e95a975222f2812137b377d` |
-| `fluentui/src/global/spacings.ts` | 上游快照 | 1,315 | `63a64eba054236a88c80293f3128f89e988f22da90e7b4637a53ad92a89f9c2d` |
-| `fluentui/src/global/strokeWidths.ts` | 上游快照 | 216 | `3bcb25fbea831bab1c06f0ce8c98ba0f671812d9711add1cbd4a441c9f63f59e` |
-| `fluentui/src/global/typographyStyles.ts` | 上游快照 | 3,308 | `2fc6a43bdfd8f4dbec9fef1eb5619cbeaf2c4e2bcc21a0681906e4306236dbfc` |
-| `fluentui/src/themes/web/darkTheme.ts` | 上游快照 | 221 | `24c96aaebefb5705cfb26dba7f1bca4950d39c970432bb380059aec8e74e2f45` |
-| `fluentui/src/themes/web/lightTheme.ts` | 上游快照 | 225 | `60b8b57512a128531119da9d7218016bbf8d35374eee42187c95b7363339c9e4` |
-| `fluentui/src/utils/shadows.ts` | 上游快照 | 895 | `0f76754193af8f255401fe69f0288dd96767f4e35e7663bd0f84bf8af879d61a` |
-| `lucide/LICENSE` | 上游快照 | 3,208 | `b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57` |
-| `lucide/README.md` | 上游快照 | 9,091 | `972a8eb43cbc267851a9b773e5aca763756c167338f3d5d082c0c9df3dd5e31c` |
-| `lucide/SOURCE.md` | 本地索引 | 588 | `1f223f010e62ed241c3b5bde655bcaaba7a9220f8040a64a43a12a289beab274` |
-| `lucide/package.json` | 上游快照 | 2,915 | `845bf3c522dfc3ec947cb2522a2dc616f14ee59cfd8abb7446e938375014764a` |
-| `miuix-nav/ROOT-LICENSE` | 上游快照 | 11,358 | `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30` |
-| `miuix-nav/SOURCE.md` | 本地索引 | 1,481 | `0bd1da7ee1b8ea829256938f8fd88a43e3173e361407f4d2c55202716d685c0f` |
-| `miuix-nav/docs/miuix-nav.md` | 上游快照 | 29,755 | `c9d61d56a24eb497b5d1b7c00768b5762bbe473ceea7d3bfcd5414540e20537a` |
-| `miuix-nav/miuix-nav/build.gradle.kts` | 上游快照 | 2,006 | `3ce71bbaf0808a8a25f71e2c74b1528b32f74170c39b75935207ca3973c7af74` |
-| `miuix-nav/miuix-nav/src/commonMain/kotlin/top/yukonga/miuix/kmp/nav/core/NavDisplay.kt` | 上游快照 | 65,775 | `860126fce4fe32480d335423c3b8724a8a21d8eea5733b780c77734a16a1e6c5` |
-| `miuix-nav/miuix-nav/src/commonMain/kotlin/top/yukonga/miuix/kmp/nav/runtime/NavSettleEasing.kt` | 上游快照 | 2,572 | `0de3374c642bfe17d13019476232681499bd8d596d00a24e4bf002d54bbcab71` |
-| `miuix-nav/miuix-nav/src/commonMain/kotlin/top/yukonga/miuix/kmp/nav/transition/NavMotion.kt` | 上游快照 | 4,422 | `e284425e6e73bf121499915162f1f876b96654b6ed46cbe8ebf331e0eaa9ea80` |
-| `miuix-nav/miuix-nav/src/commonMain/kotlin/top/yukonga/miuix/kmp/nav/transition/NavTransitions.kt` | 上游快照 | 8,223 | `c7d358c7d1897198437dfd6ba9064659d312b134f80b533ad8a0854ed1457b5f` |
-| `shadcn-ui/LICENSE.md` | 上游快照 | 1,063 | `1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f` |
-| `shadcn-ui/SOURCE.md` | 本地索引 | 765 | `e4448f46789b58f8e6b7a43530bd406eed9c979bd3f88e45fa4a030d22119235` |
-| `shadcn-ui/style-nova.css` | 上游快照 | 79,973 | `980a427d441a2503d05f22f7809e60f6d88cc1754e4a1f88df970fd6ffb07ceb` |
-| `shadcn-ui/ui/_registry.ts` | 上游快照 | 14,274 | `624bb0617c40ed97328023f2fdaa8e971ef6a71d55a6cc008b3bfe3cca5ddfb8` |
-| `shadcn-ui/ui/accordion.tsx` | 上游快照 | 2,038 | `99de242681eb43121969db02bbb102aeeb1865ef52c7635672508a58c5429085` |
-| `shadcn-ui/ui/alert-dialog.tsx` | 上游快照 | 5,440 | `b3dfb83e54ed8c82071df5289e5149628bf573458fc2da2d62f93f8380041b28` |
-| `shadcn-ui/ui/alert.tsx` | 上游快照 | 1,604 | `d03dcae5cdb63c381c1144ca9a0c49ba0e46466967d7deb94662034042acb034` |
-| `shadcn-ui/ui/aspect-ratio.tsx` | 上游快照 | 274 | `b1c157886236782cb92d8fbcd4749532aaf6d8aabefd6e157ca40358f902f407` |
-| `shadcn-ui/ui/attachment.tsx` | 上游快照 | 6,003 | `243feb168430d01288586d2460822e7789ffde8ebf2d0c436fa73c59c3d764e5` |
-| `shadcn-ui/ui/avatar.tsx` | 上游快照 | 2,906 | `0c5c48b8a1dff4fdc5ff9b6cb79cc9cd138682b7d86868068f571befe9675e88` |
-| `shadcn-ui/ui/badge.tsx` | 上游快照 | 1,766 | `13a9380dfff853ee730c14a52df49f22aecd31f40f2998d7c1e7ec458b6e1650` |
-| `shadcn-ui/ui/breadcrumb.tsx` | 上游快照 | 2,340 | `c75fcd3d9e8470188bc0dd4b27a2b26fff3ad42b9c9c534a953dc090ae2cba33` |
-| `shadcn-ui/ui/bubble.tsx` | 上游快照 | 4,689 | `df1e461e33e835b7f69296939c2325e8cd76941b5ec69375d80d639793c5c4e2` |
-| `shadcn-ui/ui/button-group.tsx` | 上游快照 | 2,203 | `a9ac862707ff8d78255f2696baf48f9a87d9e92e21eb476f8f9e9361313c1761` |
-| `shadcn-ui/ui/button.tsx` | 上游快照 | 2,382 | `79dd6f75f8136394442202d6b8b922fb269eaad0a5dba579397c9d5b41f893bb` |
-| `shadcn-ui/ui/calendar.tsx` | 上游快照 | 7,833 | `78ed2cc49dafc5bb5df7b1d4a325e5fc314237386747362e5f0761a2c539a934` |
-| `shadcn-ui/ui/card.tsx` | 上游快照 | 1,977 | `ef8305b12c3112dab42a4708b41b1ebcc042fa5ab4c20f039da8d45b09ed5059` |
-| `shadcn-ui/ui/carousel.tsx` | 上游快照 | 5,557 | `70ba30941a3adb448166ddcf8557c97734b7be09f6fd69512a6e444084365557` |
-| `shadcn-ui/ui/chart.tsx` | 上游快照 | 10,544 | `35e2fa755465ef8eb8ff8b483d493204d452152e7a8863474b1a69f5d44484db` |
-| `shadcn-ui/ui/checkbox.tsx` | 上游快照 | 1,204 | `ba0ac64064e2d8fa7299d53e9e84b9a4772fef8dd4cf6170c56d3030a1d69941` |
-| `shadcn-ui/ui/collapsible.tsx` | 上游快照 | 795 | `c6598e5584f4258b5d9fefadbc5ad6a66888ad58729f4b634a0bb2d9c513188b` |
-| `shadcn-ui/ui/combobox.tsx` | 上游快照 | 9,169 | `4f88734887ed6928ec7f3a78dfc814a48fb0e0c3056fd5825b72b59a61da0d8a` |
-| `shadcn-ui/ui/command.tsx` | 上游快照 | 4,819 | `319e9264567dd46f04d705028bc345470663ca5919f31292c4ec43ea5ceb9336` |
-| `shadcn-ui/ui/context-menu.tsx` | 上游快照 | 8,258 | `bcde5df1ed9887bb050f0badabfb5f79912eb53bdc883dbe6c003d05914d99a4` |
-| `shadcn-ui/ui/dialog.tsx` | 上游快照 | 4,304 | `2ade6074e5fad0a4eb171ead44c43d3301a3c83d186d7236fb1fdbea80ee556b` |
-| `shadcn-ui/ui/direction.tsx` | 上游快照 | 506 | `84ae2ad658207f0e0f367978e5508cd8027cd00c29c41d3d13db21a708c3d1e6` |
-| `shadcn-ui/ui/drawer.tsx` | 上游快照 | 4,245 | `63f04fe50a4bf29b56b0f5e2944c6efe980b895f589923659cc2e8ecc90b16c6` |
-| `shadcn-ui/ui/dropdown-menu.tsx` | 上游快照 | 8,408 | `d954efb735f13734751207ad22cb0cddd7f6ec53c59d16675d103dae08cb61fb` |
-| `shadcn-ui/ui/empty.tsx` | 上游快照 | 2,386 | `54f529ccf72c18c4b5abd5586a7cf1f2a4c8d207aac366029d66ed095cb2965d` |
-| `shadcn-ui/ui/field.tsx` | 上游快照 | 6,170 | `4a4d17fcb933513f637f9f7e2daf5d8348f7de086b29738337dec7e6dd1819a0` |
-| `shadcn-ui/ui/form.tsx` | 上游快照 | 3,758 | `dfa22e6614b807df60bbe7e40dd44ef74cf894b358f37c3ed356ebbeef9b4599` |
-| `shadcn-ui/ui/hover-card.tsx` | 上游快照 | 1,516 | `73f59aa759656501ed615604ac3f2c04ba564acaea4529288fe3a487ad934953` |
-| `shadcn-ui/ui/input-group.tsx` | 上游快照 | 5,086 | `e379899ac50d6cabc9d9eb1668f265176951c62b1fe83a6f23ee97fe8074d526` |
-| `shadcn-ui/ui/input-otp.tsx` | 上游快照 | 2,244 | `9f81898aeaabbb104cc22ffda551a333eb22608c543c4800412e2faaa802e311` |
-| `shadcn-ui/ui/input.tsx` | 上游快照 | 952 | `0c9457181f6ddc80969bcf854e92c362903a55b6e889fbef3fd85343ecc4af5b` |
-| `shadcn-ui/ui/item.tsx` | 上游快照 | 4,487 | `9ade8136f010284b7ec0142f52606616dd4b23798012e75a9fc6aac1fb2d792e` |
-| `shadcn-ui/ui/kbd.tsx` | 上游快照 | 853 | `c0c0ae6a7d1adb7749b9b34cab8f4d2f5caf333e819b64c2051e77f918d3661f` |
-| `shadcn-ui/ui/label.tsx` | 上游快照 | 596 | `344bde38b8531615dbf8e14af3895517c24d8ef6ce56ddeda7e2e6fe4b5d0c00` |
-| `shadcn-ui/ui/marker.tsx` | 上游快照 | 1,854 | `036277635df058b8dc6e6dbe5cb738bc595e5035b885be42c60f904263725424` |
-| `shadcn-ui/ui/menubar.tsx` | 上游快照 | 8,379 | `ca1a7f6775f9095183d63faadc6d4ed5ee2097139b4edeeefa60210379c47092` |
-| `shadcn-ui/ui/message-scroller.tsx` | 上游快照 | 4,023 | `9f7580a8c9a59d28c30da4974a7d17bfe3a710ee945fc72765e8721cd1a6669a` |
-| `shadcn-ui/ui/message.tsx` | 上游快照 | 2,222 | `64e9ae0f9d1e268b0ed7b738a53d374d273fe1e7e2dd7b35ad7417e50a9bbe6c` |
-| `shadcn-ui/ui/native-select.tsx` | 上游快照 | 1,985 | `4bdbce5575dce610fed747df4547a3d494713f4df8d28e09b3ccee62e4d72f93` |
-| `shadcn-ui/ui/navigation-menu.tsx` | 上游快照 | 6,648 | `fbe81d7c358df0d21e49b03174ef53be7d66226a3dce1a97ff3d4a260ed833a3` |
-| `shadcn-ui/ui/pagination.tsx` | 上游快照 | 2,718 | `224843c4f509e8b8c9848adefa43d1491846f0851138fa9b51cc6ba1319c5653` |
-| `shadcn-ui/ui/popover.tsx` | 上游快照 | 2,347 | `3f99d3add6c9fa4f03721e81297ee10e1310785ee1d9d9d4c82a114d84ab0757` |
-| `shadcn-ui/ui/progress.tsx` | 上游快照 | 725 | `e012e1f7e6e66d11229d1233eccf91954edcd9179b418ff1d114dc651b86fd35` |
-| `shadcn-ui/ui/radio-group.tsx` | 上游快照 | 1,450 | `cfc4f99ee68be2fbbd70de3ffad82e1462d5e8e0bb0aecfd190a4f5115325862` |
-| `shadcn-ui/ui/resizable.tsx` | 上游快照 | 1,805 | `aaf3ea20e8060c75dd86e06fedfca053d49f81071123ba647b5699efcbc010ea` |
-| `shadcn-ui/ui/scroll-area.tsx` | 上游快照 | 1,629 | `8b73bb9be51300079c7f561bafbe43ee10f6f464cf39c8c1b25123cd4edb94dd` |
-| `shadcn-ui/ui/select.tsx` | 上游快照 | 6,343 | `962830436bd0b7ee50e556f0747e277d6a86869ed27d167516346b15f26309d8` |
-| `shadcn-ui/ui/separator.tsx` | 上游快照 | 684 | `ad7d5403fe337160e41dbf04147896e448ae3a747b8d06660d627d74d60021bc` |
-| `shadcn-ui/ui/sheet.tsx` | 上游快照 | 4,178 | `ea473d38a26a9b0b879e5a13139899ad45e9782e896b3fa205c7763a6c506876` |
-| `shadcn-ui/ui/sidebar.tsx` | 上游快照 | 21,713 | `2ba1a9b9422f4172373f4cd0587b675d2331a41f4fa68f65dab2b23ca98fd9d2` |
-| `shadcn-ui/ui/skeleton.tsx` | 上游快照 | 267 | `f51ce0fcd31e5c31437382e80ea0af94b4fc3d64221d27091d36824546780a43` |
-| `shadcn-ui/ui/slider.tsx` | 上游快照 | 1,981 | `6a531f6182de6efec2c25d30a7626b66cbf11cf52d505e47f907124934f7188e` |
-| `shadcn-ui/ui/sonner.tsx` | 上游快照 | 1,034 | `13ccc9b0fe4248e622f83a1d3b2f0566b72b5e04162d7d0c8db8945ecc71b55f` |
-| `shadcn-ui/ui/spinner.tsx` | 上游快照 | 321 | `5d040fc49cb54c0296070644053b5a8840ddbfca89a430546bf308df3fffad65` |
-| `shadcn-ui/ui/switch.tsx` | 上游快照 | 1,398 | `743676f33f823ffa8008bbd5eb94cb68e227599447d60e132a202291a395f8e4` |
-| `shadcn-ui/ui/table.tsx` | 上游快照 | 2,468 | `bd1a9fc83a5a2149e504038e274bb7e5a0351af59f6896df52ac4d5b439695ac` |
-| `shadcn-ui/ui/tabs.tsx` | 上游快照 | 3,772 | `e1df6e2f95ece373ca909c1d54b8ba8cf4c47dd425c1784bbb9a01c38dd0936b` |
-| `shadcn-ui/ui/textarea.tsx` | 上游快照 | 749 | `5cafcfeeee29534f449387a16b585f5923d2faab1a0cdc50a874416b175f59ce` |
-| `shadcn-ui/ui/toggle-group.tsx` | 上游快照 | 2,309 | `45186473eaa30a966adf16e2b0aa0d16522425fda0658e2c85b8dcb1b62956ef` |
-| `shadcn-ui/ui/toggle.tsx` | 上游快照 | 1,555 | `28ae7d72730890a3ba6c668fd511c63a358ad26534c2c25d5922748d47e1fa99` |
-| `shadcn-ui/ui/tooltip.tsx` | 上游快照 | 1,820 | `611e4305879b2773eafe76bf3c5caa69d8e47367fd97887a71634a27828f4433` |
+| 文件（相对 docs/ui-reference/） | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `COMPLETENESS.md` | 1344 | `8cefc05156dc3e28f159b5433b8a0bdb26f694dfdf8c213d28eac5f5a8c70c96` |
+| `MANIFEST.md` | 13410 | `6be594bd93be149ed4ac0007e7441e4fd87f9dbd64543841542ddd079cc383b7` |
+| `README.md` | 13032 | `64c7577f000b053f0f99b5d6d4ce94d24b2404a34f14b01e64092aa91a2efbeb` |
+| `SOURCES.md` | 5955 | `5c61e8654f8993eb4029510246fa72770843183e60e6c9690b95d1110d8ad764` |
+| `UPDATE.md` | 1294 | `ae7d780b960763bba218b3d2ff78ff4749b8a69bd19a93c6436ebd7bd5b2b76c` |
+| `fluentui/LICENSE` | 1254 | `8189edb8b17032b0fa631dc776cc363080a51e8650821c8faad43ec22a303685` |
+| `fluentui/ROOT-LICENSE` | 1212 | `1434c6b2a8417d41e4db20ff3b772888e66a0069e20d928f83fa1390f44758c7` |
+| `fluentui/SOURCE.md` | 1045 | `e9e8a45977f48bb282a057c991086db771dcef7536d7aa7ab6cf9590a0f5be6e` |
+| `fluentui/package.json` | 973 | `7c5d0c017123e9c548dd06b2cb487b7fe8cb9f32d5efe2480d643faadeaf05a2` |
+| `fluentui/src/global/borderRadius.ts` | 435 | `156bf14d20515100a28356daa7c07c9766a1108a0e4efef86ae171ee8c505f34` |
+| `fluentui/src/global/brandColors.ts` | 1353 | `96cb090622261ef2abfc90422d1297b35eca81beb8f45f2216ae9bccf054774e` |
+| `fluentui/src/global/colorPalette.ts` | 1061 | `aa6bce4c58269a03050548a6a06f86e1087a33a15f114ff4371718f45938b3cc` |
+| `fluentui/src/global/colors.ts` | 18257 | `9f25bd8412c3506c1e324c3f3bc9a069c0696e7b08cf74c322038777f8d0ea6b` |
+| `fluentui/src/global/curves.ts` | 527 | `e1681eb819b86380e9ef6d52b9821b5fce2382d8d0070a33eef6429c4e0e2a6c` |
+| `fluentui/src/global/durations.ts` | 312 | `34ef2eb5444fa422632f5ec1c2033f947d953f96c569e23e0ad8f78a6921f6bf` |
+| `fluentui/src/global/fonts.ts` | 1336 | `ba5c662e2ec0e216f98ca28433ab439ecb4036d30d2311aa3f7d9c362ddcb2e9` |
+| `fluentui/src/global/index.ts` | 1132 | `50ba28ad1ba8cb8fea9f26740afb613c8d2883986e95a975222f2812137b377d` |
+| `fluentui/src/global/spacings.ts` | 1315 | `63a64eba054236a88c80293f3128f89e988f22da90e7b4637a53ad92a89f9c2d` |
+| `fluentui/src/global/strokeWidths.ts` | 216 | `3bcb25fbea831bab1c06f0ce8c98ba0f671812d9711add1cbd4a441c9f63f59e` |
+| `fluentui/src/global/typographyStyles.ts` | 3308 | `2fc6a43bdfd8f4dbec9fef1eb5619cbeaf2c4e2bcc21a0681906e4306236dbfc` |
+| `fluentui/src/themes/web/darkTheme.ts` | 221 | `24c96aaebefb5705cfb26dba7f1bca4950d39c970432bb380059aec8e74e2f45` |
+| `fluentui/src/themes/web/lightTheme.ts` | 225 | `60b8b57512a128531119da9d7218016bbf8d35374eee42187c95b7363339c9e4` |
+| `fluentui/src/utils/shadows.ts` | 895 | `0f76754193af8f255401fe69f0288dd96767f4e35e7663bd0f84bf8af879d61a` |
+| `lucide/LICENSE` | 3208 | `b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57` |
+| `lucide/README.md` | 9091 | `972a8eb43cbc267851a9b773e5aca763756c167338f3d5d082c0c9df3dd5e31c` |
+| `lucide/SOURCE.md` | 588 | `1f223f010e62ed241c3b5bde655bcaaba7a9220f8040a64a43a12a289beab274` |
+| `lucide/package.json` | 2915 | `845bf3c522dfc3ec947cb2522a2dc616f14ee59cfd8abb7446e938375014764a` |
+| `miuix-nav/ROOT-LICENSE` | 11358 | `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30` |
+| `miuix-nav/SOURCE.md` | 1481 | `0bd1da7ee1b8ea829256938f8fd88a43e3173e361407f4d2c55202716d685c0f` |
+| `miuix-nav/docs/miuix-nav.md` | 29755 | `c9d61d56a24eb497b5d1b7c00768b5762bbe473ceea7d3bfcd5414540e20537a` |
+| `miuix-nav/miuix-nav/build.gradle.kts` | 2006 | `3ce71bbaf0808a8a25f71e2c74b1528b32f74170c39b75935207ca3973c7af74` |
+| `miuix-nav/miuix-nav/src/commonMain/kotlin/top/yukonga/miuix/kmp/nav/core/NavDisplay.kt` | 65775 | `860126fce4fe32480d335423c3b8724a8a21d8eea5733b780c77734a16a1e6c5` |
+| `miuix-nav/miuix-nav/src/commonMain/kotlin/top/yukonga/miuix/kmp/nav/runtime/NavSettleEasing.kt` | 2572 | `0de3374c642bfe17d13019476232681499bd8d596d00a24e4bf002d54bbcab71` |
+| `miuix-nav/miuix-nav/src/commonMain/kotlin/top/yukonga/miuix/kmp/nav/transition/NavMotion.kt` | 4422 | `e284425e6e73bf121499915162f1f876b96654b6ed46cbe8ebf331e0eaa9ea80` |
+| `miuix-nav/miuix-nav/src/commonMain/kotlin/top/yukonga/miuix/kmp/nav/transition/NavTransitions.kt` | 8223 | `c7d358c7d1897198437dfd6ba9064659d312b134f80b533ad8a0854ed1457b5f` |
+| `shadcn-ui/LICENSE.md` | 1063 | `1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f` |
+| `shadcn-ui/SOURCE.md` | 765 | `e4448f46789b58f8e6b7a43530bd406eed9c979bd3f88e45fa4a030d22119235` |
+| `shadcn-ui/content/docs/components/aria/accordion.mdx` | 3362 | `f74ae0e752eab26a34c1d41da544e50cbcd56a9d9db00e78bbc9727da3623db5` |
+| `shadcn-ui/content/docs/components/aria/alert-dialog.mdx` | 4031 | `fb54c0be7bd68634ec53c54a47261b3b55010c35f2ddec9e947512303fbfca32` |
+| `shadcn-ui/content/docs/components/aria/alert.mdx` | 3294 | `f7d6ed5ddd17eae7eac5da8d8409be474f3a15b184b3f1dfed15e5b11758713a` |
+| `shadcn-ui/content/docs/components/aria/aspect-ratio.mdx` | 1954 | `8a3347a28b7e4d124ef967c129390bab6de3269813b1f6bb39dba0bcca248f1c` |
+| `shadcn-ui/content/docs/components/aria/attachment.mdx` | 10133 | `378d471c0c49067733d0ef1f1668aae122733200b895152052ed997c84b45fc1` |
+| `shadcn-ui/content/docs/components/aria/avatar.mdx` | 4764 | `3c05dca17dbbf1d4a0cff0f71d5b3e59ac917607247d019160ba65217fec0f4c` |
+| `shadcn-ui/content/docs/components/aria/badge.mdx` | 2557 | `70bc8a6f2c1375b60d49ac9ee06109e860bd56903254a642c60c494de7f9586c` |
+| `shadcn-ui/content/docs/components/aria/breadcrumb.mdx` | 4460 | `68d4613b518c45f2d2a9739d59ca5656d765c98cf43178a335dfa36830056505` |
+| `shadcn-ui/content/docs/components/aria/bubble.mdx` | 10538 | `f7e93fb357e3564249f01741088bc67069aadcc9a1708efbe43ec20335366060` |
+| `shadcn-ui/content/docs/components/aria/button-group.mdx` | 5556 | `7f3778284f8d39fa9ba4c7fb6972d86eba5c2ed1ef7f510cb9191a05b54d1a9a` |
+| `shadcn-ui/content/docs/components/aria/button.mdx` | 4363 | `7a10bb4c27410916fa0175dc0e213a8bec0dcbbcc63a0409303c0589d4d70f5a` |
+| `shadcn-ui/content/docs/components/aria/calendar.mdx` | 4342 | `7f8adaada2b8fb50b183ce92c2b7f8b961b554c88562dd05b727947262004f6f` |
+| `shadcn-ui/content/docs/components/aria/card.mdx` | 7077 | `5faacd89eb961df82fcd1fb81703fda9014e65d03e1e64ab5ffefa8460abda92` |
+| `shadcn-ui/content/docs/components/aria/carousel.mdx` | 7624 | `50be865ddeb0ffff7f38ec3e99c763d2b1e87cdfbf174e0ba858bd6a470d4676` |
+| `shadcn-ui/content/docs/components/aria/chart.mdx` | 15520 | `8f5cf9510ad3a7fecaee25bec5f22869c6c65062dbc0eee3cb2e3502b558430a` |
+| `shadcn-ui/content/docs/components/aria/checkbox.mdx` | 2704 | `ed5a25a55a4f056f3354693913e14fc12117603ccf3bd04b9b7e48ae648791ee` |
+| `shadcn-ui/content/docs/components/aria/code-block.mdx` | 17811 | `4a0040eb90715d1b40fd179b6ca6974fd5eb22c9c76aee84f26907c011186193` |
+| `shadcn-ui/content/docs/components/aria/collapsible.mdx` | 2824 | `9d1f73313d690f81588e32b839a38c24e3f5b942a563818ca7223af7c452ca36` |
+| `shadcn-ui/content/docs/components/aria/combobox.mdx` | 6840 | `6e9ea3c22248b7cb6ab6ab17e1add9eff0e93e13f208dd1251b703d9c9b0d1b8` |
+| `shadcn-ui/content/docs/components/aria/command.mdx` | 3026 | `7205b2372dde715a24583eef3ae356dbbef06da35789e1bf8eaacb9ebc84284b` |
+| `shadcn-ui/content/docs/components/aria/context-menu.mdx` | 4273 | `5e4b3a110d416ee7fdc4dc7eb497dba9eb7dbe609c14151e5a9ca699f3ded5ee` |
+| `shadcn-ui/content/docs/components/aria/data-table.mdx` | 24982 | `e5cb251659da600b81cf560f773fb4a75966e3fc393a748a608d99449aa48fe0` |
+| `shadcn-ui/content/docs/components/aria/date-picker.mdx` | 3047 | `a0b09067d327d98bffdaf2cf9a490ae10adf11435e76d945d12d4dfe88faa0c5` |
+| `shadcn-ui/content/docs/components/aria/dialog.mdx` | 2798 | `470768861a809b26d70cfaedb9507e3780967c88fb7f9d42e5611adb132aced8` |
+| `shadcn-ui/content/docs/components/aria/direction.mdx` | 1972 | `0bc0ee940cd23fcea48796c1c780118fa7d32748c0bd86944fedbf851939a242` |
+| `shadcn-ui/content/docs/components/aria/drawer.mdx` | 10179 | `30b5d1b6864e932327c281364c91b17f36a1ad13833464b225c6db0ceb3f180e` |
+| `shadcn-ui/content/docs/components/aria/dropdown-menu.mdx` | 4462 | `979f9cae63e4d523c080ab1be26f601f33bbd6d977325158abbcffe77722d4a3` |
+| `shadcn-ui/content/docs/components/aria/empty.mdx` | 4618 | `e56b676f1a3e42376e4fb3fa08609a9c241e055ba48ba1bece2a4ca0d80034ee` |
+| `shadcn-ui/content/docs/components/aria/field.mdx` | 11007 | `aee409660ad0ab4ed246af5265e6a0d57d4e92630ba6467b881c0009a8a01640` |
+| `shadcn-ui/content/docs/components/aria/hover-card.mdx` | 2570 | `048edcf96ee4b37db78a965c4cc6b58e8de65725b111fe1ac6cc3605fb646631` |
+| `shadcn-ui/content/docs/components/aria/input-group.mdx` | 7398 | `c110cec53375c2050f858df15cc76cc7a6bed371a276eac01511c837eb08657f` |
+| `shadcn-ui/content/docs/components/aria/input-otp.mdx` | 3640 | `67903f952cc1736047e99247dd99ea3004bcab789782a4b727f276110ae1ad91` |
+| `shadcn-ui/content/docs/components/aria/input.mdx` | 3976 | `c7d46fd7fb1e6b5ba43c4a43ee6781a3c89652cb45d9ef1688ff35364866c77c` |
+| `shadcn-ui/content/docs/components/aria/item.mdx` | 5929 | `8396e259f9f8a84d84ba4b1285c672cd4e81da5613e120ac0a8b14e77e3d2c4f` |
+| `shadcn-ui/content/docs/components/aria/kbd.mdx` | 2377 | `2f174eee4d5f0970ecdbc84b8edf500d864eeafffed1d8fe100fc92323ead830` |
+| `shadcn-ui/content/docs/components/aria/label.mdx` | 1791 | `c9cef1a2ed749cd0a3ba5cd86c324aeebd87a00e0ec98f5faa70f9e8ef0582f8` |
+| `shadcn-ui/content/docs/components/aria/marker.mdx` | 8040 | `4799485e602c0a5422147410b0fc23b67ab08717dfbaf033cccfd27b5c07d8b6` |
+| `shadcn-ui/content/docs/components/aria/message-scroller.mdx` | 24504 | `6eef82f7ea8f853622d7101431346765097d804f45bbbab0172a22a50611e167` |
+| `shadcn-ui/content/docs/components/aria/message.mdx` | 7293 | `4df6658cfa166403e420d3f8babb707d47deb8c781753b96221f0bedff57a8f8` |
+| `shadcn-ui/content/docs/components/aria/meta.json` | 1096 | `16f2222e29483e93184a2657f9efbe047914bd85c7ad74670d9d6d008695b9c2` |
+| `shadcn-ui/content/docs/components/aria/native-select.mdx` | 3969 | `4611ddc439d63249fac2ab6e793e5ba393b0c94a4ddc8009d61f57e030d75670` |
+| `shadcn-ui/content/docs/components/aria/pagination.mdx` | 4637 | `f1c7eab0b808fce28fa29168d2b58e289d5f63147aca485d1b419662c8bec481` |
+| `shadcn-ui/content/docs/components/aria/popover.mdx` | 2214 | `b3bbc26f70e2e6f866c8d1960efe9f418cc3b06f2cc8edbf98afbbf6c41f45b8` |
+| `shadcn-ui/content/docs/components/aria/progress.mdx` | 2239 | `6595d8806d0c86d6041e192d0b415d340eb2acc3abbb90e0b558644e1fc4c45a` |
+| `shadcn-ui/content/docs/components/aria/questionnaire.mdx` | 9354 | `cdfbe27df30f9b5699cd5b3822d30062ff3b2e351b88d063c3f10b582151612c` |
+| `shadcn-ui/content/docs/components/aria/radio-group.mdx` | 2866 | `f2a4c03c8bcff0c2d9c6458388b6d95d248a5cf92153bf3057cc88613f976a20` |
+| `shadcn-ui/content/docs/components/aria/resizable.mdx` | 3346 | `d48b0b7af97176fae8c8b3ec70c1518ad4b7b5fac299d4707c754ffaff323b45` |
+| `shadcn-ui/content/docs/components/aria/scroll-area.mdx` | 1357 | `0115742868fa082ea3692970c4c6c2137831b3408ac2656cff53cab56dbe80ad` |
+| `shadcn-ui/content/docs/components/aria/select.mdx` | 3276 | `de1abb244954c916b9a34425056ca5613bad93d59218ca3512e5129e5932699f` |
+| `shadcn-ui/content/docs/components/aria/separator.mdx` | 1757 | `3be3b5ebb437d46f891ce1352efa43ac81aeb33e7852ed93f58666f8c5623af7` |
+| `shadcn-ui/content/docs/components/aria/sheet.mdx` | 2323 | `b040248c877a6503f518d138ff6c5a046a24303e8cea5fcd0406c0b76ce5c9f0` |
+| `shadcn-ui/content/docs/components/aria/sidebar.mdx` | 18736 | `6f2be84c86167773a2c500a80a9cfff5efcbd8fb48af6bae1c7a8f80d5d0e3dd` |
+| `shadcn-ui/content/docs/components/aria/skeleton.mdx` | 1474 | `9db04fa586f7408b85694fc3c2441806b4f0f97b164f46d37370fe2b4e862a8e` |
+| `shadcn-ui/content/docs/components/aria/slider.mdx` | 1969 | `9b9ac05f9629e9096cfa8ed9644c83148db77ff02acd4031e902f8cbc16013d5` |
+| `shadcn-ui/content/docs/components/aria/sonner.mdx` | 2183 | `4fa306d9886645de98573f5771743d3670a5ace48c1189198fc81ee1bae9b6eb` |
+| `shadcn-ui/content/docs/components/aria/spinner.mdx` | 2476 | `9bf46d0d5813d9c009616ec5e555ccb2dcd9116d0811cc0734e76ff32d36e013` |
+| `shadcn-ui/content/docs/components/aria/switch.mdx` | 2173 | `fe2b9f8f52742f4b42cfacfd8d005bf01a1c3f96c777654feeb62b5b53865f9c` |
+| `shadcn-ui/content/docs/components/aria/table.mdx` | 3311 | `434dac724cc4b0a8c1e71cc982817741c97b2d46e8a4dc0ef90aea5afca1121f` |
+| `shadcn-ui/content/docs/components/aria/tabs.mdx` | 2366 | `8b9de1ea1b6b07782247803f2ce8d0ff49e5fad2593d898ed8455c89b89fefe7` |
+| `shadcn-ui/content/docs/components/aria/textarea.mdx` | 2189 | `898f881de4ea366c7c98d6c8cd92804c780e60080e281782580f9c23d0205950` |
+| `shadcn-ui/content/docs/components/aria/toast.mdx` | 219 | `e569d5383a859f30ce2e823fc0b0c095cb200b12d2baa6b4f3507f07e70f52d8` |
+| `shadcn-ui/content/docs/components/aria/toggle-group.mdx` | 2586 | `90f1c9803723d907edf9c05fda40c8602f990e88140c2e156c581add515d38f0` |
+| `shadcn-ui/content/docs/components/aria/toggle.mdx` | 1747 | `f4002ef1d37607067e4a87101c5451dcb56c4b8428e07aea9557e9c86feb37f5` |
+| `shadcn-ui/content/docs/components/aria/tooltip.mdx` | 2061 | `b0f334b5841a41428b2542b37aebfcf5972ef83b882d8e8f4d73c80cd7c49785` |
+| `shadcn-ui/content/docs/components/aria/trace.mdx` | 15914 | `76b63a11848b72dec0864f2fd02f90fa33ec4738dca0a0fb8b72475590f18fd8` |
+| `shadcn-ui/content/docs/components/aria/typography.mdx` | 1571 | `9d852aa1baa4c9cff8bdd59564be47d62dcbf42424b2cd288de542df588db840` |
+| `shadcn-ui/content/docs/components/base/accordion.mdx` | 3358 | `52d994969582fca0f54ed0ff75ee2fb5b765549f2a87deecf005f16a45691c5e` |
+| `shadcn-ui/content/docs/components/base/alert-dialog.mdx` | 4171 | `bb4b918855c5bbea6a6bcf0082eb93ceea21a6973ee7e2ba24d40dfe83b5e04a` |
+| `shadcn-ui/content/docs/components/base/alert.mdx` | 3322 | `e86ac12ea181b073cbe803b4e142dd80aee1e9879c099b5ca704e7ee578f73f7` |
+| `shadcn-ui/content/docs/components/base/aspect-ratio.mdx` | 2165 | `0a248906c3ee2ec5e9f5dc8272b07ce546914114d00fcce6c1912507e3526639` |
+| `shadcn-ui/content/docs/components/base/attachment.mdx` | 10092 | `1fe065378f7929d12d4b85c0472cc72543173d206e691ac32aaec07a25d95764` |
+| `shadcn-ui/content/docs/components/base/avatar.mdx` | 5208 | `f0e7a35ef6d6bcd3c74c356e62bec85d071891de7054e525379cbe080b389c12` |
+| `shadcn-ui/content/docs/components/base/badge.mdx` | 2557 | `1bee6e70606e0c374c84c5294525f876de671fe7d9640eb5d7491741cf48f59f` |
+| `shadcn-ui/content/docs/components/base/breadcrumb.mdx` | 4707 | `1a2c9d53bb192c9cee5ac9e6544a8f464d61f58ef4e0913be41bb0fce7aa7bf1` |
+| `shadcn-ui/content/docs/components/base/bubble.mdx` | 10432 | `78594d2f236f5618aacd4f9525e95b60d8ea4ff17ddfdfdeb687b967330e379e` |
+| `shadcn-ui/content/docs/components/base/button-group.mdx` | 5510 | `5a955ee44d95ea6e1d10a3c549f8f6fa13ce3da32714a7e375a5e85e3f23b97e` |
+| `shadcn-ui/content/docs/components/base/button.mdx` | 4195 | `3580d11761e0cb4f035567ac08dc2d8e8023d8c2fb964bbe163b9111e1892ebd` |
+| `shadcn-ui/content/docs/components/base/calendar.mdx` | 9586 | `c9d22ce8f5c3e2229e792099cc5f542f79c715966573887f867035d2c3bc35ff` |
+| `shadcn-ui/content/docs/components/base/card.mdx` | 7077 | `a058a2f8a1fdfaece149524fa4bf6466b0af831276d25489f918f6ceb4c10c0c` |
+| `shadcn-ui/content/docs/components/base/carousel.mdx` | 7593 | `42e87e8c7fecc9f7f5fbb1786ca2bdd0af3e97af052529b8b31b07b0cdb2f07b` |
+| `shadcn-ui/content/docs/components/base/chart.mdx` | 15941 | `2d2a256a5fa2f2dd71faabde8f78108910d65a864fc708d015880bd7d45b2043` |
+| `shadcn-ui/content/docs/components/base/checkbox.mdx` | 2746 | `36d0cc475ca4e1b4f501060e1033837d7f6138c4cdbdb43d3d15b1f51dece296` |
+| `shadcn-ui/content/docs/components/base/code-block.mdx` | 17811 | `04be53ab7d0a34e71a91e9f9fb87d32ead27ca7c108107c0249e1c0ea40e1712` |
+| `shadcn-ui/content/docs/components/base/collapsible.mdx` | 2841 | `32c7e66a50d2f878d5fc21b58f0655c556768ceaf9f23a37f8253d8db184f25f` |
+| `shadcn-ui/content/docs/components/base/combobox.mdx` | 7277 | `9ebdfbc6857a743beb988ea91c81e7345a659d414ac153a465fcb0efb40884e7` |
+| `shadcn-ui/content/docs/components/base/command.mdx` | 3049 | `44bc1f723bda05d7954a9268697d42c6bf91054d76802fd401ec547ee2bb56c0` |
+| `shadcn-ui/content/docs/components/base/context-menu.mdx` | 4524 | `15ad5959bcb215afe5de3fd7d667a3cb9a8869accf7493565f4060b06c820156` |
+| `shadcn-ui/content/docs/components/base/data-table.mdx` | 24295 | `a502d72b8242cb77f724a723a83c684a7738ba9b784b64db6df79111724bc41e` |
+| `shadcn-ui/content/docs/components/base/date-picker.mdx` | 2982 | `3a39e4274f247f1f0d6f8f0c7029ca3161db37cf5026f48de3f5e2831fb82b17` |
+| `shadcn-ui/content/docs/components/base/dialog.mdx` | 2825 | `9079868107a2eed2486d7529f1f1e358fe58858c73542add3876e93d695b0b76` |
+| `shadcn-ui/content/docs/components/base/direction.mdx` | 1993 | `8d589ea68ae084d4d25cf0077be47504b5ef773120b7107017ef0cf9516afe8f` |
+| `shadcn-ui/content/docs/components/base/drawer.mdx` | 10288 | `4f0474a675c714681cbb24f4521556d15f7a3c1d96c2ae1387e5b65505c3a3c3` |
+| `shadcn-ui/content/docs/components/base/dropdown-menu.mdx` | 4833 | `36e21a0f00fb6f808c5ce4af27353f9cbaac4f8d746ada2306f809114826d990` |
+| `shadcn-ui/content/docs/components/base/empty.mdx` | 4618 | `c5774ea5afe66274441071b1d1ac0491d9335eb171576001413d207649c91934` |
+| `shadcn-ui/content/docs/components/base/field.mdx` | 11005 | `80b9a621fe3cfb41ed49a8afb9df21ef8458b8836f60e9a23fa3ddfcc8a0a6b5` |
+| `shadcn-ui/content/docs/components/base/hover-card.mdx` | 2635 | `4f76a01c6949f349749d4975c44260483d4782384608a35582dfa7079c35e97b` |
+| `shadcn-ui/content/docs/components/base/input-group.mdx` | 7206 | `4d128cc0ff287ed88396d686c73f2ed02b67fdd8aa1d73a0ab32f34b102f26bb` |
+| `shadcn-ui/content/docs/components/base/input-otp.mdx` | 3640 | `bc3af0765b342e0f40c0ae3aa01bf26effb9a626749b57cd0f1752bd9961fd2b` |
+| `shadcn-ui/content/docs/components/base/input.mdx` | 3766 | `39c7395ca281c3fc7029159b65b9a08747dc8fca92495ae935a49d5a11cc1225` |
+| `shadcn-ui/content/docs/components/base/item.mdx` | 5754 | `c702f71e9727490b0953a9271824093f2b9adc80e9f165193e66c26f4d5292ff` |
+| `shadcn-ui/content/docs/components/base/kbd.mdx` | 2280 | `366fa8fa3ea4c8c0c8f0cfc1824f033fb409a459c83787b3d5264369e61c9b9b` |
+| `shadcn-ui/content/docs/components/base/label.mdx` | 1939 | `7e84849ed5c8f4101e12b79de7567c07c77871f7c59f173b4ea471b3b35d04f0` |
+| `shadcn-ui/content/docs/components/base/marker.mdx` | 7986 | `07de1e2fabcbb7380f491bbd24cd1bede3a0bea1533a76120a1c1a1672caf611` |
+| `shadcn-ui/content/docs/components/base/menubar.mdx` | 3839 | `18c979d74cacd51bb7c1db36541f2b44606643676a2cf60b6447890c0707eb97` |
+| `shadcn-ui/content/docs/components/base/message-scroller.mdx` | 24504 | `4a0d32c3b4ce045eb320a965e924c81dcad624d035ca7e3c76e46f369ca07c51` |
+| `shadcn-ui/content/docs/components/base/message.mdx` | 7278 | `e89794ca20b01689aae4cc0028a77ae8e96782846e54993c78f8ac5eee2d4848` |
+| `shadcn-ui/content/docs/components/base/meta.json` | 1117 | `a854be5cb7ff2d94019c17caf8d199faec796cfc707be4986a645f95fef66cb7` |
+| `shadcn-ui/content/docs/components/base/native-select.mdx` | 3964 | `8a802399bb9b6de9a663caad3d505acb280d1490774c631f7a60c54767914948` |
+| `shadcn-ui/content/docs/components/base/navigation-menu.mdx` | 2989 | `dd2698a2b4d07e0ddecf51415640205b843464cd9802492ee58837b05df88412` |
+| `shadcn-ui/content/docs/components/base/pagination.mdx` | 4637 | `d362b24d2370df4b957d0f90969d1a1fb13472ea9fb445310dea41d39778742d` |
+| `shadcn-ui/content/docs/components/base/popover.mdx` | 2321 | `ae07e5ab3203d606d8ff804ba3517a43914f7471b0e852ff11e63d03f8b7ccb3` |
+| `shadcn-ui/content/docs/components/base/progress.mdx` | 2240 | `41f1a5e3bc0527d2638f5abf12e623d022d1a1ae5d68cfc62eacc0c1ff703372` |
+| `shadcn-ui/content/docs/components/base/questionnaire.mdx` | 9354 | `a92d18daa039a225b5762b79633e284e77b18443768a899c22845eefc814cb78` |
+| `shadcn-ui/content/docs/components/base/radio-group.mdx` | 2904 | `2b12455a2651e0fadcbed1ecf01e18dc1f80c3d8c4ab03bc559b2a4d9e23b187` |
+| `shadcn-ui/content/docs/components/base/resizable.mdx` | 3430 | `4d8a3f17dd10ecc0c97ef8e8a7fefd2062af5d3527b2a9d1143b13f15599d24b` |
+| `shadcn-ui/content/docs/components/base/scroll-area.mdx` | 1910 | `4572c57f1f068afb74ee7253a28cdd4ee89256067a805bacb9cee53eced52ebb` |
+| `shadcn-ui/content/docs/components/base/select.mdx` | 3510 | `6dfdca0d48c9f77190d5dd7d968abfae8c3d85b751f042503c8d56b4a8b9f7e9` |
+| `shadcn-ui/content/docs/components/base/separator.mdx` | 1791 | `eae95ff0c0e1545b27ce8ab0fc405a7ad9156764a2cc4409ce722e80f92cdd19` |
+| `shadcn-ui/content/docs/components/base/sheet.mdx` | 2395 | `039bf46b0e5bc7a2b7a28831670c41775502b1cf6b40cae60148791892aa62e1` |
+| `shadcn-ui/content/docs/components/base/sidebar.mdx` | 18547 | `e4d8e1f352dea28d4365e5a07c3326bb55d6fdade459e10e8ca4aba2a0733802` |
+| `shadcn-ui/content/docs/components/base/skeleton.mdx` | 1474 | `445325cbc6d390ee38c5a1f3ea38fa4eaaf610d4cc0618e7eb748238815cddee` |
+| `shadcn-ui/content/docs/components/base/slider.mdx` | 2003 | `89c1821040576ca8b6156076f7a911c8e7844be8611894babb2fe35f7d627eea` |
+| `shadcn-ui/content/docs/components/base/spinner.mdx` | 2476 | `98c7f77cc0e6f359a23f97a569d965bc76e23e4b5d6ebdaa7a80701cc61865d6` |
+| `shadcn-ui/content/docs/components/base/switch.mdx` | 2205 | `0c27f1b62185621184eac1e7471b78d956fba70ad95c5b4a9aba5224a9e8e429` |
+| `shadcn-ui/content/docs/components/base/table.mdx` | 3042 | `f37ea1e03c099986ec946cdc9eaebbbeee3c4b86bbcefe36a09ed5a96bfb40c5` |
+| `shadcn-ui/content/docs/components/base/tabs.mdx` | 2406 | `dfdad7346332d0dfc9c21cba8325c32833560ec105b04cec89102af79eacd3b9` |
+| `shadcn-ui/content/docs/components/base/textarea.mdx` | 1989 | `42887e101023fadc9b8d085a1ae3d4fe91c547285c8381bcf51337eca42c7d5c` |
+| `shadcn-ui/content/docs/components/base/toast.mdx` | 2647 | `282db7dad6c7a9abf562aa998f89cf9088e136868fbea9d41fd06ef9615f2ecc` |
+| `shadcn-ui/content/docs/components/base/toggle-group.mdx` | 2784 | `7be06167d743c4454bea5a8ec24d7ebbb8f330c749aa2fabfc31d537e2e2e1e6` |
+| `shadcn-ui/content/docs/components/base/toggle.mdx` | 1757 | `a5268565d3c8fa8479a45fec832dbd5870db58a592a3a729ee469d6f26bb10a3` |
+| `shadcn-ui/content/docs/components/base/tooltip.mdx` | 2940 | `04e47f5e1b8300ce162e00968760a4c5628feda1cf6682c363e230d176cd68a9` |
+| `shadcn-ui/content/docs/components/base/trace.mdx` | 15624 | `6adacdc8fc42d563040f9bc57b023d6ffd533108f877d50f5de19df85aa52fe4` |
+| `shadcn-ui/content/docs/components/base/typography.mdx` | 1571 | `94675f629d08d41feca386477ee4b66f7e3db551980ea9061ac66d2c699cfd70` |
+| `shadcn-ui/content/docs/components/index.mdx` | 351 | `9b945d412200c9450356213d3e2e2569e23ea2faccfb3fcc483be1795aec5197` |
+| `shadcn-ui/content/docs/components/meta.json` | 48 | `53261596068a56b5cca631f76521658a97980b9c7e94ffedd744de364551411f` |
+| `shadcn-ui/content/docs/components/radix/accordion.mdx` | 3456 | `c51b6d54974d976aacd18af66fb52c86bfb25cacd6545a75815409abf00f18cb` |
+| `shadcn-ui/content/docs/components/radix/alert-dialog.mdx` | 4225 | `0cc730179e3d38d24455d7f151e844820f8b0c77ca0d7d6bf65fcbdf775ecbf8` |
+| `shadcn-ui/content/docs/components/radix/alert.mdx` | 3330 | `ae4cfba0225ebf0efff250e09b245c3f64897d2a718ec1d6cb4e6a3ecf84c93c` |
+| `shadcn-ui/content/docs/components/radix/aspect-ratio.mdx` | 2346 | `c79087ab69d481d43b45caa1c40ee334506e58ca7b7900a4e748463fb8f28bbd` |
+| `shadcn-ui/content/docs/components/radix/attachment.mdx` | 10107 | `6b0546dce6918fb2fc01ea31c254f65abbea9763d2b15292fa938a2b5eae9307` |
+| `shadcn-ui/content/docs/components/radix/avatar.mdx` | 5257 | `2e8e40a34ab23b99f7db39dd0b0b106595b54e5a2e15be2e0ccc98227890b162` |
+| `shadcn-ui/content/docs/components/radix/badge.mdx` | 2567 | `f8ba3f6d555c31dead6b9bde64582458042c32931e3a5df430019284b4e932a0` |
+| `shadcn-ui/content/docs/components/radix/breadcrumb.mdx` | 4671 | `59317fe97bd14c14127bb17b601ddd9363c26354fb4c4cc60ffd881d213b734c` |
+| `shadcn-ui/content/docs/components/radix/bubble.mdx` | 10392 | `b5db17c558ceab47a8029d502e8c346cf7dbf27d1f39676d1d828f2f89d8b8ca` |
+| `shadcn-ui/content/docs/components/radix/button-group.mdx` | 5509 | `ded96b272a4e1326d85f676a043701cb3fe71c5413e9c3989a618f3300feb63d` |
+| `shadcn-ui/content/docs/components/radix/button.mdx` | 4146 | `8166d1db85d27de5c0845e66d750124d73b7db12498857658e108cd9e3833591` |
+| `shadcn-ui/content/docs/components/radix/calendar.mdx` | 9600 | `e811833451770430fbf647f90374dd8ed4540c0621c4673871e8482d8f1f5d7e` |
+| `shadcn-ui/content/docs/components/radix/card.mdx` | 7085 | `f9634b46bec99c249578ed80d7623b572e324dbbc1cd7b704d2852b36a3338f0` |
+| `shadcn-ui/content/docs/components/radix/carousel.mdx` | 7603 | `e4c0d9c01aa3da5a9a0b8e58cae85eb4b908b37627bb505b15a5ed653f195131` |
+| `shadcn-ui/content/docs/components/radix/chart.mdx` | 15950 | `957f51fdb9a028843fa36f17e4f79e86cc6ecce8268bc2c5e2cfc1699b40cd43` |
+| `shadcn-ui/content/docs/components/radix/checkbox.mdx` | 2796 | `64f97f0bbbdac99cb57c2a1819b9f5e466d6cdda4b488c5dac673247ecfb0aa7` |
+| `shadcn-ui/content/docs/components/radix/code-block.mdx` | 17852 | `d56a4fc9820d25b763017f1f6dfd519759f9d6f2c3fe8b9b8991c3ba23ecf01e` |
+| `shadcn-ui/content/docs/components/radix/collapsible.mdx` | 2895 | `00adecbf66d5b6bec03fcfcf714d52e86797ab09bca8c576556ea966afdd00a8` |
+| `shadcn-ui/content/docs/components/radix/combobox.mdx` | 7280 | `0a30a3a9f49f0785fbd475059f8a74e222592e6cb5574d5a7f515ef8dcf10a43` |
+| `shadcn-ui/content/docs/components/radix/command.mdx` | 3057 | `de66427289288c462e3fee6a26f689f6a60e8b5b42ba20f224c8bb63a5f389c7` |
+| `shadcn-ui/content/docs/components/radix/context-menu.mdx` | 3985 | `b5172ff0602f545589476200b9f1b00d410258c9b0e79029a7ea0c9402bc81e0` |
+| `shadcn-ui/content/docs/components/radix/data-table.mdx` | 24316 | `741cffe2e9e0cdf6d35ee61053734b174dbeffefcab54fea56faf66cef2b9e8c` |
+| `shadcn-ui/content/docs/components/radix/date-picker.mdx` | 2988 | `d9e8900691bd5cb0d736e7b262813021b6528a3afd833fc9866dda99e5b69858` |
+| `shadcn-ui/content/docs/components/radix/dialog.mdx` | 2873 | `aab92c0ec95496a662dec2d3a63b0a81357cf42ed23fe6566636b69db1dd4f78` |
+| `shadcn-ui/content/docs/components/radix/direction.mdx` | 2028 | `6dda6d89f1a139e2ff4395a9f9df1900b828947825b6007fb08af7bf5c59a8c1` |
+| `shadcn-ui/content/docs/components/radix/drawer.mdx` | 2793 | `a24224cf9edd5007941053b229deb4a7f68e64141a4cf05be4ab8c174239bb7b` |
+| `shadcn-ui/content/docs/components/radix/dropdown-menu.mdx` | 4924 | `6d4ab6b4882817815e91dd14af7d861911bd42dcec868c76ce3aac58716d9c55` |
+| `shadcn-ui/content/docs/components/radix/empty.mdx` | 4627 | `e8925231643484c8445d0304b3888794b5a3259a43d72509fb3428e3c1b9e001` |
+| `shadcn-ui/content/docs/components/radix/field.mdx` | 11061 | `f32a4f0c8c11e00851c9ee82898c0bac4727834356924edbfb4036890189a0e5` |
+| `shadcn-ui/content/docs/components/radix/hover-card.mdx` | 2685 | `3781d23900efdda151824805bfb50117718eb2cf07d19537c39e614d310d2420` |
+| `shadcn-ui/content/docs/components/radix/input-group.mdx` | 7452 | `d9478533d22a67ef2793bfe2a16f12bd9a4fd0a0f34757f0fbb35c5bf7797a20` |
+| `shadcn-ui/content/docs/components/radix/input-otp.mdx` | 3652 | `d9978cf0adde85337ec971e12301b9c6e16d9185ff5f4b1b1b5faa98be848f24` |
+| `shadcn-ui/content/docs/components/radix/input.mdx` | 3783 | `76b71c4e2cd0020231c5b506bf08edf5c89edb2084b86c8135bce3dfa614e41d` |
+| `shadcn-ui/content/docs/components/radix/item.mdx` | 5788 | `e21c3b24b3cc88ce729e9d5a17a7823cdd9caf7a434b007b7d76168795bea787` |
+| `shadcn-ui/content/docs/components/radix/kbd.mdx` | 2288 | `b6fd253067990eb69bc597d4774e95983d4b7a1af9fc91ff59d71f69cf8d8f72` |
+| `shadcn-ui/content/docs/components/radix/label.mdx` | 1986 | `d665e1e8fb477248eddbb07db007cbe664726ec3844566edc13a0fdd178354c8` |
+| `shadcn-ui/content/docs/components/radix/marker.mdx` | 8031 | `12c9167094ad0361d6cc9241fcff6538ad0efa5d99f2ba78c0acc6415b2596a7` |
+| `shadcn-ui/content/docs/components/radix/menubar.mdx` | 3887 | `6f8d317f28b73985ad41dcd065b019e0f0d8cb8061880ae68ae3fd155dd4d1a7` |
+| `shadcn-ui/content/docs/components/radix/message-scroller.mdx` | 24517 | `2c1f12f19e762e2bc51f60bcf60d3439896ad0abc46cf33814d0208ebeb3cfa6` |
+| `shadcn-ui/content/docs/components/radix/message.mdx` | 7286 | `eb0d5fc843db9e58ddfab0c0b80caaa1d57eecc47515e791f7f01faea986401f` |
+| `shadcn-ui/content/docs/components/radix/meta.json` | 1132 | `aa17936efea725f24a4e14668abbb09b9038d31877c376af1e03abf115bcaa45` |
+| `shadcn-ui/content/docs/components/radix/native-select.mdx` | 3971 | `2c6b9633fbd5d852d5f2d5069f2c86b6ed3f0a41847d886c9eb937c24daa0526` |
+| `shadcn-ui/content/docs/components/radix/navigation-menu.mdx` | 3076 | `2de0e07daab3155149c2c188e406394482367f207203446ce2213342e580bae0` |
+| `shadcn-ui/content/docs/components/radix/pagination.mdx` | 4649 | `beb857f63a9533f5c7a6e677f906ac0cee5838621ef1ad49670b84a443ecf0ca` |
+| `shadcn-ui/content/docs/components/radix/popover.mdx` | 2373 | `7d1b4cad598a0c85ed44b758fea507bbeceb0be121759bad124cc00052a147eb` |
+| `shadcn-ui/content/docs/components/radix/progress.mdx` | 1779 | `8aa4c3f937b069473e58a46c74e00a9447aede61e0f4f97e22eaa421ebea0f5e` |
+| `shadcn-ui/content/docs/components/radix/questionnaire.mdx` | 9370 | `88a5038baac3dde5511b10dbb5c9ad95c46db8679afc3f8a67d29441e1d3c5c8` |
+| `shadcn-ui/content/docs/components/radix/radio-group.mdx` | 2964 | `19bab15628d823809c5347c2496562bb1d6282fc7e2b2c394630a7df7255d8e8` |
+| `shadcn-ui/content/docs/components/radix/resizable.mdx` | 3436 | `7d8736345cb431498e85d1318f2f7e97d2b2508e8d9b7a7726c14830b5b2134d` |
+| `shadcn-ui/content/docs/components/radix/scroll-area.mdx` | 1955 | `08f9ba357f5b08754fc79d8d459566d82f0ce54103bd2a8fe81546a598aed864` |
+| `shadcn-ui/content/docs/components/radix/select.mdx` | 3412 | `b6135c39c49688ce2de6b2c6d1c25856ecfcbf4da1e9096badebe45ef26332a6` |
+| `shadcn-ui/content/docs/components/radix/separator.mdx` | 1838 | `a1642886b0fd940d8b00b6263a9824ff99e11dcb1c11f3ff88801ae6b59d2368` |
+| `shadcn-ui/content/docs/components/radix/sheet.mdx` | 2441 | `ace9cb8de350243680807314a022cd346c10088e62967e62952c98802b6721a7` |
+| `shadcn-ui/content/docs/components/radix/sidebar.mdx` | 18721 | `f9909a9177eaaa6565482c07f551f17d33cd02ca1edf6306a8d5856eedb99d66` |
+| `shadcn-ui/content/docs/components/radix/skeleton.mdx` | 1483 | `ce730f587e7ce548dfb2e93c8297654f180c4b1c2ad4c2e174556ea4cefcfc1d` |
+| `shadcn-ui/content/docs/components/radix/slider.mdx` | 2052 | `b92d1182e27775f209961785b97273d000bab42939941266bd8bcf3747e4526d` |
+| `shadcn-ui/content/docs/components/radix/sonner.mdx` | 2189 | `061c19d612c3552fd259abc34dd3ea1150e67c23d9c041e1e8c2208e8c304250` |
+| `shadcn-ui/content/docs/components/radix/spinner.mdx` | 2486 | `4c90c2a2c6fe74466ef2c7a0a7c5a6b0c8eac82bccca7dada056f2dc07b0f7d5` |
+| `shadcn-ui/content/docs/components/radix/switch.mdx` | 2251 | `455ca70e389bc6ebfc5477ebd6d85bfc8c3f4a99be3efd474401444cbacfe5ca` |
+| `shadcn-ui/content/docs/components/radix/table.mdx` | 3048 | `c096642d6adc189da4b388ac582badc6a9c7652935a55ed70575351b1600fc1c` |
+| `shadcn-ui/content/docs/components/radix/tabs.mdx` | 2451 | `22d27af832118ac0f7d5bf4ecc5d5f1fb5ac135e7ef7c0fd282e07086451426b` |
+| `shadcn-ui/content/docs/components/radix/textarea.mdx` | 1997 | `32615edb8af62d86211d363619c05e7591b8235c0214c9f29212c378816a21d7` |
+| `shadcn-ui/content/docs/components/radix/toast.mdx` | 220 | `a6cc876b55cb888a5ec8c16603bc0fef51b8eac76c1b42e300c4f99f38d73fa2` |
+| `shadcn-ui/content/docs/components/radix/toggle-group.mdx` | 2831 | `c9c794a3ec63428687000a05756d931cb134ea458d5bdddeceb7e9c0a1ace174` |
+| `shadcn-ui/content/docs/components/radix/toggle.mdx` | 1802 | `50579c41e4b3faae3c96469a2b1211b24db925496501d29fd98128dae7adbfc6` |
+| `shadcn-ui/content/docs/components/radix/tooltip.mdx` | 2984 | `152e5761ad4b6ace3bb192ded076f3f11cb376b8de3b04dc697258167c82a8ab` |
+| `shadcn-ui/content/docs/components/radix/trace.mdx` | 15459 | `8978f0ecf65cae1a15a0e82a0509c9467baf323533a917e5c16a50e72da85a19` |
+| `shadcn-ui/content/docs/components/radix/typography.mdx` | 1587 | `004334b84613b6d9611cc2876e077c6a026b1f23703c3b385d49ff178b227f2c` |
+| `shadcn-ui/registry/bases/aria/ui/_registry.ts` | 26846 | `9831a64fd11c30477f57e3db684d4813c94929d44457fabe4303078a4b12d09a` |
+| `shadcn-ui/registry/bases/aria/ui/accordion.tsx` | 3036 | `1fe5c781263e046e1c897eb6a32a6f9f188963d53b1bef2ea23b8686597949ed` |
+| `shadcn-ui/registry/bases/aria/ui/alert-dialog.tsx` | 4605 | `e4c943f27064ffb492cda2b281ef3e2f31c8f50188778206234928bf78b01887` |
+| `shadcn-ui/registry/bases/aria/ui/alert.tsx` | 1548 | `639c846b57885d8af4dbdf7ddab7b15fd4d392c051f7496c67e811154e7861d9` |
+| `shadcn-ui/registry/bases/aria/ui/aspect-ratio.tsx` | 394 | `6df19df6b983c450361081b695dbf3541a6fe4a9d2ec148766991e4eb0bf6473` |
+| `shadcn-ui/registry/bases/aria/ui/attachment.tsx` | 5293 | `fdc021345128ce331e430bfa59ed0a608ff101101b57db468d3b182166b4c30f` |
+| `shadcn-ui/registry/bases/aria/ui/avatar.tsx` | 2903 | `87cbda924259089cf0ecb7b29850c268e22b938ec7aba3e9c48021c535a6e6c9` |
+| `shadcn-ui/registry/bases/aria/ui/badge.tsx` | 1478 | `7771524b64abcdf8dd0d1a0dad02ae5dd78b6865ec69be6d19ff204e73302c64` |
+| `shadcn-ui/registry/bases/aria/ui/breadcrumb.tsx` | 3242 | `8990ffeda8fd218d0cc3a7efec18fb1e97db8e6fb9dfb4d440399cda4a067025` |
+| `shadcn-ui/registry/bases/aria/ui/bubble.tsx` | 2995 | `d49c912240c4b5e6b18f2c352e8121c30fa9a54c3a58209ec0fe6eaaff873826` |
+| `shadcn-ui/registry/bases/aria/ui/button-group.tsx` | 2394 | `0eea05ae4be99ebf25b026b41a09490cd00947b12b74f00147fa9a13d52f39b6` |
+| `shadcn-ui/registry/bases/aria/ui/button.tsx` | 2237 | `8bcff6f70522e6e6cb0ff67f050830ea1a93596403d2d9b035f3b543c7a42e2c` |
+| `shadcn-ui/registry/bases/aria/ui/calendar.tsx` | 10148 | `1ab779eb83ff098fa8788b6082353a4f10629b48aceccc3fb004f0e7c70d64c1` |
+| `shadcn-ui/registry/bases/aria/ui/card.tsx` | 2031 | `0d525c03e086b0047f7c0700850281023359cfc020eb233fdb0d74ec870ebea0` |
+| `shadcn-ui/registry/bases/aria/ui/carousel.tsx` | 6063 | `23d1233c9e5593227af08c9b7dde89c2274b591859184290137f87e25019b774` |
+| `shadcn-ui/registry/bases/aria/ui/chart.tsx` | 10417 | `1bbf2ff917b84dde3c715477618a244e374eaa490732c976dadf91c9b80328d7` |
+| `shadcn-ui/registry/bases/aria/ui/checkbox.tsx` | 1363 | `bd74264abb104368774e95baa3246982052e74bc9f7e174982105d715fdb7c14` |
+| `shadcn-ui/registry/bases/aria/ui/code-block.tsx` | 6958 | `672dda0606156f3107f50dd9f6f02b1e825c975bd8b54b7ed630232cfd099538` |
+| `shadcn-ui/registry/bases/aria/ui/collapsible.tsx` | 800 | `45c7e65d7960b07e99cbacec399945ad2f8a1f484096e7b80c0199a776c699a1` |
+| `shadcn-ui/registry/bases/aria/ui/combobox.tsx` | 10016 | `2253d74226fd60b09503f208fe25d1b59719002dbb8ca1e5c0aaa8fc06acb18b` |
+| `shadcn-ui/registry/bases/aria/ui/command.tsx` | 5765 | `911e2d5972ca64ec2565b2c18281f0d9c0cb4d5caffa139dcd4eea2c853add11` |
+| `shadcn-ui/registry/bases/aria/ui/context-menu.tsx` | 6797 | `e38986646bb2a666d68d8cfc737d9da172ff0e550463b1998d9080c2d7a3ce79` |
+| `shadcn-ui/registry/bases/aria/ui/dialog.tsx` | 4232 | `ff8a8e6b372e7eb06c931975d8ac1ea59d9271051ac178a62c95f6acae20bb35` |
+| `shadcn-ui/registry/bases/aria/ui/direction.tsx` | 874 | `47b9219078865931ccf75c27bffd2ee6daaf13b177dd600ac73e2e1599aa0dc0` |
+| `shadcn-ui/registry/bases/aria/ui/drawer.tsx` | 10202 | `7180299dff3cc1659ab75130f0521ba485e18b38625b904e1da4049f23479060` |
+| `shadcn-ui/registry/bases/aria/ui/dropdown-menu.tsx` | 6781 | `50a583093755eb29800812b189860b10f3aac3f7d48a3be23abe59c73dbb551d` |
+| `shadcn-ui/registry/bases/aria/ui/empty.tsx` | 2276 | `05c419160ac0226973f6f00d7d8865dc46645a75ea0697138992cdbc736efec4` |
+| `shadcn-ui/registry/bases/aria/ui/field.tsx` | 5358 | `1019104c41eaef8ffae109e2ece95be87a7a637e3a9bac049d7a9fb54bfb7275` |
+| `shadcn-ui/registry/bases/aria/ui/hover-card.tsx` | 976 | `0eb2672b0ac67f4a5f4f99d410f96a371745c8e7680f9d0192efae7b6d138ce0` |
+| `shadcn-ui/registry/bases/aria/ui/input-group.tsx` | 3582 | `f560ff23727006fc7790bef0f9dee2960e8eb00843f8644e9707f0c65582c9d6` |
+| `shadcn-ui/registry/bases/aria/ui/input-otp.tsx` | 2186 | `8f540b9de861859602b3fbfffa5af76045877498aad5401aa4d1e8d94e1f8922` |
+| `shadcn-ui/registry/bases/aria/ui/input.tsx` | 725 | `b9596748b7238b5605f558474e9d50afc1535c5832c57134055e4bbde5fa804f` |
+| `shadcn-ui/registry/bases/aria/ui/item.tsx` | 4414 | `24f60eb69fe9631d8e58fc4eddda0a12b20c20f079f64aae94c92f81085a8302` |
+| `shadcn-ui/registry/bases/aria/ui/kbd.tsx` | 653 | `38452bf969618854c72821a8684100aa441653fc15cb2703a2f6e2299f829e27` |
+| `shadcn-ui/registry/bases/aria/ui/label.tsx` | 724 | `165c4ae2584ec47e5d64107cc8fd6d20d707ed4e24098d0dae67bfd43f6cd5aa` |
+| `shadcn-ui/registry/bases/aria/ui/marker.tsx` | 1633 | `b4589d9ad78ea0be2a7cec10c3388c6def24cb457b04f40d05ed6ce5f9bb6bac` |
+| `shadcn-ui/registry/bases/aria/ui/message-scroller.tsx` | 4460 | `0b4faf50ad3ce635880353047abb3f0e8e01f9072d12c937336910cccce18ee6` |
+| `shadcn-ui/registry/bases/aria/ui/message.tsx` | 1993 | `b57f3c9921ceb0695cb8164c7be8ce229519f2b485b95923bb980a5e39e11c72` |
+| `shadcn-ui/registry/bases/aria/ui/native-select.tsx` | 1717 | `a96068a0bf403eac169f8b1e605f314dd268dde7ee2841ed72ff2b41cd944875` |
+| `shadcn-ui/registry/bases/aria/ui/pagination.tsx` | 3510 | `87df2725f9dfdd90935191a2bb2050187f1b6e498655fc7c5ffef35353e7775a` |
+| `shadcn-ui/registry/bases/aria/ui/popover.tsx` | 1697 | `ff617496f63c49105c177be5c2d21a2e4174a5417c3d675179b21cf98854deea` |
+| `shadcn-ui/registry/bases/aria/ui/progress.tsx` | 3145 | `3037eb4fd45d538216a2aa12d32a2e2a70c4f90678440939e1cb9dc30c467a61` |
+| `shadcn-ui/registry/bases/aria/ui/questionnaire.tsx` | 9482 | `eb61ad3da3312bd1f2730a335a2a57f5c0b15b9c1304519f9a7900b60adf159d` |
+| `shadcn-ui/registry/bases/aria/ui/radio-group.tsx` | 1292 | `662dd64be47229a6e3801d2f1b091abcd9529e323bb9653781b9d73d9f2da215` |
+| `shadcn-ui/registry/bases/aria/ui/resizable.tsx` | 1702 | `7971b48619d5e322ca95e29b2a2ff72eacb95b730d1fcbdead94511dae056e83` |
+| `shadcn-ui/registry/bases/aria/ui/scroll-area.tsx` | 631 | `aa831d9737a1e1bd49749f02a85a8e21e97e31974d4412e93445dd9b9d9e3ddd` |
+| `shadcn-ui/registry/bases/aria/ui/select.tsx` | 7203 | `9e662cbcb7177303d243076e86ce6b9c2a4c5c5ccff23350fcaae4bf140f9619` |
+| `shadcn-ui/registry/bases/aria/ui/separator.tsx` | 658 | `482ee8e50eaf1095fb6874ac18d430704820d2444a3944e1f93f7ab99e39a793` |
+| `shadcn-ui/registry/bases/aria/ui/sheet.tsx` | 4889 | `9120f139e46df8242946239a00ddb3de21638ddfc68bbfafce933b66807ec230` |
+| `shadcn-ui/registry/bases/aria/ui/sidebar.tsx` | 19628 | `183522be3bb9b5c96123461df155e3c5df08e63cf9ac00c9e81a5748d857165f` |
+| `shadcn-ui/registry/bases/aria/ui/skeleton.tsx` | 258 | `8fcbad84e494a75484a0975221fb40f54c4a7d68f79cfc305cb158d1feb1badf` |
+| `shadcn-ui/registry/bases/aria/ui/slider.tsx` | 1673 | `bc583217a68d71c4e42222d1b1af68691593d73a2ba628aaac28add20e92a6f2` |
+| `shadcn-ui/registry/bases/aria/ui/sonner.tsx` | 2282 | `d5178ce4c7834d3f46d261698395b498b8f45fef29975585df7e26cb43aa3cc7` |
+| `shadcn-ui/registry/bases/aria/ui/spinner.tsx` | 531 | `494f71fd2733709d0e43be44e3353d9df215b370137af0195251cbdfdcc9e17b` |
+| `shadcn-ui/registry/bases/aria/ui/switch.tsx` | 1084 | `b276029b57a613e457cdf3264c75cafe60bdf2c9093f564166ced3d66070e1b5` |
+| `shadcn-ui/registry/bases/aria/ui/table.tsx` | 2530 | `138adfb5e7e8b93375a914d6fc22121f798f029d07f0ed2f52c15f35e805dd06` |
+| `shadcn-ui/registry/bases/aria/ui/tabs.tsx` | 3383 | `9ab0c37a41594b5bf60751ee05c2c8f9a42cfa1558015607ef154c315afd3954` |
+| `shadcn-ui/registry/bases/aria/ui/textarea.tsx` | 649 | `522eb7b565500e9a38ada957dc86ef0a4b2273dca9af2cb92af45332e614a334` |
+| `shadcn-ui/registry/bases/aria/ui/toggle-group.tsx` | 2740 | `6946ac25f24e71ed0ff53d8e2405e68ca1a9203a9b33bf33c0ddd1d854e20eb5` |
+| `shadcn-ui/registry/bases/aria/ui/toggle.tsx` | 1181 | `0c17862bfbdc3f9c59ace9677226bc4316e71b289b49666536ac37409b2c6f30` |
+| `shadcn-ui/registry/bases/aria/ui/tooltip.tsx` | 2003 | `4cc80f882fec4abad1512f0d35d330603d653169ac210b27c12de10a09458d64` |
+| `shadcn-ui/registry/bases/aria/ui/trace.tsx` | 4845 | `4a66026355b76fa9aefeabb49fa6bf4a815481dadfd01c70da12108b945ba4bb` |
+| `shadcn-ui/registry/bases/base/ui/_registry.ts` | 27587 | `2b2d5e729971b51fb69f1cf39dbd2cd12533e5a34a21828908ddba4c7ba93812` |
+| `shadcn-ui/registry/bases/base/ui/accordion.tsx` | 2743 | `2322a35cef124ca359476584e209bb21bc5c4b233b4dfdffc1a2c7a7839cad4f` |
+| `shadcn-ui/registry/bases/base/ui/alert-dialog.tsx` | 4032 | `86a20c2cae7d8a686dded2ca61b84f8c0bb4c9e56cd5f423eddac87827469caf` |
+| `shadcn-ui/registry/bases/base/ui/alert.tsx` | 1548 | `639c846b57885d8af4dbdf7ddab7b15fd4d392c051f7496c67e811154e7861d9` |
+| `shadcn-ui/registry/bases/base/ui/aspect-ratio.tsx` | 394 | `6df19df6b983c450361081b695dbf3541a6fe4a9d2ec148766991e4eb0bf6473` |
+| `shadcn-ui/registry/bases/base/ui/attachment.tsx` | 5076 | `8990c8ba1b1737acdbaf847aae6360ae544700beac7f3f53e559a57b04a48bfe` |
+| `shadcn-ui/registry/bases/base/ui/avatar.tsx` | 2676 | `d9850dc6f9aaccf9f7aab3c730c3aef62b42ef8cd9404b2d7133f771e14a6cbd` |
+| `shadcn-ui/registry/bases/base/ui/badge.tsx` | 1376 | `cad65ac68df79093dc7e9655a94cc60011a2f82b45fc42a0ad74a6e6323c4389` |
+| `shadcn-ui/registry/bases/base/ui/breadcrumb.tsx` | 2973 | `006bb74f110ce68ff5a0bc4846616561aada5f1df8dac042a2c8aef80d55ab73` |
+| `shadcn-ui/registry/bases/base/ui/bubble.tsx` | 2763 | `7b997c07146c49b4d3371272b937bc4f1b9852b3c47150de1537997de0ea85a0` |
+| `shadcn-ui/registry/bases/base/ui/button-group.tsx` | 2268 | `23c66d61df078fb1604fa7ba3ad8d16550adbb2243af36584bb94d62f014914f` |
+| `shadcn-ui/registry/bases/base/ui/button.tsx` | 1508 | `74f982d7ad7a764e3c95a519fc063a671e66ad758ea31dc89d747838e20c2487` |
+| `shadcn-ui/registry/bases/base/ui/calendar.tsx` | 9086 | `0a492edf3888b88a5505786c48165159285cfde7e6c52eb5e4c2fdc44b09ba21` |
+| `shadcn-ui/registry/bases/base/ui/card.tsx` | 2031 | `0d525c03e086b0047f7c0700850281023359cfc020eb233fdb0d74ec870ebea0` |
+| `shadcn-ui/registry/bases/base/ui/carousel.tsx` | 6059 | `d2c33f0ae6b64f5d6ba8d6ad467322008008621fff6b09e9f6d8e21011849123` |
+| `shadcn-ui/registry/bases/base/ui/chart.tsx` | 10404 | `cdaa7c2e82aaf7b233c4764cf506cd9912aa1a49d5a02d4fd2f9a8c134687877` |
+| `shadcn-ui/registry/bases/base/ui/checkbox.tsx` | 1022 | `67d7935d6fd74b026cd464acd0c4f60dd8519667364b4ca2c584c0c486c72f3a` |
+| `shadcn-ui/registry/bases/base/ui/code-block.tsx` | 6958 | `66ae50e6a08ca54a0ffd8be7f71cb4f60002a0e0cb592910d85e8e2d839cca0a` |
+| `shadcn-ui/registry/bases/base/ui/collapsible.tsx` | 658 | `ead4349ff7b01d696ef89294a81d18ee1d3f732321398896462c834ab9b9e065` |
+| `shadcn-ui/registry/bases/base/ui/combobox.tsx` | 8177 | `214523dfe45facff2d8ddf4e07fe048a963278431bea997387fd5d21466e19fc` |
+| `shadcn-ui/registry/bases/base/ui/command.tsx` | 4709 | `65c077360299bf07e26db0954e1f2472f0ecc4568e881b4b956634fa65ca6c80` |
+| `shadcn-ui/registry/bases/base/ui/context-menu.tsx` | 7359 | `e4359306eb2242681388aa1b3a541de49dce46c375db1593f8d3362f6bb023ca` |
+| `shadcn-ui/registry/bases/base/ui/dialog.tsx` | 3701 | `aba6df6cbf51a1edcc22e415a3a46a666fc8cb66729e47b3ed2ecd97f166adff` |
+| `shadcn-ui/registry/bases/base/ui/direction.tsx` | 103 | `661ff5b9c0dc26edde1226bfedc0ab50976d84f8bae42ca83a38dc3b478fd4d4` |
+| `shadcn-ui/registry/bases/base/ui/drawer.tsx` | 10202 | `7180299dff3cc1659ab75130f0521ba485e18b38625b904e1da4049f23479060` |
+| `shadcn-ui/registry/bases/base/ui/dropdown-menu.tsx` | 7461 | `18c1829679694a9b9850afcabf1158a80ec3624fb5e03d0d4b13339b729e0503` |
+| `shadcn-ui/registry/bases/base/ui/empty.tsx` | 2276 | `05c419160ac0226973f6f00d7d8865dc46645a75ea0697138992cdbc736efec4` |
+| `shadcn-ui/registry/bases/base/ui/field.tsx` | 5338 | `e7305c507a3f777b0193045fdd5ebfb1c58020d3d8e0821cb9e8d19b203576b9` |
+| `shadcn-ui/registry/bases/base/ui/hover-card.tsx` | 1403 | `9c1412f06a968da1a5f7fd6d30d0f615445ac8e48b04fcc40bd70c8dfdfc7cb5` |
+| `shadcn-ui/registry/bases/base/ui/input-group.tsx` | 3553 | `b1ed344e05b4161c240fff21b6e224fcc61cbe35d5a3aaa997de02c8fb25e1fe` |
+| `shadcn-ui/registry/bases/base/ui/input-otp.tsx` | 2186 | `8f540b9de861859602b3fbfffa5af76045877498aad5401aa4d1e8d94e1f8922` |
+| `shadcn-ui/registry/bases/base/ui/input.tsx` | 598 | `00213ec177e4556e69b6680128c18023d859a8e4eaf4106fbcf6abdc4f2c419b` |
+| `shadcn-ui/registry/bases/base/ui/item.tsx` | 4421 | `dcc8a3fbb7d58d32413b31b51d5ec636b9573c5ad3ebe258a3b4a03ec23670cc` |
+| `shadcn-ui/registry/bases/base/ui/kbd.tsx` | 556 | `f04fe8ce9c10023fa4d9907030ec5e26a4c714e5377e6b3864cb03548bd0a56f` |
+| `shadcn-ui/registry/bases/base/ui/label.tsx` | 415 | `d11f6ddea1304473d829329f36238c164dbee9fe04c038fd169d70d352b75704` |
+| `shadcn-ui/registry/bases/base/ui/marker.tsx` | 1473 | `f7daf3c6f9ae5eee31820cd9576d6df3d30b7f348beb9fe4372704812e76384e` |
+| `shadcn-ui/registry/bases/base/ui/menubar.tsx` | 6667 | `0abe1b7b30525404044f1bf693e2a31f624260aec61a6d19271ac1c21f9cc26d` |
+| `shadcn-ui/registry/bases/base/ui/message-scroller.tsx` | 4460 | `385d9b66036e6fcf4b21997914791121c55749223d4f28f95d72862c4bd724c0` |
+| `shadcn-ui/registry/bases/base/ui/message.tsx` | 1993 | `b57f3c9921ceb0695cb8164c7be8ce229519f2b485b95923bb980a5e39e11c72` |
+| `shadcn-ui/registry/bases/base/ui/native-select.tsx` | 1717 | `a96068a0bf403eac169f8b1e605f314dd268dde7ee2841ed72ff2b41cd944875` |
+| `shadcn-ui/registry/bases/base/ui/navigation-menu.tsx` | 5390 | `37074909a349319adc1f90ab122c46730103b5bf752915de27fb10ab25b90f65` |
+| `shadcn-ui/registry/bases/base/ui/pagination.tsx` | 3613 | `71bc2c0a87e62898ddb261af9b9f66959dbd806dd231704c4b54c7452fc725c7` |
+| `shadcn-ui/registry/bases/base/ui/popover.tsx` | 2093 | `935bab728b60fd867384ebc6097d6a46c937423e015503e0251999b686f38bb7` |
+| `shadcn-ui/registry/bases/base/ui/progress.tsx` | 1691 | `00afc4c7f319f5f5e78c5e294250abc656e2f7e2839821b9e086555fbd91cd76` |
+| `shadcn-ui/registry/bases/base/ui/questionnaire.tsx` | 9482 | `8db2dcd740e76717774c62f0bd834f5f260c737c2c5d4f003364a9414cedd94d` |
+| `shadcn-ui/registry/bases/base/ui/radio-group.tsx` | 1129 | `c27fecb49f924d324d8c3d1354434508be0b59f202878d9713b8c1af1ebf5afa` |
+| `shadcn-ui/registry/bases/base/ui/resizable.tsx` | 1702 | `7971b48619d5e322ca95e29b2a2ff72eacb95b730d1fcbdead94511dae056e83` |
+| `shadcn-ui/registry/bases/base/ui/scroll-area.tsx` | 1478 | `7e49845827447091a6493473779a05ba45cb8302e3703a6f9e4225dd6315cce2` |
+| `shadcn-ui/registry/bases/base/ui/select.tsx` | 5904 | `6348d30035b68867d5efffe9b0b1611718226bef9fdeef9554349d6b98252110` |
+| `shadcn-ui/registry/bases/base/ui/separator.tsx` | 535 | `9a80ff8c110e0c55489509f4f82ebcc929c0174b59544047147b7134f86a54e7` |
+| `shadcn-ui/registry/bases/base/ui/sheet.tsx` | 3922 | `5816119da5f3468b0b91d2c65bcf6befe1d769b7867e236b9f18db83908581cb` |
+| `shadcn-ui/registry/bases/base/ui/sidebar.tsx` | 19464 | `f0f4c21b8fa1b4750711711ac7a6833c713cf93a23f1d2143cf5ec26f1661d56` |
+| `shadcn-ui/registry/bases/base/ui/skeleton.tsx` | 258 | `8fcbad84e494a75484a0975221fb40f54c4a7d68f79cfc305cb158d1feb1badf` |
+| `shadcn-ui/registry/bases/base/ui/slider.tsx` | 1577 | `0255828e9c4477580d1428ae633f322434d2d652939272720d6980736465d712` |
+| `shadcn-ui/registry/bases/base/ui/sonner.tsx` | 2282 | `d5178ce4c7834d3f46d261698395b498b8f45fef29975585df7e26cb43aa3cc7` |
+| `shadcn-ui/registry/bases/base/ui/spinner.tsx` | 531 | `494f71fd2733709d0e43be44e3353d9df215b370137af0195251cbdfdcc9e17b` |
+| `shadcn-ui/registry/bases/base/ui/switch.tsx` | 810 | `87aaf20b3209fabbcf0a9520c8b34733ddf2c91524c80ec72ed3dd3684f1bca3` |
+| `shadcn-ui/registry/bases/base/ui/table.tsx` | 1965 | `77d15e11fcf1fb2f5e1b814aa64868e7644bb59c5e1498ecb93bcbdca1c7a070` |
+| `shadcn-ui/registry/bases/base/ui/tabs.tsx` | 3195 | `1eda25325a7aae9184224247d837b94f98f162d4f697740cc2b1bd53bd35cec6` |
+| `shadcn-ui/registry/bases/base/ui/textarea.tsx` | 446 | `8f527c89dec40a9b372376dc93d2ebb149bfd82f209856d110ead1aabec19c6a` |
+| `shadcn-ui/registry/bases/base/ui/toast.tsx` | 8489 | `7109c9718288d39c49fe62e5a55a19a63a56ab60e950619df64d30d63564c0b9` |
+| `shadcn-ui/registry/bases/base/ui/toggle-group.tsx` | 2647 | `2562e00c69ad2ad15e4ce9fdbcf4c9cc42223b7ce7340db0ad3d203f23177c21` |
+| `shadcn-ui/registry/bases/base/ui/toggle.tsx` | 1135 | `b53df3a8d6ad7ae3853a5e72f8bbf11e39daababfc8b0e369347b355eb9af120` |
+| `shadcn-ui/registry/bases/base/ui/tooltip.tsx` | 1959 | `dc5ec917d8276af9d66e7c951b0608d67c149bcb311072166bc8ce67ee2b7488` |
+| `shadcn-ui/registry/bases/base/ui/trace.tsx` | 4572 | `39aa939c4845029793d98bb9f4d9814686be0198ccee257cc198da276294ca79` |
+| `shadcn-ui/registry/bases/radix/ui/_registry.ts` | 27544 | `a35ebae3160e1f91de421e39724dd3f26f74081e4c0d4054c2387e135c9324a7` |
+| `shadcn-ui/registry/bases/radix/ui/accordion.tsx` | 2830 | `cdd4ad1df94e3c1ae85c77e916e3a6b7dc459efe454ccee35933b0160d2b386e` |
+| `shadcn-ui/registry/bases/radix/ui/alert-dialog.tsx` | 4375 | `62ad5292954092897bfe1f1707d41f7d1e30bf46dbb8b4cd85736d06cf4a8cfd` |
+| `shadcn-ui/registry/bases/radix/ui/alert.tsx` | 1548 | `639c846b57885d8af4dbdf7ddab7b15fd4d392c051f7496c67e811154e7861d9` |
+| `shadcn-ui/registry/bases/radix/ui/aspect-ratio.tsx` | 274 | `b1c157886236782cb92d8fbcd4749532aaf6d8aabefd6e157ca40358f902f407` |
+| `shadcn-ui/registry/bases/radix/ui/attachment.tsx` | 4968 | `742984b038e9f2fd87919684453bc6d30cdf03a31ee05ceed464a91b7de052e5` |
+| `shadcn-ui/registry/bases/radix/ui/avatar.tsx` | 2736 | `a85a03da4dba7e7efc440f28fe93408f776fd6fc6390cf68a16faafa790ff724` |
+| `shadcn-ui/registry/bases/radix/ui/badge.tsx` | 1316 | `7e3d99527690ba61aaa540c8305d5e148285907690c6c8e6caec589ad11bb3c8` |
+| `shadcn-ui/registry/bases/radix/ui/breadcrumb.tsx` | 2863 | `680902831bb5f875fc75b40a5245430dab620ccfab398c3ce37f09111fe8924c` |
+| `shadcn-ui/registry/bases/radix/ui/bubble.tsx` | 2653 | `f3b952658607bdc73ccf1ee45af54c6189c77b6431cdc7c02b8bff0a7f11f7d9` |
+| `shadcn-ui/registry/bases/radix/ui/button-group.tsx` | 2148 | `d956eb461686e7492743af73c469d31417bb58251ec6aeb72b073ff7b787b247` |
+| `shadcn-ui/registry/bases/radix/ui/button.tsx` | 1653 | `76c6abdf94fae4085fd6c50c97c7a99ec21240af187c63ea4b2e71551d33495f` |
+| `shadcn-ui/registry/bases/radix/ui/calendar.tsx` | 9103 | `510cd66ea92cfa85832b2106c4fe9ce850b609110925fddb67470cfffe2dac19` |
+| `shadcn-ui/registry/bases/radix/ui/card.tsx` | 2031 | `0d525c03e086b0047f7c0700850281023359cfc020eb233fdb0d74ec870ebea0` |
+| `shadcn-ui/registry/bases/radix/ui/carousel.tsx` | 6060 | `f0cede4c907cec71dfb232e0afa79b1aac14e993d21bf3cbe0cdd60a2386a78f` |
+| `shadcn-ui/registry/bases/radix/ui/chart.tsx` | 10404 | `cdaa7c2e82aaf7b233c4764cf506cd9912aa1a49d5a02d4fd2f9a8c134687877` |
+| `shadcn-ui/registry/bases/radix/ui/checkbox.tsx` | 1065 | `4dd2b8d1181fe7851a45e6f786413cf16565fcde9dc4e7caea5818d63f2fc415` |
+| `shadcn-ui/registry/bases/radix/ui/code-block.tsx` | 6959 | `95d4468cd2da58478f2a28bccc3d42a28db5d82549c7cd83cc9b59d4887680c2` |
+| `shadcn-ui/registry/bases/radix/ui/collapsible.tsx` | 795 | `c6598e5584f4258b5d9fefadbc5ad6a66888ad58729f4b634a0bb2d9c513188b` |
+| `shadcn-ui/registry/bases/radix/ui/combobox.tsx` | 8219 | `28b9e0955f82acbc4009093b011122b0eb20480405e7be6238a368bffc6f7abb` |
+| `shadcn-ui/registry/bases/radix/ui/command.tsx` | 4665 | `63feaaeb6af977e0cb95348b9c405aa09d216d8368cf84710d26cab8610ef25b` |
+| `shadcn-ui/registry/bases/radix/ui/context-menu.tsx` | 7334 | `4e8fdb4bd33132b7e61d45c318933552993c2360d52164338551159381ccf61f` |
+| `shadcn-ui/registry/bases/radix/ui/dialog.tsx` | 3816 | `71fb4e64866fa41cd770866c433342b3c469a1576d6cc7afe0b3b6cb3b06ae04` |
+| `shadcn-ui/registry/bases/radix/ui/direction.tsx` | 506 | `84ae2ad658207f0e0f367978e5508cd8027cd00c29c41d3d13db21a708c3d1e6` |
+| `shadcn-ui/registry/bases/radix/ui/drawer.tsx` | 3839 | `780cfbe88f29a24f7e12a6966f6c8857d42dffbe5c98623f82979c7f7b1d1fcf` |
+| `shadcn-ui/registry/bases/radix/ui/dropdown-menu.tsx` | 7608 | `f29f9046532435ec183482ad990ac282e5ecfc76af80a6352eaa500a5689c447` |
+| `shadcn-ui/registry/bases/radix/ui/empty.tsx` | 2276 | `05c419160ac0226973f6f00d7d8865dc46645a75ea0697138992cdbc736efec4` |
+| `shadcn-ui/registry/bases/radix/ui/field.tsx` | 5340 | `afcc19444bd161b637a9a0bbc42199c4af281ca12babc34e49e5923fc0539f1b` |
+| `shadcn-ui/registry/bases/radix/ui/hover-card.tsx` | 1129 | `f0aacc7c3dd82ba251e6d624e700b8875032ac86c8fd6ec2ec6fa12916fb82b2` |
+| `shadcn-ui/registry/bases/radix/ui/input-group.tsx` | 3498 | `1dc8da17e81c94abc4d7b84a48ecd519f6b24e3007c0f2cdb3d70bcf5a657e19` |
+| `shadcn-ui/registry/bases/radix/ui/input-otp.tsx` | 2186 | `8f540b9de861859602b3fbfffa5af76045877498aad5401aa4d1e8d94e1f8922` |
+| `shadcn-ui/registry/bases/radix/ui/input.tsx` | 526 | `df7e02c82048862d719d69c7b101de130e47f2448d3933f76317c3c853b8a01e` |
+| `shadcn-ui/registry/bases/radix/ui/item.tsx` | 4342 | `4c2372a166d80652aff3d201ab8f997acf1bd174a5be613d42cf9e93faa5f849` |
+| `shadcn-ui/registry/bases/radix/ui/kbd.tsx` | 556 | `f04fe8ce9c10023fa4d9907030ec5e26a4c714e5377e6b3864cb03548bd0a56f` |
+| `shadcn-ui/registry/bases/radix/ui/label.tsx` | 503 | `075c3ea03aec0f887b9b00c407e1de3b2969371059b9ba84ecd84908f24bdde2` |
+| `shadcn-ui/registry/bases/radix/ui/marker.tsx` | 1389 | `c5dce439a6148458f59226685c7db33587c957543724838c3d6fc5b6f1e59db8` |
+| `shadcn-ui/registry/bases/radix/ui/menubar.tsx` | 7222 | `d803d245db3a8864f7712f87c5db89018f1cc556c760a8910f2e8d54a067ae90` |
+| `shadcn-ui/registry/bases/radix/ui/message-scroller.tsx` | 4461 | `80328938060d2c7dd782f0a8ffa501b391cb4af77564cd682c574de2e5564ac2` |
+| `shadcn-ui/registry/bases/radix/ui/message.tsx` | 1993 | `b57f3c9921ceb0695cb8164c7be8ce229519f2b485b95923bb980a5e39e11c72` |
+| `shadcn-ui/registry/bases/radix/ui/native-select.tsx` | 1717 | `a96068a0bf403eac169f8b1e605f314dd268dde7ee2841ed72ff2b41cd944875` |
+| `shadcn-ui/registry/bases/radix/ui/navigation-menu.tsx` | 4725 | `5a2b654ec0da927bc19df76e60a845a733ba4011ca394606a59f6c338b1e9657` |
+| `shadcn-ui/registry/bases/radix/ui/pagination.tsx` | 3579 | `3bfc525c64ff38edef32c6d856661778e4bec9ef379e377a0ebf417383889da4` |
+| `shadcn-ui/registry/bases/radix/ui/popover.tsx` | 1958 | `6cc31619ff458ec3d9685eb4ad127aa422841e1ec6758bddb0679db090aadf16` |
+| `shadcn-ui/registry/bases/radix/ui/progress.tsx` | 733 | `507bab79d74484391049814b1459476eb1e4c061e99e20a7270f46e510609920` |
+| `shadcn-ui/registry/bases/radix/ui/questionnaire.tsx` | 9483 | `133ef45f190c8e2ec4595fa5e88a95149bd89cd2db0cf836deaeccef798dfbf3` |
+| `shadcn-ui/registry/bases/radix/ui/radio-group.tsx` | 1168 | `9e685ae7218c69ec80c7b5a34d2aa3f2470b8f552d9afbd7f51d98d18ada4803` |
+| `shadcn-ui/registry/bases/radix/ui/resizable.tsx` | 1702 | `7971b48619d5e322ca95e29b2a2ff72eacb95b730d1fcbdead94511dae056e83` |
+| `shadcn-ui/registry/bases/radix/ui/scroll-area.tsx` | 1546 | `088a0379c48cf5c856b7e182ebabd7ecc41b0dd298fc9cf794b34f718c765f74` |
+| `shadcn-ui/registry/bases/radix/ui/select.tsx` | 6055 | `6e6ba85872b1b0f7286ee934adaadb8a18130d7ffb535e1f04f3505fa041428a` |
+| `shadcn-ui/registry/bases/radix/ui/separator.tsx` | 634 | `b5b5460e5337c2d5f361c1512001615b2e5eacb38c7449a4418bb9ddb47c4bba` |
+| `shadcn-ui/registry/bases/radix/ui/sheet.tsx` | 4015 | `0b90787b36db17aa84acc5c30d9df896eae06581955ed4f1d7ab28986e659aed` |
+| `shadcn-ui/registry/bases/radix/ui/sidebar.tsx` | 19065 | `5a1f82f0165377a9149c85f41dea5893d4e15431f47f822e6c365b4291b105ed` |
+| `shadcn-ui/registry/bases/radix/ui/skeleton.tsx` | 258 | `8fcbad84e494a75484a0975221fb40f54c4a7d68f79cfc305cb158d1feb1badf` |
+| `shadcn-ui/registry/bases/radix/ui/slider.tsx` | 1600 | `2d11a86268cf55a555c6e0ba490c9161159527e35a3966cf9d0d459fbfbb3b68` |
+| `shadcn-ui/registry/bases/radix/ui/sonner.tsx` | 2282 | `d5178ce4c7834d3f46d261698395b498b8f45fef29975585df7e26cb43aa3cc7` |
+| `shadcn-ui/registry/bases/radix/ui/spinner.tsx` | 531 | `494f71fd2733709d0e43be44e3353d9df215b370137af0195251cbdfdcc9e17b` |
+| `shadcn-ui/registry/bases/radix/ui/switch.tsx` | 851 | `b664dba8da5024488799fb472e964d98c3b03be40b0224b33697caa34d09b198` |
+| `shadcn-ui/registry/bases/radix/ui/table.tsx` | 1965 | `77d15e11fcf1fb2f5e1b814aa64868e7644bb59c5e1498ecb93bcbdca1c7a070` |
+| `shadcn-ui/registry/bases/radix/ui/tabs.tsx` | 3270 | `96ad5bec050c42dc755c8254c9d7408a04969df29ce5230d29196d1c64bff497` |
+| `shadcn-ui/registry/bases/radix/ui/textarea.tsx` | 446 | `8f527c89dec40a9b372376dc93d2ebb149bfd82f209856d110ead1aabec19c6a` |
+| `shadcn-ui/registry/bases/radix/ui/toggle-group.tsx` | 2656 | `bb574f981de9e581604af13725ff0218e6afbbdda651bdc5e02fc2752e27219a` |
+| `shadcn-ui/registry/bases/radix/ui/toggle.tsx` | 1188 | `e2badd54fdb8c16f7967b6ddfce782d7e44beda5b2d2468045564bc690fbea8d` |
+| `shadcn-ui/registry/bases/radix/ui/tooltip.tsx` | 1505 | `25b33cd3bfd6046067259e476c3b5137b9f018c394d6ea51926accb8d6d5134a` |
+| `shadcn-ui/registry/bases/radix/ui/trace.tsx` | 4663 | `e0bdf9c08f78fc785b15ff76826009c48ddbfcb3414ad4cd3db5169e0bba086d` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/_registry.ts` | 17900 | `17e03f1c621b81ff0b9f3b161cb3ff9e8d346aa90c04156095bd60df3034db7a` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/accordion.tsx` | 3065 | `f8d590fc3385c25403c40f21f058ed4b977f059c2e7616e7e66383716290e6df` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/alert-dialog.tsx` | 3854 | `c89e2aef821f15217e00fb2bd1a9dce77198316f67db48ac61b4c96c7d6b12d6` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/alert.tsx` | 1548 | `639c846b57885d8af4dbdf7ddab7b15fd4d392c051f7496c67e811154e7861d9` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/aspect-ratio.tsx` | 394 | `6df19df6b983c450361081b695dbf3541a6fe4a9d2ec148766991e4eb0bf6473` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/attachment.tsx` | 5041 | `f8d71997aab549305a340da7d19521a0f756fab8ee7cb8ae1f1d73d68ecb4f4e` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/avatar.tsx` | 2716 | `f62cea15713037c1f9ef5ef43f4b34f4c24fa30fd1dff3eb9399242fc9ebcbff` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/badge.tsx` | 1395 | `f65229fe567bedac2b9d741bed9abbd89e2502c705381e8009f0918686c59fd6` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/breadcrumb.tsx` | 2941 | `52f34b981c3e6637b4f645991bc14aef2cf62a2c08957096c0a334ff6315f139` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/bubble.tsx` | 2729 | `b28bfd8de90f1408065bca41da233e9d141aa54e6d3dec2638a51ba46390f3f9` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/button-group.tsx` | 2455 | `6c90b115735152d23bbbe4449ed8a443875e9dc7d36d4ad56a76080c4c7c88a5` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/button.tsx` | 1538 | `8a78518401d4d776ddaa2a986d32ba0d124c98ec2324aa719ccbd3cbedcce325` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/calendar.tsx` | 9213 | `34a818d4d1f6e61845cd041c2196a2126b53776d51b1132cc3fbb9795d62c68b` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/card.tsx` | 2031 | `0d525c03e086b0047f7c0700850281023359cfc020eb233fdb0d74ec870ebea0` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/carousel.tsx` | 4743 | `87887177c5d7cc61a4e54651e41f8f9db76e54ff18147150544fd33a5dbfd159` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/chart.tsx` | 10404 | `cdaa7c2e82aaf7b233c4764cf506cd9912aa1a49d5a02d4fd2f9a8c134687877` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/checkbox.tsx` | 987 | `db28b6a3eaa854933af5e50522f158d5c9779dd87fe85c2b9611caf457379fc8` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/code-block.tsx` | 6978 | `3c0aa025b77f58e59d86a750c07922fafa3535618ac362db5aee010a9d1edc31` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/collapsible.tsx` | 746 | `f1cc2725e7a38ce24f2a2b2d703d7e1dcb163ab0bd0699cd7e652d9dd546b0c4` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/combobox.tsx` | 9514 | `25af8bdbc746c95d6a2694555c35e717854e02291426f7cbfde712e5ce5b2fbc` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/command.tsx` | 5160 | `9ef314318f53ec27991ae96c05b5952123f8839ea67be41c2460641c2d891bc5` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/context-menu.tsx` | 6957 | `f5f50a88c9a044b9ec6c2620037aed7f5bfa21bb90eac15f155fd69b891eb38b` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/dialog.tsx` | 3669 | `598f88c4c40784c3f0ed8fc76e98197bc5ef6e941afbce0c82535a328dc2882b` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/drawer.tsx` | 5457 | `a82e522b85eab82d6bda4986f7ec87e40f2217901842a97502b3fa9cbe700d7f` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/dropdown-menu.tsx` | 7020 | `753139d7cc83281da1c85b8d51457326830b9412d139b855ee81b474c7f29f2f` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/empty.tsx` | 2276 | `05c419160ac0226973f6f00d7d8865dc46645a75ea0697138992cdbc736efec4` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/field.tsx` | 5414 | `bb908d756643b6ef44e7e3d1445ca8b9dae4cd06bc5df7959ac8545ef3d2ca61` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/hover-card.tsx` | 1074 | `334f1c4ab5b84e67598c6fc4a7f3b5d567d5986db2fea9ab22f158290a0679a5` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/input-group.tsx` | 3949 | `33513c1027bbf1941f7ed3170780d11be186d1e44b2b8d5757c9003e855eb5ee` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/input-otp.tsx` | 2492 | `d31b328f7810ff9c994d092ec8581cd359f91db03a2fd4b34e39d4c0a06f6d36` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/input.tsx` | 593 | `d43f7bb0b9cd27525d1141df59ecd0d0994c79bb2557c788163b9225269d4807` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/item.tsx` | 4414 | `289cbfec3e28db0832c4872e5290a5f6d39bd82251183302ed452c15d2fa0746` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/kbd.tsx` | 556 | `f04fe8ce9c10023fa4d9907030ec5e26a4c714e5377e6b3864cb03548bd0a56f` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/label.tsx` | 415 | `d11f6ddea1304473d829329f36238c164dbee9fe04c038fd169d70d352b75704` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/marker.tsx` | 1457 | `8d349ea0f9a1034b7ed000bd10b6cd6b29b19fe62d28ec3f5d532d9e83ed785c` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/menubar.tsx` | 6611 | `4a0e5fa513e97c698191526e9b84c40a1babae04d948e6e541b0219177e57f78` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/message-scroller.tsx` | 4462 | `9f4e2d94501d791691efa2d417bc9d83bee8e732ddea1b43ebd17bf5f230b398` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/message.tsx` | 1993 | `b57f3c9921ceb0695cb8164c7be8ce229519f2b485b95923bb980a5e39e11c72` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/native-select.tsx` | 1717 | `a96068a0bf403eac169f8b1e605f314dd268dde7ee2841ed72ff2b41cd944875` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/navigation-menu.tsx` | 4861 | `6b616cb7ca6a87b8e4d0554b04901d812a58539059d71145c7d7ce635f2a3656` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/pagination.tsx` | 3588 | `d2f7d2ea190b766a6a267a9e51b5de7201d0f486801606e6e0ec4064c701fb62` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/popover.tsx` | 1944 | `cb56f4340d915a082a522e0397784f801f360e7e07ed538cfa4dbe5f0a87014c` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/progress.tsx` | 2004 | `0a6d7f4d245b2ed2f34b76708a2301121a9287279001a58db1bcf24c46a2d940` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/questionnaire.tsx` | 9484 | `b7c6064a79c463c075654067dc6358114b74a9a725dca3d59617450d4810ed17` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/radio-group.tsx` | 990 | `0bcae30272e3d58beae4c4ec95a34af24cf38e44e9c09fe393fd238df8c17515` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/resizable.tsx` | 1735 | `8faeca316186371d55bf79bc14977b141bb5862362f933baf1dbb698b9e04b7c` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/scroll-area.tsx` | 1290 | `569e101704996c0d70c36b02109faeb134fd4b6e5cabc70b0161a5edbba2ca0b` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/select.tsx` | 4384 | `a5d47f2cfb55035201613a653947a29f73e832dbe0e37a76537235fae64e7fce` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/separator.tsx` | 560 | `611d026f84c7d62bdc433bc1229d1ca843f98f9a371249a884730f48998b1467` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/sheet.tsx` | 3850 | `e56bd600704a3a4977a64e83f6561c31db00e2f79d249dad60300e0a63d1e5c7` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/sidebar.tsx` | 19806 | `b0cf56f0e1cf533694e8556735000210f02d8fa20d3451912d171680208c9349` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/skeleton.tsx` | 258 | `8fcbad84e494a75484a0975221fb40f54c4a7d68f79cfc305cb158d1feb1badf` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/slider.tsx` | 1455 | `c31235286ef436e5615a84587d8bc4a686705323939ccea347c5d9dfc3b710f6` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/spinner.tsx` | 531 | `494f71fd2733709d0e43be44e3353d9df215b370137af0195251cbdfdcc9e17b` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/switch.tsx` | 779 | `577d025fde90ebd77a9cbddc20ab03a48ea82d1e16d595c88bd912ecb93ec06a` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/table.tsx` | 1965 | `77d15e11fcf1fb2f5e1b814aa64868e7644bb59c5e1498ecb93bcbdca1c7a070` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/tabs.tsx` | 3285 | `ea806c6213783372361d507872c58df23b6d54244feeada28832526b716d316f` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/textarea.tsx` | 446 | `8f527c89dec40a9b372376dc93d2ebb149bfd82f209856d110ead1aabec19c6a` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/toast.tsx` | 7959 | `20e3d1ffbbd9f72cd4ec5f1e362edbfe6b07c1489505af83f9b80d82fda0e5c1` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/toggle-group.tsx` | 2635 | `7a731cd43691795476f607446f4cc2acf520ad1db7443baa7d4e903783cc2858` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/toggle.tsx` | 1165 | `c6365411414393d59a89694a3894202d8fbce4539caf2b03037f7b584d57a603` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/tooltip.tsx` | 1544 | `4ce0330a2d7cc2803088357ff60c88f98ffc48c8f86a3940399c3730c7282673` |
+| `shadcn-ui/registry/bases/ui-sdk/ui/trace.tsx` | 4680 | `89afa043f08267667547db7304cab1373ce5e45450280074b925028375ea7d1b` |
+| `shadcn-ui/registry/styles/style-luma.css` | 79634 | `bd2c546baa51987b7723681c2c5551031fc98e05d15db065a6874f9983e7c7c1` |
+| `shadcn-ui/registry/styles/style-lyra.css` | 78185 | `99ad1114937f68db9d4fba591cae627bc8a2a5c11d6971b3136008b181cd0c63` |
+| `shadcn-ui/registry/styles/style-maia.css` | 78290 | `4b0f66846f1b730900fef739a42a8d5d024acdcb201f892c8cd0c66257b58a0a` |
+| `shadcn-ui/registry/styles/style-mira.css` | 79471 | `c8604ee60e4ab6ed7f0d38682cfb0b35f2e8f372671d541f3ca9198b744fcf0d` |
+| `shadcn-ui/registry/styles/style-nova.css` | 79973 | `980a427d441a2503d05f22f7809e60f6d88cc1754e4a1f88df970fd6ffb07ceb` |
+| `shadcn-ui/registry/styles/style-rhea.css` | 79807 | `fd0288ad4b28ecf7dd0867355a4e8531dd9506e33c740bd8b925e19b9ee07a34` |
+| `shadcn-ui/registry/styles/style-sera.css` | 79777 | `f07df46ac1b768a772f849d6dc5e85db8ceb0e29b77574ce0725260b3a230d61` |
+| `shadcn-ui/registry/styles/style-vega.css` | 79239 | `c16c4b02dbc4db68c3311313d4906eac7220f99b658c031fc0a4ce2fd1f9ad7f` |
+| `shadcn-ui/style-nova.css` | 79973 | `980a427d441a2503d05f22f7809e60f6d88cc1754e4a1f88df970fd6ffb07ceb` |
+| `shadcn-ui/ui/_registry.ts` | 14274 | `624bb0617c40ed97328023f2fdaa8e971ef6a71d55a6cc008b3bfe3cca5ddfb8` |
+| `shadcn-ui/ui/accordion.tsx` | 2038 | `99de242681eb43121969db02bbb102aeeb1865ef52c7635672508a58c5429085` |
+| `shadcn-ui/ui/alert-dialog.tsx` | 5440 | `b3dfb83e54ed8c82071df5289e5149628bf573458fc2da2d62f93f8380041b28` |
+| `shadcn-ui/ui/alert.tsx` | 1604 | `d03dcae5cdb63c381c1144ca9a0c49ba0e46466967d7deb94662034042acb034` |
+| `shadcn-ui/ui/aspect-ratio.tsx` | 274 | `b1c157886236782cb92d8fbcd4749532aaf6d8aabefd6e157ca40358f902f407` |
+| `shadcn-ui/ui/attachment.tsx` | 6003 | `243feb168430d01288586d2460822e7789ffde8ebf2d0c436fa73c59c3d764e5` |
+| `shadcn-ui/ui/avatar.tsx` | 2906 | `0c5c48b8a1dff4fdc5ff9b6cb79cc9cd138682b7d86868068f571befe9675e88` |
+| `shadcn-ui/ui/badge.tsx` | 1766 | `13a9380dfff853ee730c14a52df49f22aecd31f40f2998d7c1e7ec458b6e1650` |
+| `shadcn-ui/ui/breadcrumb.tsx` | 2340 | `c75fcd3d9e8470188bc0dd4b27a2b26fff3ad42b9c9c534a953dc090ae2cba33` |
+| `shadcn-ui/ui/bubble.tsx` | 4689 | `df1e461e33e835b7f69296939c2325e8cd76941b5ec69375d80d639793c5c4e2` |
+| `shadcn-ui/ui/button-group.tsx` | 2203 | `a9ac862707ff8d78255f2696baf48f9a87d9e92e21eb476f8f9e9361313c1761` |
+| `shadcn-ui/ui/button.tsx` | 2382 | `79dd6f75f8136394442202d6b8b922fb269eaad0a5dba579397c9d5b41f893bb` |
+| `shadcn-ui/ui/calendar.tsx` | 7833 | `78ed2cc49dafc5bb5df7b1d4a325e5fc314237386747362e5f0761a2c539a934` |
+| `shadcn-ui/ui/card.tsx` | 1977 | `ef8305b12c3112dab42a4708b41b1ebcc042fa5ab4c20f039da8d45b09ed5059` |
+| `shadcn-ui/ui/carousel.tsx` | 5557 | `70ba30941a3adb448166ddcf8557c97734b7be09f6fd69512a6e444084365557` |
+| `shadcn-ui/ui/chart.tsx` | 10544 | `35e2fa755465ef8eb8ff8b483d493204d452152e7a8863474b1a69f5d44484db` |
+| `shadcn-ui/ui/checkbox.tsx` | 1204 | `ba0ac64064e2d8fa7299d53e9e84b9a4772fef8dd4cf6170c56d3030a1d69941` |
+| `shadcn-ui/ui/collapsible.tsx` | 795 | `c6598e5584f4258b5d9fefadbc5ad6a66888ad58729f4b634a0bb2d9c513188b` |
+| `shadcn-ui/ui/combobox.tsx` | 9169 | `4f88734887ed6928ec7f3a78dfc814a48fb0e0c3056fd5825b72b59a61da0d8a` |
+| `shadcn-ui/ui/command.tsx` | 4819 | `319e9264567dd46f04d705028bc345470663ca5919f31292c4ec43ea5ceb9336` |
+| `shadcn-ui/ui/context-menu.tsx` | 8258 | `bcde5df1ed9887bb050f0badabfb5f79912eb53bdc883dbe6c003d05914d99a4` |
+| `shadcn-ui/ui/dialog.tsx` | 4304 | `2ade6074e5fad0a4eb171ead44c43d3301a3c83d186d7236fb1fdbea80ee556b` |
+| `shadcn-ui/ui/direction.tsx` | 506 | `84ae2ad658207f0e0f367978e5508cd8027cd00c29c41d3d13db21a708c3d1e6` |
+| `shadcn-ui/ui/drawer.tsx` | 4245 | `63f04fe50a4bf29b56b0f5e2944c6efe980b895f589923659cc2e8ecc90b16c6` |
+| `shadcn-ui/ui/dropdown-menu.tsx` | 8408 | `d954efb735f13734751207ad22cb0cddd7f6ec53c59d16675d103dae08cb61fb` |
+| `shadcn-ui/ui/empty.tsx` | 2386 | `54f529ccf72c18c4b5abd5586a7cf1f2a4c8d207aac366029d66ed095cb2965d` |
+| `shadcn-ui/ui/field.tsx` | 6170 | `4a4d17fcb933513f637f9f7e2daf5d8348f7de086b29738337dec7e6dd1819a0` |
+| `shadcn-ui/ui/form.tsx` | 3758 | `dfa22e6614b807df60bbe7e40dd44ef74cf894b358f37c3ed356ebbeef9b4599` |
+| `shadcn-ui/ui/hover-card.tsx` | 1516 | `73f59aa759656501ed615604ac3f2c04ba564acaea4529288fe3a487ad934953` |
+| `shadcn-ui/ui/input-group.tsx` | 5086 | `e379899ac50d6cabc9d9eb1668f265176951c62b1fe83a6f23ee97fe8074d526` |
+| `shadcn-ui/ui/input-otp.tsx` | 2244 | `9f81898aeaabbb104cc22ffda551a333eb22608c543c4800412e2faaa802e311` |
+| `shadcn-ui/ui/input.tsx` | 952 | `0c9457181f6ddc80969bcf854e92c362903a55b6e889fbef3fd85343ecc4af5b` |
+| `shadcn-ui/ui/item.tsx` | 4487 | `9ade8136f010284b7ec0142f52606616dd4b23798012e75a9fc6aac1fb2d792e` |
+| `shadcn-ui/ui/kbd.tsx` | 853 | `c0c0ae6a7d1adb7749b9b34cab8f4d2f5caf333e819b64c2051e77f918d3661f` |
+| `shadcn-ui/ui/label.tsx` | 596 | `344bde38b8531615dbf8e14af3895517c24d8ef6ce56ddeda7e2e6fe4b5d0c00` |
+| `shadcn-ui/ui/marker.tsx` | 1854 | `036277635df058b8dc6e6dbe5cb738bc595e5035b885be42c60f904263725424` |
+| `shadcn-ui/ui/menubar.tsx` | 8379 | `ca1a7f6775f9095183d63faadc6d4ed5ee2097139b4edeeefa60210379c47092` |
+| `shadcn-ui/ui/message-scroller.tsx` | 4023 | `9f7580a8c9a59d28c30da4974a7d17bfe3a710ee945fc72765e8721cd1a6669a` |
+| `shadcn-ui/ui/message.tsx` | 2222 | `64e9ae0f9d1e268b0ed7b738a53d374d273fe1e7e2dd7b35ad7417e50a9bbe6c` |
+| `shadcn-ui/ui/native-select.tsx` | 1985 | `4bdbce5575dce610fed747df4547a3d494713f4df8d28e09b3ccee62e4d72f93` |
+| `shadcn-ui/ui/navigation-menu.tsx` | 6648 | `fbe81d7c358df0d21e49b03174ef53be7d66226a3dce1a97ff3d4a260ed833a3` |
+| `shadcn-ui/ui/pagination.tsx` | 2718 | `224843c4f509e8b8c9848adefa43d1491846f0851138fa9b51cc6ba1319c5653` |
+| `shadcn-ui/ui/popover.tsx` | 2347 | `3f99d3add6c9fa4f03721e81297ee10e1310785ee1d9d9d4c82a114d84ab0757` |
+| `shadcn-ui/ui/progress.tsx` | 725 | `e012e1f7e6e66d11229d1233eccf91954edcd9179b418ff1d114dc651b86fd35` |
+| `shadcn-ui/ui/radio-group.tsx` | 1450 | `cfc4f99ee68be2fbbd70de3ffad82e1462d5e8e0bb0aecfd190a4f5115325862` |
+| `shadcn-ui/ui/resizable.tsx` | 1805 | `aaf3ea20e8060c75dd86e06fedfca053d49f81071123ba647b5699efcbc010ea` |
+| `shadcn-ui/ui/scroll-area.tsx` | 1629 | `8b73bb9be51300079c7f561bafbe43ee10f6f464cf39c8c1b25123cd4edb94dd` |
+| `shadcn-ui/ui/select.tsx` | 6343 | `962830436bd0b7ee50e556f0747e277d6a86869ed27d167516346b15f26309d8` |
+| `shadcn-ui/ui/separator.tsx` | 684 | `ad7d5403fe337160e41dbf04147896e448ae3a747b8d06660d627d74d60021bc` |
+| `shadcn-ui/ui/sheet.tsx` | 4178 | `ea473d38a26a9b0b879e5a13139899ad45e9782e896b3fa205c7763a6c506876` |
+| `shadcn-ui/ui/sidebar.tsx` | 21713 | `2ba1a9b9422f4172373f4cd0587b675d2331a41f4fa68f65dab2b23ca98fd9d2` |
+| `shadcn-ui/ui/skeleton.tsx` | 267 | `f51ce0fcd31e5c31437382e80ea0af94b4fc3d64221d27091d36824546780a43` |
+| `shadcn-ui/ui/slider.tsx` | 1981 | `6a531f6182de6efec2c25d30a7626b66cbf11cf52d505e47f907124934f7188e` |
+| `shadcn-ui/ui/sonner.tsx` | 1034 | `13ccc9b0fe4248e622f83a1d3b2f0566b72b5e04162d7d0c8db8945ecc71b55f` |
+| `shadcn-ui/ui/spinner.tsx` | 321 | `5d040fc49cb54c0296070644053b5a8840ddbfca89a430546bf308df3fffad65` |
+| `shadcn-ui/ui/switch.tsx` | 1398 | `743676f33f823ffa8008bbd5eb94cb68e227599447d60e132a202291a395f8e4` |
+| `shadcn-ui/ui/table.tsx` | 2468 | `bd1a9fc83a5a2149e504038e274bb7e5a0351af59f6896df52ac4d5b439695ac` |
+| `shadcn-ui/ui/tabs.tsx` | 3772 | `e1df6e2f95ece373ca909c1d54b8ba8cf4c47dd425c1784bbb9a01c38dd0936b` |
+| `shadcn-ui/ui/textarea.tsx` | 749 | `5cafcfeeee29534f449387a16b585f5923d2faab1a0cdc50a874416b175f59ce` |
+| `shadcn-ui/ui/toggle-group.tsx` | 2309 | `45186473eaa30a966adf16e2b0aa0d16522425fda0658e2c85b8dcb1b62956ef` |
+| `shadcn-ui/ui/toggle.tsx` | 1555 | `28ae7d72730890a3ba6c668fd511c63a358ad26534c2c25d5922748d47e1fa99` |
+| `shadcn-ui/ui/tooltip.tsx` | 1820 | `611e4305879b2773eafe76bf3c5caa69d8e47367fd97887a71634a27828f4433` |
+| `update_upstream.py` | 2110 | `5e5fb6115ac66fb88c15b049be6a1a9e87270939f3414f36ad4ba919eb39d241` |

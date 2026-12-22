@@ -77,3 +77,12 @@ KernelSU 关系核实：`top.yukonga.miuix.kmp.nav.core.NavDisplay` / `NavTransi
 ## 校验
 
 所有 91 个上游存档文件的字节数与 SHA-256 见 `MANIFEST.md`；各目录 `SOURCE.md` 另保留包级来源摘要。
+
+
+## 2026-12-22 全量补全（shadcn v4，同一 commit b37b8de86abf8da35698ac8a0249118959330ed6）
+
+- `apps/v4/registry/bases/aria/ui/` 62 文件、`bases/base/ui/` 65、`bases/radix/ui/` 64、`bases/ui-sdk/ui/` 63（共 254）
+- `apps/v4/registry/styles/` 8 个 theme CSS（style-{vega,nova,maia,lyra,mira,luma,sera,rhea}.css）
+- `apps/v4/content/docs/components/` 203 个组件文档 (.mdx)
+
+全量 530/530 已核对，见 COMPLETENESS.md。

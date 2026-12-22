@@ -9,7 +9,8 @@
 
 - 拉取日期：**2026-12-22**
 - 对应 Eta 仓库：`feat/presets` @ `7bbbfef3894c74fb6e89052de842b5e20e5c6de8`
-- 上游快照规模：**91 个文件 / 482,356 字节**（逐文件校验见 `MANIFEST.md`）
+- 上游快照规模：**566 个文件 / 约 3.29 MB**（2026-12-22 全量补全：新增 bases 四套 ui 254 + 8 styles + 203 docs；逐文件校验见 `MANIFEST.md`，全量核对见 `COMPLETENESS.md`）
+- 定期更新：每月 1 日 09:00（Asia/Shanghai）提醒，流程见 `UPDATE.md`，检查脚本 `update_upstream.py --check`
 
 ## 目录结构
 
