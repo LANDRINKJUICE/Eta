@@ -43,13 +43,11 @@ internal fun SpeechSettingsScreen(onBack: () -> Unit, onNavigate: (AppRoute) -> 
                     title = stringResource(R.string.speech_recognition_title),
                     summary = if (current.recognitionEnabled) current.asr.label()
                     else stringResource(R.string.speech_recognition_disabled),
-                    startAction = { EtaIcon(icon = Icons.Rounded.Mic, contentDescription = null, size = EtaDimens.icon, modifier = Modifier.padding(end = EtaSpacing.m)) },
                     onClick = { onNavigate(AppRoute.SpeechRecognition) },
                 )
                 EtaNavItem(
                     title = stringResource(R.string.speech_synthesis_title),
                     summary = current.tts.label(),
-                    startAction = { EtaIcon(icon = Icons.Rounded.VolumeUp, contentDescription = null, size = EtaDimens.icon, modifier = Modifier.padding(end = EtaSpacing.m)) },
                     onClick = { onNavigate(AppRoute.SpeechSynthesis) },
                 )
             }
