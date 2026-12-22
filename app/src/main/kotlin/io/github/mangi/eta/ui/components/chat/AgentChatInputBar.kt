@@ -8,6 +8,7 @@ import io.github.mangi.eta.ui.design.EtaSpacing
 import io.github.mangi.eta.ui.design.components.etaFocusRing
 import io.github.mangi.eta.ui.design.components.EtaIcon
 import io.github.mangi.eta.ui.design.components.EtaIconButton
+import io.github.mangi.eta.ui.design.components.EtaInputGroup
 import io.github.mangi.eta.ui.design.components.EtaProgressIndicator
 import io.github.mangi.eta.ui.design.components.EtaText
 import io.github.mangi.eta.ui.design.components.EtaActionMenu
@@ -40,14 +41,13 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -310,10 +310,6 @@ internal fun AgentChatInputBar(
             )
         }
 
-        // 快捷入口与输入区是同一 haze 模糊层内的两块同款玻璃胶囊（兄弟节点，不互相嵌套）：
-        // 相同的 78% popover 底、1dp 描边、14dp 圆角与基础 8dp 水平内边距（rail 再 +8dp 与正文同 16dp 起点），缝隙只露出底层模糊，
-        // 既有统一的材质，也没有底色断层或双重圆角。太透明（14%）像没容器，太实（100%）把模糊盖死。
-        val inputBg = Eta.colors.popover.copy(alpha = 0.78f)
         val inputBorderColor by animateColorAsState(
             targetValue = when {
                 fieldFocused -> Eta.colors.ring
@@ -324,24 +320,18 @@ internal fun AgentChatInputBar(
             animationSpec = tween(fastMs, easing = EtaMotion.easeOut),
             label = "input_container_border",
         )
-        val capsuleShape = EtaShapes.xlarge
-        val capsuleModifier = Modifier
-            .fillMaxWidth()
-            .clip(capsuleShape)
-            .background(color = inputBg)
-            .border(width = EtaDimens.border, color = inputBorderColor, capsuleShape)
-            .padding(horizontal = EtaSpacing.s)
 
-        // 快捷入口在输入胶囊外、正上方，独立成同款 48dp 玻璃条；chip 视觉左缘与下方
-        // 附件图标同在胶囊内 28dp 竖线上。以后新增快捷入口直接往 rail 加 item，横滑不锁宽。
-        if (!isEditingMessage) {
-            Row(
-                modifier = capsuleModifier,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                InputShortcutRail(
-                    modifier = Modifier.weight(1f).padding(start = EtaSpacing.s),
+        // shadcn InputGroup：快捷入口是 block-start、输入行是 inline 组，共用同一片玻璃外壳。
+        // 48dp 行 + 48dp 行 = 96dp，高不再堆到 128/164；两行文字起点同为距 group 48dp（屏上 64dp 网格）。
+        EtaInputGroup(borderColor = inputBorderColor) {
+            if (!isEditingMessage) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    InputShortcutRail(
+                        modifier = Modifier.weight(1f),
+                    ) {
                     if (availableReasoningEfforts.isNotEmpty()) {
                         item(key = "thinking_effort") {
                             ThinkingEffortChip(
@@ -359,7 +349,7 @@ internal fun AgentChatInputBar(
                         )
                     }
                 }
-                // 上下文容量环放顶栏右端：不进单行正文的 inline-end，给正文让回约 48dp 宽度。
+                // 上下文容量环放输入组 block-start 右端：不进单行正文的 inline-end，给正文让回约 48dp 宽度。
                 if (showContextUsage && contextUsage.contextTokens != null) {
                     AgentContextUsageButton(
                         usage = contextUsage,
@@ -368,21 +358,18 @@ internal fun AgentChatInputBar(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(EtaSpacing.xs))
-        }
+            }
 
-        // shadcn InputGroup 的 inline-start / control / inline-end 单行结构：
-        // 文本与两侧操作共用 48dp 中线，不叠第二排按钮；输入多行时自然纵向生长（1..6 行）。
-        Row(
-            modifier = capsuleModifier.defaultMinSize(minHeight = EtaDimens.touchTarget),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+            // 输入行：inline-start / control / inline-end 共用 48dp 中线；多行自然长到 6 行。
+            Row(
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = EtaDimens.touchTarget),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
             if (isEditingMessage) {
                 EtaIconButton(
                     icon = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.ui_cancel_edit_c698df),
                     onClick = onCancelMessageEdit,
-                    modifier = Modifier.offset(x = EtaSpacing.xs),
                 )
             } else {
                 AgentAttachmentPickerButton(
@@ -390,14 +377,13 @@ internal fun AgentChatInputBar(
                     onAttachFiles = onAttachFiles,
                     onAttachFolder = onAttachFolder,
                     onAttachFilePath = onAttachFilePath,
-                    modifier = Modifier.offset(x = EtaSpacing.xs),
                 )
             }
 
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = EtaSpacing.s)
+                    .padding(end = EtaSpacing.s)
                     .defaultMinSize(minHeight = EtaDimens.touchTarget),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -450,11 +436,9 @@ internal fun AgentChatInputBar(
             }
 
             // shadcn InputGroupAddon(inline-end) / Fluent ToolbarGroup：
-            // 三个动作统一 32dp 视觉圆 + 16dp 图标 + 48dp 热区，组内 0 间距；
-            // offset 抵消胶囊内缩，视觉圆右缘落在 Fluent Toolbar 的 8px 内边距上。
+            // 三个动作统一 32dp 视觉圆 + 16dp 图标 + 48dp 热区，组内 0 间距，紧贴输入组右缘。
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.offset(x = EtaSpacing.s),
             ) {
                 if (recognitionEnabled) {
                     SpeechDictationButton(
@@ -594,12 +578,13 @@ internal fun AgentChatInputBar(
                 }
             }
         }
+        }
     }
 
 }
 
 /**
- * 输入快捷入口的统一横向轨道：位于输入胶囊正上方、同款玻璃外壳，全宽可滑；
+ * 输入快捷入口的统一横向轨道：位于输入组 block-start、共用同一玻璃外壳，全宽可滑；
  * 以后新增快捷入口直接往这个 rail 里加 item，不设宽度上限。
  */
 @Composable
@@ -611,6 +596,7 @@ private fun InputShortcutRail(
     LazyRow(
         state = state,
         modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = EtaSpacing.l),
         horizontalArrangement = Arrangement.spacedBy(EtaSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
         content = content,

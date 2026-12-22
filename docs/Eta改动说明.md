@@ -3336,3 +3336,9 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 - 保留 anchorTop 限高/滚动与纯函数测试。
 
 - 复核补：`rememberEtaPredictiveDismissState` 移到 `if (!show && !rendered) return` 之前（PredictiveBackHandler 必须无条件调用，防返回失效）；`ChatStatsPopoverPositionTest` 加入 magpie-build.yml 白名单。
+
+### 第二十八轮：EtaInputGroup 组件化重构输入框+快捷入口
+
+- 新增 `ui/design/components/EtaInputGroup.kt`（shadcn InputGroup 外壳：14dp 圆角/1dp 描边/78% popover 底）。
+- `AgentChatInputBar` 改为单一 `EtaInputGroup`：block-start 快捷入口 `InputShortcutRail`（LazyRow、contentPadding l16、不锁宽）+ inline 输入行（附件48 / 文本 / 语音+发送）；上下文容量环在 block-start 右端。总高 48+48=96dp（原 128），两行文字起点距 group 48dp（屏上64dp网格），图标外缘同 24dp 线；不再有双胶囊/offset/补丁。
+- 复核 r28-verify PASS（旧功能逐项保留、预测返回无条件注册、测试在 CI 白名单）。
