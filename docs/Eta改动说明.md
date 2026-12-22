@@ -3357,3 +3357,8 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 
 - 用户说「能解决上浮显示最好」：重放 `focusable=false` + `top.yukonga.miuix.kmp.nav.gesture.PredictiveBackHandler`（androidx.navigationevent entry-scoped dispatcher）方案；修上次编译：`etaMotionMs` 提前到组合期、补 kotlinx.coroutines.launch import。
 - 保留上轮动画统一（去 transformOrigin/translationY）、保留按 anchorTop 的 maxHeight 限高。
+
+### 第二十九轮补：上浮显示方案真机丢手势 → 退而求其次「先收键盘再显示」
+
+- 6b8f3bf5 上浮显示(valid 无闪)但真机手势失效（focusable=false + navigationevent handler 实测收不到？）。
+- 回 f1e6 的 focusable=true/ProvideEtaWindowBackOwner/rememberEtaPredictiveDismissState 基线；`AgentChatModelControls` 加 IME 判定：IME 可见时点圆环 → `focusManager.clearFocus()` + keyboard.hide → snapshotFlow 等 `WindowInsets.ime` bottom==0 → withFrameNanos 再一帧 → showPopover=true（不在上浮位置显示）；IME 不可见时即时。timeout 600ms 兜底。

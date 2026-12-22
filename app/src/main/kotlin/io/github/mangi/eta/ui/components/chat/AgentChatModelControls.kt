@@ -4,25 +4,26 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import kotlin.math.roundToInt
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
@@ -30,7 +31,12 @@ import io.github.mangi.eta.ui.design.components.EtaProgressRing
 import io.github.mangi.eta.ui.design.components.rememberEtaPressScale
 import io.github.mangi.eta.ui.model.AgentContextUsageUi
 import io.github.mangi.eta.ui.model.formatContextUsage
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
+private const val IME_HIDE_TIMEOUT_MS = 600L
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AgentContextUsageButton(
     usage: AgentContextUsageUi,
@@ -65,27 +71,29 @@ internal fun AgentContextUsageButton(
         summary.replace('\n', ' '),
     )
     var showPopover by remember { mutableStateOf(false) }
+    // 输入法可见时圆环随输入栏上浮；弹出 focusable Popup 会抢焦点、收起 IME、anchor 下移，
+    // 面板同时出现就在上浮位置闪一下再跳到静止位置。先收键盘，等输入栏落稳再打开。
+    var awaitingImeHide by remember { mutableStateOf(false) }
+    val imeInsets = WindowInsets.ime
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val pressScale = rememberEtaPressScale(pressed)
     val density = LocalDensity.current
-    // 输入栏被 IME 顶起时圆环上移，同步收窄浮层高度，让它始终贴着圆环上方而不是被夹到屏顶。
-    var anchorTopPx by remember { mutableIntStateOf(0) }
-    val maxPopoverHeightPx = if (anchorTopPx > 0) {
-        statsPopoverMaxHeightAboveAnchorPx(
-            anchorTopPx = anchorTopPx,
-            marginPx = statsPopoverMarginPx(density),
-            verticalGapPx = statsPopoverVerticalGapPx(density),
-        )
-    } else {
-        0
+    val imeBottomPx = imeInsets.getBottom(density)
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(awaitingImeHide) {
+        if (!awaitingImeHide) return@LaunchedEffect
+        withTimeoutOrNull(IME_HIDE_TIMEOUT_MS) {
+            snapshotFlow { imeInsets.getBottom(density) }.first { it == 0 }
+            // IME 状态先变，imePadding 的下一帧布局才落稳；再等一帧避免用上浮时的旧 anchor 开面板。
+            withFrameNanos { }
+        }
+        awaitingImeHide = false
+        showPopover = true
     }
 
-    Box(
-        modifier = modifier.onGloballyPositioned { coordinates ->
-            anchorTopPx = coordinates.positionInWindow().y.roundToInt()
-        },
-    ) {
+    Box(modifier = modifier) {
         Box(
             modifier = Modifier
                 .size(EtaDimens.touchTarget)
@@ -93,7 +101,19 @@ internal fun AgentContextUsageButton(
                     interactionSource = interaction,
                     indication = null,
                     role = Role.Button,
-                    onClick = { showPopover = !showPopover },
+                    onClick = {
+                        when {
+                            showPopover -> showPopover = false
+                            awaitingImeHide -> awaitingImeHide = false
+                            imeBottomPx > 0 -> {
+                                awaitingImeHide = true
+                                // 必须清焦点并收键盘，只 hide 可能因焦点尚在让键盘复现。
+                                focusManager.clearFocus()
+                                keyboard?.hide()
+                            }
+                            else -> showPopover = true
+                        }
+                    },
                 )
                 .semantics { contentDescription = usageDescription },
             contentAlignment = Alignment.Center,
@@ -115,7 +135,6 @@ internal fun AgentContextUsageButton(
             onCompact = onCompact,
             onDismissRequest = { showPopover = false },
             show = showPopover,
-            maxHeightPx = maxPopoverHeightPx,
         )
     }
 }
