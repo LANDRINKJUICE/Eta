@@ -3318,3 +3318,8 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 
 - 用户澄清「这是长度」：第二十五轮把 380→308dp 的限宽是误读（且破 16dp 页面网格），已 revert（c06700e4）恢复 16dp 网格全宽。
 - 只压纵向：玻璃容器上下 padding 4→0、rail bottom 8→0、内层 Column 去多余 horizontal 8、文本框 minHeight 48→EtaDimens.controlHeight 32、vertical padding 4→2 → 总高 164→128dp（-22%）；宽度 380 不变。
+
+### 第二十六轮：输入框重构（同结构双胶囊单行）
+
+- 按 shadcn InputGroup inline-start / control / inline-end 重构：文本+附件+上下文/语音/发送合到同一行 48dp 胶囊（多行自然长至6行），不再上下两排；快捷入口独立在输入胶囊外正上方，为同款玻璃胶囊（同 78% popover 底/1dp 描边/14dp 圆角/同宽/fillMaxWidth/8dp 水平内边距），之间只留 4dp 缝隙透 Haze；LazyRow 全宽横滑不锁宽。
+- 高 128→100dp（rail48+gap4+input48），编辑态 48dp；所有 48dp 热区保留；`capsuleModifier` 共享同款外壳。
