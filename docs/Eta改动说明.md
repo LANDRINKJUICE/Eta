@@ -3176,3 +3176,12 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
   - 删掉了 `BackGesturePreview` 双组合、`BackBlurEffectCache`/renderEffect 模糊（手势中现在只做位移，保证不掉帧）。
 - `rememberEtaPredictiveDismissState` 的跟手尺度改用 `LocalWindowInfo.containerSize.width`（真实 px；界面缩放下
   `screenWidthDp * density` 会算成 真实宽×缩放）。
+
+### 第十四轮再补：返回回弹修复 + 收尾节奏（`1655eb5b` / `917d5a4d`）
+
+- **返回结束后右边回弹一大块旧界面**：提交分支（`popped != null`）原先用本组合闭包捕获的 `current`（被退出前的旧栈顶）
+  调 `transitionState.animateTo(current)`——弹栈后到重组前 effect 还会跑一拍，把过渡倒回旧页。改为读 `backStack.lastOrNull()`；
+  过渡已停在目标（手势已滑到 1.0）时不再 `animateTo`。
+- **过渡「嗖一下过去」**：松手收尾按剩余 fraction 给时长（`GestureSettleMs 480` 上限、`GestureSettleMinMs 180` 下限）
+  + `EtaMotion.easeOut`（末端减速），不再是「剩余 fraction × 300ms 线性」；普通返回 enter/exit 从 `closeMs 150ms`
+  改 `pageMs 260ms` 的 easeOut（旧页滑出减速停住，不是加速消失）。
