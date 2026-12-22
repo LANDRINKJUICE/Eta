@@ -467,7 +467,7 @@ private fun RunTimelineItem(
             startAction = {
                 Box(
                     modifier = Modifier
-                        .padding(end = EtaSpacing.s)
+                        .padding(end = EtaSpacing.m)
                         .size(EtaSpacing.s)
                         .clip(EtaShapes.full)
                         .background(dotColor),

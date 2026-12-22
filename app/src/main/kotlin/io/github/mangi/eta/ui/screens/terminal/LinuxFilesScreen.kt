@@ -296,6 +296,7 @@ private fun FileRow(
                 EtaIcon(
                     icon = icon,
                     contentDescription = null,
+                    modifier = Modifier.padding(end = EtaSpacing.m),
                     tint = if (isDir) Eta.colors.brandForeground else Eta.colors.mutedForeground,
                     size = EtaSpacing.xxl,
                 )

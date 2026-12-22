@@ -300,7 +300,7 @@ internal fun McpServersScreen(
                                 server.activeTools.size,
                                 server.tools.size,
                             ),
-                            startAction = { EtaIcon(icon = Icons.Rounded.Hub, contentDescription = null, size = EtaDimens.icon) },
+                            startAction = { EtaIcon(icon = Icons.Rounded.Hub, contentDescription = null, size = EtaDimens.icon, modifier = Modifier.padding(end = EtaSpacing.m)) },
                             onClick = { onNavigate(AppRoute.McpServerDetail(server.id)) },
                         )
                     }

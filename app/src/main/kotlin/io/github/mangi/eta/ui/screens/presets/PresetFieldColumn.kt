@@ -36,7 +36,7 @@ internal fun PresetFieldColumn(content: @Composable ColumnScope.() -> Unit) {
 internal fun PresetIcon(icon: ImageVector, size: Dp = EtaSpacing.xxl) {
     EtaIcon(
         icon = icon,
-        modifier = Modifier.padding(end = EtaSpacing.s),
+        modifier = Modifier.padding(end = EtaSpacing.m),
         tint = Eta.colors.foreground,
         size = size,
     )

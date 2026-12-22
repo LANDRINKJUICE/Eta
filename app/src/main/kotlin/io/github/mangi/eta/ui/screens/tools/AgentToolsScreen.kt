@@ -188,9 +188,9 @@ fun AgentToolsScreen(
                                 title = stringResource(R.string.capability_enhancements),
                                 summary = stringResource(R.string.capability_enhancements_summary),
                                 // 和 ToolSwitchRow 同构：EtaItemLayout 的 startAction 不带尾部间距，
-                                // 不包这一层 8dp 会让 Root 行文字贴着图标、比下面整列左移 8dp。
+                                // 不包这一层 12dp 会让 Root 行文字贴着图标、比下面整列左移 12dp。
                                 startAction = {
-                                    Box(modifier = Modifier.padding(end = EtaSpacing.s)) {
+                                    Box(modifier = Modifier.padding(end = EtaSpacing.m)) {
                                         EtaIcon(
                                             icon = Icons.Rounded.Security,
                                             contentDescription = null,

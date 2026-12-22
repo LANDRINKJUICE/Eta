@@ -242,6 +242,7 @@ internal fun SharedFoldersScreen(
                         EtaIcon(
                             icon = Icons.Rounded.Add,
                             contentDescription = null,
+                            modifier = Modifier.padding(end = EtaSpacing.m),
                             tint = Eta.colors.brandForeground,
                             size = EtaDimens.icon,
                         )
@@ -506,6 +507,7 @@ private fun PickerRow(label: String, onClick: () -> Unit) {
             EtaIcon(
                 icon = Icons.Rounded.Folder,
                 contentDescription = null,
+                modifier = Modifier.padding(end = EtaSpacing.m),
                 tint = Eta.colors.brandForeground,
                 size = EtaDimens.iconSmallButton,
             )

@@ -127,7 +127,7 @@ private fun SessionRow(
                     row.running -> StatusSuccess
                     else -> Eta.colors.disabled
                 },
-                modifier = Modifier.padding(end = EtaSpacing.s),
+                modifier = Modifier.padding(end = EtaSpacing.m),
             )
         },
         endActions = {

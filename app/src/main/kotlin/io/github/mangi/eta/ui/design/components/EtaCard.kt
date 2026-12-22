@@ -222,7 +222,7 @@ fun EtaHeroCard(
         focused = onClick != null && focused,
         modifier = rowModifier,
         startAction = {
-            Box(modifier = Modifier.padding(end = EtaSpacing.s)) {
+            Box(modifier = Modifier.padding(end = EtaSpacing.m)) {
                 EtaIcon(
                     icon = icon,
                     tint = Eta.colors.foreground,

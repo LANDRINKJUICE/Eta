@@ -123,7 +123,7 @@ internal fun ModelProviderListScreen(
                             icon = Icons.Rounded.TravelExplore,
                             tint = Eta.colors.brandForeground,
                             size = EtaSpacing.xxl,
-                            modifier = Modifier.padding(end = EtaSpacing.s),
+                            modifier = Modifier.padding(end = EtaSpacing.m),
                         )
                     },
                     onClick = { onNavigate(AppRoute.CommunityCatalog) },

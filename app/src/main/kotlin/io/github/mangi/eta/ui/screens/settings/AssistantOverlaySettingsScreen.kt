@@ -159,7 +159,7 @@ internal fun AssistantOverlaySettingsScreen(
                 EtaNavItem(
                     title = modelTitle,
                     summary = modelSummary,
-                    startAction = { EtaIcon(icon = Icons.Rounded.Cloud, contentDescription = null, size = EtaDimens.icon) },
+                    startAction = { EtaIcon(icon = Icons.Rounded.Cloud, contentDescription = null, size = EtaDimens.icon, modifier = Modifier.padding(end = EtaSpacing.m)) },
                     onClick = { showModelSheet = true },
                 )
                 if (effortOptions.size > 1) {

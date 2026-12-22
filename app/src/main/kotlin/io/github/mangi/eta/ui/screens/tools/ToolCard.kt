@@ -81,7 +81,7 @@ internal fun ToolSwitchRow(
         // 开关自己持有 toggleable；整行不再直接翻转 checked，避免同一次点击切两次。
         modifier = modifier,
         startAction = {
-            Box(modifier = Modifier.padding(end = EtaSpacing.s)) {
+            Box(modifier = Modifier.padding(end = EtaSpacing.m)) {
                 EtaIcon(
                     icon = iconVector,
                     tint = if (checked) Eta.colors.brandCompound else Eta.colors.mutedForeground,

@@ -164,7 +164,7 @@ internal fun ScheduledTasksScreen(
                         EtaNavItem(
                             title = stringResource(preset.titleRes),
                             summary = "${ScheduledTaskScheduleCalculator.describeSchedule(preset.schedule)} · ${stringResource(preset.subtitleRes)}",
-                            startAction = { EtaIcon(icon = Icons.Rounded.Schedule, contentDescription = null, size = EtaDimens.icon) },
+                            startAction = { EtaIcon(icon = Icons.Rounded.Schedule, contentDescription = null, size = EtaDimens.icon, modifier = Modifier.padding(end = EtaSpacing.m)) },
                             onClick = { onNavigate(AppRoute.ScheduledTaskEditor(presetId = preset.id)) },
                         )
                     }

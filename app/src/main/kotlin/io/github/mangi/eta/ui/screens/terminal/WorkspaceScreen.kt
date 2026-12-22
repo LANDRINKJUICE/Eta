@@ -145,7 +145,7 @@ internal fun WorkspaceScreen(onBack: () -> Unit) {
                 EtaInfoItem(
                     title = stringResource(R.string.capability_workspace_private),
                     summary = stringResource(R.string.capability_workspace_private_summary),
-                    startAction = { EtaIcon(icon = Icons.Rounded.Lock, contentDescription = null, size = EtaDimens.icon) },
+                    startAction = { EtaIcon(icon = Icons.Rounded.Lock, contentDescription = null, size = EtaDimens.icon, modifier = Modifier.padding(end = EtaSpacing.m)) },
                 )
             }
         }
@@ -163,7 +163,7 @@ internal fun WorkspaceScreen(onBack: () -> Unit) {
                 EtaNavItem(
                     title = stringResource(R.string.capability_workspace_import),
                     enabled = !busy,
-                    startAction = { EtaIcon(icon = Icons.AutoMirrored.Rounded.InsertDriveFile, contentDescription = null, size = EtaDimens.icon) },
+                    startAction = { EtaIcon(icon = Icons.AutoMirrored.Rounded.InsertDriveFile, contentDescription = null, size = EtaDimens.icon, modifier = Modifier.padding(end = EtaSpacing.m)) },
                     endActions = {
                         if (busy) {
                             EtaProgressIndicator(size = EtaDimens.icon)
@@ -174,7 +174,7 @@ internal fun WorkspaceScreen(onBack: () -> Unit) {
                 EtaNavItem(
                     title = stringResource(R.string.capability_workspace_public),
                     summary = publicSummary,
-                    startAction = { EtaIcon(icon = Icons.Rounded.Public, contentDescription = null, size = EtaDimens.icon) },
+                    startAction = { EtaIcon(icon = Icons.Rounded.Public, contentDescription = null, size = EtaDimens.icon, modifier = Modifier.padding(end = EtaSpacing.m)) },
                     onClick = onOpenPublicAccess,
                 )
             }
@@ -212,6 +212,7 @@ internal fun WorkspaceScreen(onBack: () -> Unit) {
                             EtaIcon(
                                 icon = Icons.Rounded.FolderOpen,
                                 contentDescription = null,
+                                modifier = Modifier.padding(end = EtaSpacing.m),
                                 tint = Eta.colors.brandForeground,
                                 size = EtaSpacing.xxl,
                             )
@@ -264,6 +265,7 @@ internal fun WorkspaceScreen(onBack: () -> Unit) {
                             EtaIcon(
                                 icon = icon,
                                 contentDescription = null,
+                                modifier = Modifier.padding(end = EtaSpacing.m),
                                 tint = if (entry.directory) {
                                     Eta.colors.brandForeground
                                 } else {

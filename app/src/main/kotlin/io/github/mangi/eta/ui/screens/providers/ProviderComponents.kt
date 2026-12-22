@@ -68,7 +68,7 @@ private fun ProviderBrandImage(
         contentDescription = null,
         contentScale = ContentScale.Fit,
         modifier = modifier
-            .padding(end = EtaSpacing.s)
+            .padding(end = EtaSpacing.m)
             .size(EtaSpacing.xxl)
             .clip(EtaShapes.full),
     )
@@ -100,7 +100,7 @@ internal fun ProviderIcon(
     }
     Box(
         modifier = modifier
-            .padding(end = EtaSpacing.s)
+            .padding(end = EtaSpacing.m)
             .size(EtaSpacing.xxl),
         contentAlignment = Alignment.Center,
     ) {

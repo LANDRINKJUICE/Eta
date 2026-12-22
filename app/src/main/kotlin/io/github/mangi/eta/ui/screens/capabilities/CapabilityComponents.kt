@@ -573,7 +573,7 @@ internal fun CapabilityTile(
         startAction = {
             Box(
                 modifier = Modifier
-                    .padding(end = EtaSpacing.s)
+                    .padding(end = EtaSpacing.m)
                     .size(EtaSpacing.xxxl)
                     .clip(EtaShapes.medium)
                     .background(Eta.colors.primarySubtle),

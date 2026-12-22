@@ -348,7 +348,7 @@ private fun SiteRowItem(
         summary = summary,
         onClick = onClick,
         startAction = {
-            Box(modifier = Modifier.padding(end = EtaSpacing.s)) {
+            Box(modifier = Modifier.padding(end = EtaSpacing.m)) {
                 SiteAvatar(row.site, loggedIn = row.loggedIn)
             }
         },
