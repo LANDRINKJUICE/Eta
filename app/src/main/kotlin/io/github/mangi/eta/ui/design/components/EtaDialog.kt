@@ -57,8 +57,9 @@ fun EtaDialog(
     onDismissFinished: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val openMs = etaMotionMs(EtaMotion.openMs)
-    val closeMs = etaMotionMs(EtaMotion.closeMs)
+    // shadcn Dialog 原文：进/出均 200ms、tw-animate-css ease、zoom 0.95→1（dialog.tsx:64）。
+    val openMs = etaMotionMs(EtaMotion.dialogMs)
+    val closeMs = etaMotionMs(EtaMotion.dialogMs)
     // 关闭时先播完退出动画再卸载，否则点遮罩/返回会瞬间消失。
     var rendered by remember { mutableStateOf(show) }
     val progress = remember { Animatable(0f) }
@@ -70,7 +71,7 @@ fun EtaDialog(
                 targetValue = 1f,
                 animationSpec = tween(
                     durationMillis = openMs,
-                    easing = EtaMotion.easeOut,
+                    easing = EtaMotion.cssEase,
                 ),
             )
         } else if (rendered) {
@@ -78,7 +79,7 @@ fun EtaDialog(
                 targetValue = 0f,
                 animationSpec = tween(
                     durationMillis = closeMs,
-                    easing = EtaMotion.easeIn,
+                    easing = EtaMotion.cssEase,
                 ),
             )
             rendered = false
@@ -117,7 +118,7 @@ fun EtaDialog(
                     .padding(EtaSpacing.xxl)
                     .widthIn(max = EtaDimens.dialogMaxWidth)
                     .fillMaxWidth()
-                    .etaOverlayPanel(EtaShapes.xlarge, visual, fromScale = 0.94f)
+                    .etaOverlayPanel(EtaShapes.xlarge, visual, fromScale = 0.95f)
                     // decorFitsSystemWindows=false 后系统不再帮我们避让键盘；表单弹窗必须自己让位。
                     .imePadding()
                     .pointerInput(Unit) { detectTapGestures { } },

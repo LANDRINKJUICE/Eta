@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.design.components
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -71,13 +72,18 @@ fun EtaProgressIndicator(
     }
 }
 
-/** 确定进度：shadcn Progress 的 6dp 轨道 + 品牌色填充。 */
+/** 确定进度：shadcn Progress 的 6dp 轨道 + 品牌色填充（indicator 用 translateX 150ms 过渡，不重排）。 */
 @Composable
 fun EtaProgress(
     progress: Float,
     modifier: Modifier = Modifier,
 ) {
     val value = progress.coerceIn(0f, 1f)
+    val animated = animateFloatAsState(
+        targetValue = value,
+        animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.colorMs), easing = EtaMotion.cssDefault),
+        label = "eta_progress_value",
+    )
     Box(
         modifier = modifier
             .heightIn(min = EtaDimens.progressTrackHeight)
@@ -86,8 +92,9 @@ fun EtaProgress(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(value)
+                .fillMaxWidth()
                 .heightIn(min = EtaDimens.progressTrackHeight)
+                .graphicsLayer { translationX = -(1f - animated.value) * size.width }
                 .clip(EtaShapes.full)
                 .background(Eta.colors.brandCompound),
         )

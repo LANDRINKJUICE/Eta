@@ -143,8 +143,9 @@ internal fun EtaSheetDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Eta.colors
-    val openMs = etaMotionMs(EtaMotion.openMs)
-    val closeMs = etaMotionMs(EtaMotion.closeMs)
+    // shadcn Sheet 原文：进入 500ms / 退出 300ms，ease-in-out（sheet.tsx:62）。
+    val openMs = etaMotionMs(EtaMotion.sheetOpenMs)
+    val closeMs = etaMotionMs(EtaMotion.sheetCloseMs)
     // 关闭时先播完退出动画再卸载，否则点击遮罩/返回键会瞬间消失。
     var rendered by remember { mutableStateOf(show) }
     val progress = remember { Animatable(0f) }
@@ -156,7 +157,7 @@ internal fun EtaSheetDialog(
                 targetValue = 1f,
                 animationSpec = tween(
                     durationMillis = openMs,
-                    easing = EtaMotion.easeOut,
+                    easing = EtaMotion.cssEaseInOut,
                 ),
             )
         } else if (rendered) {
@@ -164,7 +165,7 @@ internal fun EtaSheetDialog(
                 targetValue = 0f,
                 animationSpec = tween(
                     durationMillis = closeMs,
-                    easing = EtaMotion.easeIn,
+                    easing = EtaMotion.cssEaseInOut,
                 ),
             )
             rendered = false
@@ -222,8 +223,8 @@ internal fun EtaSheetDialog(
                     .fillMaxWidth()
                     .graphicsLayer {
                         val p = visual()
+                        // shadcn Sheet 只有整幅位移、没有面板 alpha（sheet.tsx:64-70）。
                         translationY = (1f - p) * size.height
-                        alpha = p
                     }
                     .shadow(EtaDimens.dialogShadow, EtaShapes.sheetTop, clip = false)
                     .clip(EtaShapes.sheetTop)

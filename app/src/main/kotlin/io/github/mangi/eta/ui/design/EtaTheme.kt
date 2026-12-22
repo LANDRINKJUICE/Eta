@@ -528,6 +528,22 @@ object EtaMotion {
     val easeIn = CubicBezierEasing(0.4f, 0f, 1f, 1f)
     val easeBack = easeOut
 
+    // ---- 以下为 shadcn/ui 原文数值（Tailwind v4 theme + tw-animate-css）----
+    /** Tailwind 默认 transition 曲线：cubic-bezier(0.4, 0, 0.2, 1)。 */
+    val cssDefault = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+    /** tw-animate-css 的 animate-in/out 默认 ease：cubic-bezier(0.25, 0.1, 0.25, 1)。 */
+    val cssEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+    /** shadcn Sheet 的 ease-in-out：cubic-bezier(0.42, 0, 0.58, 1)。 */
+    val cssEaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
+
+    /** shadcn Dialog：进入/退出各 200ms（dialog.tsx `duration-200`）。 */
+    const val dialogMs = 200
+    /** shadcn Sheet：进入 500ms、退出 300ms（sheet.tsx `duration-500` / `duration-300`）。 */
+    const val sheetOpenMs = 500
+    const val sheetCloseMs = 300
+    /** shadcn Accordion：展开/收起 200ms ease-out（accordion.tsx / tw-animate-css）。 */
+    const val accordionMs = 200
+
     /** 按压缩放用无过冲弹簧，避免“果冻”AI 感。 */
     fun <T> snappy(): SpringSpec<T> = spring(dampingRatio = 0.85f, stiffness = 600f)
     fun <T> settle(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 320f)

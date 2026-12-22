@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.border
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import io.github.mangi.eta.ui.design.Eta
 import io.github.mangi.eta.ui.design.EtaDimens
+import io.github.mangi.eta.ui.design.EtaMotion
 import io.github.mangi.eta.ui.design.EtaShapes
 import io.github.mangi.eta.ui.design.EtaSpacing
 import androidx.compose.ui.unit.Dp
@@ -72,6 +75,16 @@ fun EtaTextArea(
 ) {
     val colors = Eta.colors
     var focused by remember { mutableStateOf(false) }
+    // shadcn Input：border 与 ring 同步 150ms 过渡（input.tsx:10-12 transition-[color,box-shadow]）。
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isError -> colors.destructive
+            focused -> colors.ring
+            else -> colors.input
+        },
+        animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.colorMs), easing = EtaMotion.cssDefault),
+        label = "eta_field_border",
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -80,11 +93,7 @@ fun EtaTextArea(
             .background(if (enabled) colors.background else colors.disabledBackground)
             .border(
                 EtaDimens.border,
-                when {
-                    isError -> colors.destructive
-                    focused -> colors.ring
-                    else -> colors.input
-                },
+                borderColor,
                 EtaShapes.medium,
             )
             .clickable(interactionSource = null, indication = null) {

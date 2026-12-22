@@ -61,7 +61,7 @@ fun EtaExpandableCard(
             visible = expanded,
             enter = expandVertically(
                 animationSpec = tween(
-                    durationMillis = if (motionEnabled) EtaMotion.pageMs else 0,
+                    durationMillis = if (motionEnabled) EtaMotion.accordionMs else 0,
                     easing = EtaMotion.easeOut,
                 ),
                 expandFrom = Alignment.Top,
@@ -73,14 +73,14 @@ fun EtaExpandableCard(
             ),
             exit = shrinkVertically(
                 animationSpec = tween(
-                    durationMillis = if (motionEnabled) EtaMotion.closeMs else 0,
-                    easing = EtaMotion.easeIn,
+                    durationMillis = if (motionEnabled) EtaMotion.accordionMs else 0,
+                    easing = EtaMotion.easeOut,
                 ),
                 shrinkTowards = Alignment.Top,
             ) + fadeOut(
                 animationSpec = tween(
-                    durationMillis = if (motionEnabled) EtaMotion.closeMs else 0,
-                    easing = EtaMotion.easeIn,
+                    durationMillis = if (motionEnabled) EtaMotion.accordionMs else 0,
+                    easing = EtaMotion.easeOut,
                 ),
             ),
         ) {

@@ -135,7 +135,7 @@ internal fun rememberEtaPressedColor(
     enabled: Boolean = true,
 ): Color = animateColorAsState(
     targetValue = if (pressed && enabled) pressedColor else resting,
-    animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.colorMs), easing = EtaMotion.easeOut),
+    animationSpec = tween(durationMillis = etaMotionMs(EtaMotion.colorMs), easing = EtaMotion.cssDefault),
     label = "eta_pressed_color",
 ).value
 
