@@ -301,7 +301,7 @@ internal fun AgentChatInputBar(
                 },
                 style = Eta.typography.caption1,
                 color = Eta.colors.mutedForeground,
-                // 与输入框正文同为 16dp 起点：容器 8dp + 文本 8dp，避免编辑提示漂移。
+                // 编辑提示与输入行左缘同 16dp 起点，避免漂移。
                 modifier = Modifier.padding(
                     start = EtaSpacing.s + EtaSpacing.s,
                     end = EtaSpacing.s + EtaSpacing.s,
@@ -311,7 +311,7 @@ internal fun AgentChatInputBar(
         }
 
         // 快捷入口与输入区是同一 haze 模糊层内的两块同款玻璃胶囊（兄弟节点，不互相嵌套）：
-        // 相同的 78% popover 底、1dp 描边、14dp 圆角与 8dp 水平内边距，缝隙只露出底层模糊，
+        // 相同的 78% popover 底、1dp 描边、14dp 圆角与基础 8dp 水平内边距（rail 再 +8dp 与正文同 16dp 起点），缝隙只露出底层模糊，
         // 既有统一的材质，也没有底色断层或双重圆角。太透明（14%）像没容器，太实（100%）把模糊盖死。
         val inputBg = Eta.colors.popover.copy(alpha = 0.78f)
         val inputBorderColor by animateColorAsState(
@@ -335,23 +335,36 @@ internal fun AgentChatInputBar(
         // 快捷入口在输入胶囊外、正上方，独立成同款 48dp 玻璃条；chip 视觉左缘与下方
         // 附件图标同在胶囊内 28dp 竖线上。以后新增快捷入口直接往 rail 加 item，横滑不锁宽。
         if (!isEditingMessage) {
-            InputShortcutRail(
-                modifier = capsuleModifier.padding(horizontal = EtaSpacing.s),
+            Row(
+                modifier = capsuleModifier,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (availableReasoningEfforts.isNotEmpty()) {
-                    item(key = "thinking_effort") {
-                        ThinkingEffortChip(
-                            effort = reasoningEffort,
-                            options = availableReasoningEfforts,
-                            enabled = !isStreaming,
-                            onEffortChange = onReasoningEffortChange,
+                InputShortcutRail(
+                    modifier = Modifier.weight(1f).padding(start = EtaSpacing.s),
+                ) {
+                    if (availableReasoningEfforts.isNotEmpty()) {
+                        item(key = "thinking_effort") {
+                            ThinkingEffortChip(
+                                effort = reasoningEffort,
+                                options = availableReasoningEfforts,
+                                enabled = !isStreaming,
+                                onEffortChange = onReasoningEffortChange,
+                            )
+                        }
+                    }
+                    item(key = "preset") {
+                        PresetChip(
+                            label = presetLabel,
+                            onClick = onOpenPresets,
                         )
                     }
                 }
-                item(key = "preset") {
-                    PresetChip(
-                        label = presetLabel,
-                        onClick = onOpenPresets,
+                // 上下文容量环放顶栏右端：不进单行正文的 inline-end，给正文让回约 48dp 宽度。
+                if (showContextUsage && contextUsage.contextTokens != null) {
+                    AgentContextUsageButton(
+                        usage = contextUsage,
+                        onCompact = onCompactContext,
+                        canCompact = canCompactContext && !isStreaming,
                     )
                 }
             }
@@ -443,14 +456,6 @@ internal fun AgentChatInputBar(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.offset(x = EtaSpacing.s),
             ) {
-                if (showContextUsage && contextUsage.contextTokens != null) {
-                    AgentContextUsageButton(
-                        usage = contextUsage,
-                        onCompact = onCompactContext,
-                        canCompact = canCompactContext && !isStreaming,
-                    )
-                }
-
                 if (recognitionEnabled) {
                     SpeechDictationButton(
                         controller = dictation,
