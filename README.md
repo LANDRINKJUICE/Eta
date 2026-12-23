@@ -113,6 +113,7 @@ Eta 对标手机厂商预装的一方系统助手，围绕 Android 系统服务�
 - [为什么做 Eta](docs/WHY_ETA.md)：项目初衷、手机 AI 生态观察与 Agentic OS 展望
 - [设备支持与权限边界](docs/ROOTLESS_SUPPORT.md)：免 Root / Root / LSPosed 能力范围与后台说明
 - [技术实现](docs/TECHNICAL.md)：设备工具、个人数据检索、浏览器、终端与系统集成
+- [UI 文档索引](docs/UI文档索引.md)：UI 合体规范、排版规范、动效规范、界面文案、UI 待办
 - [Agent Runtime](docs/AGENT_RUNTIME.md)：Agent Loop、Provider、Steer、文件工具与断线恢复
 - [语音配置](docs/VOICE.md)：在线语音识别与语音播报配置
 - [角色功能](docs/CHARACTERS.md)：酒馆角色卡兼容、世界书与独立记忆

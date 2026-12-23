@@ -1,5 +1,7 @@
 # Eta 动效规范（shadcn × Fluent 原文口径）
 
+> 文档入口：[`UI文档索引.md`](UI文档索引.md)（2026-12-23 同步）。
+
 > 2026-12-22 第十五轮。规则：**不自创数值**——动效参数只从两个上游抄：shadcn/ui v4 源码、Microsoft Fluent 2 motion tokens；
 > 页面导航过渡直接抄 KernelSU manager：`top.yukonga.miuix.kmp.nav.core.NavDisplay`（miuix-nav，`NavDisplayEffects(cornerClipRadius = rememberNavSystemCornerRadius())`）。
 > 来源：shadcn-ui/ui `apps/v4/registry/new-york-v4/ui/*.tsx`、tailwindcss theme.css、tw-animate-css；microsoft/fluentui `packages/tokens/src/global/{durations,curves}.ts`；miuix-nav 0.9.5-rc01 `NavTransitions.MiuixDefault`。
@@ -46,3 +48,4 @@ reduced-motion：`etaMotionMs()` 按系统 ANIMATOR_DURATION_SCALE 等比缩短�
 - 统一做法：浮层内容里用 `ProvideEtaWindowBackOwner`（`LocalView.findViewTreeNavigationEventDispatcherOwner()` → `LocalNavigationEventDispatcherOwner` + `LocalOnBackPressedDispatcherOwner`）再 `rememberEtaPredictiveDismissState(enabled = show)`，`visual = progress * (1 - backProgress)`。
 - 已覆盖：`EtaDialog`、`EtaSheetDialog`（含 `EtaBottomSheet` / `EtaModelPickerSheet` / `EtaActionMenu`）、`ChatStatsPopover`、`AgentAppShell` 的 TopBarOverflowMenu。**新浮层一律走 EtaDialog/EtaSheetDialog，不许自建 Dialog/Popup 浮层不走这套。**
 - 这条是系统窗口 owner 的适配（不是自创动效）；数值仍按 §2 的 shadcn token（dialogMs 200 + cssEase + zoom 0.95）。
+- 2026-12-23 同步：`ChatStatsPopover` / `AnchoredOverflowMenu` 的预测返回动画已统一到其他浮层：`visual = progress * (1 - backProgress)` 只做 `scale 0.95→1 + alpha`（不再用独有 transformOrigin / translationY）。token 面板在输入时采用先收键盘、等输入栏落稳再显示（`WindowInsets.ime==0` + 一帧）；不上浮跟随（上浮方案真机丢手势已撤）。
