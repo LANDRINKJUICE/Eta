@@ -134,7 +134,7 @@
 ## 八、当前实现状态（2026-12-23 同步）
 
 - token：`app/src/main/kotlin/io/github/mangi/eta/ui/design/EtaTheme.kt`（`EtaColors` / `EtaTypography` / `EtaShapes` / `EtaSpacing` / `EtaDimens` / `EtaMotion` / `EtaAccentPalette` / `EtaTheme`）。
-- 组件：`ui/design/components/`；当前全部页面 UI 已迁 Eta UI，Miuix 仅剩导航桥接（`EtaNavDisplay.kt` / `EtaNav.kt`，使用 miux-nav `NavDisplay` + `MiuixDefault`）。
+- 组件：`ui/design/components/`；当前全部页面 UI 已迁 Eta UI，Miuix 仅剩导航桥接（`EtaNavDisplay.kt` / `EtaNav.kt`，使用 miuix-nav `NavDisplay` + `MiuixDefault`）。
 - 上游参考：`docs/ui-reference/`（shadcn 530/530 + Fluent tokens + miuix-nav + Lucide），适配速查表见 `ui-reference/README.md`。
 - 组件清单以代码和 `ui-reference/README.md` 速查表为准；未完成项与性能 backlog 见 [`UI待办.md`](UI待办.md)。
 - 2026-12-20 的迁移批次记录、全量来源清单、画布原型已不再作为当前状态依据（旧文档已清理）。
