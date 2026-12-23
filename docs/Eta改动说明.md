@@ -3362,3 +3362,9 @@ dsh 升级后 dsh-purge-community 会用 restart-web.js 重启 dsh（pid 10980 �
 
 - 6b8f3bf5 上浮显示(valid 无闪)但真机手势失效（focusable=false + navigationevent handler 实测收不到？）。
 - 回 f1e6 的 focusable=true/ProvideEtaWindowBackOwner/rememberEtaPredictiveDismissState 基线；`AgentChatModelControls` 加 IME 判定：IME 可见时点圆环 → `focusManager.clearFocus()` + keyboard.hide → snapshotFlow 等 `WindowInsets.ime` bottom==0 → withFrameNanos 再一帧 → showPopover=true（不在上浮位置显示）；IME 不可见时即时。timeout 600ms 兜底。
+
+### 2026-12-23：UI 文档整理与 UI 待办
+
+- 新增 `docs/UI文档索引.md`（现行 UI 文档唯一入口）、`docs/UI待办.md`（未完成项 + 性能/工程 backlog，承接下一轮）。
+- 删除过时 `docs/UI_COMPONENTS.md`、`docs/UI重做方案.md`、`docs/Radium风格规范.md`。
+- 同步 `docs/UI合体规范.md`（shadcn 存档 530/530、组件高度/圆角/表格、当前实现状态；删旧 emil 动效/旧迁移段）、`docs/Eta动效规范.md`（预测返回动画统一 + token 面板当前 fallback）、`docs/TECHNICAL.md`（旧 Miuix UI 段→Eta UI）、`README.md` 文档入口。
